@@ -49,6 +49,7 @@ fun SettingsScreen(
     onOpenMirrors: () -> Unit,
     onOpenCrashDoctor: () -> Unit = {},
     onOpenPopular: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
     reselectTick: Int = 0,
 ) {
     val container = LocalAppContainer.current
@@ -193,7 +194,7 @@ fun SettingsScreen(
                     onExport = { backupExport.launch(viewModel.backupFileName()) },
                     onImport = { backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                 )
-                StarryToolsGroup(onOpenCrashDoctor, onOpenPopular)
+                StarryToolsGroup(onOpenCrashDoctor, onOpenPopular, onOpenAiSettings)
                 AdvancedSettingsGroup(onOpenMirrors, onOpenAbout)
             }
         }

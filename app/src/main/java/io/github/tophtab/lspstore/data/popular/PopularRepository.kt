@@ -16,6 +16,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+
+const val STARRY_INDEX_BASE = "https://raw.githubusercontent.com/Starry1513/lsp-store/index"
+private const val STARRY_POPULAR_URL = "$STARRY_INDEX_BASE/popular.json"
 
 /** The four windows the popular page offers. */
 enum class PopularPeriod(val days: Long) {
@@ -76,11 +82,72 @@ private data class IndexedModule(
  * downloads of releases published inside the window (an author's new release is
  * what people download), and each entry says which of the two it is.
  */
+@Serializable
+private data class StarryEntryDto(
+    val name: String,
+    val downloads: Long = 0,
+    val total: Long = 0,
+    val starsGained: Int? = null,
+)
+
+@Serializable
+private data class StarryPeriodDto(
+    val exact: Boolean = false,
+    val baseline: String? = null,
+    val entries: List<StarryEntryDto> = emptyList(),
+)
+
+@Serializable
+private data class StarryPopularDto(
+    val generatedAt: String? = null,
+    val dataAsOf: String? = null,
+    val periods: Map<String, StarryPeriodDto> = emptyMap(),
+    val modules: Map<String, PopularIndexDto> = emptyMap(),
+)
+
 class PopularRepository(
     private val api: LsposedRepoApi,
     filesDir: File,
     private val json: Json,
+    private val http: io.ktor.client.HttpClient? = null,
 ) {
+    private var starryCache: Pair<Instant, StarryPopularDto>? = null
+
+    /**
+     * The 群星 index (rebuilt hourly from GitHub by the fork's `Starry index`
+     * workflow) is fresh and already carries day/week/month/year rankings.
+     * The official modules.json lags by about a week, so it is only the fallback.
+     */
+    private suspend fun starryRanking(period: PopularPeriod, forceRefresh: Boolean, limit: Int): PopularRanking? {
+        val client = http ?: return null
+        val cached = starryCache
+        val dto = if (!forceRefresh && cached != null && cached.first.isAfter(Instant.now().minusSeconds(10 * 60))) {
+            cached.second
+        } else {
+            val text = runCatching {
+                client.get(STARRY_POPULAR_URL) {
+                    timeout { requestTimeoutMillis = 30_000; socketTimeoutMillis = 30_000 }
+                }.bodyAsText()
+            }.getOrNull() ?: return null
+            val parsed = runCatching { json.decodeFromString(StarryPopularDto.serializer(), text) }.getOrNull() ?: return null
+            starryCache = Instant.now() to parsed
+            parsed
+        }
+        val key = period.name.lowercase()
+        val p = dto.periods[key] ?: return null
+        val entries = p.entries.mapNotNull { e ->
+            val meta = dto.modules[e.name] ?: return@mapNotNull null
+            PopularEntry(meta.toIndexed().module, e.downloads, e.total, e.starsGained, p.exact)
+        }.take(limit)
+        return PopularRanking(
+            period = period,
+            entries = entries,
+            baselineDay = p.baseline?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            fetchedAt = parseInstant(dto.generatedAt) ?: Instant.now(),
+            dataAsOf = parseInstant(dto.dataAsOf) ?: Instant.now(),
+        )
+    }
+
     private val file = File(filesDir, "popular_snapshots.json")
     private val mutex = Mutex()
     private var cache: Pair<Instant, List<IndexedModule>>? = null
@@ -92,6 +159,7 @@ class PopularRepository(
             .maxOrNull() ?: fetchedAt
 
     suspend fun ranking(period: PopularPeriod, forceRefresh: Boolean = false, limit: Int = 100): PopularRanking {
+        starryRanking(period, forceRefresh, limit)?.let { return it }
         val (fetchedAt, modules) = index(forceRefresh)
         return withContext(Dispatchers.Default) {
             val snapshots = mutex.withLock { readSnapshots() }

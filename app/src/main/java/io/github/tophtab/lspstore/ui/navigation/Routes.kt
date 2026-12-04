@@ -14,6 +14,7 @@ object Routes {
     const val MIRRORS = "mirrors"
     const val CRASH_DOCTOR = "tools/crash-doctor"
     const val POPULAR = "tools/popular"
+    const val AI_SETTINGS = "tools/ai-settings"
     const val AUTHOR_ARG = "author"
     const val AUTHOR = "author/{$AUTHOR_ARG}"
 

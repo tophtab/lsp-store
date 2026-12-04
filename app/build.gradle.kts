@@ -39,7 +39,7 @@ android {
         // wider major just means more digits; there is nothing to zero-pad.
         // minor and patch must stay below 100 for this to remain monotonic.
         versionCode = 10901
-        versionName = "1.9.1-starry1"
+        versionName = "1.9.1-starry2"
         buildConfigField("String", "BUILD_SHA", "\"$buildSha\"")
         vectorDrawables { useSupportLibrary = true }
     }

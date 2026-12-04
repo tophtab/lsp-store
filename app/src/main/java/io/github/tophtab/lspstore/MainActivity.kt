@@ -416,6 +416,7 @@ private fun AppNavHost(
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
                     onOpenCrashDoctor = { navController.navigate(Routes.CRASH_DOCTOR) },
+                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },
                     onOpenPopular = { navController.navigate(Routes.POPULAR) },
                     reselectTick = if (reselectRoute == Routes.SETTINGS) reselectTick else 0,
                 )
@@ -426,6 +427,9 @@ private fun AppNavHost(
                 onBack = { navController.popBackStack() },
                 onOpenModule = { navController.navigate(Routes.detail(it)) },
             )
+        }
+        composable(Routes.AI_SETTINGS) {
+            io.github.tophtab.lspstore.ui.screens.diagnose.AiSettingsScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.POPULAR) {
             io.github.tophtab.lspstore.ui.screens.popular.PopularScreen(
