@@ -19,8 +19,8 @@ const OUT = process.env.OUT || "out"
 const PREV = process.env.PREV || "prev"
 const ORG = "Xposed-Modules-Repo"
 const OFFICIAL_URL = process.env.OFFICIAL_URL || "https://backup.modules.lsposed.org/modules.json"
-const PAGE = 40
-const RELEASES = 40
+const PAGE = 20
+const RELEASES = 30
 
 if (!TOKEN) throw new Error("GITHUB_TOKEN missing")
 
@@ -38,6 +38,11 @@ async function gql(query, variables) {
     try { body = JSON.parse(text) } catch { body = null }
     if (res.ok && body && !body.errors) return body.data
     const msg = body?.errors ? JSON.stringify(body.errors).slice(0, 400) : `${res.status} ${text.slice(0, 200)}`
+    if (body?.errors?.some((e) => e.type === "RESOURCE_LIMITS_EXCEEDED")) {
+      const err = new Error(msg)
+      err.tooBig = true
+      throw err
+    }
     if (attempt >= 5) throw new Error(`graphql failed: ${msg}`)
     console.warn(`graphql attempt ${attempt} failed: ${msg}`)
     await sleep(3000 * attempt)
@@ -61,7 +66,7 @@ query($org: String!, $after: String, $page: Int!, $releases: Int!) {
         releases(first: $releases, orderBy: {field: CREATED_AT, direction: DESC}) {
           nodes {
             name url isDraft isPrerelease tagName createdAt publishedAt updatedAt
-            releaseAssets(first: 10) { nodes { name contentType downloadUrl downloadCount size } }
+            releaseAssets(first: 6) { nodes { name downloadCount } }
           }
         }
       }
@@ -94,8 +99,17 @@ async function officialIndex() {
 async function fetchAll() {
   const repos = []
   let after = null
+  let size = PAGE
   for (let page = 1; ; page++) {
-    const data = await gql(QUERY, { org: ORG, after, page: PAGE, releases: RELEASES })
+    let data
+    try {
+      data = await gql(QUERY, { org: ORG, after, page: size, releases: RELEASES })
+    } catch (e) {
+      // GitHub caps how much one query may resolve; shrink the page and retry.
+      if (e.tooBig && size > 3) { size = Math.max(3, Math.floor(size / 2)); page--; console.warn(`page too big, now ${size}`); continue }
+      throw e
+    }
+    if (size < PAGE) size = Math.min(PAGE, size + 2)
     const conn = data.organization.repositories
     repos.push(...conn.nodes)
     console.log(`page ${page}: ${repos.length} repos, rate remaining ${data.rateLimit.remaining}`)
@@ -119,10 +133,7 @@ function toModule(repo, official) {
       updatedAt: r.updatedAt,
       releaseAssets: (r.releaseAssets?.nodes || []).map((a) => ({
         name: a.name,
-        contentType: a.contentType,
-        downloadUrl: a.downloadUrl,
         downloadCount: a.downloadCount,
-        size: a.size,
       })),
     }))
   const withApk = releases.filter((r) => r.releaseAssets.some((a) => a.name.endsWith(".apk")))
