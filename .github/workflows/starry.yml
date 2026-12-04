@@ -26,9 +26,9 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
 
-      # The signing key comes from the STARRY_SIGNING_KEY secret (base64 JKS).
-      # Without it the job falls back to the keystore kept in the repo, so updates
-      # keep installing over each other either way.
+      # The signing key comes from the STARRY_SIGNING_KEY secret (base64 JKS, kept
+      # offline in D:\android\lsp-store-starry). Without it a throwaway key is
+      # generated: the APK installs, but the next build cannot update it in place.
       - name: Keystore
         env:
           STARRY_SIGNING_KEY: ${{ secrets.STARRY_SIGNING_KEY }}
@@ -36,7 +36,10 @@ jobs:
           if [ -n "$STARRY_SIGNING_KEY" ]; then
             echo "$STARRY_SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/starry.jks"
           else
-            cp starry/starry.jks "$RUNNER_TEMP/starry.jks"
+            echo "::warning::STARRY_SIGNING_KEY not set; signing with a throwaway key"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/starry.jks" -storetype JKS -alias starry \
+              -keyalg RSA -keysize 2048 -validity 36500 -storepass starry-lspstore \
+              -keypass starry-lspstore -dname "CN=Starry LSP Store (temporary)"
           fi
           echo "KEYSTORE_FILE=$RUNNER_TEMP/starry.jks" >> "$GITHUB_ENV"
 
