@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -68,6 +69,7 @@ fun HomeScreen(
     onOpenModule: (String) -> Unit,
     onOpenFavourites: () -> Unit,
     onOpenIgnoredModules: () -> Unit,
+    onOpenPopular: () -> Unit = {},
     reselectTick: Int = 0,
 ) {
     val container = LocalAppContainer.current
@@ -214,6 +216,13 @@ fun HomeScreen(
                                 }
                             },
                         )
+                        IconButton(onClick = onOpenPopular) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.TrendingUp,
+                                contentDescription = stringResource(R.string.popular_title),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(onClick = onOpenFavourites) {
                             Icon(
                                 Icons.Outlined.FavoriteBorder,

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">LSP Store</string>
+    <string name="app_name" translatable="false">LSP Store 群星版</string>
     <!-- Module description read by LSPosed Manager (libxposed uses android:description). -->
     <string name="module_description" translatable="false">LSPosed module updater and browser. Declared as a module so managers can install and update it; it hooks nothing and needs no activation.</string>
 

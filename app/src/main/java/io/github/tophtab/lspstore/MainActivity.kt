@@ -182,7 +182,9 @@ private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
         .collectAsStateWithLifecycle(initialValue = true)
     val dynamicColor by container.settingsRepository.dynamicColor
         .collectAsStateWithLifecycle(initialValue = false)
-    val darkTheme = when (mode) {
+    val starry by container.starryUi.enabled.collectAsStateWithLifecycle()
+    // 群星 is a dark theme of its own: on, the app is dark whatever the mode says.
+    val darkTheme = starry || when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
@@ -198,8 +200,16 @@ private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
         darkTheme = darkTheme,
         dynamicColor = dynamicColor,
         amoled = amoled,
+        starry = starry,
     ) {
-        content()
+        if (starry) {
+            Box(Modifier.fillMaxSize()) {
+                io.github.tophtab.lspstore.ui.theme.StarryBackdrop()
+                content()
+            }
+        } else {
+            content()
+        }
     }
 }
 
@@ -395,6 +405,7 @@ private fun AppNavHost(
                     onOpenModule = { navController.navigate(Routes.detail(it)) },
                     onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
                     onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
+                    onOpenPopular = { navController.navigate(Routes.POPULAR) },
                     reselectTick = if (reselectRoute == Routes.HOME) reselectTick else 0,
                 )
             }
@@ -414,9 +425,27 @@ private fun AppNavHost(
                 SettingsScreen(
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
+                    onOpenCrashDoctor = { navController.navigate(Routes.CRASH_DOCTOR) },
+                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },
+                    onOpenPopular = { navController.navigate(Routes.POPULAR) },
                     reselectTick = if (reselectRoute == Routes.SETTINGS) reselectTick else 0,
                 )
             }
+        }
+        composable(Routes.CRASH_DOCTOR) {
+            io.github.tophtab.lspstore.ui.screens.diagnose.CrashDoctorScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModule = { navController.navigate(Routes.detail(it)) },
+            )
+        }
+        composable(Routes.AI_SETTINGS) {
+            io.github.tophtab.lspstore.ui.screens.diagnose.AiSettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.POPULAR) {
+            io.github.tophtab.lspstore.ui.screens.popular.PopularScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModule = { navController.navigate(Routes.detail(it)) },
+            )
         }
         composable(Routes.MIRRORS) {
             MirrorPickerScreen(onBack = { navController.popBackStack() })

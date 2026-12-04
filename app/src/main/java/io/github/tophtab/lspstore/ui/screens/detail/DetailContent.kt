@@ -251,6 +251,10 @@ internal fun DetailContent(
             StatsSection(detail = detail)
         }
 
+        detailItem(key = "starry_ai") {
+            StarryAiSection(detail = detail)
+        }
+
         if (notesText != null && currentRelease != null) {
             detailItem(key = "whats_new_header") {
                 SectionHeading(stringResource(R.string.detail_whats_new))
@@ -301,6 +305,10 @@ internal fun DetailContent(
                     modifier = Modifier.padding(bottom = if (item.key == readmeItems.lastOrNull()?.key) afterReadme else 0.dp),
                 )
             }
+        }
+
+        detailItem(key = "starry_community") {
+            StarryCommunitySection(detail = detail)
         }
 
         if (state.installLogs.isNotEmpty()) {

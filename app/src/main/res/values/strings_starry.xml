@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings for the 群星 (Starry) fork's extra tools. Only English and Simplified
+     Chinese are provided, so the missing-translation gate is waived here. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="settings_starry_tools">Tools</string>
+
+    <string name="doctor_title">Crash doctor</string>
+    <string name="doctor_entry_desc">Find the module behind crashes, conflicts or LSPosed safe mode (root)</string>
+    <string name="doctor_desc">Reads the crash log, tombstones and LSPosed\'s own config to rank which module most likely caused the latest crashes. Needs root.</string>
+    <string name="doctor_run">Diagnose</string>
+    <string name="doctor_running">Diagnosing…</string>
+    <string name="doctor_copy">Copy report</string>
+    <string name="doctor_copied">Report copied</string>
+    <string name="doctor_overview">Latest crashes</string>
+    <string name="doctor_crash_count">Crashes</string>
+    <string name="doctor_processes">Crashed processes</string>
+    <string name="doctor_signatures">Crash signatures</string>
+    <string name="doctor_soft_reboot">Right after a soft reboot</string>
+    <string name="doctor_safe_mode">LSPosed safe mode</string>
+    <string name="doctor_yes">Yes</string>
+    <string name="doctor_no">No</string>
+    <string name="doctor_suspects">Suspects</string>
+    <string name="doctor_pairs">Possible conflicts</string>
+    <string name="doctor_sample">Sample stack</string>
+    <string name="doctor_disabled">disabled</string>
+
+    <string name="popular_title">Popular modules</string>
+    <string name="popular_entry_desc">Most downloaded modules today, this week, month and year</string>
+    <string name="popular_day">Day</string>
+    <string name="popular_week">Week</string>
+    <string name="popular_month">Month</string>
+    <string name="popular_year">Year</string>
+    <string name="popular_refresh">Refresh</string>
+    <string name="popular_empty">No downloads recorded for this period</string>
+    <string name="popular_as_of">Data as of %1$s.</string>
+    <string name="popular_exact">Downloads since %1$s</string>
+    <string name="popular_estimated">* Estimated from releases published in this period (exact numbers appear once the app has kept a snapshot that old)</string>
+</resources>

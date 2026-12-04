@@ -90,3 +90,31 @@ internal fun AdvancedSettingsGroup(
         )
     }
 }
+
+@Composable
+internal fun StarryToolsGroup(
+    onOpenCrashDoctor: () -> Unit,
+    onOpenPopular: () -> Unit,
+    onOpenAiSettings: () -> Unit,
+) {
+    val aiReady = io.github.tophtab.lspstore.ui.LocalAppContainer.current.aiConfig.load().ready
+    KomiSettingsSectionHead(stringResource(R.string.settings_starry_tools))
+    KomiSettingsGroup {
+        KomiSettingsRow(
+            title = stringResource(R.string.doctor_title),
+            subtitle = stringResource(R.string.doctor_entry_desc),
+            onClick = onOpenCrashDoctor,
+        )
+        KomiSettingsRow(
+            title = stringResource(R.string.popular_title),
+            subtitle = stringResource(R.string.popular_entry_desc),
+            onClick = onOpenPopular,
+        )
+        KomiSettingsRow(
+            title = "AI 设置",
+            subtitle = if (aiReady) "DeepSeek 已配置：模块页可用 AI 解释和分析" else "未配置：填 DeepSeek Key 后模块页可用 AI 解释和分析",
+            onClick = onOpenAiSettings,
+            last = true,
+        )
+    }
+}

@@ -7,6 +7,7 @@ import io.ktor.client.request.get
 import io.github.tophtab.lspstore.data.remote.dto.FullModuleIndexDto
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListResponseDto
 import io.github.tophtab.lspstore.data.remote.dto.OnlineModuleDto
+import io.github.tophtab.lspstore.data.remote.dto.PopularIndexDto
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -56,6 +57,22 @@ class LsposedRepoApi(
                     connectTimeoutMillis = 5_000
                     requestTimeoutMillis = 20_000
                     socketTimeoutMillis = 20_000
+                }
+            }.body()
+        }
+
+    /**
+     * The same `modules.json`, decoded with each release's publish time and asset
+     * download counts. Only the popularity ranking needs that payload, so the
+     * catalogue path keeps its lighter [fullModuleIndex] shape.
+     */
+    suspend fun fullModuleIndexWithReleases(): List<PopularIndexDto> =
+        fetch(RepoEndpoint.INDEX, "modules.json", maxAttempts = 1) { url ->
+            client.get(url) {
+                timeout {
+                    connectTimeoutMillis = 8_000
+                    requestTimeoutMillis = 45_000
+                    socketTimeoutMillis = 45_000
                 }
             }.body()
         }

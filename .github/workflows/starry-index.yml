@@ -1,0 +1,56 @@
+name: Starry index
+
+# Hourly module index built straight from GitHub (the official modules.json lags
+# by days). Published as a single-commit `index` branch, read by the app from
+# raw.githubusercontent.com. Schedules only fire on the default branch.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [starry]
+    paths:
+      - 'starry/index/**'
+      - '.github/workflows/starry-index.yml'
+
+concurrency:
+  group: starry-index
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: starry
+          path: src
+      - name: Previous index (for download history)
+        run: |
+          git clone --depth 1 --branch index "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" prev || mkdir -p prev
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUT: out
+          PREV: prev
+        run: node src/starry/index/build.mjs
+      - name: Publish to the index branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q -b index
+          git config user.name "starry-index"
+          git config user.email "starry-index@users.noreply.github.com"
+          git add -A
+          git commit -q -m "index $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" index
