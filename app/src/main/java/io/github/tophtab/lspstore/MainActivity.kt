@@ -395,6 +395,7 @@ private fun AppNavHost(
                     onOpenModule = { navController.navigate(Routes.detail(it)) },
                     onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
                     onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
+                    onOpenPopular = { navController.navigate(Routes.POPULAR) },
                     reselectTick = if (reselectRoute == Routes.HOME) reselectTick else 0,
                 )
             }
@@ -414,9 +415,23 @@ private fun AppNavHost(
                 SettingsScreen(
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
+                    onOpenCrashDoctor = { navController.navigate(Routes.CRASH_DOCTOR) },
+                    onOpenPopular = { navController.navigate(Routes.POPULAR) },
                     reselectTick = if (reselectRoute == Routes.SETTINGS) reselectTick else 0,
                 )
             }
+        }
+        composable(Routes.CRASH_DOCTOR) {
+            io.github.tophtab.lspstore.ui.screens.diagnose.CrashDoctorScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModule = { navController.navigate(Routes.detail(it)) },
+            )
+        }
+        composable(Routes.POPULAR) {
+            io.github.tophtab.lspstore.ui.screens.popular.PopularScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModule = { navController.navigate(Routes.detail(it)) },
+            )
         }
         composable(Routes.MIRRORS) {
             MirrorPickerScreen(onBack = { navController.popBackStack() })

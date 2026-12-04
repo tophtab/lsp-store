@@ -15,11 +15,12 @@ import android.content.pm.PackageManager
  */
 object LauncherIcon {
 
-    private const val LAUNCHER_ALIAS = ".LauncherActivity"
+    // Class names keep the namespace even when the application id differs (fork builds).
+    private const val LAUNCHER_ALIAS = "io.github.tophtab.lspstore.LauncherActivity"
 
     /** Applies [hidden] to the launcher alias. */
     fun setHidden(context: Context, hidden: Boolean) {
-        val component = ComponentName(context.packageName, context.packageName + LAUNCHER_ALIAS)
+        val component = ComponentName(context.packageName, LAUNCHER_ALIAS)
         val state = if (hidden) {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         } else {

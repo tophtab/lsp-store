@@ -90,3 +90,24 @@ internal fun AdvancedSettingsGroup(
         )
     }
 }
+
+@Composable
+internal fun StarryToolsGroup(
+    onOpenCrashDoctor: () -> Unit,
+    onOpenPopular: () -> Unit,
+) {
+    KomiSettingsSectionHead(stringResource(R.string.settings_starry_tools))
+    KomiSettingsGroup {
+        KomiSettingsRow(
+            title = stringResource(R.string.doctor_title),
+            subtitle = stringResource(R.string.doctor_entry_desc),
+            onClick = onOpenCrashDoctor,
+        )
+        KomiSettingsRow(
+            title = stringResource(R.string.popular_title),
+            subtitle = stringResource(R.string.popular_entry_desc),
+            onClick = onOpenPopular,
+            last = true,
+        )
+    }
+}

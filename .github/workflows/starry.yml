@@ -1,0 +1,54 @@
+name: Starry build
+
+# Builds the 群星 fork (crash doctor + popular modules) as a signed APK artifact.
+# Runs on pushes to the `starry` branch and on demand; never publishes a release.
+on:
+  push:
+    branches: [starry]
+  workflow_dispatch:
+
+concurrency:
+  group: starry-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.1 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The signing key comes from the STARRY_SIGNING_KEY secret (base64 JKS).
+      # Without it the job falls back to the keystore kept in the repo, so updates
+      # keep installing over each other either way.
+      - name: Keystore
+        env:
+          STARRY_SIGNING_KEY: ${{ secrets.STARRY_SIGNING_KEY }}
+        run: |
+          if [ -n "$STARRY_SIGNING_KEY" ]; then
+            echo "$STARRY_SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/starry.jks"
+          else
+            cp starry/starry.jks "$RUNNER_TEMP/starry.jks"
+          fi
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/starry.jks" >> "$GITHUB_ENV"
+
+      - name: Signed APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.STARRY_KEYSTORE_PASSWORD || 'starry-lspstore' }}
+          KEY_ALIAS: ${{ secrets.STARRY_KEY_ALIAS || 'starry' }}
+          KEY_PASSWORD: ${{ secrets.STARRY_KEY_PASSWORD || 'starry-lspstore' }}
+        run: ./gradlew :app:assembleRelease -PbuildSha="${GITHUB_SHA}" --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lsp-store-starry
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30

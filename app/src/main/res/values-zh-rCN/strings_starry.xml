@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_starry_tools">群星工具</string>
+
+    <string name="doctor_title">崩溃诊断</string>
+    <string name="doctor_entry_desc">找出导致崩溃、冲突或 LSPosed 安全模式的模块（需要 root）</string>
+    <string name="doctor_desc">读取崩溃日志、tombstone 和 LSPosed 自己的配置，按嫌疑大小给模块排名，找出最近一次崩溃的元凶。需要 root。</string>
+    <string name="doctor_run">开始诊断</string>
+    <string name="doctor_running">诊断中…</string>
+    <string name="doctor_copy">复制报告</string>
+    <string name="doctor_copied">报告已复制</string>
+    <string name="doctor_overview">最近一次崩溃</string>
+    <string name="doctor_crash_count">崩溃次数</string>
+    <string name="doctor_processes">崩溃的进程</string>
+    <string name="doctor_signatures">崩溃特征</string>
+    <string name="doctor_soft_reboot">发生在软重启之后</string>
+    <string name="doctor_safe_mode">LSPosed 安全模式</string>
+    <string name="doctor_yes">是</string>
+    <string name="doctor_no">否</string>
+    <string name="doctor_suspects">嫌疑模块</string>
+    <string name="doctor_pairs">可能的冲突组合</string>
+    <string name="doctor_sample">崩溃栈示例</string>
+    <string name="doctor_disabled">已停用</string>
+
+    <string name="popular_title">热门模块</string>
+    <string name="popular_entry_desc">按一天、一周、一个月、一年的下载量排行</string>
+    <string name="popular_day">一天</string>
+    <string name="popular_week">一周</string>
+    <string name="popular_month">一个月</string>
+    <string name="popular_year">一年</string>
+    <string name="popular_refresh">刷新</string>
+    <string name="popular_empty">这个时间段没有下载记录</string>
+    <string name="popular_as_of">数据截至 %1$s。</string>
+    <string name="popular_exact">自 %1$s 以来的下载量</string>
+    <string name="popular_estimated">* 按这段时间内发布的版本的下载量估算（应用存下足够早的快照后会变成精确数字）</string>
+</resources>

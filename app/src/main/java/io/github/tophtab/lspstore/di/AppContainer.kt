@@ -77,6 +77,14 @@ class AppContainer(context: Context) {
 
     val moduleRepository: ModuleRepository =
         ModuleRepositoryImpl(context, LsposedRepoApi(httpClient, mirrorState), json)
+    val popularRepository: io.github.tophtab.lspstore.data.popular.PopularRepository =
+        io.github.tophtab.lspstore.data.popular.PopularRepository(
+            LsposedRepoApi(httpClient, mirrorState),
+            context.filesDir,
+            json,
+        )
+    val crashDoctor: io.github.tophtab.lspstore.data.diagnose.CrashDoctor =
+        io.github.tophtab.lspstore.data.diagnose.CrashDoctor(context.applicationContext)
     val installedRepository: InstalledModulesRepository = InstalledModulesRepositoryImpl(context, json)
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(context)
 

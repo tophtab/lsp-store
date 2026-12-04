@@ -53,6 +53,41 @@ data class FullModuleIndexDto(
     val latestSnapshotReleaseTime: String? = null,
 )
 
+/** `/modules.json` entry with the release download counts the popularity ranking needs. */
+@Serializable
+data class PopularIndexDto(
+    val name: String,
+    val description: String? = null,
+    val summary: String? = null,
+    val url: String? = null,
+    val homepageUrl: String? = null,
+    val sourceUrl: String? = null,
+    val updatedAt: String? = null,
+    val createdAt: String? = null,
+    val stargazerCount: Int = 0,
+    val hide: Boolean = false,
+    val collaborators: List<CollaboratorDto>? = null,
+    val releases: List<PopularReleaseDto>? = null,
+    val latestRelease: String? = null,
+    val latestBetaRelease: String? = null,
+    val latestSnapshotRelease: String? = null,
+    val latestReleaseTime: String? = null,
+    val latestBetaReleaseTime: String? = null,
+    val latestSnapshotReleaseTime: String? = null,
+)
+
+@Serializable
+data class PopularReleaseDto(
+    val publishedAt: String? = null,
+    val createdAt: String? = null,
+    val releaseAssets: List<PopularAssetDto>? = null,
+)
+
+@Serializable
+data class PopularAssetDto(
+    val downloadCount: Long = 0,
+)
+
 @Serializable
 data class OnlineModuleDto(
     val name: String,
