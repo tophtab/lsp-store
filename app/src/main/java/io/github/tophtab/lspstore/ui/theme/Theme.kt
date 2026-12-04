@@ -36,9 +36,11 @@ fun LspStoreTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     amoled: Boolean = false,
+    starry: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val baseScheme = when {
+        starry -> StarryScheme
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -48,7 +50,7 @@ fun LspStoreTheme(
     }
     // AMOLED is an independent preference: it also applies on top of a dynamic
     // (Material You) dark scheme, not only the cyan palette.
-    val colorScheme = if (darkTheme && amoled && dynamicColor) {
+    val colorScheme = if (!starry && darkTheme && amoled && dynamicColor) {
         baseScheme.copy(
             background = CyanAmoledScheme.background,
             surface = CyanAmoledScheme.surface,

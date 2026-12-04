@@ -1,6 +1,8 @@
 package io.github.tophtab.lspstore.ui.screens.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ThemeMode
@@ -24,6 +26,14 @@ internal fun AppearanceSettingsGroup(
 ) {
     KomiSettingsSectionHead(stringResource(R.string.settings_appearance))
     KomiSettingsGroup {
+        val starryUi = io.github.tophtab.lspstore.ui.LocalAppContainer.current.starryUi
+        val starry by starryUi.enabled.collectAsStateWithLifecycle()
+        KomiSettingsSwitchRow(
+            title = "群星星空",
+            subtitle = "群星面板同款暗色：星空壁纸、星云和流星，磨砂玻璃卡片。打开后始终是暗色",
+            checked = starry,
+            onCheckedChange = starryUi::set,
+        )
         KomiSettingsRow(
             title = stringResource(R.string.settings_theme),
             trailing = {

@@ -95,6 +95,8 @@ class AppContainer(context: Context) {
             io.github.tophtab.lspstore.data.ai.AiClient(aiConfig),
             installedRepository,
         ) { deviceProfileProvider.profile.value }
+    val starryUi: io.github.tophtab.lspstore.ui.theme.StarryUiPrefs =
+        io.github.tophtab.lspstore.ui.theme.StarryUiPrefs(context)
     val community: io.github.tophtab.lspstore.data.community.GithubCommunity =
         io.github.tophtab.lspstore.data.community.GithubCommunity()
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(context)
