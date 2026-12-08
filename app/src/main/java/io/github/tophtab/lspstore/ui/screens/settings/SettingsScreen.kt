@@ -38,8 +38,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
-import io.github.tophtab.lspstore.data.webdav.WebDavConflictChoice
-import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.SnackbarMessageEffect
 import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
@@ -49,6 +47,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onOpenMirrors: () -> Unit,
+    onOpenWebDav: () -> Unit,
     reselectTick: Int = 0,
 ) {
     val container = LocalAppContainer.current
@@ -61,10 +60,6 @@ fun SettingsScreen(
     var customIntervalOpen by rememberSaveable { mutableStateOf(false) }
     var customIntervalInput by rememberSaveable { mutableStateOf("") }
     var customIntervalInvalid by rememberSaveable { mutableStateOf(false) }
-    var webDavExpanded by rememberSaveable { mutableStateOf(false) }
-    var webDavIntervalOpen by rememberSaveable { mutableStateOf(false) }
-    var webDavIntervalInput by rememberSaveable { mutableStateOf("") }
-    var webDavIntervalInvalid by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Resolved in composition: LocalContext.getString would keep a stale value
@@ -104,22 +99,6 @@ fun SettingsScreen(
         }
         customIntervalOpen = false
         viewModel.setCheckIntervalHours(hours)
-    }
-
-    fun openWebDavInterval() {
-        webDavIntervalInput = state.webDavIntervalHours.toString()
-        webDavIntervalInvalid = false
-        webDavIntervalOpen = true
-    }
-
-    fun submitWebDavInterval() {
-        val hours = WebDavSyncScheduler.parseIntervalHours(webDavIntervalInput)
-        if (hours == null) {
-            webDavIntervalInvalid = true
-            return
-        }
-        webDavIntervalOpen = false
-        viewModel.setWebDavIntervalHours(hours)
     }
 
     // Both directions go through the document picker: the user decides where a
@@ -210,26 +189,10 @@ fun SettingsScreen(
                 )
                 StorageSettingsGroup(state, viewModel::clearDownloadedApks, viewModel::clearIndexCache)
                 BackupSettingsGroup(
+                    state = state,
                     onExport = { backupExport.launch(viewModel.backupFileName()) },
                     onImport = { backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                )
-                WebDavSettingsGroup(
-                    state = state,
-                    expanded = webDavExpanded,
-                    onToggle = { webDavExpanded = !webDavExpanded },
-                    onServerUrlChange = viewModel::updateWebDavServerUrl,
-                    onUsernameChange = viewModel::updateWebDavUsername,
-                    onPasswordChange = viewModel::updateWebDavPassword,
-                    onSaveConnection = viewModel::saveWebDavConnection,
-                    onAutoSyncChange = viewModel::setWebDavAutoSync,
-                    onChangeInterval = ::openWebDavInterval,
-                    onSyncNow = viewModel::syncWebDavNow,
-                    onUseDevice = {
-                        viewModel.resolveWebDavConflict(WebDavConflictChoice.USE_DEVICE)
-                    },
-                    onUseCloud = {
-                        viewModel.resolveWebDavConflict(WebDavConflictChoice.USE_CLOUD)
-                    },
+                    onOpenWebDav = onOpenWebDav,
                 )
                 AdvancedSettingsGroup(onOpenMirrors, onOpenAbout)
             }
@@ -246,23 +209,6 @@ fun SettingsScreen(
             },
             onConfirm = ::submitCustomInterval,
             onDismiss = { customIntervalOpen = false },
-        )
-    }
-
-    if (webDavIntervalOpen) {
-        CustomIntervalDialog(
-            input = webDavIntervalInput,
-            invalid = webDavIntervalInvalid,
-            onInputChange = { value ->
-                webDavIntervalInput = value.filter(Char::isDigit).take(3)
-                webDavIntervalInvalid = false
-            },
-            onConfirm = ::submitWebDavInterval,
-            onDismiss = { webDavIntervalOpen = false },
-            title = stringResource(R.string.settings_webdav_interval_title),
-            description = stringResource(R.string.settings_webdav_interval_desc),
-            hourLabel = stringResource(R.string.settings_webdav_interval_hours),
-            invalidMessage = stringResource(R.string.settings_webdav_interval_invalid),
         )
     }
 
