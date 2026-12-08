@@ -1,5 +1,8 @@
 package io.github.tophtab.lspstore.domain.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class TranslationProvider {
     GOOGLE,
     LIBRE_TRANSLATE,
@@ -7,6 +10,7 @@ enum class TranslationProvider {
     MICROSOFT,
 }
 
+@Serializable
 data class TranslationSettings(
     val provider: TranslationProvider = TranslationProvider.GOOGLE,
     /**
