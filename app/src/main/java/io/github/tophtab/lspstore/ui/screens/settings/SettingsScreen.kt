@@ -48,6 +48,7 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onOpenMirrors: () -> Unit,
     onOpenWebDav: () -> Unit,
+    onOpenAiSettings: () -> Unit,
     reselectTick: Int = 0,
 ) {
     val container = LocalAppContainer.current
@@ -194,6 +195,7 @@ fun SettingsScreen(
                     onImport = { backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     onOpenWebDav = onOpenWebDav,
                 )
+                AiSettingsGroup(onOpenAiSettings)
                 AdvancedSettingsGroup(onOpenMirrors, onOpenAbout)
             }
         }

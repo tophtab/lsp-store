@@ -86,6 +86,14 @@ class AppContainer(context: Context) {
     val moduleRepository: ModuleRepository =
         ModuleRepositoryImpl(context, LsposedRepoApi(httpClient, mirrorState), json)
     val installedRepository: InstalledModulesRepository = InstalledModulesRepositoryImpl(context, json)
+    val aiConfig: io.github.tophtab.lspstore.data.ai.AiConfigStore =
+        io.github.tophtab.lspstore.data.ai.AiConfigStore(context)
+    val moduleAi: io.github.tophtab.lspstore.data.ai.ModuleAiService =
+        io.github.tophtab.lspstore.data.ai.ModuleAiService(
+            context,
+            io.github.tophtab.lspstore.data.ai.AiClient(aiConfig),
+            installedRepository,
+        ) { deviceProfileProvider.profile.value }
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(context)
 
     /**
