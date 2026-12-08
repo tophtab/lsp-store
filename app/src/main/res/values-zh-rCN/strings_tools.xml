@@ -25,4 +25,7 @@
     <string name="ai_testing">测试中…</string>
     <string name="ai_test_ok">能用（%1$d ms）</string>
     <string name="ai_test_failed">测试失败</string>
+
+    <string name="settings_starry_theme">群星星空</string>
+    <string name="settings_starry_theme_desc">群星面板同款暗色：星空壁纸、星云和流星，磨砂玻璃卡片。打开后始终是暗色</string>
 </resources>
