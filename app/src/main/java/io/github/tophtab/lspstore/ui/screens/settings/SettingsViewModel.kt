@@ -21,9 +21,15 @@ import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.data.webdav.WebDavConflictChoice
+import io.github.tophtab.lspstore.data.webdav.WebDavProblem
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncOutcome
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncResult
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import java.time.LocalDate
 
 data class SettingsUiState(
@@ -49,7 +55,27 @@ data class SettingsUiState(
     /** Parsed import waiting for the user to pick merge or replace. */
     val pendingImport: LibraryBackup? = null,
     val message: String? = null,
-)
+    // WebDAV: staged connection fields next to the values actually stored.
+    val webDavServerUrl: String = "",
+    val webDavUsername: String = "",
+    val webDavPassword: String = "",
+    val webDavStoredServerUrl: String = "",
+    val webDavStoredUsername: String = "",
+    val webDavPasswordSaved: Boolean = false,
+    val webDavAutoSync: Boolean = true,
+    val webDavIntervalHours: Int = WebDavSettings.DEFAULT_INTERVAL_HOURS,
+    val webDavConfigured: Boolean = false,
+    val webDavRunning: Boolean = false,
+    val webDavLastSuccessAt: Long = 0L,
+    val webDavLastError: String = "",
+    val webDavConflict: Boolean = false,
+) {
+    /** A staged connection change must be saved before Sync now can start. */
+    val webDavDirty: Boolean
+        get() = webDavServerUrl.trim() != webDavStoredServerUrl.trim() ||
+            webDavUsername.trim() != webDavStoredUsername.trim() ||
+            webDavPassword.isNotBlank()
+}
 
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -62,6 +88,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     /** True once the user has changed a translation field, so the load cannot overwrite it. */
     private var translationEdited = false
+
+    /** True once the user has typed a WebDAV field, so the flow cannot overwrite it. */
+    private var webDavEdited = false
 
     private val _state = MutableStateFlow(
         SettingsUiState(indexCacheSize = moduleRepository.cacheSizeBytes()),
@@ -143,6 +172,34 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+        viewModelScope.launch {
+            settingsRepository.webDavSettings.collect { settings ->
+                _state.update { current ->
+                    current.copy(
+                        // A staged edit survives the flow; stored values always follow it.
+                        webDavServerUrl = if (webDavEdited) current.webDavServerUrl else settings.serverUrl,
+                        webDavUsername = if (webDavEdited) current.webDavUsername else settings.username,
+                        webDavStoredServerUrl = settings.serverUrl,
+                        webDavStoredUsername = settings.username,
+                        webDavPasswordSaved = settings.hasPassword,
+                        webDavAutoSync = settings.autoSync,
+                        webDavIntervalHours = settings.intervalHours,
+                        webDavConfigured = settings.isConfigured,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.webDavSyncState.collect { sync ->
+                _state.update {
+                    it.copy(
+                        webDavLastSuccessAt = sync.lastSuccessAt,
+                        webDavLastError = sync.lastError,
+                        webDavConflict = sync.conflictPending,
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -164,6 +221,123 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setThemeMode(mode: ThemeMode) {
         settingsWriter.save(settingsRepository.themeMode, mode, settingsRepository::setThemeMode)
     }
+
+    fun updateWebDavServerUrl(value: String) {
+        webDavEdited = true
+        _state.update { it.copy(webDavServerUrl = value) }
+    }
+
+    fun updateWebDavUsername(value: String) {
+        webDavEdited = true
+        _state.update { it.copy(webDavUsername = value) }
+    }
+
+    fun updateWebDavPassword(value: String) {
+        webDavEdited = true
+        _state.update { it.copy(webDavPassword = value) }
+    }
+
+    /**
+     * Saves the staged connection through the coordinator. The coordinator
+     * validates the URL, encrypts a new password and decides whether the
+     * endpoint identity changed, so the anchor clears only when it should.
+     */
+    fun saveWebDavConnection() {
+        val current = _state.value
+        if (current.webDavRunning) return
+        _state.update { it.copy(webDavRunning = true) }
+        viewModelScope.launch {
+            val problem = container.webDavSyncCoordinator.configure(
+                serverUrl = current.webDavServerUrl,
+                username = current.webDavUsername,
+                password = current.webDavPassword,
+            )
+            if (problem == null) {
+                webDavEdited = false
+                val configured = current.webDavServerUrl.isNotBlank() &&
+                    current.webDavUsername.isNotBlank() &&
+                    (current.webDavPassword.isNotBlank() || current.webDavPasswordSaved)
+                _state.update {
+                    it.copy(
+                        webDavRunning = false,
+                        webDavPassword = "",
+                        message = appContext.getString(R.string.settings_webdav_saved),
+                    )
+                }
+                syncWebDavSchedule(reset = true, configured = configured)
+            } else {
+                _state.update {
+                    it.copy(
+                        webDavRunning = false,
+                        message = appContext.getString(problem.messageRes()),
+                    )
+                }
+            }
+        }
+    }
+
+    fun setWebDavAutoSync(enabled: Boolean) {
+        settingsWriter.save(settingsRepository.webDavAutoSync, enabled) {
+            settingsRepository.setWebDavAutoSync(enabled)
+            syncWebDavSchedule(reset = true, autoSync = enabled)
+        }
+    }
+
+    fun setWebDavIntervalHours(hours: Int) {
+        val interval = hours.coerceIn(
+            WebDavSettings.MIN_INTERVAL_HOURS,
+            WebDavSettings.MAX_INTERVAL_HOURS,
+        )
+        settingsWriter.save(settingsRepository.webDavIntervalHours, interval) {
+            settingsRepository.setWebDavIntervalHours(interval)
+            syncWebDavSchedule(reset = true, intervalHours = interval)
+        }
+    }
+
+    /**
+     * Manual sync ignores the automatic-sync switch but still waits for a saved
+     * connection: a dirty form is not a configuration the coordinator can use.
+     */
+    fun syncWebDavNow() {
+        val current = _state.value
+        if (current.webDavRunning || !current.webDavConfigured || current.webDavDirty) return
+        _state.update { it.copy(webDavRunning = true) }
+        viewModelScope.launch {
+            val result = container.webDavSyncCoordinator.sync()
+            _state.update {
+                it.copy(
+                    webDavRunning = false,
+                    message = appContext.getString(result.messageRes()),
+                )
+            }
+        }
+    }
+
+    fun resolveWebDavConflict(choice: WebDavConflictChoice) {
+        if (_state.value.webDavRunning) return
+        _state.update { it.copy(webDavRunning = true) }
+        viewModelScope.launch {
+            val result = container.webDavSyncCoordinator.resolveConflict(choice)
+            _state.update {
+                it.copy(
+                    webDavRunning = false,
+                    message = appContext.getString(result.messageRes()),
+                )
+            }
+        }
+    }
+
+    private fun syncWebDavSchedule(
+        reset: Boolean,
+        autoSync: Boolean = _state.value.webDavAutoSync,
+        intervalHours: Int = _state.value.webDavIntervalHours,
+        configured: Boolean = _state.value.webDavConfigured,
+    ) = WebDavSyncScheduler.sync(
+        context = appContext,
+        enabled = autoSync && configured,
+        intervalHours = intervalHours,
+        reset = reset,
+    )
 
     fun setAmoled(enabled: Boolean) {
         settingsWriter.save(settingsRepository.amoled, enabled, settingsRepository::setAmoled)
@@ -413,4 +587,32 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             initializer { SettingsViewModel(container) }
         }
     }
+}
+
+/** User-facing text for one stable sync problem. */
+internal fun WebDavProblem.messageRes(): Int = when (this) {
+    WebDavProblem.INVALID_CONFIG -> R.string.settings_webdav_error_invalid_config
+    WebDavProblem.PARENT_MISSING -> R.string.settings_webdav_error_parent
+    WebDavProblem.AUTHENTICATION -> R.string.settings_webdav_error_authentication
+    WebDavProblem.CREDENTIALS -> R.string.settings_webdav_error_credentials
+    WebDavProblem.CONFLICT -> R.string.settings_webdav_error_conflict
+    WebDavProblem.QUOTA -> R.string.settings_webdav_error_quota
+    WebDavProblem.RETRYABLE -> R.string.settings_webdav_error_retryable
+    WebDavProblem.MALFORMED -> R.string.settings_webdav_error_malformed
+    WebDavProblem.UNSUPPORTED_VERSION -> R.string.settings_webdav_error_unsupported
+    WebDavProblem.TOO_LARGE -> R.string.settings_webdav_error_too_large
+    WebDavProblem.SERVER -> R.string.settings_webdav_error_server
+}
+
+/** Resolves the stored [WebDavProblem.name] of the last failure. */
+internal fun webDavErrorMessageRes(name: String): Int =
+    WebDavProblem.entries.firstOrNull { it.name == name }?.messageRes()
+        ?: R.string.settings_webdav_error_unknown
+
+internal fun WebDavSyncResult.messageRes(): Int = when (outcome) {
+    WebDavSyncOutcome.UPLOADED -> R.string.settings_webdav_uploaded
+    WebDavSyncOutcome.DOWNLOADED -> R.string.settings_webdav_downloaded
+    WebDavSyncOutcome.UNCHANGED -> R.string.settings_webdav_unchanged
+    WebDavSyncOutcome.CONFLICT -> R.string.settings_webdav_conflict_message
+    WebDavSyncOutcome.ERROR -> error?.messageRes() ?: R.string.settings_webdav_error_unknown
 }

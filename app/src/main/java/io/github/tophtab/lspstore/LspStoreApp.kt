@@ -19,6 +19,7 @@ import io.github.tophtab.lspstore.data.device.PackageIconKeyer
 import io.github.tophtab.lspstore.data.install.PackageEventReceiver
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
@@ -48,6 +49,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
         applyMirror()
         applyLauncherIcon()
         syncUpdateSchedule()
+        syncWebDavSchedule()
         syncDownloadCleanup()
         reconcilePendingInstalls()
         seedVariantStates()
@@ -187,6 +189,28 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             val weeks = container.settingsRepository.downloadRetentionWeeks.first()
             DownloadCleanupScheduler.sync(this@LspStoreApp, weeks)
             container.apkExportStore.deleteExpired()
+        }
+    }
+
+    /**
+     * Restores the periodic WebDAV sync and runs one launch pass when automatic
+     * sync is on. `reset = false` keeps the schedule WorkManager already holds,
+     * so a restart does not postpone the next run. Everything runs on
+     * [appScope], so the splash and MainActivity never wait for the network.
+     */
+    private fun syncWebDavSchedule() {
+        appScope.launch {
+            runCatching {
+                val settings = container.settingsRepository.webDavSettings.first()
+                val enabled = settings.autoSync && settings.isConfigured
+                WebDavSyncScheduler.sync(
+                    context = this@LspStoreApp,
+                    enabled = enabled,
+                    intervalHours = settings.intervalHours,
+                    reset = false,
+                )
+                if (enabled) container.webDavSyncCoordinator.sync()
+            }
         }
     }
 

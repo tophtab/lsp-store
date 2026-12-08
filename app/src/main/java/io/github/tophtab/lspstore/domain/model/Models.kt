@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore.domain.model
 import java.time.Instant
 import kotlinx.serialization.Serializable
 
+@Serializable
 enum class ThemeMode {
     SYSTEM,
     LIGHT,

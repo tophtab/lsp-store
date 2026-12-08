@@ -14,10 +14,13 @@ import kotlinx.coroutines.launch
 import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
 import io.github.tophtab.lspstore.data.backup.LibraryBackupStore
+import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.device.DeviceProfileProvider
+import io.github.tophtab.lspstore.data.device.LauncherIcon
 import io.github.tophtab.lspstore.data.install.ApkExportStore
 import io.github.tophtab.lspstore.data.install.ApkInstaller
 import io.github.tophtab.lspstore.data.install.DownloadManager
+import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.ModuleInstallCoordinator
 import io.github.tophtab.lspstore.data.install.SystemInstallSerializer
@@ -30,6 +33,7 @@ import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.remote.createProbeHttpClient
 import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
+import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
@@ -42,6 +46,10 @@ import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepositoryImpl
 import io.github.tophtab.lspstore.data.translation.TranslationRepository
 import io.github.tophtab.lspstore.data.update.UpdateNotifier
+import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
+import io.github.tophtab.lspstore.data.webdav.KtorWebDavClient
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.InstallPreparedApkUseCase
@@ -98,6 +106,40 @@ class AppContainer(context: Context) {
         location = { settingsRepository.downloadLocation.first() },
         retentionWeeks = { settingsRepository.downloadRetentionWeeks.first() },
     )
+
+    /** WebDAV keeps its own client: no JSON negotiation, caller-driven statuses. */
+    private val webDavHttpClient: HttpClient = createWebDavHttpClient()
+    private val webDavCredentialStore = AndroidWebDavCredentialStore()
+
+    /**
+     * Manual, launch, worker, configuration and conflict-resolution triggers all
+     * go through this one coordinator; its mutex serializes them.
+     */
+    val webDavSyncCoordinator: WebDavSyncCoordinator = WebDavSyncCoordinator(
+        settings = settingsRepository,
+        library = libraryRepository,
+        credentials = webDavCredentialStore,
+        clientFactory = { endpoint -> KtorWebDavClient(endpoint, webDavHttpClient) },
+        applyRestoredSettings = ::applyRestoredSettings,
+    )
+
+    /**
+     * Non-DataStore side effects of a downloaded settings payload. The
+     * preference flows already update theme, mirror and the settings screen.
+     */
+    private suspend fun applyRestoredSettings(backup: SettingsBackup) {
+        runCatching { LauncherIcon.setHidden(appContext, backup.hideLauncherIcon) }
+        UpdateScheduler.sync(
+            context = appContext,
+            enabled = backup.backgroundCheck,
+            intervalHours = backup.checkIntervalHours,
+            wifiOnly = backup.wifiOnly,
+            reset = true,
+        )
+        DownloadCleanupScheduler.sync(appContext, backup.downloadRetentionWeeks)
+        apkExportStore.deleteExpired()
+    }
+
     val downloadManager: DownloadManager = DownloadManager(context, apkExportStore)
     val installer: ApkInstaller = ApkInstaller(context, downloadManager)
     val systemInstallSerializer: SystemInstallSerializer = SystemInstallSerializer()

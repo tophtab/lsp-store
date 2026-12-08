@@ -29,10 +29,14 @@ internal fun CustomIntervalDialog(
     onInputChange: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    title: String = stringResource(R.string.settings_check_interval_custom_title),
+    description: String = stringResource(R.string.settings_check_interval_custom_desc),
+    hourLabel: String = stringResource(R.string.settings_check_interval_hours_label),
+    invalidMessage: String = stringResource(R.string.settings_check_interval_custom_invalid),
 ) {
     KomiDialog(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.settings_check_interval_custom_title),
+        title = title,
         confirmLabel = stringResource(R.string.action_save),
         onConfirm = onConfirm,
         dismissLabel = stringResource(R.string.action_cancel),
@@ -40,7 +44,7 @@ internal fun CustomIntervalDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             KomiText(
-                text = stringResource(R.string.settings_check_interval_custom_desc),
+                text = description,
                 role = KomiTextRole.Body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
@@ -48,7 +52,7 @@ internal fun CustomIntervalDialog(
             KomiTextField(
                 value = input,
                 onValueChange = onInputChange,
-                label = stringResource(R.string.settings_check_interval_hours_label),
+                label = hourLabel,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done,
@@ -57,7 +61,7 @@ internal fun CustomIntervalDialog(
             )
             if (invalid) {
                 KomiText(
-                    text = stringResource(R.string.settings_check_interval_custom_invalid),
+                    text = invalidMessage,
                     role = KomiTextRole.Body,
                     color = MaterialTheme.colorScheme.error,
                     fontSize = 13.sp,

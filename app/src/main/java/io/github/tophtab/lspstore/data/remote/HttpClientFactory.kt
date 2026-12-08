@@ -77,4 +77,21 @@ fun createProbeHttpClient(): HttpClient = HttpClient(OkHttp) {
     }
 }
 
+/**
+ * WebDAV transport: the caller decides every status code and sends its own
+ * Authorization header. This client therefore keeps `expectSuccess` off, has
+ * no JSON content negotiation and no default `Accept`, so a 404 is data ("no
+ * remote file yet") rather than an exception and no accept header confuses a
+ * WebDAV server.
+ */
+fun createWebDavHttpClient(): HttpClient = HttpClient(OkHttp) {
+    expectSuccess = false
+
+    install(HttpTimeout) {
+        connectTimeoutMillis = 15_000
+        requestTimeoutMillis = 30_000
+        socketTimeoutMillis = 30_000
+    }
+}
+
 private const val USER_AGENT = "LSPStore/0.1 (+https://modules.lsposed.org/)"

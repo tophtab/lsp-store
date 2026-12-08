@@ -1,0 +1,168 @@
+package io.github.tophtab.lspstore
+
+import io.github.tophtab.lspstore.data.backup.LibraryBackup
+import io.github.tophtab.lspstore.data.backup.LibraryBackupException
+import io.github.tophtab.lspstore.data.backup.SettingsBackup
+import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.TranslationProvider
+import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import io.github.tophtab.lspstore.domain.variant.VariantSignature
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WebDavBackupTest {
+
+    private fun sample() = WebDavBackup(
+        schemaVersion = WebDavBackup.SCHEMA_VERSION,
+        exportedAt = 1_700_000_000_000L,
+        library = LibraryBackup(
+            schemaVersion = LibraryBackup.SCHEMA_VERSION,
+            exportedAt = 1_700_000_000_000L,
+            favourites = listOf("com.example.a", "com.example.b"),
+            ignoredModules = listOf("com.example.hidden"),
+            links = mapOf("com.installed" to "com.example.a"),
+            variantStates = mapOf(
+                "com.example.a" to ModuleVariantState(
+                    status = ModuleVariantState.Status.TRUSTED,
+                    updatedAt = 42L,
+                ),
+            ),
+        ),
+        settings = SettingsBackup(
+            onboardingComplete = true,
+            rootInstall = true,
+            themeMode = ThemeMode.DARK,
+            amoled = false,
+            dynamicColor = true,
+            preferredMirror = "https://mirror.example/",
+            translation = TranslationSettings(
+                provider = TranslationProvider.DEEPL,
+                autoTranslate = true,
+                deeplKey = "deepl-key",
+                libreUrl = "https://libre.example/",
+                libreKey = "libre-key",
+                microsoftKey = "ms-key",
+                microsoftRegion = "westeurope",
+            ),
+            maxConcurrentDownloads = 4,
+            downloadRetentionWeeks = 2,
+            backgroundCheck = true,
+            checkIntervalHours = 12,
+            wifiOnly = true,
+            autoUpdateRoot = true,
+            hideLauncherIcon = true,
+        ),
+    )
+
+    @Test
+    fun `round trip keeps library settings and translation keys`() {
+        val restored = WebDavBackup.decode(WebDavBackup.encode(sample()))
+
+        assertEquals(sample(), restored)
+        assertEquals("deepl-key", restored.settings.translation.deeplKey)
+        assertEquals(listOf("com.example.a", "com.example.b"), restored.library.favourites)
+    }
+
+    @Test
+    fun `device-specific settings are absent from the document`() {
+        val text = WebDavBackup.encode(sample())
+
+        assertFalse(text.contains("downloadLocation"))
+        assertFalse(text.contains("download_location"))
+        assertFalse(text.contains("notifiedUpdateSignature"))
+        assertFalse(text.contains("webdav"))
+    }
+
+    @Test
+    fun `content hash ignores both timestamps`() {
+        val first = sample().copy(exportedAt = 1L)
+        val second = sample().copy(
+            exportedAt = 2L,
+            library = sample().library.copy(exportedAt = 99L),
+        )
+
+        assertEquals(first.contentHash(), second.contentHash())
+        assertNotEquals(
+            first.contentHash(),
+            first.copy(settings = first.settings.copy(themeMode = ThemeMode.LIGHT)).contentHash(),
+        )
+    }
+
+    @Test
+    fun `content hash ignores device-confirmation fields stripped by portable`() {
+        val withSignature = sample().copy(
+            library = sample().library.copy(
+                variantStates = mapOf(
+                    "com.example.a" to ModuleVariantState(
+                        status = ModuleVariantState.Status.TRUSTED,
+                        signature = VariantSignature(abi = "arm64-v8a"),
+                        updatedAt = 42L,
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(sample().contentHash(), withSignature.contentHash())
+    }
+
+    @Test
+    fun `nested hashes are stable and distinct`() {
+        val library = sample().library
+        val settings = sample().settings
+
+        assertEquals(WebDavBackup.libraryHash(library), WebDavBackup.libraryHash(library.copy(exportedAt = 5L)))
+        assertNotEquals(
+            WebDavBackup.libraryHash(library),
+            WebDavBackup.libraryHash(library.copy(favourites = emptyList())),
+        )
+        assertNotEquals(
+            WebDavBackup.settingsHash(settings),
+            WebDavBackup.settingsHash(settings.copy(amoled = true)),
+        )
+    }
+
+    @Test
+    fun `a document from a newer schema is rejected`() {
+        val encoded = WebDavBackup.encode(
+            sample().copy(schemaVersion = WebDavBackup.SCHEMA_VERSION + 1),
+        )
+
+        val error = assertThrows(LibraryBackupException::class.java) {
+            WebDavBackup.decode(encoded)
+        }
+        assertEquals(LibraryBackupException.Problem.UNSUPPORTED_VERSION, error.problem)
+    }
+
+    @Test
+    fun `a document without a schema version or settings is rejected`() {
+        val missingVersion = assertThrows(LibraryBackupException::class.java) {
+            WebDavBackup.decode("""{"library":{"schemaVersion":1},"settings":{}}""")
+        }
+        assertEquals(LibraryBackupException.Problem.MALFORMED, missingVersion.problem)
+
+        val missingSettings = assertThrows(LibraryBackupException::class.java) {
+            WebDavBackup.decode("""{"schemaVersion":1,"library":{"schemaVersion":1}}""")
+        }
+        assertEquals(LibraryBackupException.Problem.MALFORMED, missingSettings.problem)
+
+        val garbage = assertThrows(LibraryBackupException::class.java) {
+            WebDavBackup.decode("not a backup")
+        }
+        assertEquals(LibraryBackupException.Problem.MALFORMED, garbage.problem)
+    }
+
+    @Test
+    fun `unknown keys are ignored`() {
+        val encoded = WebDavBackup.encode(sample())
+            .replaceFirst("{", "{\n  \"futureField\": [1, 2],")
+
+        assertEquals(sample(), WebDavBackup.decode(encoded))
+        assertTrue(encoded.contains("futureField"))
+    }
+}

@@ -15,6 +15,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.LibraryRestoreMode
+import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.SkippedVersion
@@ -100,6 +101,13 @@ interface LibraryRepository {
      * the current library first.
      */
     suspend fun restore(backup: LibraryBackup, mode: LibraryRestoreMode)
+
+    /**
+     * Replaces the library only while the current content still hashes to
+     * [expectedHash]. A concurrent change returns false without writing
+     * anything. The hash check and the write share one DataStore transaction.
+     */
+    suspend fun restoreIfUnchanged(backup: LibraryBackup, expectedHash: String): Boolean
 }
 
 class LibraryRepositoryImpl(private val context: Context) : LibraryRepository {
@@ -390,6 +398,19 @@ class LibraryRepositoryImpl(private val context: Context) : LibraryRepository {
             writeBackup(prefs, target)
             prefs[Keys.PREFERRED_VARIANTS] = ""
         }
+    }
+
+    override suspend fun restoreIfUnchanged(backup: LibraryBackup, expectedHash: String): Boolean {
+        var applied = false
+        context.libraryDataStore.edit { prefs ->
+            if (WebDavBackup.libraryHash(readBackup(prefs)) != expectedHash) {
+                return@edit
+            }
+            writeBackup(prefs, backup.portable())
+            prefs[Keys.PREFERRED_VARIANTS] = ""
+            applied = true
+        }
+        return applied
     }
 
     private fun readBackup(prefs: Preferences): LibraryBackup = LibraryBackup(

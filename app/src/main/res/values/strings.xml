@@ -209,6 +209,55 @@
     <string name="backup_import_invalid">This file is not a valid LSP Store backup</string>
     <string name="backup_import_unsupported">This backup was made by a newer LSP Store version</string>
 
+    <!-- WebDAV sync -->
+    <string name="settings_webdav">WebDAV sync</string>
+    <string name="settings_webdav_connection">WebDAV connection</string>
+    <string name="settings_webdav_connection_desc">Sync the library, preferences and translation keys through your own HTTPS WebDAV server.</string>
+    <string name="settings_webdav_server">Server URL</string>
+    <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
+    <string name="settings_webdav_username">Username</string>
+    <string name="settings_webdav_password">App password</string>
+    <string name="settings_webdav_password_saved">Saved. Leave blank to keep it.</string>
+    <string name="settings_webdav_save">Save connection</string>
+    <string name="settings_webdav_saved">WebDAV connection saved</string>
+    <string name="settings_webdav_auto">Sync in the background</string>
+    <string name="settings_webdav_auto_desc">Upload or download changes on a schedule while automatic sync is on.</string>
+    <string name="settings_webdav_interval">Sync interval</string>
+    <string name="settings_webdav_interval_value">%1$d h</string>
+    <string name="settings_webdav_interval_title">Sync interval</string>
+    <string name="settings_webdav_interval_desc">Enter a whole number of hours from 1 to 168.</string>
+    <string name="settings_webdav_interval_invalid">Enter a number from 1 to 168.</string>
+    <string name="settings_webdav_interval_hours">Hours</string>
+    <string name="settings_webdav_sync_now">Sync now</string>
+    <string name="settings_webdav_sync_now_desc">Compare this device with the server and transfer the newer changes.</string>
+    <string name="settings_webdav_not_configured">Save the connection first.</string>
+    <string name="settings_webdav_save_first">Save the changed connection first.</string>
+    <string name="settings_webdav_status">Last sync</string>
+    <string name="settings_webdav_never">Never</string>
+    <string name="settings_webdav_last_success">Succeeded at %1$s</string>
+    <string name="settings_webdav_conflict">Changes conflict</string>
+    <string name="settings_webdav_conflict_desc">This device and the server both changed since the last sync. Choose which one to keep.</string>
+    <string name="settings_webdav_use_device">Use device</string>
+    <string name="settings_webdav_use_device_desc">Replace the server copy with this device\'s data.</string>
+    <string name="settings_webdav_use_cloud">Use cloud</string>
+    <string name="settings_webdav_use_cloud_desc">Replace this device\'s data with the server copy.</string>
+    <string name="settings_webdav_uploaded">Uploaded to the server</string>
+    <string name="settings_webdav_downloaded">Downloaded from the server</string>
+    <string name="settings_webdav_unchanged">Already up to date</string>
+    <string name="settings_webdav_conflict_message">Sync conflict: choose Use device or Use cloud</string>
+    <string name="settings_webdav_error_invalid_config">The server URL is not a valid HTTPS address</string>
+    <string name="settings_webdav_error_parent">The configured WebDAV folder does not exist</string>
+    <string name="settings_webdav_error_authentication">The server rejected the username or password</string>
+    <string name="settings_webdav_error_credentials">Re-enter the app password</string>
+    <string name="settings_webdav_error_conflict">The server file changed during the sync</string>
+    <string name="settings_webdav_error_quota">The server has no space left</string>
+    <string name="settings_webdav_error_retryable">The server could not be reached. Try again later.</string>
+    <string name="settings_webdav_error_malformed">The server returned an invalid backup file</string>
+    <string name="settings_webdav_error_unsupported">The server backup was made by a newer version</string>
+    <string name="settings_webdav_error_too_large">The server backup is too large</string>
+    <string name="settings_webdav_error_server">The server cannot handle the required WebDAV requests</string>
+    <string name="settings_webdav_error_unknown">The sync failed</string>
+
     <!-- Diagnostics -->
     <string name="diagnostics_app">App</string>
     <string name="diagnostics_version">Version</string>
