@@ -414,9 +414,15 @@ private fun AppNavHost(
                 SettingsScreen(
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
+                    onOpenWebDav = { navController.navigate(Routes.WEBDAV) },
                     reselectTick = if (reselectRoute == Routes.SETTINGS) reselectTick else 0,
                 )
             }
+        }
+        composable(Routes.WEBDAV) {
+            io.github.tophtab.lspstore.ui.screens.settings.WebDavSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
         }
         composable(Routes.MIRRORS) {
             MirrorPickerScreen(onBack = { navController.popBackStack() })
