@@ -1,6 +1,8 @@
 package io.github.tophtab.lspstore.ui.screens.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ThemeMode
@@ -24,6 +26,14 @@ internal fun AppearanceSettingsGroup(
 ) {
     KomiSettingsSectionHead(stringResource(R.string.settings_appearance))
     KomiSettingsGroup {
+        val starryUi = io.github.tophtab.lspstore.ui.LocalAppContainer.current.starryUi
+        val starry by starryUi.enabled.collectAsStateWithLifecycle()
+        KomiSettingsSwitchRow(
+            title = stringResource(R.string.settings_starry_theme),
+            subtitle = stringResource(R.string.settings_starry_theme_desc),
+            checked = starry,
+            onCheckedChange = starryUi::set,
+        )
         KomiSettingsRow(
             title = stringResource(R.string.settings_theme),
             trailing = {

@@ -182,7 +182,9 @@ private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
         .collectAsStateWithLifecycle(initialValue = true)
     val dynamicColor by container.settingsRepository.dynamicColor
         .collectAsStateWithLifecycle(initialValue = false)
-    val darkTheme = when (mode) {
+    val starry by container.starryUi.enabled.collectAsStateWithLifecycle(initialValue = false)
+    // The starry theme is dark on its own: while it is on, the app is dark.
+    val darkTheme = starry || when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
@@ -198,8 +200,16 @@ private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
         darkTheme = darkTheme,
         dynamicColor = dynamicColor,
         amoled = amoled,
+        starry = starry,
     ) {
-        content()
+        if (starry) {
+            Box(Modifier.fillMaxSize()) {
+                io.github.tophtab.lspstore.ui.theme.StarryBackdrop()
+                content()
+            }
+        } else {
+            content()
+        }
     }
 }
 
