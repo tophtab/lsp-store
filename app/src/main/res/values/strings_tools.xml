@@ -27,4 +27,7 @@
     <string name="ai_testing">Testing…</string>
     <string name="ai_test_ok">Works (%1$d ms)</string>
     <string name="ai_test_failed">Test failed</string>
+
+    <string name="settings_starry_theme">Starry sky</string>
+    <string name="settings_starry_theme_desc">A dark theme with the starry wallpaper, nebula and meteors, and frosted glass cards. Always dark while on.</string>
 </resources>
