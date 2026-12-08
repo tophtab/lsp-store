@@ -82,6 +82,20 @@ internal fun BackupSettingsGroup(
 }
 
 @Composable
+internal fun AiSettingsGroup(onOpenAiSettings: () -> Unit) {
+    val aiReady = io.github.tophtab.lspstore.ui.LocalAppContainer.current.aiConfig.load().ready
+    KomiSettingsSectionHead(stringResource(R.string.ai_section))
+    KomiSettingsGroup {
+        KomiSettingsRow(
+            title = stringResource(R.string.ai_title),
+            subtitle = stringResource(if (aiReady) R.string.ai_ready else R.string.ai_not_ready),
+            onClick = onOpenAiSettings,
+            last = true,
+        )
+    }
+}
+
+@Composable
 internal fun AdvancedSettingsGroup(
     onOpenMirrors: () -> Unit,
     onOpenAbout: () -> Unit,

@@ -415,9 +415,13 @@ private fun AppNavHost(
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
                     onOpenWebDav = { navController.navigate(Routes.WEBDAV) },
+                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },
                     reselectTick = if (reselectRoute == Routes.SETTINGS) reselectTick else 0,
                 )
             }
+        }
+        composable(Routes.AI_SETTINGS) {
+            io.github.tophtab.lspstore.ui.screens.diagnose.AiSettingsScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.WEBDAV) {
             io.github.tophtab.lspstore.ui.screens.settings.WebDavSettingsScreen(

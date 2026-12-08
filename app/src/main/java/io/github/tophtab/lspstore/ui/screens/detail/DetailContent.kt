@@ -251,6 +251,10 @@ internal fun DetailContent(
             StatsSection(detail = detail)
         }
 
+        detailItem(key = "ai") {
+            ModuleAiSection(detail = detail)
+        }
+
         if (notesText != null && currentRelease != null) {
             detailItem(key = "whats_new_header") {
                 SectionHeading(stringResource(R.string.detail_whats_new))

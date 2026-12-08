@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_section">AI</string>
+    <string name="ai_title">AI 设置</string>
+    <string name="ai_ready">DeepSeek 已配置：模块页可用通俗解释和适配分析</string>
+    <string name="ai_not_ready">未配置：填 DeepSeek Key 后启用通俗解释和适配分析</string>
+    <string name="ai_explain">通俗解释</string>
+    <string name="ai_explain_again">重新解释</string>
+    <string name="ai_fit">适合我的手机吗？</string>
+    <string name="ai_fit_again">重新分析</string>
+    <string name="ai_not_configured">需要先配置模型：设置 → AI。</string>
+    <string name="ai_result_fit">适合我的手机吗</string>
+    <string name="ai_result_explain">它到底是干什么的</string>
+    <string name="ai_settings_title">AI 设置</string>
+    <string name="ai_settings_desc">模块页的「通俗解释」「适合我的手机吗」用这里的大模型。默认 DeepSeek，任何兼容 OpenAI 接口的服务都能填。Key 只保存在这台设备上，只会发给你填的接口地址。</string>
+    <string name="ai_base_url">接口地址</string>
+    <string name="ai_model">模型</string>
+    <string name="ai_key_hint">API Key（留空 = 不修改）</string>
+    <string name="ai_save">保存</string>
+    <string name="ai_save_test">保存并测试</string>
+    <string name="ai_status_unconfigured">未配置</string>
+    <string name="ai_status_configured">已配置：%1$s</string>
+    <string name="ai_status_saved">已保存：%1$s</string>
+    <string name="ai_status_saved_no_key">已保存（还没有 Key）</string>
+    <string name="ai_testing">测试中…</string>
+    <string name="ai_test_ok">能用（%1$d ms）</string>
+    <string name="ai_test_failed">测试失败</string>
+</resources>
