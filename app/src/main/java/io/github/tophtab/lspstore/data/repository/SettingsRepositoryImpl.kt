@@ -1,19 +1,27 @@
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.DownloadRetention
+import io.github.tophtab.lspstore.data.backup.SettingsBackup
+import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.WebDavSettings
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
@@ -59,6 +67,21 @@ interface SettingsRepository {
     /** Notification dedup state: update set already announced. Not user-facing. */
     val notifiedUpdateSignature: Flow<String>
 
+    /** WebDAV connection and schedule, as the settings screen shows it. */
+    val webDavSettings: Flow<WebDavSettings>
+
+    /** Whether background sync is on; manual sync ignores it. */
+    val webDavAutoSync: Flow<Boolean>
+
+    /** Hours between background syncs, clamped to the WebDAV interval bounds. */
+    val webDavIntervalHours: Flow<Int>
+
+    /** Sync anchor, baseline, last outcome and pending conflict. */
+    val webDavSyncState: Flow<WebDavSyncState>
+
+    /** Encrypted app password; blank until the user saved one. */
+    val webDavEncryptedPassword: Flow<String>
+
     suspend fun setRootInstall(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setAmoled(enabled: Boolean)
@@ -75,6 +98,40 @@ interface SettingsRepository {
     suspend fun setHideLauncherIcon(hidden: Boolean)
     suspend fun setDownloadLocation(treeUri: String)
     suspend fun setNotifiedUpdateSignature(signature: String)
+
+    /**
+     * Stores the connection fields. A null [encryptedPassword] keeps the
+     * existing ciphertext, so re-saving without retyping the password does not
+     * erase it. [configLocalHash] is persisted only when
+     * [configFingerprint] differs from the stored endpoint identity, and then
+     * the baseline, conflict and status are cleared together.
+     */
+    suspend fun saveWebDavConfig(
+        serverUrl: String,
+        username: String,
+        encryptedPassword: String?,
+        configFingerprint: String,
+        configLocalHash: String,
+    )
+
+    suspend fun setWebDavAutoSync(enabled: Boolean)
+    suspend fun setWebDavIntervalHours(hours: Int)
+
+    /** Writes only the runtime bookkeeping keys; the configuration stays put. */
+    suspend fun setWebDavSyncState(state: WebDavSyncState)
+
+    /** Whole settings payload for a WebDAV sync. */
+    suspend fun backupSnapshot(): SettingsBackup
+
+    /** Replaces every synchronized setting; Use cloud is the only caller. */
+    suspend fun restoreBackup(backup: SettingsBackup)
+
+    /**
+     * Replaces the synchronized settings only while the current content still
+     * hashes to [expectedHash]. A concurrent change returns false without
+     * writing anything.
+     */
+    suspend fun restoreBackupIfUnchanged(backup: SettingsBackup, expectedHash: String): Boolean
 }
 
 class SettingsRepositoryImpl(private val context: Context) : SettingsRepository {
@@ -102,6 +159,18 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         val HIDE_LAUNCHER_ICON = booleanPreferencesKey("hide_launcher_icon")
         val DOWNLOAD_LOCATION = stringPreferencesKey("download_location")
         val NOTIFIED_UPDATE_SIGNATURE = stringPreferencesKey("notified_update_signature")
+
+        val WEBDAV_SERVER_URL = stringPreferencesKey("webdav_server_url")
+        val WEBDAV_USERNAME = stringPreferencesKey("webdav_username")
+        val WEBDAV_ENCRYPTED_PASSWORD = stringPreferencesKey("webdav_encrypted_password")
+        val WEBDAV_AUTO_SYNC = booleanPreferencesKey("webdav_auto_sync")
+        val WEBDAV_INTERVAL_HOURS = intPreferencesKey("webdav_interval_hours")
+        val WEBDAV_CONFIG_FINGERPRINT = stringPreferencesKey("webdav_config_fingerprint")
+        val WEBDAV_CONFIG_LOCAL_HASH = stringPreferencesKey("webdav_config_local_hash")
+        val WEBDAV_BASELINE_HASH = stringPreferencesKey("webdav_baseline_hash")
+        val WEBDAV_LAST_SUCCESS_AT = longPreferencesKey("webdav_last_success_at")
+        val WEBDAV_LAST_ERROR = stringPreferencesKey("webdav_last_error")
+        val WEBDAV_CONFLICT_PENDING = booleanPreferencesKey("webdav_conflict_pending")
     }
 
     override val rootInstall: Flow<Boolean> = context.settingsDataStore.data
@@ -155,19 +224,29 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
     override val notifiedUpdateSignature: Flow<String> = context.settingsDataStore.data
         .map { it[Keys.NOTIFIED_UPDATE_SIGNATURE] ?: "" }
 
-    override val translationSettings: Flow<TranslationSettings> = context.settingsDataStore.data.map { prefs ->
-        TranslationSettings(
-            provider = TranslationProvider.entries
-                .firstOrNull { it.name == prefs[Keys.TRANSLATION_PROVIDER] }
-                ?: TranslationProvider.GOOGLE,
-            autoTranslate = prefs[Keys.TRANSLATION_AUTO] ?: false,
-            deeplKey = prefs[Keys.DEEPL_KEY] ?: "",
-            libreUrl = prefs[Keys.LIBRE_URL] ?: "",
-            libreKey = prefs[Keys.LIBRE_KEY] ?: "",
-            microsoftKey = prefs[Keys.MICROSOFT_KEY] ?: "",
-            microsoftRegion = prefs[Keys.MICROSOFT_REGION] ?: "",
+    override val webDavSettings: Flow<WebDavSettings> = context.settingsDataStore.data.map { prefs ->
+        WebDavSettings(
+            serverUrl = prefs[Keys.WEBDAV_SERVER_URL].orEmpty(),
+            username = prefs[Keys.WEBDAV_USERNAME].orEmpty(),
+            hasPassword = prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD].orEmpty().isNotBlank(),
+            autoSync = prefs[Keys.WEBDAV_AUTO_SYNC] ?: true,
+            intervalHours = webDavInterval(prefs),
         )
     }
+
+    override val webDavAutoSync: Flow<Boolean> = context.settingsDataStore.data
+        .map { it[Keys.WEBDAV_AUTO_SYNC] ?: true }
+
+    override val webDavIntervalHours: Flow<Int> = context.settingsDataStore.data
+        .map(::webDavInterval)
+
+    override val webDavSyncState: Flow<WebDavSyncState> = context.settingsDataStore.data
+        .map(::readWebDavSyncState)
+
+    override val webDavEncryptedPassword: Flow<String> = context.settingsDataStore.data
+        .map { it[Keys.WEBDAV_ENCRYPTED_PASSWORD].orEmpty() }
+
+    override val translationSettings: Flow<TranslationSettings> = context.settingsDataStore.data.map(::readTranslation)
 
     override suspend fun setRootInstall(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.ROOT_INSTALL] = enabled }
@@ -246,5 +325,164 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
 
     override suspend fun setNotifiedUpdateSignature(signature: String) {
         context.settingsDataStore.edit { it[Keys.NOTIFIED_UPDATE_SIGNATURE] = signature }
+    }
+
+    override suspend fun saveWebDavConfig(
+        serverUrl: String,
+        username: String,
+        encryptedPassword: String?,
+        configFingerprint: String,
+        configLocalHash: String,
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.WEBDAV_SERVER_URL] = serverUrl
+            prefs[Keys.WEBDAV_USERNAME] = username
+            if (encryptedPassword != null) {
+                prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD] = encryptedPassword
+            }
+            val previous = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty()
+            prefs[Keys.WEBDAV_CONFIG_FINGERPRINT] = configFingerprint
+            // A password-only edit keeps the fingerprint, so the anchor and the
+            // baseline survive it. A different endpoint starts from scratch.
+            if (previous != configFingerprint) {
+                prefs[Keys.WEBDAV_CONFIG_LOCAL_HASH] = configLocalHash
+                prefs[Keys.WEBDAV_BASELINE_HASH] = ""
+                prefs[Keys.WEBDAV_CONFLICT_PENDING] = false
+                prefs[Keys.WEBDAV_LAST_ERROR] = ""
+                prefs[Keys.WEBDAV_LAST_SUCCESS_AT] = 0L
+            }
+        }
+    }
+
+    override suspend fun setWebDavAutoSync(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.WEBDAV_AUTO_SYNC] = enabled }
+    }
+
+    override suspend fun setWebDavIntervalHours(hours: Int) {
+        context.settingsDataStore.edit {
+            it[Keys.WEBDAV_INTERVAL_HOURS] = hours.coerceIn(
+                WebDavSettings.MIN_INTERVAL_HOURS,
+                WebDavSettings.MAX_INTERVAL_HOURS,
+            )
+        }
+    }
+
+    override suspend fun setWebDavSyncState(state: WebDavSyncState) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.WEBDAV_BASELINE_HASH] = state.baselineHash
+            prefs[Keys.WEBDAV_LAST_SUCCESS_AT] = state.lastSuccessAt
+            prefs[Keys.WEBDAV_LAST_ERROR] = state.lastError
+            prefs[Keys.WEBDAV_CONFLICT_PENDING] = state.conflictPending
+        }
+    }
+
+    override suspend fun backupSnapshot(): SettingsBackup =
+        readSettingsBackup(context.settingsDataStore.data.first())
+
+    override suspend fun restoreBackup(backup: SettingsBackup) {
+        context.settingsDataStore.edit { writeSettingsBackup(it, backup) }
+    }
+
+    override suspend fun restoreBackupIfUnchanged(
+        backup: SettingsBackup,
+        expectedHash: String,
+    ): Boolean {
+        var applied = false
+        context.settingsDataStore.edit { prefs ->
+            if (WebDavBackup.settingsHash(readSettingsBackup(prefs)) != expectedHash) {
+                return@edit
+            }
+            writeSettingsBackup(prefs, backup)
+            applied = true
+        }
+        return applied
+    }
+
+    private fun webDavInterval(prefs: Preferences): Int =
+        (prefs[Keys.WEBDAV_INTERVAL_HOURS] ?: WebDavSettings.DEFAULT_INTERVAL_HOURS)
+            .coerceIn(WebDavSettings.MIN_INTERVAL_HOURS, WebDavSettings.MAX_INTERVAL_HOURS)
+
+    private fun readWebDavSyncState(prefs: Preferences): WebDavSyncState = WebDavSyncState(
+        configFingerprint = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty(),
+        configLocalHash = prefs[Keys.WEBDAV_CONFIG_LOCAL_HASH].orEmpty(),
+        baselineHash = prefs[Keys.WEBDAV_BASELINE_HASH].orEmpty(),
+        lastSuccessAt = prefs[Keys.WEBDAV_LAST_SUCCESS_AT] ?: 0L,
+        lastError = prefs[Keys.WEBDAV_LAST_ERROR].orEmpty(),
+        conflictPending = prefs[Keys.WEBDAV_CONFLICT_PENDING] ?: false,
+    )
+
+    private fun readTranslation(prefs: Preferences): TranslationSettings = TranslationSettings(
+        provider = TranslationProvider.entries
+            .firstOrNull { it.name == prefs[Keys.TRANSLATION_PROVIDER] }
+            ?: TranslationProvider.GOOGLE,
+        autoTranslate = prefs[Keys.TRANSLATION_AUTO] ?: false,
+        deeplKey = prefs[Keys.DEEPL_KEY] ?: "",
+        libreUrl = prefs[Keys.LIBRE_URL] ?: "",
+        libreKey = prefs[Keys.LIBRE_KEY] ?: "",
+        microsoftKey = prefs[Keys.MICROSOFT_KEY] ?: "",
+        microsoftRegion = prefs[Keys.MICROSOFT_REGION] ?: "",
+    )
+
+    /**
+     * Reads one settings payload with every value normalized the same way the
+     * repository flows normalize it, so the guarded hash and the value written
+     * on a download describe the same state.
+     */
+    private fun readSettingsBackup(prefs: Preferences): SettingsBackup {
+        val rootInstall = prefs[Keys.ROOT_INSTALL] ?: false
+        return SettingsBackup(
+            onboardingComplete = prefs[Keys.ONBOARDING_DONE] ?: false,
+            rootInstall = rootInstall,
+            themeMode = ThemeMode.entries
+                .firstOrNull { it.name == prefs[Keys.THEME_MODE] }
+                ?: ThemeMode.SYSTEM,
+            amoled = prefs[Keys.AMOLED] ?: true,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            preferredMirror = prefs[Keys.PREFERRED_MIRROR].orEmpty(),
+            translation = readTranslation(prefs),
+            maxConcurrentDownloads = (prefs[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT)
+                .coerceIn(1, DownloadSlots.MAX_LIMIT),
+            downloadRetentionWeeks = DownloadRetention.normalize(
+                prefs[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS,
+            ),
+            backgroundCheck = prefs[Keys.BACKGROUND_CHECK] ?: false,
+            checkIntervalHours = (prefs[Keys.CHECK_INTERVAL_HOURS] ?: UpdateScheduler.DEFAULT_INTERVAL_HOURS)
+                .coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS),
+            wifiOnly = prefs[Keys.WIFI_ONLY] ?: false,
+            // The silent update switch is meaningless without root.
+            autoUpdateRoot = rootInstall && (prefs[Keys.AUTO_UPDATE_ROOT] ?: false),
+            hideLauncherIcon = prefs[Keys.HIDE_LAUNCHER_ICON] ?: false,
+        )
+    }
+
+    /**
+     * Writes exactly the synchronized settings and leaves excluded keys alone:
+     * the download location and its grant, the notification signature and every
+     * `webdav_*` preference stay on this device.
+     */
+    private fun writeSettingsBackup(prefs: MutablePreferences, backup: SettingsBackup) {
+        val rootInstall = backup.rootInstall
+        prefs[Keys.ONBOARDING_DONE] = backup.onboardingComplete
+        prefs[Keys.ROOT_INSTALL] = rootInstall
+        prefs[Keys.THEME_MODE] = backup.themeMode.name
+        prefs[Keys.AMOLED] = backup.amoled
+        prefs[Keys.DYNAMIC_COLOR] = backup.dynamicColor
+        prefs[Keys.PREFERRED_MIRROR] = backup.preferredMirror
+        prefs[Keys.TRANSLATION_PROVIDER] = backup.translation.provider.name
+        prefs[Keys.TRANSLATION_AUTO] = backup.translation.autoTranslate
+        prefs[Keys.DEEPL_KEY] = backup.translation.deeplKey.trim()
+        prefs[Keys.LIBRE_URL] = backup.translation.libreUrl.trim()
+        prefs[Keys.LIBRE_KEY] = backup.translation.libreKey.trim()
+        prefs[Keys.MICROSOFT_KEY] = backup.translation.microsoftKey.trim()
+        prefs[Keys.MICROSOFT_REGION] = backup.translation.microsoftRegion.trim()
+        prefs[Keys.MAX_CONCURRENT_DOWNLOADS] =
+            backup.maxConcurrentDownloads.coerceIn(1, DownloadSlots.MAX_LIMIT)
+        prefs[Keys.DOWNLOAD_RETENTION_WEEKS] = DownloadRetention.normalize(backup.downloadRetentionWeeks)
+        prefs[Keys.BACKGROUND_CHECK] = backup.backgroundCheck
+        prefs[Keys.CHECK_INTERVAL_HOURS] =
+            backup.checkIntervalHours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
+        prefs[Keys.WIFI_ONLY] = backup.wifiOnly
+        prefs[Keys.AUTO_UPDATE_ROOT] = rootInstall && backup.autoUpdateRoot
+        prefs[Keys.HIDE_LAUNCHER_ICON] = backup.hideLauncherIcon
     }
 }
