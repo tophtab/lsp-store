@@ -251,8 +251,11 @@ internal fun DetailContent(
             StatsSection(detail = detail)
         }
 
-        detailItem(key = "ai") {
-            ModuleAiSection(detail = detail)
+        // No model configured means no AI buttons, not an empty AI block.
+        if (container.moduleAi.configured) {
+            detailItem(key = "ai") {
+                ModuleAiSection(detail = detail)
+            }
         }
 
         if (notesText != null && currentRelease != null) {

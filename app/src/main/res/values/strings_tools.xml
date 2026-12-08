@@ -10,7 +10,6 @@
     <string name="ai_explain_again">Explain again</string>
     <string name="ai_fit">Does my phone need this?</string>
     <string name="ai_fit_again">Analyze again</string>
-    <string name="ai_not_configured">Configure a model first: Settings → AI.</string>
     <string name="ai_result_fit">Does my phone need this</string>
     <string name="ai_result_explain">What it actually does</string>
     <string name="ai_settings_title">AI settings</string>

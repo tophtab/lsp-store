@@ -81,15 +81,6 @@ internal fun ModuleAiSection(detail: ModuleDetail) {
                 enabled = !analyze.loading,
             )
         }
-        if (!ai.configured) {
-            KomiText(
-                text = stringResource(R.string.ai_not_configured),
-                role = KomiTextRole.Body,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
         AiResult(analyze, title = stringResource(R.string.ai_result_fit), verdict = true)
         AiResult(explain, title = stringResource(R.string.ai_result_explain), verdict = false)
     }

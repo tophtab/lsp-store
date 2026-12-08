@@ -8,7 +8,6 @@
     <string name="ai_explain_again">重新解释</string>
     <string name="ai_fit">适合我的手机吗？</string>
     <string name="ai_fit_again">重新分析</string>
-    <string name="ai_not_configured">需要先配置模型：设置 → AI。</string>
     <string name="ai_result_fit">适合我的手机吗</string>
     <string name="ai_result_explain">它到底是干什么的</string>
     <string name="ai_settings_title">AI 设置</string>
