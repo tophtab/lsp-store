@@ -306,6 +306,8 @@
         <item quantity="other">모듈 업데이트 %1$d개가 있습니다</item>
     </plurals>
     <string name="updates_auto_title">자동 업데이트 완료</string>
+    <string name="updates_auto_failed_title">자동 업데이트 실패</string>
+    <string name="updates_auto_root_unavailable">루트를 사용할 수 없습니다. 다음 예약 확인에서 다시 시도합니다.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="other">모듈 %1$d개 업데이트됨</item>
@@ -313,8 +315,12 @@
     <string name="updates_auto_channel_name">자동 업데이트 결과</string>
     <string name="updates_auto_channel_desc">루트 자동 업데이트의 무음 요약</string>
     <string name="settings_updates_section">업데이트</string>
-    <string name="settings_background_check">백그라운드에서 확인</string>
-    <string name="settings_background_check_desc">일정에 따라 모듈 저장소를 가져와 새 버전을 알립니다.</string>
+    <string name="settings_update_mode">백그라운드 업데이트</string>
+    <string name="settings_update_mode_off">끔</string>
+    <string name="settings_update_mode_notify">알림만</string>
+    <string name="settings_update_mode_auto">자동 설치</string>
+    <string name="settings_update_mode_desc">설정한 주기로 업데이트를 확인하고 알림만 보내거나 루트를 통해 자동으로 설치합니다.</string>
+    <string name="settings_update_mode_needs_autostart">백그라운드 업데이트에는 자동 시작 권한이 필요합니다. 시스템 설정에서 허용하지 않으면 앱을 닫은 뒤 확인이 실행되지 않습니다.</string>
     <string name="settings_check_interval">확인 간격</string>
     <string name="settings_interval_days">%1$d 일</string>
     <string name="settings_check_interval_desc">간격을 길게 눌러 사용자 지정 시간을 설정합니다.</string>
@@ -325,10 +331,8 @@
     <string name="settings_check_interval_hours_label">시간</string>
     <string name="settings_wifi_only">Wi-Fi 전용</string>
     <string name="settings_wifi_only_desc">종량제가 아닌 네트워크에서만 백그라운드 확인을 실행합니다.</string>
-    <string name="settings_auto_update">업데이트 자동 설치</string>
-    <string name="settings_auto_update_desc">백그라운드 확인 후 루트를 통해 업데이트를 자동으로 설치합니다.</string>
     <string name="settings_auto_update_needs_root">먼저 "자동 설치"를 켜세요.</string>
-    <string name="settings_notifications_needed">알림이 꺼져 있습니다: 백그라운드 확인이 업데이트를 알릴 수 없습니다.</string>
+    <string name="settings_notifications_needed">알림이 꺼져 있습니다: 업데이트 알림과 자동 업데이트 결과를 표시할 수 없습니다.</string>
     <string name="installed_batch_processed">일괄 업데이트 요청 처리 완료</string>
     <string name="detail_downgrade">%1$s 버전으로 다운그레이드</string>
     <string name="detail_latest_unavailable">최신 버전의 파일을 일시적으로 사용할 수 없습니다</string>

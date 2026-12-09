@@ -29,6 +29,7 @@ import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import java.time.LocalDate
 
@@ -41,10 +42,9 @@ data class SettingsUiState(
     val translation: TranslationSettings = TranslationSettings(),
     val maxConcurrentDownloads: Int = DownloadSlots.DEFAULT_LIMIT,
     val downloadRetentionWeeks: Int = DownloadRetention.DEFAULT_WEEKS,
-    val backgroundCheck: Boolean = false,
+    val updateMode: UpdateMode = UpdateMode.OFF,
     val checkIntervalHours: Int = UpdateScheduler.DEFAULT_INTERVAL_HOURS,
     val wifiOnly: Boolean = false,
-    val autoUpdateRoot: Boolean = false,
     val hideLauncherIcon: Boolean = false,
     /** Document tree URI of the chosen download folder; blank means default. */
     val downloadLocation: String = "",
@@ -128,8 +128,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
         viewModelScope.launch {
-            settingsRepository.backgroundCheck.collect { enabled ->
-                _state.update { it.copy(backgroundCheck = enabled) }
+            settingsRepository.updateMode.collect { mode ->
+                _state.update { it.copy(updateMode = mode) }
             }
         }
         viewModelScope.launch {
@@ -145,11 +145,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             settingsRepository.wifiOnly.collect { enabled ->
                 _state.update { it.copy(wifiOnly = enabled) }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.autoUpdateRoot.collect { enabled ->
-                _state.update { it.copy(autoUpdateRoot = enabled) }
             }
         }
         viewModelScope.launch {
@@ -372,17 +367,43 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                     return@save
                 }
             }
+            // Losing root cannot keep silent auto-install on. The mode is read
+            // before the write, so the flow emission that maps the new root flag
+            // cannot hide the stored auto flag; the periodic cycle stays
+            // registered either way.
+            val previousMode = if (enabled) null else settingsRepository.updateMode.first()
             settingsRepository.setRootInstall(enabled)
-            // A disabled root switch cannot keep silent auto-updates on: the
-            // switch below would stay checked while the root path is unreachable.
-            if (!enabled) settingsRepository.setAutoUpdateRoot(false)
+            if (previousMode == UpdateMode.AUTO_ROOT) {
+                settingsRepository.setUpdateMode(UpdateMode.NOTIFY)
+            }
         }
     }
 
-    fun setBackgroundCheck(enabled: Boolean) {
-        settingsWriter.save(settingsRepository.backgroundCheck, enabled) {
-            settingsRepository.setBackgroundCheck(enabled)
-            syncBackgroundCheck(enabled = enabled)
+    fun setUpdateMode(mode: UpdateMode) {
+        val current = _state.value.updateMode
+        if (mode == current) return
+        settingsWriter.save(settingsRepository.updateMode, mode) {
+            if (mode == UpdateMode.AUTO_ROOT && !_state.value.rootInstall) {
+                _state.update {
+                    it.copy(message = appContext.getString(R.string.settings_auto_update_needs_root))
+                }
+                return@save
+            }
+            settingsRepository.setUpdateMode(mode)
+            // Leaving off starts the cycle and entering off cancels it.
+            // Switching between the two enabled modes only changes what the
+            // worker does, so the running cycle keeps its next run.
+            if (current == UpdateMode.OFF || mode == UpdateMode.OFF) {
+                syncUpdateSchedule(mode = mode)
+            }
+            // MIUI/HyperOS refuses the periodic job when autostart is off, so
+            // the switch would look enabled while nothing runs once the app is
+            // closed. Other ROMs always report enabled here.
+            if (mode != UpdateMode.OFF && !container.autostartStatus.isEnabled()) {
+                _state.update {
+                    it.copy(message = appContext.getString(R.string.settings_update_mode_needs_autostart))
+                }
+            }
         }
     }
 
@@ -390,45 +411,35 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         val interval = hours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
         settingsWriter.save(settingsRepository.checkIntervalHours, interval) {
             settingsRepository.setCheckIntervalHours(interval)
-            if (_state.value.backgroundCheck) syncBackgroundCheck(intervalHours = interval)
+            val mode = _state.value.updateMode
+            if (mode != UpdateMode.OFF) syncUpdateSchedule(mode = mode, intervalHours = interval)
         }
     }
 
     fun setWifiOnly(enabled: Boolean) {
         settingsWriter.save(settingsRepository.wifiOnly, enabled) {
             settingsRepository.setWifiOnly(enabled)
-            if (_state.value.backgroundCheck) syncBackgroundCheck(wifiOnly = enabled)
+            val mode = _state.value.updateMode
+            if (mode != UpdateMode.OFF) syncUpdateSchedule(mode = mode, wifiOnly = enabled)
         }
     }
 
     /**
-     * Applies the background-check settings to the scheduler. A setter passes
+     * Applies the background-update settings to the scheduler. A setter passes
      * the value it has just written, because [_state] only catches up once the
      * repository flow emits it.
      */
-    private fun syncBackgroundCheck(
-        enabled: Boolean = true,
+    private fun syncUpdateSchedule(
+        mode: UpdateMode,
         intervalHours: Int = _state.value.checkIntervalHours,
         wifiOnly: Boolean = _state.value.wifiOnly,
     ) = UpdateScheduler.sync(
         context = appContext,
-        enabled = enabled,
+        mode = mode,
         intervalHours = intervalHours,
         wifiOnly = wifiOnly,
         reset = true,
     )
-
-    fun setAutoUpdateRoot(enabled: Boolean) {
-        settingsWriter.save(settingsRepository.autoUpdateRoot, enabled) {
-            if (enabled && !_state.value.rootInstall) {
-                _state.update {
-                    it.copy(message = appContext.getString(R.string.settings_auto_update_needs_root))
-                }
-                return@save
-            }
-            settingsRepository.setAutoUpdateRoot(enabled)
-        }
-    }
 
     /**
      * Hides or restores the desktop entry. The setting is persisted only after

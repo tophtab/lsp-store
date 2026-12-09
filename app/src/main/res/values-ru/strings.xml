@@ -330,6 +330,8 @@
         <item quantity="other">Доступно %1$d обновлений модулей</item>
     </plurals>
     <string name="updates_auto_title">Автообновление завершено</string>
+    <string name="updates_auto_failed_title">Не удалось обновить автоматически</string>
+    <string name="updates_auto_root_unavailable">Root недоступен. Повторная попытка — при следующей плановой проверке.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">Обновлён %1$d модуль</item>
@@ -340,8 +342,12 @@
     <string name="updates_auto_channel_name">Результаты автообновления</string>
     <string name="updates_auto_channel_desc">Тихие сводки автоматических обновлений через root</string>
     <string name="settings_updates_section">Обновления</string>
-    <string name="settings_background_check">Проверять в фоне</string>
-    <string name="settings_background_check_desc">Загружает репозиторий модулей и сообщает о новых версиях по расписанию.</string>
+    <string name="settings_update_mode">Фоновые обновления</string>
+    <string name="settings_update_mode_off">Выкл.</string>
+    <string name="settings_update_mode_notify">Только уведомлять</string>
+    <string name="settings_update_mode_auto">Автоустановка</string>
+    <string name="settings_update_mode_desc">Проверяет обновления по расписанию и уведомляет или тихо устанавливает их через root.</string>
+    <string name="settings_update_mode_needs_autostart">Для фоновых обновлений нужен автозапуск: разрешите его в настройках системы, иначе проверка не будет запускаться после закрытия приложения.</string>
     <string name="settings_check_interval">Интервал проверки</string>
     <string name="settings_interval_days">%1$d д</string>
     <string name="settings_check_interval_desc">Удерживайте интервал, чтобы задать часы вручную.</string>
@@ -352,10 +358,8 @@
     <string name="settings_check_interval_hours_label">Часы</string>
     <string name="settings_wifi_only">Только Wi-Fi</string>
     <string name="settings_wifi_only_desc">Запускать фоновую проверку только в сетях без лимита трафика.</string>
-    <string name="settings_auto_update">Устанавливать обновления автоматически</string>
-    <string name="settings_auto_update_desc">Тихо устанавливает обновления через root после фоновой проверки.</string>
     <string name="settings_auto_update_needs_root">Сначала включите «Тихую установку».</string>
-    <string name="settings_notifications_needed">Уведомления отключены: фоновая проверка не сможет сообщать об обновлениях.</string>
+    <string name="settings_notifications_needed">Уведомления отключены: оповещения об обновлениях и результаты автообновления не будут показаны.</string>
     <string name="installed_batch_processed">Запросы пакетного обновления обработаны</string>
     <string name="detail_downgrade">Установить более старую версию %1$s</string>
     <string name="detail_latest_unavailable">Файлы последней версии временно недоступны</string>

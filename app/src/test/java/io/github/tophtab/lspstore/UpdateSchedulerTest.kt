@@ -1,15 +1,25 @@
 package io.github.tophtab.lspstore
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 
 /**
  * Custom background-check intervals are whole hours inside the same 1..168
  * range the settings repository clamps to, and the presets stay inside it.
  */
 class UpdateSchedulerTest {
+
+    @Test
+    fun bothEnabledModesShareOneScheduleAndOffCancelsIt() {
+        assertFalse(UpdateScheduler.shouldSchedule(UpdateMode.OFF))
+        assertTrue(UpdateScheduler.shouldSchedule(UpdateMode.NOTIFY))
+        assertTrue(UpdateScheduler.shouldSchedule(UpdateMode.AUTO_ROOT))
+    }
 
     @Test
     fun customIntervalsAcceptWholeHoursInRange() {

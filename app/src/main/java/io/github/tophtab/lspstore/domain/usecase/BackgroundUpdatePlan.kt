@@ -8,6 +8,35 @@ import io.github.tophtab.lspstore.domain.model.UpdateInfo
  */
 object BackgroundUpdatePlan {
 
+    /** What the worker does with one cycle's outcome. */
+    enum class WorkAction {
+        SUCCESS,
+        RETRY,
+        FAILURE,
+
+        /** Root stayed unavailable through every attempt; report it, then fail. */
+        NOTIFY_ROOT_UNAVAILABLE_AND_FAIL,
+    }
+
+    /**
+     * Maps one cycle to the worker's next step. [maxAttempts] counts the retries
+     * after the first run, matching `runAttemptCount` from WorkManager.
+     */
+    fun workAction(
+        outcome: BackgroundUpdateOutcome,
+        runAttemptCount: Int,
+        maxAttempts: Int,
+    ): WorkAction = when (outcome) {
+        BackgroundUpdateOutcome.Done -> WorkAction.SUCCESS
+        else -> if (runAttemptCount < maxAttempts) {
+            WorkAction.RETRY
+        } else if (outcome == BackgroundUpdateOutcome.RootUnavailable) {
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL
+        } else {
+            WorkAction.FAILURE
+        }
+    }
+
     /** Stable identity of an update set, for notification dedup. Order-independent. */
     fun notificationSignature(updates: List<UpdateInfo>): String =
         // Many modules reuse their versionCode; the release tag distinguishes

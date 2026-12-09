@@ -5,6 +5,7 @@ import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -120,4 +121,11 @@ data class SettingsBackup(
     val wifiOnly: Boolean = false,
     val autoUpdateRoot: Boolean = false,
     val hideLauncherIcon: Boolean = false,
-)
+) {
+    /**
+     * The document keeps the two legacy booleans so older builds still read it;
+     * this is the only interpretation of the pair. Not serialized.
+     */
+    val updateMode: UpdateMode
+        get() = UpdateMode.fromStored(rootInstall, backgroundCheck, autoUpdateRoot)
+}

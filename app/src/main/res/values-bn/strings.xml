@@ -314,6 +314,8 @@
         <item quantity="other">%1$dটি মডিউল আপডেট পাওয়া গেছে</item>
     </plurals>
     <string name="updates_auto_title">স্বয়ংক্রিয় আপডেট সম্পন্ন</string>
+    <string name="updates_auto_failed_title">স্বয়ংক্রিয় আপডেট ব্যর্থ</string>
+    <string name="updates_auto_root_unavailable">রুট পাওয়া যাচ্ছে না। পরবর্তী নির্ধারিত চেকে আবার চেষ্টা করা হবে।</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$dটি মডিউল আপডেট হয়েছে</item>
@@ -322,8 +324,12 @@
     <string name="updates_auto_channel_name">স্বয়ংক্রিয় আপডেটের ফলাফল</string>
     <string name="updates_auto_channel_desc">রুট স্বয়ংক্রিয় আপডেটের নীরব সারাংশ</string>
     <string name="settings_updates_section">আপডেট</string>
-    <string name="settings_background_check">ব্যাকগ্রাউন্ডে চেক করুন</string>
-    <string name="settings_background_check_desc">নির্দিষ্ট সময়সূচিতে মডিউল রিপোজিটরি আনুন এবং নতুন সংস্করণ জানান।</string>
+    <string name="settings_update_mode">ব্যাকগ্রাউন্ড আপডেট</string>
+    <string name="settings_update_mode_off">বন্ধ</string>
+    <string name="settings_update_mode_notify">শুধু বিজ্ঞপ্তি</string>
+    <string name="settings_update_mode_auto">স্বয়ংক্রিয় ইনস্টল</string>
+    <string name="settings_update_mode_desc">নির্দিষ্ট সময়সূচিতে আপডেট দেখুন; শুধু জানান, অথবা রুটের মাধ্যমে নীরবে ইনস্টল করুন।</string>
+    <string name="settings_update_mode_needs_autostart">ব্যাকগ্রাউন্ড আপডেটের জন্য অটোস্টার্ট প্রয়োজন: সিস্টেম সেটিংসে অনুমতি দিন, নইলে অ্যাপ বন্ধ থাকলে চেক চলবে না।</string>
     <string name="settings_check_interval">চেকের বিরতি</string>
     <string name="settings_interval_days">%1$d দিন</string>
     <string name="settings_check_interval_desc">কাস্টম ঘণ্টা সেট করতে ব্যবধানে দীর্ঘক্ষণ চাপুন।</string>
@@ -334,10 +340,8 @@
     <string name="settings_check_interval_hours_label">ঘণ্টা</string>
     <string name="settings_wifi_only">শুধু Wi-Fi</string>
     <string name="settings_wifi_only_desc">শুধুমাত্র আনমিটারড নেটওয়ার্কে ব্যাকগ্রাউন্ড চেক চালান।</string>
-    <string name="settings_auto_update">আপডেট স্বয়ংক্রিয়ভাবে ইনস্টল করুন</string>
-    <string name="settings_auto_update_desc">ব্যাকগ্রাউন্ড চেকের পরে রুটের মাধ্যমে নীরবে আপডেট ইনস্টল করে।</string>
     <string name="settings_auto_update_needs_root">প্রথমে "নীরব ইনস্টল" চালু করুন।</string>
-    <string name="settings_notifications_needed">বিজ্ঞপ্তি বন্ধ আছে: ব্যাকগ্রাউন্ড চেক আপডেট জানাতে পারবে না।</string>
+    <string name="settings_notifications_needed">বিজ্ঞপ্তি বন্ধ আছে: আপডেট সতর্কতা এবং স্বয়ংক্রিয় আপডেটের ফলাফল দেখানো যাবে না।</string>
     <string name="installed_batch_processed">একসাথে আপডেটের অনুরোধ প্রক্রিয়া করা হয়েছে</string>
     <string name="detail_downgrade">পুরোনো সংস্করণ %1$s ইনস্টল করুন</string>
     <string name="detail_latest_unavailable">সর্বশেষ সংস্করণের ফাইল সাময়িকভাবে অনুপলব্ধ</string>

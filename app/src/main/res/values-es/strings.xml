@@ -322,6 +322,8 @@
         <item quantity="other">%1$d actualizaciones de módulos disponibles</item>
     </plurals>
     <string name="updates_auto_title">Actualización automática finalizada</string>
+    <string name="updates_auto_failed_title">Error en la actualización automática</string>
+    <string name="updates_auto_root_unavailable">Root no está disponible. Se reintentará en la próxima comprobación programada.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d módulo actualizado</item>
@@ -331,8 +333,12 @@
     <string name="updates_auto_channel_name">Resultados de actualización automática</string>
     <string name="updates_auto_channel_desc">Resúmenes silenciosos de las actualizaciones automáticas con root</string>
     <string name="settings_updates_section">Actualizaciones</string>
-    <string name="settings_background_check">Comprobar en segundo plano</string>
-    <string name="settings_background_check_desc">Obtén el repositorio de módulos y avisa de nuevas versiones de forma periódica.</string>
+    <string name="settings_update_mode">Actualizaciones en segundo plano</string>
+    <string name="settings_update_mode_off">Desactivado</string>
+    <string name="settings_update_mode_notify">Solo notificar</string>
+    <string name="settings_update_mode_auto">Instalación automática</string>
+    <string name="settings_update_mode_desc">Comprueba actualizaciones según un calendario; avisa o instala en silencio mediante root.</string>
+    <string name="settings_update_mode_needs_autostart">Las actualizaciones en segundo plano necesitan el inicio automático: actívalo en los ajustes del sistema o las comprobaciones se detendrán al cerrar la aplicación.</string>
     <string name="settings_check_interval">Intervalo de comprobación</string>
     <string name="settings_interval_days">%1$d d</string>
     <string name="settings_check_interval_desc">Mantén pulsado el intervalo para definir horas personalizadas.</string>
@@ -343,10 +349,8 @@
     <string name="settings_check_interval_hours_label">Horas</string>
     <string name="settings_wifi_only">Solo Wi-Fi</string>
     <string name="settings_wifi_only_desc">Ejecuta la comprobación en segundo plano solo en redes no medidas.</string>
-    <string name="settings_auto_update">Instalar actualizaciones automáticamente</string>
-    <string name="settings_auto_update_desc">Instala actualizaciones silenciosamente mediante root tras una comprobación en segundo plano.</string>
     <string name="settings_auto_update_needs_root">Activa antes "Instalación silenciosa".</string>
-    <string name="settings_notifications_needed">Las notificaciones están desactivadas: la comprobación en segundo plano no puede avisar de actualizaciones.</string>
+    <string name="settings_notifications_needed">Las notificaciones están desactivadas: no se pueden mostrar los avisos de actualización ni los resultados automáticos.</string>
     <string name="installed_batch_processed">Solicitudes de actualización por lotes procesadas</string>
     <string name="detail_downgrade">Instalar versión anterior %1$s</string>
     <string name="detail_latest_unavailable">Los recursos de la última versión no están disponibles temporalmente</string>

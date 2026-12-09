@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.SnackbarMessageEffect
 import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
@@ -179,14 +180,13 @@ fun SettingsScreen(
                 RootSettingsGroup(state, viewModel::setRootInstall)
                 UpdateSettingsGroup(
                     state = state,
-                    onBackgroundCheckChange = { checked ->
-                        if (checked) requestNotificationPermission()
-                        viewModel.setBackgroundCheck(checked)
+                    onModeChange = { mode ->
+                        if (mode != UpdateMode.OFF) requestNotificationPermission()
+                        viewModel.setUpdateMode(mode)
                     },
                     onIntervalChange = viewModel::setCheckIntervalHours,
                     onCustomInterval = ::openCustomInterval,
                     onWifiOnlyChange = viewModel::setWifiOnly,
-                    onAutoUpdateChange = viewModel::setAutoUpdateRoot,
                 )
                 StorageSettingsGroup(state, viewModel::clearDownloadedApks, viewModel::clearIndexCache)
                 BackupSettingsGroup(

@@ -175,7 +175,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
         appScope.launch {
             UpdateScheduler.sync(
                 context = this@LspStoreApp,
-                enabled = container.settingsRepository.backgroundCheck.first(),
+                mode = container.settingsRepository.updateMode.first(),
                 intervalHours = container.settingsRepository.checkIntervalHours.first(),
                 wifiOnly = container.settingsRepository.wifiOnly.first(),
                 reset = false,

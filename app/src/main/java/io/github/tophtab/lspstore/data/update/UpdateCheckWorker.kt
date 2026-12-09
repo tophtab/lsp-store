@@ -5,7 +5,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlin.coroutines.cancellation.CancellationException
 import io.github.tophtab.lspstore.LspStoreApp
-import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateOutcome
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan.WorkAction
 
 /**
  * Runs one [io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck] on
@@ -21,13 +22,17 @@ class UpdateCheckWorker(
 
     override suspend fun doWork(): Result = try {
         val container = (applicationContext as LspStoreApp).container
-        when (container.backgroundUpdateCheck.run()) {
+        val outcome = container.backgroundUpdateCheck.run()
+        when (BackgroundUpdatePlan.workAction(outcome, runAttemptCount, MAX_ATTEMPTS)) {
+            WorkAction.SUCCESS -> Result.success()
             // The index or the installed scan could not be refreshed (offline,
             // mirror down): retry with backoff instead of reporting success.
-            BackgroundUpdateOutcome.Retry ->
-                if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
-
-            BackgroundUpdateOutcome.Done -> Result.success()
+            WorkAction.RETRY -> Result.retry()
+            WorkAction.FAILURE -> Result.failure()
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL -> {
+                container.updateNotifier.notifyAutoUpdateRootUnavailable()
+                Result.failure()
+            }
         }
     } catch (cancellation: CancellationException) {
         throw cancellation

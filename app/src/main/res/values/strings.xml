@@ -406,6 +406,8 @@
         <item quantity="other">%1$d module updates available</item>
     </plurals>
     <string name="updates_auto_title">Auto-update finished</string>
+    <string name="updates_auto_failed_title">Auto-update failed</string>
+    <string name="updates_auto_root_unavailable">Root is unavailable. The update will be retried on the next scheduled check.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d module updated</item>
@@ -414,8 +416,12 @@
     <string name="updates_auto_channel_name">Auto-update results</string>
     <string name="updates_auto_channel_desc">Silent summaries of automatic root updates</string>
     <string name="settings_updates_section">Updates</string>
-    <string name="settings_background_check">Check in the background</string>
-    <string name="settings_background_check_desc">Fetch the module repository and report new versions on a schedule.</string>
+    <string name="settings_update_mode">Background updates</string>
+    <string name="settings_update_mode_off">Off</string>
+    <string name="settings_update_mode_notify">Notify only</string>
+    <string name="settings_update_mode_auto">Auto install</string>
+    <string name="settings_update_mode_desc">Check for updates on a schedule; notify, or install silently through root.</string>
+    <string name="settings_update_mode_needs_autostart">Background updates need autostart: allow it in system settings, or checks stop when the app is closed.</string>
     <string name="settings_check_interval">Check interval</string>
     <string name="settings_interval_days">%1$d d</string>
     <string name="settings_check_interval_desc">Long-press the interval to set custom hours.</string>
@@ -426,10 +432,8 @@
     <string name="settings_check_interval_hours_label">Hours</string>
     <string name="settings_wifi_only">Wi-Fi only</string>
     <string name="settings_wifi_only_desc">Run the background check on unmetered networks only.</string>
-    <string name="settings_auto_update">Install updates automatically</string>
-    <string name="settings_auto_update_desc">Installs updates silently through root after a background check.</string>
     <string name="settings_auto_update_needs_root">Turn on Silent install first.</string>
-    <string name="settings_notifications_needed">Notifications are off: background checks cannot report updates.</string>
+    <string name="settings_notifications_needed">Notifications are off: update alerts and auto-update results cannot be shown.</string>
     <string name="installed_batch_processed">Batch update requests processed</string>
     <string name="detail_downgrade">Downgrade to %1$s</string>
     <string name="detail_latest_unavailable">Latest version resources are temporarily unavailable</string>

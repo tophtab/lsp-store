@@ -343,6 +343,8 @@
         <item quantity="other">有 %1$d 个模块更新可用</item>
     </plurals>
     <string name="updates_auto_title">自动更新完成</string>
+    <string name="updates_auto_failed_title">自动更新失败</string>
+    <string name="updates_auto_root_unavailable">Root 不可用，将在下次计划检查时重试。</string>
     <string name="updates_auto_text">%1$s，%2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="other">已更新 %1$d 个模块</item>
@@ -350,8 +352,12 @@
     <string name="updates_auto_channel_name">自动更新结果</string>
     <string name="updates_auto_channel_desc">Root 自动更新的静默汇总</string>
     <string name="settings_updates_section">更新</string>
-    <string name="settings_background_check">后台检查</string>
-    <string name="settings_background_check_desc">按计划获取模块仓库并提示新版本。</string>
+    <string name="settings_update_mode">后台更新</string>
+    <string name="settings_update_mode_off">关闭</string>
+    <string name="settings_update_mode_notify">仅通知</string>
+    <string name="settings_update_mode_auto">自动安装</string>
+    <string name="settings_update_mode_desc">按设定周期检查更新；仅通知，或通过 Root 静默安装。</string>
+    <string name="settings_update_mode_needs_autostart">后台更新需要自启动权限：请在系统设置中允许自启动，否则 App 关闭后检查不会运行。</string>
     <string name="settings_check_interval">检查间隔</string>
     <string name="settings_interval_days">%1$d 天</string>
     <string name="settings_check_interval_desc">长按间隔可自定义小时数。</string>
@@ -362,10 +368,8 @@
     <string name="settings_check_interval_hours_label">小时</string>
     <string name="settings_wifi_only">仅 Wi-Fi</string>
     <string name="settings_wifi_only_desc">仅在非计费网络上运行后台检查。</string>
-    <string name="settings_auto_update">自动安装更新</string>
-    <string name="settings_auto_update_desc">后台检查后通过 Root 静默安装更新。</string>
     <string name="settings_auto_update_needs_root">请先开启“静默安装”。</string>
-    <string name="settings_notifications_needed">通知已关闭：后台检查无法提示更新。</string>
+    <string name="settings_notifications_needed">通知已关闭：更新提醒和自动更新结果都无法显示。</string>
     <string name="installed_batch_processed">批量更新请求已处理</string>
     <string name="detail_downgrade">降级安装 %1$s</string>
     <string name="detail_latest_unavailable">最新版本资源暂不可用</string>

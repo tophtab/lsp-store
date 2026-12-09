@@ -86,6 +86,7 @@ class AppContainer(context: Context) {
     val moduleRepository: ModuleRepository =
         ModuleRepositoryImpl(context, LsposedRepoApi(httpClient, mirrorState), json)
     val installedRepository: InstalledModulesRepository = InstalledModulesRepositoryImpl(context, json)
+    val autostartStatus = io.github.tophtab.lspstore.data.device.AutostartStatus(context)
     val aiConfig: io.github.tophtab.lspstore.data.ai.AiConfigStore =
         io.github.tophtab.lspstore.data.ai.AiConfigStore(context)
     val moduleAi: io.github.tophtab.lspstore.data.ai.ModuleAiService =
@@ -141,7 +142,7 @@ class AppContainer(context: Context) {
         runCatching { LauncherIcon.setHidden(appContext, backup.hideLauncherIcon) }
         UpdateScheduler.sync(
             context = appContext,
-            enabled = backup.backgroundCheck,
+            mode = backup.updateMode,
             intervalHours = backup.checkIntervalHours,
             wifiOnly = backup.wifiOnly,
             reset = true,

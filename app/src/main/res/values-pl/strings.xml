@@ -330,6 +330,8 @@
         <item quantity="other">Dostępnych %1$d aktualizacji modułów</item>
     </plurals>
     <string name="updates_auto_title">Automatyczna aktualizacja zakończona</string>
+    <string name="updates_auto_failed_title">Automatyczna aktualizacja nie powiodła się</string>
+    <string name="updates_auto_root_unavailable">Root jest niedostępny. Ponowna próba przy następnym zaplanowanym sprawdzaniu.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">Zaktualizowano %1$d moduł</item>
@@ -340,8 +342,12 @@
     <string name="updates_auto_channel_name">Wyniki automatycznych aktualizacji</string>
     <string name="updates_auto_channel_desc">Ciche podsumowania automatycznych aktualizacji przez root</string>
     <string name="settings_updates_section">Aktualizacje</string>
-    <string name="settings_background_check">Sprawdzaj w tle</string>
-    <string name="settings_background_check_desc">Pobieraj repozytorium modułów i zgłaszaj nowe wersje według harmonogramu.</string>
+    <string name="settings_update_mode">Aktualizacje w tle</string>
+    <string name="settings_update_mode_off">Wyłączone</string>
+    <string name="settings_update_mode_notify">Tylko powiadamiaj</string>
+    <string name="settings_update_mode_auto">Instalacja automatyczna</string>
+    <string name="settings_update_mode_desc">Sprawdza aktualizacje według harmonogramu; powiadamia lub instaluje cicho przez root.</string>
+    <string name="settings_update_mode_needs_autostart">Aktualizacje w tle wymagają autostartu: zezwól na niego w ustawieniach systemowych, inaczej sprawdzanie nie będzie uruchamiane po zamknięciu aplikacji.</string>
     <string name="settings_check_interval">Interwał sprawdzania</string>
     <string name="settings_interval_days">%1$d d</string>
     <string name="settings_check_interval_desc">Przytrzymaj interwał, aby ustawić własne godziny.</string>
@@ -352,10 +358,8 @@
     <string name="settings_check_interval_hours_label">Godziny</string>
     <string name="settings_wifi_only">Tylko Wi-Fi</string>
     <string name="settings_wifi_only_desc">Uruchamiaj sprawdzanie w tle tylko w sieciach bez limitu danych.</string>
-    <string name="settings_auto_update">Instaluj aktualizacje automatycznie</string>
-    <string name="settings_auto_update_desc">Instaluje aktualizacje cicho przez root po sprawdzeniu w tle.</string>
     <string name="settings_auto_update_needs_root">Najpierw włącz „Cichą instalację”.</string>
-    <string name="settings_notifications_needed">Powiadomienia są wyłączone: sprawdzanie w tle nie może zgłaszać aktualizacji.</string>
+    <string name="settings_notifications_needed">Powiadomienia są wyłączone: nie można pokazać alertów o aktualizacjach ani wyników automatycznych aktualizacji.</string>
     <string name="installed_batch_processed">Przetworzono żądania aktualizacji zbiorczej</string>
     <string name="detail_downgrade">Zainstaluj starszą wersję %1$s</string>
     <string name="detail_latest_unavailable">Pliki najnowszej wersji są tymczasowo niedostępne</string>
