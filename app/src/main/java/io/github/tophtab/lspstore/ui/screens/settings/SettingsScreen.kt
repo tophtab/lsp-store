@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore.ui.screens.settings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -17,14 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,9 +37,8 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.ui.LocalAppContainer
-import io.github.tophtab.lspstore.ui.components.SnackbarMessageEffect
+import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
-import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -55,7 +51,6 @@ fun SettingsScreen(
     val container = LocalAppContainer.current
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
     val scrollState = rememberScrollState()
     var translationExpanded by rememberSaveable { mutableStateOf(false) }
     var hideIconConfirm by rememberSaveable { mutableStateOf(false) }
@@ -63,7 +58,6 @@ fun SettingsScreen(
     var customIntervalInput by rememberSaveable { mutableStateOf("") }
     var customIntervalInvalid by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     // Resolved in composition: LocalContext.getString would keep a stale value
     // across a configuration change (LocalContextGetResourceValueCall).
     val notificationsNeeded = stringResource(R.string.settings_notifications_needed)
@@ -75,7 +69,7 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (!granted) {
-            scope.launch { snackbarHostState.showSnackbar(notificationsNeeded) }
+            Toast.makeText(context, notificationsNeeded, Toast.LENGTH_SHORT).show()
         }
     }
     fun requestNotificationPermission() {
@@ -117,9 +111,8 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri -> if (uri != null) viewModel.setDownloadLocation(uri) }
 
-    SnackbarMessageEffect(
+    ToastMessageEffect(
         message = state.message,
-        hostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
     )
 
@@ -130,7 +123,6 @@ fun SettingsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = rootContentWindowInsets(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         // The scroll container spans the whole page so a drag in the empty
         // margin either side of the 640dp column still scrolls; only the

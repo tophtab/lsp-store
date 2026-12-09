@@ -16,8 +16,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -36,7 +34,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.PullToRefreshBox
-import io.github.tophtab.lspstore.ui.components.SnackbarMessageEffect
+import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.components.UninstallConfirmDialog
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
@@ -49,7 +47,6 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
         factory = ModuleDetailViewModel.factory(container, packageName),
     )
     val state by viewModel.pageState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
     val uriHandler = LocalUriHandler.current
     var menuOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -77,9 +74,8 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
             listOf(detail.releases, detail.betaReleases, detail.snapshotReleases)
                 .any { releases -> releases.any { !it.descriptionHtml.isNullOrBlank() } }
     } == true
-    SnackbarMessageEffect(
+    ToastMessageEffect(
         message = state.message,
-        hostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
     )
 
@@ -163,7 +159,6 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         val detail = state.detail
         when {
