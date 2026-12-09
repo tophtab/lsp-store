@@ -19,12 +19,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,7 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.formatByteSize
 import io.github.tophtab.lspstore.ui.LocalAppContainer
-import io.github.tophtab.lspstore.ui.components.SnackbarMessageEffect
+import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -59,11 +56,9 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
     val viewModel: DiagnosticsViewModel = viewModel(factory = DiagnosticsViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    val snackbarHostState = remember { SnackbarHostState() }
 
-    SnackbarMessageEffect(
+    ToastMessageEffect(
         message = state.message,
-        hostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
     )
 
@@ -76,7 +71,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                 backContentDescription = stringResource(R.string.action_back),
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             Column(

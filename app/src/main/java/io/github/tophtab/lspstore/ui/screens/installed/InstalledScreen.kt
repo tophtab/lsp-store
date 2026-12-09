@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.ui.LocalAppContainer
-import io.github.tophtab.lspstore.ui.components.SnackbarMessageEffect
+import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.components.UninstallConfirmDialog
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
@@ -66,20 +64,17 @@ fun InstalledScreen(
     val viewModel: InstalledViewModel = viewModel(factory = InstalledViewModel.factory(container))
     val state by viewModel.pageState.collectAsStateWithLifecycle()
     val progressFor = remember(viewModel) { viewModel::rowState }
-    val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
 
-    SnackbarMessageEffect(
+    ToastMessageEffect(
         message = state.message,
-        hostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
-        // Batch summaries carry one line per failed module; the short
-        // duration is not enough to read that.
+        // Batch summaries carry one line per failed module; use the longest native duration.
         duration = if (state.message?.contains('\n') == true) {
-            SnackbarDuration.Long
+            Toast.LENGTH_LONG
         } else {
-            SnackbarDuration.Short
+            Toast.LENGTH_SHORT
         },
     )
 
@@ -216,7 +211,6 @@ fun InstalledScreen(
                 )
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         KomiConstrainedContent(
             modifier = Modifier
