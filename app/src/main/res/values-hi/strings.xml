@@ -314,6 +314,8 @@
         <item quantity="other">%1$d मॉड्यूल अपडेट उपलब्ध हैं</item>
     </plurals>
     <string name="updates_auto_title">स्वचालित अपडेट पूरा हुआ</string>
+    <string name="updates_auto_failed_title">स्वचालित अपडेट विफल</string>
+    <string name="updates_auto_root_unavailable">रूट उपलब्ध नहीं है। अगली निर्धारित जाँच पर फिर प्रयास होगा।</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d मॉड्यूल अपडेट हुआ</item>
@@ -322,8 +324,12 @@
     <string name="updates_auto_channel_name">स्वचालित अपडेट परिणाम</string>
     <string name="updates_auto_channel_desc">Root स्वचालित अपडेट के मौन सारांश</string>
     <string name="settings_updates_section">अपडेट</string>
-    <string name="settings_background_check">बैकग्राउंड में जाँचें</string>
-    <string name="settings_background_check_desc">निर्धारित समय पर मॉड्यूल रिपॉज़िटरी लाएँ और नए संस्करणों की सूचना दें।</string>
+    <string name="settings_update_mode">बैकग्राउंड अपडेट</string>
+    <string name="settings_update_mode_off">बंद</string>
+    <string name="settings_update_mode_notify">केवल सूचना</string>
+    <string name="settings_update_mode_auto">स्वचालित इंस्टॉल</string>
+    <string name="settings_update_mode_desc">निर्धारित समय पर अपडेट जाँचें; केवल सूचना दें या रूट के माध्यम से चुपचाप इंस्टॉल करें।</string>
+    <string name="settings_update_mode_needs_autostart">बैकग्राउंड अपडेट के लिए ऑटोस्टार्ट आवश्यक है: सिस्टम सेटिंग्स में अनुमति दें, वरना ऐप बंद होने पर जाँच नहीं चलेगी।</string>
     <string name="settings_check_interval">जाँच अंतराल</string>
     <string name="settings_interval_days">%1$d दिन</string>
     <string name="settings_check_interval_desc">कस्टम घंटे सेट करने के लिए अंतराल को देर तक दबाएँ.</string>
@@ -334,10 +340,8 @@
     <string name="settings_check_interval_hours_label">घंटे</string>
     <string name="settings_wifi_only">केवल Wi-Fi</string>
     <string name="settings_wifi_only_desc">बैकग्राउंड जाँच केवल अनमीटर्ड नेटवर्क पर चलाएँ।</string>
-    <string name="settings_auto_update">अपडेट स्वचालित रूप से इंस्टॉल करें</string>
-    <string name="settings_auto_update_desc">बैकग्राउंड जाँच के बाद रूट के माध्यम से अपडेट चुपचाप इंस्टॉल करता है।</string>
     <string name="settings_auto_update_needs_root">पहले "साइलेंट इंस्टाल" चालू करें।</string>
-    <string name="settings_notifications_needed">सूचनाएँ बंद हैं: बैकग्राउंड जाँच अपडेट की सूचना नहीं दे सकती।</string>
+    <string name="settings_notifications_needed">सूचनाएँ बंद हैं: अपडेट सूचनाएँ और स्वचालित अपडेट परिणाम दिखाए नहीं जा सकते।</string>
     <string name="installed_batch_processed">सामूहिक अपडेट अनुरोध संसाधित किए गए</string>
     <string name="detail_downgrade">पुराना संस्करण %1$s इंस्टॉल करें</string>
     <string name="detail_latest_unavailable">नवीनतम संस्करण की फ़ाइलें अस्थायी रूप से उपलब्ध नहीं हैं</string>

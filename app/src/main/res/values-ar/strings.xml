@@ -346,6 +346,8 @@
         <item quantity="other">تتوفر تحديثات لـ %1$d وحدة</item>
     </plurals>
     <string name="updates_auto_title">اكتمل التحديث التلقائي</string>
+    <string name="updates_auto_failed_title">فشل التحديث التلقائي</string>
+    <string name="updates_auto_root_unavailable">الجذر غير متاح. ستتم إعادة المحاولة في الفحص المجدول التالي.</string>
     <string name="updates_auto_text">%1$s، %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="zero">تم تحديث %1$d وحدات</item>
@@ -358,8 +360,12 @@
     <string name="updates_auto_channel_name">نتائج التحديث التلقائي</string>
     <string name="updates_auto_channel_desc">ملخصات صامتة للتحديثات التلقائية عبر root</string>
     <string name="settings_updates_section">التحديثات</string>
-    <string name="settings_background_check">الفحص في الخلفية</string>
-    <string name="settings_background_check_desc">اجلب مستودع الوحدات وأبلغ عن الإصدارات الجديدة وفق جدول.</string>
+    <string name="settings_update_mode">تحديثات الخلفية</string>
+    <string name="settings_update_mode_off">إيقاف</string>
+    <string name="settings_update_mode_notify">إشعار فقط</string>
+    <string name="settings_update_mode_auto">تثبيت تلقائي</string>
+    <string name="settings_update_mode_desc">افحص التحديثات وفق جدول؛ أبلغ فقط أو ثبّت بصمت عبر الجذر.</string>
+    <string name="settings_update_mode_needs_autostart">تحديثات الخلفية تتطلب التشغيل التلقائي: اسمح به في إعدادات النظام، وإلا لن يعمل الفحص بعد إغلاق التطبيق.</string>
     <string name="settings_check_interval">فاصل الفحص</string>
     <string name="settings_interval_days">%1$d ي</string>
     <string name="settings_check_interval_desc">اضغط مطولاً على الفاصل لتعيين ساعات مخصصة.</string>
@@ -370,10 +376,8 @@
     <string name="settings_check_interval_hours_label">ساعات</string>
     <string name="settings_wifi_only">Wi-Fi فقط</string>
     <string name="settings_wifi_only_desc">شغّل الفحص في الخلفية على الشبكات غير المقننة فقط.</string>
-    <string name="settings_auto_update">تثبيت التحديثات تلقائيًا</string>
-    <string name="settings_auto_update_desc">يثبّت التحديثات بصمت عبر الجذر بعد الفحص في الخلفية.</string>
     <string name="settings_auto_update_needs_root">شغّل "تثبيت صامت" أولًا.</string>
-    <string name="settings_notifications_needed">الإشعارات متوقفة: لا يمكن للفحص في الخلفية الإبلاغ عن التحديثات.</string>
+    <string name="settings_notifications_needed">الإشعارات متوقفة: لا يمكن عرض تنبيهات التحديث ولا نتائج التحديث التلقائي.</string>
     <string name="installed_batch_processed">تمت معالجة طلبات التحديث الجماعي</string>
     <string name="detail_downgrade">تثبيت الإصدار الأقدم %1$s</string>
     <string name="detail_latest_unavailable">ملفات أحدث إصدار غير متاحة مؤقتًا</string>

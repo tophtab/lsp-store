@@ -14,6 +14,7 @@ import io.github.tophtab.lspstore.data.update.UpdateNotifier
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 
@@ -24,6 +25,13 @@ sealed interface BackgroundUpdateOutcome {
 
     /** The cycle finished; notifications and installs were handled inside. */
     data object Done : BackgroundUpdateOutcome
+
+    /**
+     * Automatic install is selected but root is unreachable right now. Nothing
+     * was downloaded or announced; the worker retries and reports the failure
+     * once its attempts run out.
+     */
+    data object RootUnavailable : BackgroundUpdateOutcome
 }
 
 /**
@@ -90,11 +98,15 @@ class BackgroundUpdateCheck(
             return BackgroundUpdateOutcome.Done
         }
 
-        val auto = settingsRepository.autoUpdateRoot.first() &&
-            settingsRepository.rootInstall.first() &&
-            installer.isRootAvailable()
-
-        if (auto) {
+        val mode = settingsRepository.updateMode.first()
+        if (mode == UpdateMode.OFF) {
+            // A worker enqueued before the user switched off still runs once.
+            return BackgroundUpdateOutcome.Done
+        }
+        if (mode == UpdateMode.AUTO_ROOT) {
+            // No silent path without root: fail this attempt instead of
+            // falling back to a plain notification or an interactive install.
+            if (!installer.isRootAvailable()) return BackgroundUpdateOutcome.RootUnavailable
             return autoUpdate(updates, pending.keys, preReleases, variantStates)
         }
         return notify(updates)
