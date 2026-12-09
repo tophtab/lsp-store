@@ -74,6 +74,23 @@ class UpdateNotifier(private val context: Context) {
         )
     }
 
+    /**
+     * Reports that automatic installation could not run because root is
+     * unreachable. Silent like the summary: nothing was installed.
+     */
+    fun notifyAutoUpdateRootUnavailable(): Boolean {
+        if (!canPost()) return false
+        ensureChannels()
+        return post(
+            build(
+                title = context.getString(R.string.updates_auto_failed_title),
+                text = context.getString(R.string.updates_auto_root_unavailable),
+                channelId = AUTO_UPDATE_CHANNEL_ID,
+                silent = true,
+            ),
+        )
+    }
+
     private fun build(
         title: String,
         text: String,

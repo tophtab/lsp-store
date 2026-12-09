@@ -21,6 +21,7 @@ import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -40,8 +41,8 @@ interface SettingsRepository {
     /** Weeks to keep exported APKs: 0, 1, 2, 4, or DownloadRetention.FOREVER. */
     val downloadRetentionWeeks: Flow<Int>
 
-    /** Periodic background check; off until the user turns it on. */
-    val backgroundCheck: Flow<Boolean>
+    /** Background update behaviour: off, notify only, or silent root install. */
+    val updateMode: Flow<UpdateMode>
 
     /**
      * Hours between background checks: one of UpdateScheduler.INTERVAL_OPTIONS
@@ -51,9 +52,6 @@ interface SettingsRepository {
 
     /** Require an unmetered network for the background check. */
     val wifiOnly: Flow<Boolean>
-
-    /** Silent root install of updates found by the background check. */
-    val autoUpdateRoot: Flow<Boolean>
 
     /** Remove the launcher entry; off until the user turns it on. */
     val hideLauncherIcon: Flow<Boolean>
@@ -91,10 +89,9 @@ interface SettingsRepository {
     suspend fun setPreferredMirror(host: String)
     suspend fun setMaxConcurrentDownloads(count: Int)
     suspend fun setDownloadRetentionWeeks(weeks: Int)
-    suspend fun setBackgroundCheck(enabled: Boolean)
+    suspend fun setUpdateMode(mode: UpdateMode)
     suspend fun setCheckIntervalHours(hours: Int)
     suspend fun setWifiOnly(enabled: Boolean)
-    suspend fun setAutoUpdateRoot(enabled: Boolean)
     suspend fun setHideLauncherIcon(hidden: Boolean)
     suspend fun setDownloadLocation(treeUri: String)
     suspend fun setNotifiedUpdateSignature(signature: String)
@@ -197,8 +194,8 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
                 .coerceIn(1, DownloadSlots.MAX_LIMIT)
         }
 
-    override val backgroundCheck: Flow<Boolean> = context.settingsDataStore.data
-        .map { it[Keys.BACKGROUND_CHECK] ?: false }
+    override val updateMode: Flow<UpdateMode> = context.settingsDataStore.data
+        .map(::readUpdateMode)
 
     override val downloadRetentionWeeks: Flow<Int> = context.settingsDataStore.data
         .map { DownloadRetention.normalize(it[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS) }
@@ -211,9 +208,6 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
 
     override val wifiOnly: Flow<Boolean> = context.settingsDataStore.data
         .map { it[Keys.WIFI_ONLY] ?: false }
-
-    override val autoUpdateRoot: Flow<Boolean> = context.settingsDataStore.data
-        .map { it[Keys.AUTO_UPDATE_ROOT] ?: false }
 
     override val hideLauncherIcon: Flow<Boolean> = context.settingsDataStore.data
         .map { it[Keys.HIDE_LAUNCHER_ICON] ?: false }
@@ -290,8 +284,13 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         }
     }
 
-    override suspend fun setBackgroundCheck(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.BACKGROUND_CHECK] = enabled }
+    override suspend fun setUpdateMode(mode: UpdateMode) {
+        // Both legacy keys are written together so a stored pair always maps
+        // back to exactly this mode.
+        context.settingsDataStore.edit {
+            it[Keys.BACKGROUND_CHECK] = mode.backgroundCheck
+            it[Keys.AUTO_UPDATE_ROOT] = mode.autoUpdateRoot
+        }
     }
 
     override suspend fun setDownloadRetentionWeeks(weeks: Int) {
@@ -309,10 +308,6 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
 
     override suspend fun setWifiOnly(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.WIFI_ONLY] = enabled }
-    }
-
-    override suspend fun setAutoUpdateRoot(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.AUTO_UPDATE_ROOT] = enabled }
     }
 
     override suspend fun setHideLauncherIcon(hidden: Boolean) {
@@ -398,6 +393,12 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         return applied
     }
 
+    private fun readUpdateMode(prefs: Preferences): UpdateMode = UpdateMode.fromStored(
+        rootInstall = prefs[Keys.ROOT_INSTALL] ?: false,
+        backgroundCheck = prefs[Keys.BACKGROUND_CHECK] ?: false,
+        autoUpdateRoot = prefs[Keys.AUTO_UPDATE_ROOT] ?: false,
+    )
+
     private fun webDavInterval(prefs: Preferences): Int =
         (prefs[Keys.WEBDAV_INTERVAL_HOURS] ?: WebDavSettings.DEFAULT_INTERVAL_HOURS)
             .coerceIn(WebDavSettings.MIN_INTERVAL_HOURS, WebDavSettings.MAX_INTERVAL_HOURS)
@@ -430,6 +431,9 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
      */
     private fun readSettingsBackup(prefs: Preferences): SettingsBackup {
         val rootInstall = prefs[Keys.ROOT_INSTALL] ?: false
+        // The document keeps the two legacy booleans, but they are written from
+        // the one mode, so an old "auto install, check off" pair is repaired.
+        val updateMode = readUpdateMode(prefs)
         return SettingsBackup(
             onboardingComplete = prefs[Keys.ONBOARDING_DONE] ?: false,
             rootInstall = rootInstall,
@@ -445,12 +449,11 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             downloadRetentionWeeks = DownloadRetention.normalize(
                 prefs[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS,
             ),
-            backgroundCheck = prefs[Keys.BACKGROUND_CHECK] ?: false,
+            backgroundCheck = updateMode.backgroundCheck,
             checkIntervalHours = (prefs[Keys.CHECK_INTERVAL_HOURS] ?: UpdateScheduler.DEFAULT_INTERVAL_HOURS)
                 .coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS),
             wifiOnly = prefs[Keys.WIFI_ONLY] ?: false,
-            // The silent update switch is meaningless without root.
-            autoUpdateRoot = rootInstall && (prefs[Keys.AUTO_UPDATE_ROOT] ?: false),
+            autoUpdateRoot = updateMode.autoUpdateRoot,
             hideLauncherIcon = prefs[Keys.HIDE_LAUNCHER_ICON] ?: false,
         )
     }
@@ -462,6 +465,7 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
      */
     private fun writeSettingsBackup(prefs: MutablePreferences, backup: SettingsBackup) {
         val rootInstall = backup.rootInstall
+        val updateMode = backup.updateMode
         prefs[Keys.ONBOARDING_DONE] = backup.onboardingComplete
         prefs[Keys.ROOT_INSTALL] = rootInstall
         prefs[Keys.THEME_MODE] = backup.themeMode.name
@@ -478,11 +482,11 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         prefs[Keys.MAX_CONCURRENT_DOWNLOADS] =
             backup.maxConcurrentDownloads.coerceIn(1, DownloadSlots.MAX_LIMIT)
         prefs[Keys.DOWNLOAD_RETENTION_WEEKS] = DownloadRetention.normalize(backup.downloadRetentionWeeks)
-        prefs[Keys.BACKGROUND_CHECK] = backup.backgroundCheck
+        prefs[Keys.BACKGROUND_CHECK] = updateMode.backgroundCheck
         prefs[Keys.CHECK_INTERVAL_HOURS] =
             backup.checkIntervalHours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
         prefs[Keys.WIFI_ONLY] = backup.wifiOnly
-        prefs[Keys.AUTO_UPDATE_ROOT] = rootInstall && backup.autoUpdateRoot
+        prefs[Keys.AUTO_UPDATE_ROOT] = updateMode.autoUpdateRoot
         prefs[Keys.HIDE_LAUNCHER_ICON] = backup.hideLauncherIcon
     }
 }

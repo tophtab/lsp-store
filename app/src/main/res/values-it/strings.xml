@@ -322,6 +322,8 @@
         <item quantity="other">%1$d aggiornamenti dei moduli disponibili</item>
     </plurals>
     <string name="updates_auto_title">Aggiornamento automatico completato</string>
+    <string name="updates_auto_failed_title">Aggiornamento automatico non riuscito</string>
+    <string name="updates_auto_root_unavailable">Root non disponibile. Riproverà al prossimo controllo pianificato.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d modulo aggiornato</item>
@@ -331,8 +333,12 @@
     <string name="updates_auto_channel_name">Risultati aggiornamenti automatici</string>
     <string name="updates_auto_channel_desc">Riepiloghi silenziosi degli aggiornamenti automatici con root</string>
     <string name="settings_updates_section">Aggiornamenti</string>
-    <string name="settings_background_check">Controlla in background</string>
-    <string name="settings_background_check_desc">Scarica il repository dei moduli e segnala le nuove versioni a intervalli regolari.</string>
+    <string name="settings_update_mode">Aggiornamenti in background</string>
+    <string name="settings_update_mode_off">Disattivato</string>
+    <string name="settings_update_mode_notify">Solo notifica</string>
+    <string name="settings_update_mode_auto">Installazione automatica</string>
+    <string name="settings_update_mode_desc">Controlla gli aggiornamenti a intervalli regolari; notifica oppure installa in silenzio tramite root.</string>
+    <string name="settings_update_mode_needs_autostart">Gli aggiornamenti in background richiedono l\'avvio automatico: consentilo nelle impostazioni di sistema, altrimenti i controlli si fermano alla chiusura dell\'app.</string>
     <string name="settings_check_interval">Intervallo di controllo</string>
     <string name="settings_interval_days">%1$d g</string>
     <string name="settings_check_interval_desc">Tieni premuto l\'intervallo per impostare ore personalizzate.</string>
@@ -343,10 +349,8 @@
     <string name="settings_check_interval_hours_label">Ore</string>
     <string name="settings_wifi_only">Solo Wi-Fi</string>
     <string name="settings_wifi_only_desc">Esegui il controllo in background solo su reti non a consumo.</string>
-    <string name="settings_auto_update">Installa gli aggiornamenti automaticamente</string>
-    <string name="settings_auto_update_desc">Installa gli aggiornamenti in silenzio tramite root dopo un controllo in background.</string>
     <string name="settings_auto_update_needs_root">Attiva prima "Installazione silenziosa".</string>
-    <string name="settings_notifications_needed">Le notifiche sono disattivate: il controllo in background non può segnalare aggiornamenti.</string>
+    <string name="settings_notifications_needed">Le notifiche sono disattivate: non è possibile mostrare gli avvisi di aggiornamento né i risultati automatici.</string>
     <string name="installed_batch_processed">Richieste di aggiornamento in blocco elaborate</string>
     <string name="detail_downgrade">Installa versione precedente %1$s</string>
     <string name="detail_latest_unavailable">Le risorse dell’ultima versione sono temporaneamente non disponibili</string>

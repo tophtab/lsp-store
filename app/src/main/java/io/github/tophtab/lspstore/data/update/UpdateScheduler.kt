@@ -7,6 +7,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import java.util.concurrent.TimeUnit
 
 /**
@@ -41,18 +42,24 @@ object UpdateScheduler {
         raw.trim().toIntOrNull()?.takeIf { it in MIN_INTERVAL_HOURS..MAX_INTERVAL_HOURS }
 
     /**
+     * The periodic check runs for every mode except [UpdateMode.OFF]; the mode
+     * itself is read by the worker, so notify and auto install share one cycle.
+     */
+    fun shouldSchedule(mode: UpdateMode): Boolean = mode != UpdateMode.OFF
+
+    /**
      * Enables, retunes or cancels the periodic check. [reset] false keeps the
      * existing schedule (startup), true restarts the cycle (settings change).
      */
     fun sync(
         context: Context,
-        enabled: Boolean,
+        mode: UpdateMode,
         intervalHours: Int,
         wifiOnly: Boolean,
         reset: Boolean,
     ) {
         val workManager = WorkManager.getInstance(context)
-        if (!enabled) {
+        if (!shouldSchedule(mode)) {
             workManager.cancelUniqueWork(WORK_NAME)
             return
         }

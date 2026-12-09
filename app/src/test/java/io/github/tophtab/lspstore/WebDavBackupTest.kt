@@ -7,6 +7,7 @@ import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import org.junit.Assert.assertEquals
@@ -77,6 +78,27 @@ class WebDavBackupTest {
         assertFalse(text.contains("download_location"))
         assertFalse(text.contains("notifiedUpdateSignature"))
         assertFalse(text.contains("webdav"))
+    }
+
+    @Test
+    fun `legacy update switches normalise to one mode`() {
+        // Auto install wins over a stale background flag, but needs root.
+        assertEquals(
+            UpdateMode.AUTO_ROOT,
+            SettingsBackup(rootInstall = true, backgroundCheck = false, autoUpdateRoot = true).updateMode,
+        )
+        assertEquals(
+            UpdateMode.NOTIFY,
+            SettingsBackup(rootInstall = true, backgroundCheck = true, autoUpdateRoot = false).updateMode,
+        )
+        assertEquals(
+            UpdateMode.NOTIFY,
+            SettingsBackup(rootInstall = false, backgroundCheck = true, autoUpdateRoot = true).updateMode,
+        )
+        assertEquals(
+            UpdateMode.OFF,
+            SettingsBackup(rootInstall = false, backgroundCheck = false, autoUpdateRoot = true).updateMode,
+        )
     }
 
     @Test

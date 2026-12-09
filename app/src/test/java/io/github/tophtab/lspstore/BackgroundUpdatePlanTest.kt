@@ -1,14 +1,17 @@
 package io.github.tophtab.lspstore
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateOutcome
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan.WorkAction
 
-/** Pure decisions of the background check: notification dedup and target filtering. */
+/** Pure decisions of the background check: notification dedup, targets and retries. */
 class BackgroundUpdatePlanTest {
 
     private fun update(repoPackage: String, installedPackage: String, code: Long) = UpdateInfo(
@@ -90,5 +93,57 @@ class BackgroundUpdatePlanTest {
         )
 
         assertEquals(listOf(first, second), targets)
+    }
+
+    @Test
+    fun aFinishedCycleSucceedsWithoutRetry() {
+        assertEquals(
+            WorkAction.SUCCESS,
+            BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Done, runAttemptCount = 0, maxAttempts = 3),
+        )
+        assertEquals(
+            WorkAction.SUCCESS,
+            BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Done, runAttemptCount = 3, maxAttempts = 3),
+        )
+    }
+
+    @Test
+    fun transientFailuresRetryUntilTheAttemptsRunOut() {
+        assertEquals(
+            WorkAction.RETRY,
+            BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Retry, runAttemptCount = 0, maxAttempts = 3),
+        )
+        assertEquals(
+            WorkAction.RETRY,
+            BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Retry, runAttemptCount = 2, maxAttempts = 3),
+        )
+        assertEquals(
+            WorkAction.FAILURE,
+            BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Retry, runAttemptCount = 3, maxAttempts = 3),
+        )
+    }
+
+    @Test
+    fun onlyExhaustedRootRetriesAskForTheFailureNotification() {
+        assertEquals(
+            WorkAction.RETRY,
+            BackgroundUpdatePlan.workAction(
+                BackgroundUpdateOutcome.RootUnavailable,
+                runAttemptCount = 0,
+                maxAttempts = 3,
+            ),
+        )
+        assertEquals(
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL,
+            BackgroundUpdatePlan.workAction(
+                BackgroundUpdateOutcome.RootUnavailable,
+                runAttemptCount = 3,
+                maxAttempts = 3,
+            ),
+        )
+        assertNotEquals(
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL,
+            BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Retry, runAttemptCount = 3, maxAttempts = 3),
+        )
     }
 }

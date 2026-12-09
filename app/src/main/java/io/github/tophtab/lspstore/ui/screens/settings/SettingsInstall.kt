@@ -6,6 +6,7 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -109,22 +110,30 @@ internal fun RootSettingsGroup(
 @Composable
 internal fun UpdateSettingsGroup(
     state: SettingsUiState,
-    onBackgroundCheckChange: (Boolean) -> Unit,
+    onModeChange: (UpdateMode) -> Unit,
     onIntervalChange: (Int) -> Unit,
     onCustomInterval: (Int) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
-    onAutoUpdateChange: (Boolean) -> Unit,
 ) {
     KomiSettingsSectionHead(stringResource(R.string.settings_updates_section))
     KomiSettingsGroup {
-        KomiSettingsSwitchRow(
-            title = stringResource(R.string.settings_background_check),
-            subtitle = stringResource(R.string.settings_background_check_desc),
-            checked = state.backgroundCheck,
-            onCheckedChange = onBackgroundCheckChange,
-            last = !state.backgroundCheck,
+        KomiSettingsRow(
+            title = stringResource(R.string.settings_update_mode),
+            subtitle = stringResource(R.string.settings_update_mode_desc),
+            trailing = {
+                KomiCompactSegmented(
+                    segments = UpdateMode.entries.map { mode ->
+                        KomiSegment(stringResource(mode.labelRes()))
+                    },
+                    selectedIndex = UpdateMode.entries.indexOf(state.updateMode),
+                    onSelect = { index ->
+                        UpdateMode.entries.getOrNull(index)?.let(onModeChange)
+                    },
+                )
+            },
+            last = state.updateMode == UpdateMode.OFF,
         )
-        if (state.backgroundCheck) {
+        if (state.updateMode != UpdateMode.OFF) {
             KomiSettingsRow(
                 title = stringResource(R.string.settings_check_interval),
                 subtitle = state.checkIntervalHours
@@ -166,19 +175,15 @@ internal fun UpdateSettingsGroup(
                 subtitle = stringResource(R.string.settings_wifi_only_desc),
                 checked = state.wifiOnly,
                 onCheckedChange = onWifiOnlyChange,
+                last = true,
             )
         }
-        KomiSettingsSwitchRow(
-            title = stringResource(R.string.settings_auto_update),
-            subtitle = if (state.rootInstall) {
-                stringResource(R.string.settings_auto_update_desc)
-            } else {
-                stringResource(R.string.settings_auto_update_needs_root)
-            },
-            checked = state.autoUpdateRoot,
-            onCheckedChange = onAutoUpdateChange,
-            enabled = state.rootInstall,
-            last = true,
-        )
     }
+}
+
+/** Label of one background-update mode in the segmented control. */
+private fun UpdateMode.labelRes(): Int = when (this) {
+    UpdateMode.OFF -> R.string.settings_update_mode_off
+    UpdateMode.NOTIFY -> R.string.settings_update_mode_notify
+    UpdateMode.AUTO_ROOT -> R.string.settings_update_mode_auto
 }

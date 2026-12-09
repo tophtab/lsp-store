@@ -314,6 +314,8 @@
         <item quantity="other">%1$d modül güncellemesi mevcut</item>
     </plurals>
     <string name="updates_auto_title">Otomatik güncelleme tamamlandı</string>
+    <string name="updates_auto_failed_title">Otomatik güncelleme başarısız</string>
+    <string name="updates_auto_root_unavailable">Root kullanılamıyor. Sonraki zamanlanmış denetimde yeniden denenecek.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d modül güncellendi</item>
@@ -322,8 +324,12 @@
     <string name="updates_auto_channel_name">Otomatik güncelleme sonuçları</string>
     <string name="updates_auto_channel_desc">Root ile otomatik güncellemelerin sessiz özetleri</string>
     <string name="settings_updates_section">Güncellemeler</string>
-    <string name="settings_background_check">Arka planda denetle</string>
-    <string name="settings_background_check_desc">Modül deposunu çeker ve zamanlanmış olarak yeni sürümleri bildirir.</string>
+    <string name="settings_update_mode">Arka plan güncellemeleri</string>
+    <string name="settings_update_mode_off">Kapalı</string>
+    <string name="settings_update_mode_notify">Yalnızca bildir</string>
+    <string name="settings_update_mode_auto">Otomatik yükle</string>
+    <string name="settings_update_mode_desc">Güncellemeleri zamanlanmış olarak denetler; bildirir veya root üzerinden sessizce yükler.</string>
+    <string name="settings_update_mode_needs_autostart">Arka plan güncellemeleri otomatik başlatma gerektirir: sistem ayarlarından izin verin, aksi halde uygulama kapatıldığında denetim çalışmaz.</string>
     <string name="settings_check_interval">Denetim aralığı</string>
     <string name="settings_interval_days">%1$d g</string>
     <string name="settings_check_interval_desc">Özel saat ayarlamak için aralığa uzun basın.</string>
@@ -334,10 +340,8 @@
     <string name="settings_check_interval_hours_label">Saat</string>
     <string name="settings_wifi_only">Yalnızca Wi-Fi</string>
     <string name="settings_wifi_only_desc">Arka plan denetimini yalnızca ölçümlenmeyen ağlarda çalıştır.</string>
-    <string name="settings_auto_update">Güncellemeleri otomatik yükle</string>
-    <string name="settings_auto_update_desc">Arka plan denetiminden sonra güncellemeleri root üzerinden sessizce yükler.</string>
     <string name="settings_auto_update_needs_root">Önce "Sessiz kurulum"u açın.</string>
-    <string name="settings_notifications_needed">Bildirimler kapalı: arka plan denetimi güncellemeleri bildiremez.</string>
+    <string name="settings_notifications_needed">Bildirimler kapalı: güncelleme uyarıları ve otomatik güncelleme sonuçları gösterilemez.</string>
     <string name="installed_batch_processed">Toplu güncelleme istekleri işlendi</string>
     <string name="detail_downgrade">%1$s sürümüne düşür</string>
     <string name="detail_latest_unavailable">En son sürümün dosyaları geçici olarak kullanılamıyor</string>
