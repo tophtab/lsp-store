@@ -12,12 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,7 +30,7 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.webdav.WebDavConflictChoice
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.ui.LocalAppContainer
-import io.github.tophtab.lspstore.ui.components.SnackbarMessageEffect
+import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -54,7 +51,6 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
     val container = LocalAppContainer.current
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
     var intervalOpen by rememberSaveable { mutableStateOf(false) }
     var intervalInput by rememberSaveable { mutableStateOf("") }
     var intervalInvalid by rememberSaveable { mutableStateOf(false) }
@@ -75,9 +71,8 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
         viewModel.setWebDavIntervalHours(hours)
     }
 
-    SnackbarMessageEffect(
+    ToastMessageEffect(
         message = state.message,
-        hostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
     )
 
@@ -90,7 +85,6 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
                 backContentDescription = stringResource(R.string.action_back),
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         KomiConstrainedContent(
             modifier = Modifier
