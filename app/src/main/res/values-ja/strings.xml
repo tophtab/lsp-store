@@ -50,7 +50,6 @@
     <plurals name="installed_finished_failures">
         <item quantity="other">失敗: %1$d</item>
     </plurals>
-    <string name="installed_batch_failure_download">APK のダウンロードに失敗しました</string>
     <string name="installed_check_failed">アップデートの確認に失敗しました</string>
     <string name="installed_choose_variant">バリエーションを選択してください</string>
     <string name="installed_pre_releases">プレリリース</string>
@@ -125,7 +124,7 @@
     <string name="settings_hide_icon_confirm_title">ランチャーアイコンを隠しますか？</string>
     <string name="settings_hide_icon_confirm_message">LSP Store はランチャーから消えます。再度開くには、LSPosed Manager > モジュール > LSP Store に移動してください。</string>
     <string name="settings_hide_icon_confirm_action">隠す</string>
-    <string name="settings_hide_icon_hidden">ランチャーアイコンを隠しました。LSPosed Manager から LSP Store を再度開けます。</string>
+    <string name="settings_hide_icon_hidden">ランチャーアイコンを隠しました</string>
     <string name="settings_root_section">インストール</string>
     <string name="settings_root">サイレントインストール</string>
     <string name="settings_root_detected">su が検出され、APK がサイレントにインストールされます</string>
@@ -171,13 +170,13 @@
     <string name="backup_import_replace">現在のデータを置き換える</string>
     <string name="backup_import_done">ライブラリをインポートしました</string>
     <string name="backup_import_failed">ライブラリをインポートできませんでした</string>
-    <string name="backup_import_invalid">このファイルは有効な LSP Store のバックアップではありません</string>
-    <string name="backup_import_unsupported">このバックアップは新しいバージョンの LSP Store で作成されました</string>
+    <string name="backup_import_invalid">有効なバックアップではありません</string>
+    <string name="backup_import_unsupported">新しいバージョンのバックアップ</string>
     <string name="settings_download_location">ダウンロード先</string>
     <string name="settings_download_location_default">既定: Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK は %1$s に保存されます</string>
     <string name="settings_download_location_reset">ダウンロード先を既定に戻しました</string>
-    <string name="settings_download_location_failed">このフォルダーは使用できません。別のフォルダーを選択してください。</string>
+    <string name="settings_download_location_failed">このフォルダーは使用できません</string>
     <string name="action_reset">リセット</string>
     <string name="diagnostics_app">アプリ</string>
     <string name="diagnostics_version">バージョン</string>
@@ -228,19 +227,19 @@
     <string name="variant_picker_subtitle">このリリースには複数の APK が同梱されています。</string>
     <string name="variant_recommended">推奨</string>
     <string name="variant_reason_matches_device">お使いのデバイスと一致します (%1$s)</string>
-    <string name="variant_bundled_app">同じリリースでモジュールと一緒に出荷される</string>
-    <string name="variant_incompatible_min_sdk">Android %1$d+ が必要です (%2$d を持っています)</string>
-    <string name="variant_incompatible_abi">%1$s ビルドのみ - このデバイスと互換性がありません</string>
+    <string name="variant_bundled_app">モジュールと同梱</string>
+    <string name="variant_incompatible_min_sdk">Android %1$d+ が必要です（%2$d）</string>
+    <string name="variant_incompatible_abi">%1$s のみ（非対応）</string>
     <string name="variant_incompatible_api">LSPosed API %1$d が必要です</string>
-    <string name="variant_remembered">今後のアップデートのために選択を記憶しました</string>
-    <string name="variant_not_module">この APK は Xowned モジュールではありません</string>
+    <string name="variant_remembered">バリアントを記憶しました</string>
+    <string name="variant_not_module">Xposed モジュールではありません</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="other">%1$d 件のモジュールでバリアントの選択が必要です。開いて更新してください</item>
+        <item quantity="other">%1$d 件のモジュールでバリアントの選択が必要です</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="other">キャンセル: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">このデバイスではルート (su) を使用できません</string>
+    <string name="settings_root_unavailable_msg">ルート (su) を利用できません</string>
     <string name="onboarding_welcome_title">LSP Storeへようこそ</string>
     <string name="onboarding_welcome_body">LSPosed モジュールの更新と閲覧ツール</string>
     <string name="onboarding_appearance_title">見た目を選んでください</string>
@@ -274,8 +273,8 @@
     <string name="installer_silent_failed">サイレントインストールに失敗しました (su)</string>
     <string name="installer_launch_failed">インストーラーを起動できません</string>
     <string name="installer_uninstall_launch_failed">アンインストーラーを開けません</string>
-    <string name="installer_no_handler">このデバイスには APK をインストールできるアプリはありません</string>
-    <string name="verifier_package_mismatch">APK パッケージ %1$s は期待される %2$s と一致しません</string>
+    <string name="installer_no_handler">APK インストーラーがありません</string>
+    <string name="verifier_package_mismatch">パッケージ不一致: %1$s ≠ %2$s</string>
     <string name="download_channel_name">ダウンロード</string>
     <string name="download_channel_desc">APKダウンロードの進行状況</string>
     <plurals name="download_notification_title">
@@ -296,7 +295,7 @@
     <string name="installed_update_skipped">%1$s のこのバージョンを無視しました</string>
     <string name="installed_uninstalled">%1$s をアンインストールしました</string>
     <string name="installed_uninstall_confirm_message">%1$s をアンインストールしますか？この操作は元に戻せません。</string>
-    <string name="error_repository_stale">リポジトリがまだ古いリリースを返しています。もう一度お試しください。</string>
+    <string name="error_repository_stale">リポジトリが古いため再試行してください</string>
 
     <!-- Background update check -->
     <string name="updates_channel_name">モジュールの更新</string>
@@ -320,7 +319,7 @@
     <string name="settings_update_mode_notify">通知のみ</string>
     <string name="settings_update_mode_auto">自動インストール</string>
     <string name="settings_update_mode_desc">設定した間隔で更新を確認し、通知するか root 経由でサイレントにインストールします。</string>
-    <string name="settings_update_mode_needs_autostart">バックグラウンド更新には自動起動の許可が必要です。システム設定で許可しないと、アプリを閉じた後に確認が実行されません。</string>
+    <string name="settings_update_mode_needs_autostart">バックグラウンド更新には自動起動の許可が必要です</string>
     <string name="settings_check_interval">確認間隔</string>
     <string name="settings_interval_days">%1$d 日</string>
     <string name="settings_check_interval_desc">間隔を長押ししてカスタム時間を設定します。</string>
@@ -332,7 +331,7 @@
     <string name="settings_wifi_only">Wi-Fi のみ</string>
     <string name="settings_wifi_only_desc">バックグラウンド確認を従量制でないネットワークでのみ実行します。</string>
     <string name="settings_auto_update_needs_root">先に「サイレントインストール」をオンにしてください。</string>
-    <string name="settings_notifications_needed">通知がオフです: 更新の通知と自動更新の結果を表示できません。</string>
+    <string name="settings_notifications_needed">通知の権限が拒否されました</string>
     <string name="installed_batch_processed">一括更新リクエストを処理しました</string>
     <string name="detail_downgrade">%1$s にダウングレード</string>
     <string name="detail_latest_unavailable">最新バージョンのファイルは一時的に利用できません</string>
@@ -417,17 +416,17 @@
     <string name="settings_webdav_uploaded">サーバーにアップロードしました</string>
     <string name="settings_webdav_downloaded">サーバーからダウンロードしました</string>
     <string name="settings_webdav_unchanged">すでに最新です</string>
-    <string name="settings_webdav_conflict_message">同期の競合: 「端末を使用」または「クラウドを使用」を選んでください</string>
-    <string name="settings_webdav_error_invalid_config">サーバー URL が有効な HTTPS アドレスではありません</string>
-    <string name="settings_webdav_error_parent">設定した WebDAV フォルダーが存在しません</string>
-    <string name="settings_webdav_error_authentication">サーバーがユーザー名またはパスワードを拒否しました</string>
+    <string name="settings_webdav_conflict_message">同期の競合</string>
+    <string name="settings_webdav_error_invalid_config">URL は HTTPS 必須です</string>
+    <string name="settings_webdav_error_parent">WebDAV フォルダーがありません</string>
+    <string name="settings_webdav_error_authentication">ユーザー名またはパスワードが違います</string>
     <string name="settings_webdav_error_credentials">アプリパスワードを再入力してください</string>
     <string name="settings_webdav_error_conflict">同期中にサーバーのファイルが変更されました</string>
     <string name="settings_webdav_error_quota">サーバーの空き容量がありません</string>
-    <string name="settings_webdav_error_retryable">サーバーに接続できませんでした。後でもう一度お試しください。</string>
-    <string name="settings_webdav_error_malformed">サーバーが無効なバックアップファイルを返しました</string>
-    <string name="settings_webdav_error_unsupported">サーバーのバックアップは新しいバージョンのものです</string>
+    <string name="settings_webdav_error_retryable">サーバーに接続できません。再試行</string>
+    <string name="settings_webdav_error_malformed">サーバーのバックアップが無効です</string>
+    <string name="settings_webdav_error_unsupported">サーバーのバックアップが新しいです</string>
     <string name="settings_webdav_error_too_large">サーバーのバックアップが大きすぎます</string>
-    <string name="settings_webdav_error_server">サーバーが必要な WebDAV リクエストに対応していません</string>
+    <string name="settings_webdav_error_server">サーバーが WebDAV 非対応です</string>
     <string name="settings_webdav_error_unknown">同期に失敗しました</string>
 </resources>

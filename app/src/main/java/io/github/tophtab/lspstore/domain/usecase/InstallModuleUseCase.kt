@@ -15,6 +15,7 @@ import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
+import io.github.tophtab.lspstore.ui.toUserMessage
 import io.github.tophtab.lspstore.ui.variant.variantReasonText
 import java.io.File
 
@@ -98,10 +99,7 @@ class PrepareModuleInstallUseCase(
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Throwable) {
-        PreparedInstall.Failed(
-            info,
-            error.message ?: context.getString(R.string.error_install_failed),
-        )
+        PreparedInstall.Failed(info, error.toUserMessage(context, R.string.error_install_failed))
     }
 }
 

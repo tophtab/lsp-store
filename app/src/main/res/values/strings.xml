@@ -69,7 +69,6 @@
         <item quantity="one">Failure: %1$d</item>
         <item quantity="other">Failures: %1$d</item>
     </plurals>
-    <string name="installed_batch_failure_download">Downloading the APK failed</string>
     <string name="installed_check_failed">Failed to check updates</string>
     <string name="installed_choose_variant">Choose variant</string>
     <string name="installed_pre_releases">Pre-releases</string>
@@ -154,7 +153,7 @@
     <string name="settings_hide_icon_confirm_title">Hide launcher icon?</string>
     <string name="settings_hide_icon_confirm_message">LSP Store will disappear from your launcher. To open it again, go to LSPosed Manager > Modules > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Hide</string>
-    <string name="settings_hide_icon_hidden">Launcher icon hidden. Reopen LSP Store from LSPosed Manager.</string>
+    <string name="settings_hide_icon_hidden">Launcher icon hidden</string>
     <string name="settings_root_section">Install</string>
     <string name="settings_root">Silent install</string>
     <string name="settings_root_detected">su detected, APKs install silently</string>
@@ -188,7 +187,7 @@
     <string name="settings_download_location_default">Default: Download/LSP_Store</string>
     <string name="settings_download_location_picked">APKs are saved in %1$s</string>
     <string name="settings_download_location_reset">Download location reset to default</string>
-    <string name="settings_download_location_failed">This folder cannot be used. Pick another one.</string>
+    <string name="settings_download_location_failed">This folder cannot be used</string>
     <string name="action_reset">Reset</string>
 
     <!-- Backup & restore -->
@@ -206,8 +205,8 @@
     <string name="backup_import_replace">Replace current data</string>
     <string name="backup_import_done">Library imported</string>
     <string name="backup_import_failed">Could not import the library</string>
-    <string name="backup_import_invalid">This file is not a valid LSP Store backup</string>
-    <string name="backup_import_unsupported">This backup was made by a newer LSP Store version</string>
+    <string name="backup_import_invalid">Not a valid backup file</string>
+    <string name="backup_import_unsupported">Backup from a newer version</string>
 
     <!-- WebDAV sync -->
     <string name="settings_webdav">WebDAV sync</string>
@@ -244,18 +243,18 @@
     <string name="settings_webdav_uploaded">Uploaded to the server</string>
     <string name="settings_webdav_downloaded">Downloaded from the server</string>
     <string name="settings_webdav_unchanged">Already up to date</string>
-    <string name="settings_webdav_conflict_message">Sync conflict: choose Use device or Use cloud</string>
-    <string name="settings_webdav_error_invalid_config">The server URL is not a valid HTTPS address</string>
-    <string name="settings_webdav_error_parent">The configured WebDAV folder does not exist</string>
-    <string name="settings_webdav_error_authentication">The server rejected the username or password</string>
+    <string name="settings_webdav_conflict_message">Sync conflict</string>
+    <string name="settings_webdav_error_invalid_config">URL must be HTTPS</string>
+    <string name="settings_webdav_error_parent">WebDAV folder not found</string>
+    <string name="settings_webdav_error_authentication">Wrong username or password</string>
     <string name="settings_webdav_error_credentials">Re-enter the app password</string>
     <string name="settings_webdav_error_conflict">The server file changed during the sync</string>
     <string name="settings_webdav_error_quota">The server has no space left</string>
-    <string name="settings_webdav_error_retryable">The server could not be reached. Try again later.</string>
-    <string name="settings_webdav_error_malformed">The server returned an invalid backup file</string>
-    <string name="settings_webdav_error_unsupported">The server backup was made by a newer version</string>
+    <string name="settings_webdav_error_retryable">Cannot reach the server, try again</string>
+    <string name="settings_webdav_error_malformed">Invalid backup on the server</string>
+    <string name="settings_webdav_error_unsupported">Server backup is newer</string>
     <string name="settings_webdav_error_too_large">The server backup is too large</string>
-    <string name="settings_webdav_error_server">The server cannot handle the required WebDAV requests</string>
+    <string name="settings_webdav_error_server">Server does not support WebDAV</string>
     <string name="settings_webdav_error_unknown">The sync failed</string>
 
     <!-- Diagnostics -->
@@ -316,21 +315,21 @@
     <string name="variant_picker_subtitle">This release ships more than one APK.</string>
     <string name="variant_recommended">Recommended</string>
     <string name="variant_reason_matches_device">Matches your device (%1$s)</string>
-    <string name="variant_bundled_app">Shipped alongside the module in the same release</string>
-    <string name="variant_incompatible_min_sdk">Requires Android %1$d+ (you have %2$d)</string>
-    <string name="variant_incompatible_abi">Only %1$s build - not compatible with this device</string>
+    <string name="variant_bundled_app">Ships with the module release</string>
+    <string name="variant_incompatible_min_sdk">Needs Android %1$d+ (have %2$d)</string>
+    <string name="variant_incompatible_abi">Only %1$s (incompatible)</string>
     <string name="variant_incompatible_api">Requires LSPosed API %1$d</string>
-    <string name="variant_remembered">Remembered your choice for future updates</string>
-    <string name="variant_not_module">This APK is not an Xposed module</string>
+    <string name="variant_remembered">Variant remembered</string>
+    <string name="variant_not_module">Not an Xposed module</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$d module needs a variant choice - open it to update</item>
-        <item quantity="other">%1$d modules need a variant choice - open them to update</item>
+        <item quantity="one">%1$d module needs a variant</item>
+        <item quantity="other">%1$d modules need a variant</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">Cancelled: %1$d</item>
         <item quantity="other">Cancelled: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">Root (su) is not available on this device</string>
+    <string name="settings_root_unavailable_msg">Root access unavailable</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">Welcome to LSP Store</string>
@@ -369,13 +368,13 @@
     <string name="error_network">Network unavailable, check your connection</string>
     <string name="error_timeout">The request timed out</string>
     <string name="error_http">Server error (%1$d)</string>
-    <string name="error_repository_stale">The repository is still serving an older release. Try again.</string>
+    <string name="error_repository_stale">Repository is behind, try again</string>
     <string name="error_install_failed">Install failed</string>
     <string name="installer_silent_failed">Silent install failed (su)</string>
     <string name="installer_launch_failed">Unable to launch installer</string>
     <string name="installer_uninstall_launch_failed">Unable to open the uninstaller</string>
-    <string name="installer_no_handler">No app on this device can install APKs</string>
-    <string name="verifier_package_mismatch">APK package %1$s does not match the expected %2$s</string>
+    <string name="installer_no_handler">No APK installer found</string>
+    <string name="verifier_package_mismatch">Package mismatch: %1$s ≠ %2$s</string>
 
     <!-- Notifications -->
     <string name="download_channel_name">Downloads</string>
@@ -421,7 +420,7 @@
     <string name="settings_update_mode_notify">Notify only</string>
     <string name="settings_update_mode_auto">Auto install</string>
     <string name="settings_update_mode_desc">Check for updates on a schedule; notify, or install silently through root.</string>
-    <string name="settings_update_mode_needs_autostart">Background updates need autostart: allow it in system settings, or checks stop when the app is closed.</string>
+    <string name="settings_update_mode_needs_autostart">Background updates need autostart</string>
     <string name="settings_check_interval">Check interval</string>
     <string name="settings_interval_days">%1$d d</string>
     <string name="settings_check_interval_desc">Long-press the interval to set custom hours.</string>
@@ -433,7 +432,7 @@
     <string name="settings_wifi_only">Wi-Fi only</string>
     <string name="settings_wifi_only_desc">Run the background check on unmetered networks only.</string>
     <string name="settings_auto_update_needs_root">Turn on Silent install first.</string>
-    <string name="settings_notifications_needed">Notifications are off: update alerts and auto-update results cannot be shown.</string>
+    <string name="settings_notifications_needed">Notification permission denied</string>
     <string name="installed_batch_processed">Batch update requests processed</string>
     <string name="detail_downgrade">Downgrade to %1$s</string>
     <string name="detail_latest_unavailable">Latest version resources are temporarily unavailable</string>
