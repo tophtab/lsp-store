@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore.data.install
 import android.content.Context
 import android.content.Intent
 import android.os.Process
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,8 @@ import java.util.concurrent.TimeUnit
 // komi-store's AndroidInstaller hands the APK to the device's installer of record
 // through a plain VIEW intent; nothing here targets a specific installer app.
 internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+
+private const val TAG = "LspStoreInstall"
 
 /** Hidden UserHandle constant; uid = userId * range + appId. */
 private const val PER_USER_RANGE = 100_000
@@ -130,7 +133,8 @@ class ApkInstaller(
             delegateToInstaller(file)
         }.getOrElse {
             if (it is kotlin.coroutines.cancellation.CancellationException) throw it
-            InstallOutcome.Failure(it.message ?: context.getString(R.string.installer_launch_failed))
+            Log.w(TAG, "Cannot launch installer", it)
+            InstallOutcome.Failure(context.getString(R.string.installer_launch_failed))
         }
     }
 
@@ -150,9 +154,8 @@ class ApkInstaller(
             delegateToSystemUninstaller(packageName)
             UninstallOutcome.DelegatedToSystem
         }.getOrElse {
-            UninstallOutcome.Failure(
-                it.message ?: context.getString(R.string.installer_uninstall_launch_failed),
-            )
+            Log.w(TAG, "Cannot open uninstaller", it)
+            UninstallOutcome.Failure(context.getString(R.string.installer_uninstall_launch_failed))
         }
     }
 

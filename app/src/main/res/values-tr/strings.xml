@@ -52,7 +52,6 @@
         <item quantity="one">Hata: %1$d</item>
         <item quantity="other">Hatalar: %1$d</item>
     </plurals>
-    <string name="installed_batch_failure_download">APK indirilemedi</string>
     <string name="installed_check_failed">Güncellemeler kontrol edilemedi</string>
     <string name="installed_choose_variant">Çeşit seçin</string>
     <string name="installed_pre_releases">Ön sürümler</string>
@@ -128,7 +127,7 @@
     <string name="settings_hide_icon_confirm_title">Başlatıcı simgesi gizlensin mi?</string>
     <string name="settings_hide_icon_confirm_message">LSP Store başlatıcıdan kaybolacak. Yeniden açmak için LSPosed Manager > Modüller > LSP Store bölümüne gidin.</string>
     <string name="settings_hide_icon_confirm_action">Gizle</string>
-    <string name="settings_hide_icon_hidden">Başlatıcı simgesi gizlendi. LSP Store\'u LSPosed Manager\'dan yeniden açın.</string>
+    <string name="settings_hide_icon_hidden">Başlatıcı simgesi gizlendi</string>
     <string name="settings_root_section">Kurulum</string>
     <string name="settings_root">Sessiz kurulum</string>
     <string name="settings_root_detected">su algılandı, APK\'lar sessizce yükleniyor</string>
@@ -174,13 +173,13 @@
     <string name="backup_import_replace">Mevcut verileri değiştir</string>
     <string name="backup_import_done">Kitaplık içe aktarıldı</string>
     <string name="backup_import_failed">Kitaplık içe aktarılamadı</string>
-    <string name="backup_import_invalid">Bu dosya geçerli bir LSP Store yedeği değil</string>
-    <string name="backup_import_unsupported">Bu yedek daha yeni bir LSP Store sürümüyle oluşturuldu</string>
+    <string name="backup_import_invalid">Geçersiz yedek dosyası</string>
+    <string name="backup_import_unsupported">Daha yeni sürümden yedek</string>
     <string name="settings_download_location">İndirme konumu</string>
     <string name="settings_download_location_default">Varsayılan: Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK dosyaları %1$s konumuna kaydedilir</string>
     <string name="settings_download_location_reset">İndirme konumu varsayılana sıfırlandı</string>
-    <string name="settings_download_location_failed">Bu klasör kullanılamıyor. Başka bir klasör seçin.</string>
+    <string name="settings_download_location_failed">Bu klasör kullanılamıyor</string>
     <string name="action_reset">Sıfırla</string>
     <string name="diagnostics_app">Uygulama</string>
     <string name="diagnostics_version">Sürüm</string>
@@ -231,21 +230,21 @@
     <string name="variant_picker_subtitle">Bu sürüm birden fazla APK göndermektedir.</string>
     <string name="variant_recommended">Tavsiye edilen</string>
     <string name="variant_reason_matches_device">Cihazınızla eşleşir (%1$s)</string>
-    <string name="variant_bundled_app">Aynı sürümde modülle birlikte gönderilir</string>
-    <string name="variant_incompatible_min_sdk">Android %1$d+ gerektirir (%2$d\'iniz var)</string>
-    <string name="variant_incompatible_abi">Yalnızca %1$s yapı - bu cihazla uyumlu değil</string>
+    <string name="variant_bundled_app">Modülle birlikte gelir</string>
+    <string name="variant_incompatible_min_sdk">Android %1$d+ gerekir (%2$d)</string>
+    <string name="variant_incompatible_abi">Yalnızca %1$s (uyumsuz)</string>
     <string name="variant_incompatible_api">LSPosed API\'si gerektirir %1$d</string>
-    <string name="variant_remembered">Gelecekteki güncellemeler için seçiminizi hatırladım</string>
-    <string name="variant_not_module">Bu APK bir Xposed modülü değil</string>
+    <string name="variant_remembered">Varyant hatırlandı</string>
+    <string name="variant_not_module">Xposed modülü değil</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$d modül için varyant seçimi gerekiyor - güncellemek için açın</item>
-        <item quantity="other">%1$d modül için varyant seçimi gerekiyor - güncellemek için açın</item>
+        <item quantity="one">%1$d modül için varyant seçimi gerekiyor</item>
+        <item quantity="other">%1$d modül için varyant seçimi gerekiyor</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">İptal edildi: %1$d</item>
         <item quantity="other">İptal edildi: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">Kök (su) bu cihazda mevcut değil</string>
+    <string name="settings_root_unavailable_msg">Kök (su) erişimi yok</string>
     <string name="onboarding_welcome_title">LSP Store\'a Hoş Geldiniz</string>
     <string name="onboarding_welcome_body">LSPosed modüllerini güncelleme ve tarama aracı</string>
     <string name="onboarding_appearance_title">Görünümünüzü seçin</string>
@@ -280,8 +279,8 @@
     <string name="installer_silent_failed">Sessiz yükleme başarısız oldu (su)</string>
     <string name="installer_launch_failed">Yükleyici başlatılamıyor</string>
     <string name="installer_uninstall_launch_failed">Kaldırıcı açılamadı</string>
-    <string name="installer_no_handler">Bu cihazdaki hiçbir uygulama APK yükleyemez</string>
-    <string name="verifier_package_mismatch">APK paketi %1$s beklenen %2$s ile eşleşmiyor</string>
+    <string name="installer_no_handler">APK yükleyici bulunamadı</string>
+    <string name="verifier_package_mismatch">Paket uyuşmuyor: %1$s ≠ %2$s</string>
     <string name="download_channel_name">İndirilenler</string>
     <string name="download_channel_desc">APK indirme ilerlemesi</string>
     <plurals name="download_notification_title">
@@ -303,7 +302,7 @@
     <string name="installed_update_skipped">%1$s uygulamasının bu sürümü yoksayıldı</string>
     <string name="installed_uninstalled">%1$s kaldırıldı</string>
     <string name="installed_uninstall_confirm_message">%1$s kaldırılsın mı? Bu işlem geri alınamaz.</string>
-    <string name="error_repository_stale">Depo hâlâ daha eski bir sürüm sunuyor. Tekrar deneyin.</string>
+    <string name="error_repository_stale">Depo eski, tekrar deneyin</string>
 
     <!-- Background update check -->
     <string name="updates_channel_name">Modül güncellemeleri</string>
@@ -329,7 +328,7 @@
     <string name="settings_update_mode_notify">Yalnızca bildir</string>
     <string name="settings_update_mode_auto">Otomatik yükle</string>
     <string name="settings_update_mode_desc">Güncellemeleri zamanlanmış olarak denetler; bildirir veya root üzerinden sessizce yükler.</string>
-    <string name="settings_update_mode_needs_autostart">Arka plan güncellemeleri otomatik başlatma gerektirir: sistem ayarlarından izin verin, aksi halde uygulama kapatıldığında denetim çalışmaz.</string>
+    <string name="settings_update_mode_needs_autostart">Arka plan güncellemeleri otomatik başlatma gerektirir</string>
     <string name="settings_check_interval">Denetim aralığı</string>
     <string name="settings_interval_days">%1$d g</string>
     <string name="settings_check_interval_desc">Özel saat ayarlamak için aralığa uzun basın.</string>
@@ -341,7 +340,7 @@
     <string name="settings_wifi_only">Yalnızca Wi-Fi</string>
     <string name="settings_wifi_only_desc">Arka plan denetimini yalnızca ölçümlenmeyen ağlarda çalıştır.</string>
     <string name="settings_auto_update_needs_root">Önce "Sessiz kurulum"u açın.</string>
-    <string name="settings_notifications_needed">Bildirimler kapalı: güncelleme uyarıları ve otomatik güncelleme sonuçları gösterilemez.</string>
+    <string name="settings_notifications_needed">Bildirim izni reddedildi</string>
     <string name="installed_batch_processed">Toplu güncelleme istekleri işlendi</string>
     <string name="detail_downgrade">%1$s sürümüne düşür</string>
     <string name="detail_latest_unavailable">En son sürümün dosyaları geçici olarak kullanılamıyor</string>
@@ -436,17 +435,17 @@
     <string name="settings_webdav_uploaded">Sunucuya yüklendi</string>
     <string name="settings_webdav_downloaded">Sunucudan indirildi</string>
     <string name="settings_webdav_unchanged">Zaten güncel</string>
-    <string name="settings_webdav_conflict_message">Eşitleme çakışması: Cihazı kullan veya Bulutu kullan seçin</string>
-    <string name="settings_webdav_error_invalid_config">Sunucu URL\'si geçerli bir HTTPS adresi değil</string>
-    <string name="settings_webdav_error_parent">Yapılandırılan WebDAV klasörü yok</string>
-    <string name="settings_webdav_error_authentication">Sunucu kullanıcı adını veya parolayı reddetti</string>
+    <string name="settings_webdav_conflict_message">Eşitleme çakışması</string>
+    <string name="settings_webdav_error_invalid_config">URL HTTPS olmalı</string>
+    <string name="settings_webdav_error_parent">WebDAV klasörü yok</string>
+    <string name="settings_webdav_error_authentication">Kullanıcı adı veya parola yanlış</string>
     <string name="settings_webdav_error_credentials">Uygulama parolasını yeniden girin</string>
     <string name="settings_webdav_error_conflict">Sunucudaki dosya eşitleme sırasında değişti</string>
     <string name="settings_webdav_error_quota">Sunucuda boş alan kalmadı</string>
-    <string name="settings_webdav_error_retryable">Sunucuya ulaşılamadı. Daha sonra tekrar deneyin.</string>
-    <string name="settings_webdav_error_malformed">Sunucu geçersiz bir yedek dosyası döndürdü</string>
-    <string name="settings_webdav_error_unsupported">Sunucudaki yedek daha yeni bir sürümden</string>
+    <string name="settings_webdav_error_retryable">Sunucuya ulaşılamıyor, tekrar deneyin</string>
+    <string name="settings_webdav_error_malformed">Sunucudaki yedek geçersiz</string>
+    <string name="settings_webdav_error_unsupported">Sunucudaki yedek daha yeni</string>
     <string name="settings_webdav_error_too_large">Sunucudaki yedek çok büyük</string>
-    <string name="settings_webdav_error_server">Sunucu gerekli WebDAV isteklerini işleyemiyor</string>
+    <string name="settings_webdav_error_server">Sunucu WebDAV desteklemiyor</string>
     <string name="settings_webdav_error_unknown">Eşitleme başarısız oldu</string>
 </resources>

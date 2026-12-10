@@ -52,7 +52,6 @@
         <item quantity="one">विफलता: %1$d</item>
         <item quantity="other">विफलताएँ: %1$d</item>
     </plurals>
-    <string name="installed_batch_failure_download">APK डाउनलोड विफल रहा</string>
     <string name="installed_check_failed">अद्यतनों की जाँच करने में विफल</string>
     <string name="installed_choose_variant">वैरिएंट चुनें</string>
     <string name="installed_pre_releases">प्री-रिलीज़</string>
@@ -128,7 +127,7 @@
     <string name="settings_hide_icon_confirm_title">लॉन्चर आइकन छिपाएं?</string>
     <string name="settings_hide_icon_confirm_message">LSP Store लॉन्चर से गायब हो जाएगा। इसे फिर खोलने के लिए LSPosed Manager > मॉड्यूल > LSP Store पर जाएं।</string>
     <string name="settings_hide_icon_confirm_action">छिपाएं</string>
-    <string name="settings_hide_icon_hidden">लॉन्चर आइकन छिपा दिया गया। LSPosed Manager से LSP Store फिर खोलें।</string>
+    <string name="settings_hide_icon_hidden">लॉन्चर आइकन छिपा दिया गया</string>
     <string name="settings_root_section">इंस्टॉल</string>
     <string name="settings_root">साइलेंट इंस्टाल</string>
     <string name="settings_root_detected">सु का पता चला, APK चुपचाप इंस्टॉल हो जाते हैं</string>
@@ -174,13 +173,13 @@
     <string name="backup_import_replace">मौजूदा डेटा बदलें</string>
     <string name="backup_import_done">लाइब्रेरी आयात हो गई</string>
     <string name="backup_import_failed">लाइब्रेरी आयात नहीं हो सकी</string>
-    <string name="backup_import_invalid">यह फ़ाइल मान्य LSP Store बैकअप नहीं है</string>
-    <string name="backup_import_unsupported">यह बैकअप LSP Store के नए संस्करण से बनाया गया है</string>
+    <string name="backup_import_invalid">मान्य बैकअप फ़ाइल नहीं</string>
+    <string name="backup_import_unsupported">नए संस्करण का बैकअप</string>
     <string name="settings_download_location">डाउनलोड स्थान</string>
     <string name="settings_download_location_default">डिफ़ॉल्ट: Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK को %1$s में सहेजा जाता है</string>
     <string name="settings_download_location_reset">डाउनलोड स्थान डिफ़ॉल्ट पर रीसेट हो गया</string>
-    <string name="settings_download_location_failed">यह फ़ोल्डर उपयोग नहीं किया जा सकता। कोई दूसरा चुनें।</string>
+    <string name="settings_download_location_failed">यह फ़ोल्डर उपयोग नहीं किया जा सकता</string>
     <string name="action_reset">रीसेट</string>
     <string name="diagnostics_app">अनुप्रयोग</string>
     <string name="diagnostics_version">संस्करण</string>
@@ -231,21 +230,21 @@
     <string name="variant_picker_subtitle">यह रिलीज़ एक से अधिक एपीके शिप करता है।</string>
     <string name="variant_recommended">अनुशंसित</string>
     <string name="variant_reason_matches_device">आपके डिवाइस से मेल खाता है (%1$s)</string>
-    <string name="variant_bundled_app">उसी रिलीज़ में मॉड्यूल के साथ भेजा गया</string>
-    <string name="variant_incompatible_min_sdk">Android की आवश्यकता है %1$d+ (आपके पास %2$d है)</string>
-    <string name="variant_incompatible_abi">केवल %1$s बिल्ड - इस डिवाइस के साथ संगत नहीं है</string>
+    <string name="variant_bundled_app">मॉड्यूल रिलीज़ के साथ</string>
+    <string name="variant_incompatible_min_sdk">Android %1$d+ चाहिए (आपके पास %2$d)</string>
+    <string name="variant_incompatible_abi">केवल %1$s (असंगत)</string>
     <string name="variant_incompatible_api">एलएसपोज़्ड एपीआई की आवश्यकता है %1$d</string>
-    <string name="variant_remembered">भविष्य के अपडेट के लिए आपकी पसंद को याद रखा</string>
-    <string name="variant_not_module">यह एपीके एक एक्सपोज़ड मॉड्यूल नहीं है</string>
+    <string name="variant_remembered">वैरिएंट याद रखा गया</string>
+    <string name="variant_not_module">Xposed मॉड्यूल नहीं</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$d मॉड्यूल के लिए वैरिएंट चुनना आवश्यक है - अपडेट करने के लिए उसे खोलें</item>
-        <item quantity="other">%1$d मॉड्यूल के लिए वैरिएंट चुनना आवश्यक है - अपडेट करने के लिए उन्हें खोलें</item>
+        <item quantity="one">%1$d मॉड्यूल के लिए वैरिएंट चुनना आवश्यक है</item>
+        <item quantity="other">%1$d मॉड्यूल के लिए वैरिएंट चुनना आवश्यक है</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">रद्द किया गया: %1$d</item>
         <item quantity="other">रद्द किए गए: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">इस डिवाइस पर रूट (su) उपलब्ध नहीं है</string>
+    <string name="settings_root_unavailable_msg">रूट (su) उपलब्ध नहीं</string>
     <string name="onboarding_welcome_title">LSP Store में आपका स्वागत है</string>
     <string name="onboarding_welcome_body">LSPosed मॉड्यूल को अपडेट और ब्राउज़ करने का टूल</string>
     <string name="onboarding_appearance_title">अपना लुक चुनें</string>
@@ -280,8 +279,8 @@
     <string name="installer_silent_failed">मौन स्थापना विफल (सु)</string>
     <string name="installer_launch_failed">इंस्टॉलर लॉन्च करने में असमर्थ</string>
     <string name="installer_uninstall_launch_failed">अनइंस्टॉलर खोलने में असमर्थ</string>
-    <string name="installer_no_handler">इस डिवाइस पर कोई भी ऐप APK इंस्टॉल नहीं कर सकता</string>
-    <string name="verifier_package_mismatch">एपीके पैकेज %1$s अपेक्षित से मेल नहीं खाता %2$s</string>
+    <string name="installer_no_handler">कोई APK इंस्टॉलर नहीं मिला</string>
+    <string name="verifier_package_mismatch">पैकेज मेल नहीं खाता: %1$s ≠ %2$s</string>
     <string name="download_channel_name">डाउनलोड</string>
     <string name="download_channel_desc">एपीके डाउनलोड प्रगति</string>
     <plurals name="download_notification_title">
@@ -303,7 +302,7 @@
     <string name="installed_update_skipped">%1$s का यह संस्करण अनदेखा किया गया</string>
     <string name="installed_uninstalled">%1$s अनइंस्टॉल किया गया</string>
     <string name="installed_uninstall_confirm_message">%1$s अनइंस्टॉल करें? इसे पूर्ववत नहीं किया जा सकता।</string>
-    <string name="error_repository_stale">रिपॉज़िटरी अभी भी पुराना रिलीज़ दे रही है। फिर से कोशिश करें।</string>
+    <string name="error_repository_stale">रिपॉज़िटरी पुरानी है, फिर कोशिश करें</string>
 
     <!-- Background update check -->
     <string name="updates_channel_name">मॉड्यूल अपडेट</string>
@@ -329,7 +328,7 @@
     <string name="settings_update_mode_notify">केवल सूचना</string>
     <string name="settings_update_mode_auto">स्वचालित इंस्टॉल</string>
     <string name="settings_update_mode_desc">निर्धारित समय पर अपडेट जाँचें; केवल सूचना दें या रूट के माध्यम से चुपचाप इंस्टॉल करें।</string>
-    <string name="settings_update_mode_needs_autostart">बैकग्राउंड अपडेट के लिए ऑटोस्टार्ट आवश्यक है: सिस्टम सेटिंग्स में अनुमति दें, वरना ऐप बंद होने पर जाँच नहीं चलेगी।</string>
+    <string name="settings_update_mode_needs_autostart">बैकग्राउंड अपडेट के लिए ऑटोस्टार्ट आवश्यक है</string>
     <string name="settings_check_interval">जाँच अंतराल</string>
     <string name="settings_interval_days">%1$d दिन</string>
     <string name="settings_check_interval_desc">कस्टम घंटे सेट करने के लिए अंतराल को देर तक दबाएँ.</string>
@@ -341,7 +340,7 @@
     <string name="settings_wifi_only">केवल Wi-Fi</string>
     <string name="settings_wifi_only_desc">बैकग्राउंड जाँच केवल अनमीटर्ड नेटवर्क पर चलाएँ।</string>
     <string name="settings_auto_update_needs_root">पहले "साइलेंट इंस्टाल" चालू करें।</string>
-    <string name="settings_notifications_needed">सूचनाएँ बंद हैं: अपडेट सूचनाएँ और स्वचालित अपडेट परिणाम दिखाए नहीं जा सकते।</string>
+    <string name="settings_notifications_needed">सूचना अनुमति अस्वीकृत</string>
     <string name="installed_batch_processed">सामूहिक अपडेट अनुरोध संसाधित किए गए</string>
     <string name="detail_downgrade">पुराना संस्करण %1$s इंस्टॉल करें</string>
     <string name="detail_latest_unavailable">नवीनतम संस्करण की फ़ाइलें अस्थायी रूप से उपलब्ध नहीं हैं</string>
@@ -436,17 +435,17 @@
     <string name="settings_webdav_uploaded">सर्वर पर अपलोड हुआ</string>
     <string name="settings_webdav_downloaded">सर्वर से डाउनलोड हुआ</string>
     <string name="settings_webdav_unchanged">पहले से अद्यतित</string>
-    <string name="settings_webdav_conflict_message">सिंक टकराव: डिवाइस इस्तेमाल करें या क्लाउड इस्तेमाल करें चुनें</string>
-    <string name="settings_webdav_error_invalid_config">सर्वर URL मान्य HTTPS पता नहीं है</string>
-    <string name="settings_webdav_error_parent">कॉन्फ़िगर किया गया WebDAV फ़ोल्डर मौजूद नहीं है</string>
-    <string name="settings_webdav_error_authentication">सर्वर ने उपयोगकर्ता नाम या पासवर्ड अस्वीकार किया</string>
+    <string name="settings_webdav_conflict_message">सिंक टकराव</string>
+    <string name="settings_webdav_error_invalid_config">URL HTTPS होना चाहिए</string>
+    <string name="settings_webdav_error_parent">WebDAV फ़ोल्डर नहीं मिला</string>
+    <string name="settings_webdav_error_authentication">उपयोगकर्ता नाम या पासवर्ड गलत</string>
     <string name="settings_webdav_error_credentials">ऐप पासवर्ड फिर से दर्ज करें</string>
     <string name="settings_webdav_error_conflict">सिंक के दौरान सर्वर फ़ाइल बदल गई</string>
     <string name="settings_webdav_error_quota">सर्वर में जगह नहीं बची</string>
-    <string name="settings_webdav_error_retryable">सर्वर से संपर्क नहीं हो सका। बाद में पुनः प्रयास करें।</string>
-    <string name="settings_webdav_error_malformed">सर्वर ने अमान्य बैकअप फ़ाइल लौटाई</string>
-    <string name="settings_webdav_error_unsupported">सर्वर का बैकअप नए संस्करण का है</string>
+    <string name="settings_webdav_error_retryable">सर्वर से संपर्क नहीं हो सका, फिर कोशिश करें</string>
+    <string name="settings_webdav_error_malformed">सर्वर पर अमान्य बैकअप</string>
+    <string name="settings_webdav_error_unsupported">सर्वर का बैकअप नया है</string>
     <string name="settings_webdav_error_too_large">सर्वर का बैकअप बहुत बड़ा है</string>
-    <string name="settings_webdav_error_server">सर्वर आवश्यक WebDAV अनुरोध नहीं संभाल सकता</string>
+    <string name="settings_webdav_error_server">सर्वर WebDAV का समर्थन नहीं करता</string>
     <string name="settings_webdav_error_unknown">सिंक विफल रहा</string>
 </resources>

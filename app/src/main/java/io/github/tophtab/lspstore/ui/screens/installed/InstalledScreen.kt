@@ -1,6 +1,5 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,12 +69,6 @@ fun InstalledScreen(
     ToastMessageEffect(
         message = state.message,
         onConsumed = viewModel::clearMessage,
-        // Batch summaries carry one line per failed module; use the longest native duration.
-        duration = if (state.message?.contains('\n') == true) {
-            Toast.LENGTH_LONG
-        } else {
-            Toast.LENGTH_SHORT
-        },
     )
 
     var query by rememberSaveable { mutableStateOf("") }

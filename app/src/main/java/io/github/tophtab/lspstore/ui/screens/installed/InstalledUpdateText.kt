@@ -3,8 +3,6 @@ package io.github.tophtab.lspstore.ui.screens.installed
 import android.content.Context
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.usecase.BatchCompletion
-import io.github.tophtab.lspstore.domain.usecase.BatchFailure
-import io.github.tophtab.lspstore.domain.usecase.BatchFailureKind
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
@@ -30,7 +28,7 @@ internal fun installedUpdateText(context: Context) = InstalledUpdateText(
     completion = { result, items ->
         when (batchCompletion(result, items)) {
             BatchCompletion.FAILURES -> failureMessage(
-                context, result.failures, items.count { it.phase == BatchInstallPhase.FAILED },
+                context, items.count { it.phase == BatchInstallPhase.FAILED },
             )
             BatchCompletion.SKIPPED -> items.count { it.phase == BatchInstallPhase.SKIPPED }.let {
                 context.resources.getQuantityString(R.plurals.installed_finished_skipped, it, it)
@@ -44,22 +42,6 @@ internal fun installedUpdateText(context: Context) = InstalledUpdateText(
     },
 )
 
-/** Name at most three failures; the header always reports the full count. */
-private fun failureMessage(context: Context, failures: List<BatchFailure>, failedCount: Int): String {
-    val header = context.resources.getQuantityString(R.plurals.installed_finished_failures, failedCount, failedCount)
-    return buildString {
-        append(header)
-        failures.take(3).forEach { failure ->
-            val reason = failure.detail ?: context.getString(
-                when (failure.kind) {
-                    BatchFailureKind.DOWNLOAD -> R.string.installed_batch_failure_download
-                    BatchFailureKind.INSTALL -> R.string.error_install_failed
-                },
-            )
-            append('\n')
-            append(failure.title)
-            append(": ")
-            append(reason)
-        }
-    }
-}
+/** Report only the count: per-module failures stay visible in the row state. */
+private fun failureMessage(context: Context, failedCount: Int): String =
+    context.resources.getQuantityString(R.plurals.installed_finished_failures, failedCount, failedCount)

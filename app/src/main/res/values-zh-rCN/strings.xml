@@ -53,7 +53,6 @@
     <plurals name="installed_finished_failures">
         <item quantity="other">失败：%1$d</item>
     </plurals>
-    <string name="installed_batch_failure_download">下载 APK 失败</string>
     <string name="installed_check_failed">检查更新失败</string>
     <string name="installed_choose_variant">选择变体</string>
     <string name="installed_pre_releases">预发布</string>
@@ -134,7 +133,7 @@
     <string name="settings_hide_icon_confirm_title">隐藏桌面图标？</string>
     <string name="settings_hide_icon_confirm_message">LSP Store 将从桌面消失。如需再次打开，请前往 LSPosed 管理器 > 模块 > LSP Store。</string>
     <string name="settings_hide_icon_confirm_action">隐藏</string>
-    <string name="settings_hide_icon_hidden">已隐藏桌面图标。可从 LSPosed 管理器重新打开 LSP Store。</string>
+    <string name="settings_hide_icon_hidden">已隐藏桌面图标</string>
     <string name="settings_root_section">安装</string>
     <string name="settings_root">静默安装</string>
     <string name="settings_root_detected">检测到 su，APK 将静默安装</string>
@@ -168,7 +167,7 @@
     <string name="settings_download_location_default">默认：Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK 保存到 %1$s</string>
     <string name="settings_download_location_reset">下载位置已恢复默认</string>
-    <string name="settings_download_location_failed">无法使用此文件夹，请选择其他文件夹。</string>
+    <string name="settings_download_location_failed">无法使用此文件夹</string>
     <string name="action_reset">重置</string>
 
     <!-- Backup & restore -->
@@ -186,8 +185,8 @@
     <string name="backup_import_replace">覆盖现有数据</string>
     <string name="backup_import_done">资料库已导入</string>
     <string name="backup_import_failed">无法导入资料库</string>
-    <string name="backup_import_invalid">此文件不是有效的 LSP Store 备份</string>
-    <string name="backup_import_unsupported">此备份由更新版本的 LSP Store 创建</string>
+    <string name="backup_import_invalid">不是有效的备份文件</string>
+    <string name="backup_import_unsupported">备份来自更新版本</string>
 
     <!-- Diagnostics -->
     <string name="diagnostics_app">应用</string>
@@ -242,20 +241,20 @@
 
     <string name="variant_recommended">推荐</string>
     <string name="variant_reason_matches_device">与你的设备匹配（%1$s）</string>
-    <string name="variant_bundled_app">与模块一起发布在同一版本中</string>
-    <string name="variant_incompatible_min_sdk">需要 Android %1$d+（你的是 %2$d）</string>
-    <string name="variant_incompatible_abi">仅有 %1$s 版本，与此设备不兼容</string>
+    <string name="variant_bundled_app">与模块同版本发布</string>
+    <string name="variant_incompatible_min_sdk">需要 Android %1$d+（当前 %2$d）</string>
+    <string name="variant_incompatible_abi">仅 %1$s，不兼容此设备</string>
     <string name="variant_incompatible_api">需要 LSPosed API %1$d</string>
-    <string name="variant_remembered">已记住你的选择，后续更新将自动使用</string>
-    <string name="variant_not_module">此 APK 不是 Xposed 模块</string>
+    <string name="variant_remembered">已记住此变体</string>
+    <string name="variant_not_module">不是 Xposed 模块</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="other">%1$d 个模块需要选择变体，请打开它们进行更新</item>
+        <item quantity="other">%1$d 个模块需要选变体</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="other">已取消：%1$d</item>
     </plurals>
     <string name="variant_picker_subtitle">该版本包含多个 APK。</string>
-    <string name="settings_root_unavailable_msg">此设备没有 root (su)</string>
+    <string name="settings_root_unavailable_msg">没有 root 权限</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">欢迎使用 LSP Store</string>
@@ -290,17 +289,17 @@
     <string name="author_load_failed">加载模块失败</string>
 
     <!-- Installer -->
-    <string name="error_repository_stale">仓库仍在返回旧版本，请稍后重试</string>
+    <string name="error_repository_stale">仓库返回旧版本，请重试</string>
     <string name="error_install_failed">安装失败</string>
     <string name="installer_launch_failed">无法启动安装器</string>
     <string name="installer_uninstall_launch_failed">无法打开卸载程序</string>
-    <string name="installer_no_handler">这台设备上没有可以安装 APK 的应用</string>
+    <string name="installer_no_handler">没有能安装 APK 的应用</string>
 
     <!-- Notifications -->
     <string name="detail_install_finished">安装完成</string>
     <string name="detail_scope">作用域</string>
     <string name="detail_contributors">贡献者</string>
-    <string name="verifier_package_mismatch">APK 包名 %1$s 与预期的 %2$s 不一致</string>
+    <string name="verifier_package_mismatch">包名不匹配：%1$s ≠ %2$s</string>
     <string name="installer_silent_failed">静默安装失败（su）</string>
     <string name="settings_translation_https_note">LibreTranslate 端点请使用 HTTPS 地址。</string>
     <string name="installed_batch_cancelled">已取消批量更新</string>
@@ -357,7 +356,7 @@
     <string name="settings_update_mode_notify">仅通知</string>
     <string name="settings_update_mode_auto">自动安装</string>
     <string name="settings_update_mode_desc">按设定周期检查更新；仅通知，或通过 Root 静默安装。</string>
-    <string name="settings_update_mode_needs_autostart">后台更新需要自启动权限：请在系统设置中允许自启动，否则 App 关闭后检查不会运行。</string>
+    <string name="settings_update_mode_needs_autostart">后台更新需要自启动权限</string>
     <string name="settings_check_interval">检查间隔</string>
     <string name="settings_interval_days">%1$d 天</string>
     <string name="settings_check_interval_desc">长按间隔可自定义小时数。</string>
@@ -369,7 +368,7 @@
     <string name="settings_wifi_only">仅 Wi-Fi</string>
     <string name="settings_wifi_only_desc">仅在非计费网络上运行后台检查。</string>
     <string name="settings_auto_update_needs_root">请先开启“静默安装”。</string>
-    <string name="settings_notifications_needed">通知已关闭：更新提醒和自动更新结果都无法显示。</string>
+    <string name="settings_notifications_needed">通知权限未授予</string>
     <string name="installed_batch_processed">批量更新请求已处理</string>
     <string name="detail_downgrade">降级安装 %1$s</string>
     <string name="detail_latest_unavailable">最新版本资源暂不可用</string>
@@ -454,17 +453,17 @@
     <string name="settings_webdav_uploaded">已上传到服务器</string>
     <string name="settings_webdav_downloaded">已从服务器下载</string>
     <string name="settings_webdav_unchanged">已是最新</string>
-    <string name="settings_webdav_conflict_message">同步冲突：请选择“使用设备”或“使用云端”</string>
-    <string name="settings_webdav_error_invalid_config">服务器地址不是有效的 HTTPS 地址</string>
-    <string name="settings_webdav_error_parent">配置的 WebDAV 文件夹不存在</string>
-    <string name="settings_webdav_error_authentication">服务器拒绝了用户名或密码</string>
+    <string name="settings_webdav_conflict_message">同步冲突</string>
+    <string name="settings_webdav_error_invalid_config">地址必须是 HTTPS</string>
+    <string name="settings_webdav_error_parent">WebDAV 文件夹不存在</string>
+    <string name="settings_webdav_error_authentication">用户名或密码错误</string>
     <string name="settings_webdav_error_credentials">请重新输入应用密码</string>
     <string name="settings_webdav_error_conflict">同步期间服务器文件发生了更改</string>
     <string name="settings_webdav_error_quota">服务器没有剩余空间</string>
-    <string name="settings_webdav_error_retryable">无法连接服务器。请稍后重试。</string>
-    <string name="settings_webdav_error_malformed">服务器返回了无效的备份文件</string>
-    <string name="settings_webdav_error_unsupported">服务器备份来自更新的版本</string>
+    <string name="settings_webdav_error_retryable">无法连接服务器，请重试</string>
+    <string name="settings_webdav_error_malformed">服务器备份无效</string>
+    <string name="settings_webdav_error_unsupported">服务器备份版本过新</string>
     <string name="settings_webdav_error_too_large">服务器备份过大</string>
-    <string name="settings_webdav_error_server">服务器无法处理所需的 WebDAV 请求</string>
+    <string name="settings_webdav_error_server">服务器不支持 WebDAV</string>
     <string name="settings_webdav_error_unknown">同步失败</string>
 </resources>
