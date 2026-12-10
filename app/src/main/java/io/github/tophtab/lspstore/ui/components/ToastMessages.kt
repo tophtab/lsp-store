@@ -18,13 +18,12 @@ import androidx.compose.ui.platform.LocalContext
 fun ToastMessageEffect(
     message: String?,
     onConsumed: () -> Unit,
-    duration: Int = Toast.LENGTH_SHORT,
 ) {
     val context = LocalContext.current
     val consumed by rememberUpdatedState(onConsumed)
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect
-        Toast.makeText(context, text, duration).show()
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         consumed()
     }
 }

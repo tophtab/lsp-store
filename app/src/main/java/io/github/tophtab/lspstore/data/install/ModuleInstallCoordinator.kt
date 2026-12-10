@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore.data.install
 
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import android.content.Context
+import android.util.Log
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -16,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+
+private const val TAG = "LspStoreInstall"
 
 /** Which part of a module install is currently running. */
 enum class InstallStage { QUEUED, PREPARING, DOWNLOADING, WAITING_TO_INSTALL, INSTALLING, PENDING_CONFIRMATION }
@@ -100,7 +103,8 @@ class ModuleInstallCoordinator(
                     finish(id, context.getString(R.string.download_cancelled))
                     throw cancellation
                 } catch (error: Throwable) {
-                    finish(id, error.message ?: context.getString(R.string.error_install_failed))
+                    Log.w(TAG, "Install run failed", error)
+                    finish(id, context.getString(R.string.error_install_failed))
                 } finally {
                     if (registry.runs.value[fixed.repoPackageName]?.stage != InstallStage.PENDING_CONFIRMATION) registry.release(id)
                 }
@@ -177,10 +181,10 @@ class ModuleInstallCoordinator(
             }
 
             DownloadStatus.CANCELLED -> finish(repo, context.getString(R.string.download_cancelled))
-            else -> finish(
-                repo,
-                task.error ?: context.getString(R.string.detail_download_failed),
-            )
+            else -> {
+                task.error?.let { Log.w(TAG, "Download failed: $it") }
+                finish(repo, context.getString(R.string.detail_download_failed))
+            }
         }
     }
 

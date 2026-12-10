@@ -50,7 +50,6 @@
     <plurals name="installed_finished_failures">
         <item quantity="other">실패: %1$d</item>
     </plurals>
-    <string name="installed_batch_failure_download">APK 다운로드에 실패했습니다</string>
     <string name="installed_check_failed">업데이트를 확인하지 못했습니다.</string>
     <string name="installed_choose_variant">변형 선택</string>
     <string name="installed_pre_releases">사전 릴리스</string>
@@ -125,7 +124,7 @@
     <string name="settings_hide_icon_confirm_title">런처 아이콘을 숨길까요?</string>
     <string name="settings_hide_icon_confirm_message">LSP Store가 런처에서 사라집니다. 다시 열려면 LSPosed Manager > 모듈 > LSP Store로 이동하세요.</string>
     <string name="settings_hide_icon_confirm_action">숨기기</string>
-    <string name="settings_hide_icon_hidden">런처 아이콘을 숨겼습니다. LSPosed Manager에서 LSP Store를 다시 여세요.</string>
+    <string name="settings_hide_icon_hidden">런처 아이콘을 숨겼습니다</string>
     <string name="settings_root_section">설치</string>
     <string name="settings_root">자동 설치</string>
     <string name="settings_root_detected">감지됨, APK가 자동으로 설치됨</string>
@@ -171,13 +170,13 @@
     <string name="backup_import_replace">현재 데이터 바꾸기</string>
     <string name="backup_import_done">라이브러리를 가져왔습니다</string>
     <string name="backup_import_failed">라이브러리를 가져올 수 없습니다</string>
-    <string name="backup_import_invalid">이 파일은 유효한 LSP Store 백업이 아닙니다</string>
-    <string name="backup_import_unsupported">이 백업은 최신 버전의 LSP Store에서 만들어졌습니다</string>
+    <string name="backup_import_invalid">유효한 백업이 아닙니다</string>
+    <string name="backup_import_unsupported">최신 버전의 백업</string>
     <string name="settings_download_location">다운로드 위치</string>
     <string name="settings_download_location_default">기본값: Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK는 %1$s에 저장됩니다</string>
     <string name="settings_download_location_reset">다운로드 위치를 기본값으로 재설정했습니다</string>
-    <string name="settings_download_location_failed">이 폴더를 사용할 수 없습니다. 다른 폴더를 선택하세요.</string>
+    <string name="settings_download_location_failed">이 폴더를 사용할 수 없습니다</string>
     <string name="action_reset">재설정</string>
     <string name="diagnostics_app">앱</string>
     <string name="diagnostics_version">버전</string>
@@ -228,19 +227,19 @@
     <string name="variant_picker_subtitle">이 릴리스에는 두 개 이상의 APK가 제공됩니다.</string>
     <string name="variant_recommended">추천</string>
     <string name="variant_reason_matches_device">귀하의 장치와 일치합니다 (%1$s)</string>
-    <string name="variant_bundled_app">동일한 릴리스의 모듈과 함께 제공됨</string>
-    <string name="variant_incompatible_min_sdk">Android %1$d+ 필요(%2$d 있음)</string>
-    <string name="variant_incompatible_abi">%1$s 빌드만 - 이 장치와 호환되지 않습니다.</string>
+    <string name="variant_bundled_app">모듈과 함께 제공</string>
+    <string name="variant_incompatible_min_sdk">Android %1$d+ 필요 (%2$d)</string>
+    <string name="variant_incompatible_abi">%1$s 전용 (호환 안 됨)</string>
     <string name="variant_incompatible_api">LSPosed API가 필요합니다 %1$d</string>
-    <string name="variant_remembered">향후 업데이트를 위해 귀하의 선택을 기억했습니다.</string>
-    <string name="variant_not_module">이 APK는 Xposed 모듈이 아닙니다.</string>
+    <string name="variant_remembered">변형을 기억했습니다</string>
+    <string name="variant_not_module">Xposed 모듈이 아닙니다</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="other">%1$d개 모듈의 변형을 선택해야 합니다. 업데이트하려면 열어 주세요.</item>
+        <item quantity="other">%1$d개 모듈의 변형을 선택해야 합니다</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="other">취소됨: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">이 장치에서는 루트(su)를 사용할 수 없습니다.</string>
+    <string name="settings_root_unavailable_msg">루트(su)를 사용할 수 없습니다</string>
     <string name="onboarding_welcome_title">LSP Store에 오신 것을 환영합니다.</string>
     <string name="onboarding_welcome_body">LSPosed 모듈 업데이트 및 탐색 도구</string>
     <string name="onboarding_appearance_title">당신의 스타일을 선택하세요</string>
@@ -274,8 +273,8 @@
     <string name="installer_silent_failed">자동 설치 실패(su)</string>
     <string name="installer_launch_failed">설치 프로그램을 시작할 수 없습니다</string>
     <string name="installer_uninstall_launch_failed">제거 프로그램을 열 수 없습니다</string>
-    <string name="installer_no_handler">이 기기에는 APK를 설치할 수 있는 앱이 없습니다.</string>
-    <string name="verifier_package_mismatch">APK 패키지 %1$s이 예상된 %2$s과 일치하지 않습니다.</string>
+    <string name="installer_no_handler">APK 설치 앱이 없습니다</string>
+    <string name="verifier_package_mismatch">패키지 불일치: %1$s ≠ %2$s</string>
     <string name="download_channel_name">다운로드</string>
     <string name="download_channel_desc">APK 다운로드 진행</string>
     <plurals name="download_notification_title">
@@ -296,7 +295,7 @@
     <string name="installed_update_skipped">%1$s의 이 버전을 무시했습니다</string>
     <string name="installed_uninstalled">%1$s 제거됨</string>
     <string name="installed_uninstall_confirm_message">%1$s을(를) 제거할까요? 이 작업은 되돌릴 수 없습니다.</string>
-    <string name="error_repository_stale">저장소가 아직 이전 릴리스를 제공하고 있습니다. 다시 시도하세요.</string>
+    <string name="error_repository_stale">저장소가 오래되었습니다. 다시 시도</string>
 
     <!-- Background update check -->
     <string name="updates_channel_name">모듈 업데이트</string>
@@ -320,7 +319,7 @@
     <string name="settings_update_mode_notify">알림만</string>
     <string name="settings_update_mode_auto">자동 설치</string>
     <string name="settings_update_mode_desc">설정한 주기로 업데이트를 확인하고 알림만 보내거나 루트를 통해 자동으로 설치합니다.</string>
-    <string name="settings_update_mode_needs_autostart">백그라운드 업데이트에는 자동 시작 권한이 필요합니다. 시스템 설정에서 허용하지 않으면 앱을 닫은 뒤 확인이 실행되지 않습니다.</string>
+    <string name="settings_update_mode_needs_autostart">백그라운드 업데이트에는 자동 시작 권한이 필요합니다</string>
     <string name="settings_check_interval">확인 간격</string>
     <string name="settings_interval_days">%1$d 일</string>
     <string name="settings_check_interval_desc">간격을 길게 눌러 사용자 지정 시간을 설정합니다.</string>
@@ -332,7 +331,7 @@
     <string name="settings_wifi_only">Wi-Fi 전용</string>
     <string name="settings_wifi_only_desc">종량제가 아닌 네트워크에서만 백그라운드 확인을 실행합니다.</string>
     <string name="settings_auto_update_needs_root">먼저 "자동 설치"를 켜세요.</string>
-    <string name="settings_notifications_needed">알림이 꺼져 있습니다: 업데이트 알림과 자동 업데이트 결과를 표시할 수 없습니다.</string>
+    <string name="settings_notifications_needed">알림 권한이 거부되었습니다</string>
     <string name="installed_batch_processed">일괄 업데이트 요청 처리 완료</string>
     <string name="detail_downgrade">%1$s 버전으로 다운그레이드</string>
     <string name="detail_latest_unavailable">최신 버전의 파일을 일시적으로 사용할 수 없습니다</string>
@@ -417,17 +416,17 @@
     <string name="settings_webdav_uploaded">서버에 업로드했습니다</string>
     <string name="settings_webdav_downloaded">서버에서 다운로드했습니다</string>
     <string name="settings_webdav_unchanged">이미 최신 상태입니다</string>
-    <string name="settings_webdav_conflict_message">동기화 충돌: 기기 사용 또는 클라우드 사용을 선택하세요</string>
-    <string name="settings_webdav_error_invalid_config">서버 URL이 올바른 HTTPS 주소가 아닙니다</string>
-    <string name="settings_webdav_error_parent">설정한 WebDAV 폴더가 없습니다</string>
-    <string name="settings_webdav_error_authentication">서버가 사용자 이름 또는 비밀번호를 거부했습니다</string>
+    <string name="settings_webdav_conflict_message">동기화 충돌</string>
+    <string name="settings_webdav_error_invalid_config">URL은 HTTPS여야 합니다</string>
+    <string name="settings_webdav_error_parent">WebDAV 폴더가 없습니다</string>
+    <string name="settings_webdav_error_authentication">사용자 이름 또는 비밀번호가 틀립니다</string>
     <string name="settings_webdav_error_credentials">앱 비밀번호를 다시 입력하세요</string>
     <string name="settings_webdav_error_conflict">동기화 중에 서버 파일이 변경되었습니다</string>
     <string name="settings_webdav_error_quota">서버에 남은 공간이 없습니다</string>
-    <string name="settings_webdav_error_retryable">서버에 연결할 수 없습니다. 나중에 다시 시도하세요.</string>
-    <string name="settings_webdav_error_malformed">서버가 잘못된 백업 파일을 반환했습니다</string>
-    <string name="settings_webdav_error_unsupported">서버 백업이 더 새로운 버전에서 만들어졌습니다</string>
+    <string name="settings_webdav_error_retryable">서버에 연결할 수 없습니다. 다시 시도</string>
+    <string name="settings_webdav_error_malformed">서버의 백업이 잘못되었습니다</string>
+    <string name="settings_webdav_error_unsupported">서버 백업이 더 새로운 버전입니다</string>
     <string name="settings_webdav_error_too_large">서버 백업이 너무 큽니다</string>
-    <string name="settings_webdav_error_server">서버가 필요한 WebDAV 요청을 처리할 수 없습니다</string>
+    <string name="settings_webdav_error_server">서버가 WebDAV를 지원하지 않습니다</string>
     <string name="settings_webdav_error_unknown">동기화에 실패했습니다</string>
 </resources>

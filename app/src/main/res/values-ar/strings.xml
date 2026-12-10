@@ -60,7 +60,6 @@
         <item quantity="many">%1$d إخفاق</item>
         <item quantity="other">%1$d إخفاق</item>
     </plurals>
-    <string name="installed_batch_failure_download">فشل تنزيل ملف APK</string>
     <string name="installed_check_failed">فشل في التحقق من التحديثات</string>
     <string name="installed_choose_variant">اختر البديل</string>
     <string name="installed_pre_releases">الإصدارات المسبقة</string>
@@ -140,7 +139,7 @@
     <string name="settings_hide_icon_confirm_title">إخفاء رمز المشغّل؟</string>
     <string name="settings_hide_icon_confirm_message">سيختفي LSP Store من المشغّل. لإعادة فتحه، انتقل إلى مدير LSPosed > الوحدات > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">إخفاء</string>
-    <string name="settings_hide_icon_hidden">تم إخفاء رمز المشغّل. أعد فتح LSP Store من مدير LSPosed.</string>
+    <string name="settings_hide_icon_hidden">تم إخفاء رمز المشغّل</string>
     <string name="settings_root_section">تثبيت</string>
     <string name="settings_root">تثبيت صامت</string>
     <string name="settings_root_detected">تم اكتشاف su، ويتم تثبيت ملفات APK بصمت</string>
@@ -186,13 +185,13 @@
     <string name="backup_import_replace">استبدال البيانات الحالية</string>
     <string name="backup_import_done">تم استيراد المكتبة</string>
     <string name="backup_import_failed">تعذّر استيراد المكتبة</string>
-    <string name="backup_import_invalid">هذا الملف ليس نسخة احتياطية صالحة من LSP Store</string>
-    <string name="backup_import_unsupported">أُنشئت هذه النسخة الاحتياطية بإصدار أحدث من LSP Store</string>
+    <string name="backup_import_invalid">ملف نسخة احتياطية غير صالح</string>
+    <string name="backup_import_unsupported">نسخة احتياطية من إصدار أحدث</string>
     <string name="settings_download_location">موقع التنزيل</string>
     <string name="settings_download_location_default">الافتراضي: Download/LSP_Store</string>
     <string name="settings_download_location_picked">تُحفظ ملفات APK في %1$s</string>
     <string name="settings_download_location_reset">تمت إعادة موقع التنزيل إلى الافتراضي</string>
-    <string name="settings_download_location_failed">لا يمكن استخدام هذا المجلد. اختر مجلدًا آخر.</string>
+    <string name="settings_download_location_failed">لا يمكن استخدام هذا المجلد</string>
     <string name="action_reset">إعادة تعيين</string>
     <string name="diagnostics_app">برنامج</string>
     <string name="diagnostics_version">إصدار</string>
@@ -243,19 +242,19 @@
     <string name="variant_picker_subtitle">يأتي هذا الإصدار بأكثر من ملف APK واحد.</string>
     <string name="variant_recommended">مُستَحسَن</string>
     <string name="variant_reason_matches_device">يطابق جهازك (%1$s)</string>
-    <string name="variant_bundled_app">يتم شحنها جنبًا إلى جنب مع الوحدة في نفس الإصدار</string>
+    <string name="variant_bundled_app">يُشحن مع إصدار الوحدة</string>
     <string name="variant_incompatible_min_sdk">يتطلب Android %1$d+ (لديك %2$d)</string>
-    <string name="variant_incompatible_abi">الإصدار %1$s فقط - غير متوافق مع هذا الجهاز</string>
+    <string name="variant_incompatible_abi">%1$s فقط (غير متوافق)</string>
     <string name="variant_incompatible_api">يتطلب LSPosed API %1$d</string>
-    <string name="variant_remembered">تذكرت اختيارك للتحديثات المستقبلية</string>
-    <string name="variant_not_module">ملف APK هذا ليس وحدة Xpose</string>
+    <string name="variant_remembered">تم تذكّر المتغير</string>
+    <string name="variant_not_module">ليس وحدة Xposed</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="zero">%1$d وحدات تحتاج إلى اختيار إصدار APK - افتحها للتحديث</item>
-        <item quantity="one">%1$d وحدة تحتاج إلى اختيار إصدار APK - افتحها للتحديث</item>
-        <item quantity="two">%1$d وحدتان تحتاجان إلى اختيار إصدار APK - افتحهما للتحديث</item>
-        <item quantity="few">%1$d وحدات تحتاج إلى اختيار إصدار APK - افتحها للتحديث</item>
-        <item quantity="many">%1$d وحدة تحتاج إلى اختيار إصدار APK - افتحها للتحديث</item>
-        <item quantity="other">%1$d وحدة تحتاج إلى اختيار إصدار APK - افتحها للتحديث</item>
+        <item quantity="zero">%1$d وحدات تحتاج إلى اختيار إصدار APK</item>
+        <item quantity="one">%1$d وحدة تحتاج إلى اختيار إصدار APK</item>
+        <item quantity="two">%1$d وحدتان تحتاجان إلى اختيار إصدار APK</item>
+        <item quantity="few">%1$d وحدات تحتاج إلى اختيار إصدار APK</item>
+        <item quantity="many">%1$d وحدة تحتاج إلى اختيار إصدار APK</item>
+        <item quantity="other">%1$d وحدة تحتاج إلى اختيار إصدار APK</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="zero">تم الإلغاء: %1$d</item>
@@ -265,7 +264,7 @@
         <item quantity="many">تم الإلغاء: %1$d</item>
         <item quantity="other">تم الإلغاء: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">الجذر (su) غير متوفر على هذا الجهاز</string>
+    <string name="settings_root_unavailable_msg">الجذر (su) غير متاح</string>
     <string name="onboarding_welcome_title">مرحبًا بك في LSP Store</string>
     <string name="onboarding_welcome_body">أداة لتحديث واستعراض وحدات LSPosed</string>
     <string name="onboarding_appearance_title">اختر مظهرك</string>
@@ -304,8 +303,8 @@
     <string name="installer_silent_failed">فشل التثبيت الصامت (su)</string>
     <string name="installer_launch_failed">غير قادر على تشغيل المثبت</string>
     <string name="installer_uninstall_launch_failed">تعذّر فتح أداة إلغاء التثبيت</string>
-    <string name="installer_no_handler">لا يمكن لأي تطبيق على هذا الجهاز تثبيت ملفات APK</string>
-    <string name="verifier_package_mismatch">حزمة APK %1$s لا تتطابق مع المتوقع %2$s</string>
+    <string name="installer_no_handler">لا يوجد تطبيق لتثبيت APK</string>
+    <string name="verifier_package_mismatch">عدم تطابق الحزمة: %1$s ≠ %2$s</string>
     <string name="download_channel_name">التنزيلات</string>
     <string name="download_channel_desc">تقدم تنزيل APK</string>
     <plurals name="download_notification_title">
@@ -331,7 +330,7 @@
     <string name="installed_update_skipped">تم تجاهل هذا الإصدار من %1$s</string>
     <string name="installed_uninstalled">تم إلغاء تثبيت %1$s</string>
     <string name="installed_uninstall_confirm_message">هل تريد إلغاء تثبيت %1$s؟ لا يمكن التراجع عن هذا الإجراء.</string>
-    <string name="error_repository_stale">لا يزال المستودع يقدّم إصدارًا أقدم. حاول مرة أخرى.</string>
+    <string name="error_repository_stale">المستودع متأخر، حاول مرة أخرى</string>
 
     <!-- Background update check -->
     <string name="updates_channel_name">تحديثات الوحدات</string>
@@ -365,7 +364,7 @@
     <string name="settings_update_mode_notify">إشعار فقط</string>
     <string name="settings_update_mode_auto">تثبيت تلقائي</string>
     <string name="settings_update_mode_desc">افحص التحديثات وفق جدول؛ أبلغ فقط أو ثبّت بصمت عبر الجذر.</string>
-    <string name="settings_update_mode_needs_autostart">تحديثات الخلفية تتطلب التشغيل التلقائي: اسمح به في إعدادات النظام، وإلا لن يعمل الفحص بعد إغلاق التطبيق.</string>
+    <string name="settings_update_mode_needs_autostart">تحديثات الخلفية تتطلب التشغيل التلقائي</string>
     <string name="settings_check_interval">فاصل الفحص</string>
     <string name="settings_interval_days">%1$d ي</string>
     <string name="settings_check_interval_desc">اضغط مطولاً على الفاصل لتعيين ساعات مخصصة.</string>
@@ -377,7 +376,7 @@
     <string name="settings_wifi_only">Wi-Fi فقط</string>
     <string name="settings_wifi_only_desc">شغّل الفحص في الخلفية على الشبكات غير المقننة فقط.</string>
     <string name="settings_auto_update_needs_root">شغّل "تثبيت صامت" أولًا.</string>
-    <string name="settings_notifications_needed">الإشعارات متوقفة: لا يمكن عرض تنبيهات التحديث ولا نتائج التحديث التلقائي.</string>
+    <string name="settings_notifications_needed">تم رفض إذن الإشعارات</string>
     <string name="installed_batch_processed">تمت معالجة طلبات التحديث الجماعي</string>
     <string name="detail_downgrade">تثبيت الإصدار الأقدم %1$s</string>
     <string name="detail_latest_unavailable">ملفات أحدث إصدار غير متاحة مؤقتًا</string>
@@ -512,17 +511,17 @@
     <string name="settings_webdav_uploaded">تم الرفع إلى الخادم</string>
     <string name="settings_webdav_downloaded">تم التنزيل من الخادم</string>
     <string name="settings_webdav_unchanged">محدّث بالفعل</string>
-    <string name="settings_webdav_conflict_message">تعارض في المزامنة: اختر استخدام الجهاز أو استخدام السحابة</string>
-    <string name="settings_webdav_error_invalid_config">عنوان الخادم ليس عنوان HTTPS صالحًا</string>
-    <string name="settings_webdav_error_parent">مجلد WebDAV المُعدّ غير موجود</string>
-    <string name="settings_webdav_error_authentication">رفض الخادم اسم المستخدم أو كلمة المرور</string>
+    <string name="settings_webdav_conflict_message">تعارض في المزامنة</string>
+    <string name="settings_webdav_error_invalid_config">يجب أن يكون العنوان HTTPS</string>
+    <string name="settings_webdav_error_parent">مجلد WebDAV غير موجود</string>
+    <string name="settings_webdav_error_authentication">اسم المستخدم أو كلمة المرور خاطئة</string>
     <string name="settings_webdav_error_credentials">أعد إدخال كلمة مرور التطبيق</string>
     <string name="settings_webdav_error_conflict">تغيّر ملف الخادم أثناء المزامنة</string>
     <string name="settings_webdav_error_quota">لا توجد مساحة متبقية على الخادم</string>
-    <string name="settings_webdav_error_retryable">تعذّر الوصول إلى الخادم. حاول لاحقًا.</string>
-    <string name="settings_webdav_error_malformed">أعاد الخادم ملف نسخة احتياطية غير صالح</string>
-    <string name="settings_webdav_error_unsupported">نسخة الخادم الاحتياطية من إصدار أحدث</string>
+    <string name="settings_webdav_error_retryable">تعذّر الوصول إلى الخادم، حاول مجددًا</string>
+    <string name="settings_webdav_error_malformed">نسخة احتياطية غير صالحة على الخادم</string>
+    <string name="settings_webdav_error_unsupported">نسخة الخادم الاحتياطية أحدث</string>
     <string name="settings_webdav_error_too_large">نسخة الخادم الاحتياطية كبيرة جدًا</string>
-    <string name="settings_webdav_error_server">لا يستطيع الخادم معالجة طلبات WebDAV المطلوبة</string>
+    <string name="settings_webdav_error_server">الخادم لا يدعم WebDAV</string>
     <string name="settings_webdav_error_unknown">فشلت المزامنة</string>
 </resources>

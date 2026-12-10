@@ -56,7 +56,6 @@
         <item quantity="many">%1$d niepowodzeń</item>
         <item quantity="other">%1$d niepowodzeń</item>
     </plurals>
-    <string name="installed_batch_failure_download">Nie udało się pobrać pliku APK</string>
     <string name="installed_check_failed">Nie udało się sprawdzić aktualizacji</string>
     <string name="installed_choose_variant">Wybierz wariant</string>
     <string name="installed_pre_releases">Wersje wstępne</string>
@@ -134,7 +133,7 @@
     <string name="settings_hide_icon_confirm_title">Ukryć ikonę w launcherze?</string>
     <string name="settings_hide_icon_confirm_message">LSP Store zniknie z launchera. Aby otworzyć go ponownie, przejdź do LSPosed Manager > Moduły > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Ukryj</string>
-    <string name="settings_hide_icon_hidden">Ikona w launcherze została ukryta. Otwórz LSP Store ponownie z LSPosed Manager.</string>
+    <string name="settings_hide_icon_hidden">Ikona w launcherze ukryta</string>
     <string name="settings_root_section">Instalacja</string>
     <string name="settings_root">Cicha instalacja</string>
     <string name="settings_root_detected">su, pliki APK instalują się w trybie cichym</string>
@@ -180,13 +179,13 @@
     <string name="backup_import_replace">Zastąp bieżące dane</string>
     <string name="backup_import_done">Biblioteka zaimportowana</string>
     <string name="backup_import_failed">Nie udało się zaimportować biblioteki</string>
-    <string name="backup_import_invalid">Ten plik nie jest prawidłową kopią zapasową LSP Store</string>
-    <string name="backup_import_unsupported">Ta kopia została utworzona przez nowszą wersję LSP Store</string>
+    <string name="backup_import_invalid">Nieprawidłowy plik kopii</string>
+    <string name="backup_import_unsupported">Kopia z nowszej wersji</string>
     <string name="settings_download_location">Lokalizacja pobierania</string>
     <string name="settings_download_location_default">Domyślnie: Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK są zapisywane w %1$s</string>
     <string name="settings_download_location_reset">Przywrócono domyślną lokalizację pobierania</string>
-    <string name="settings_download_location_failed">Nie można użyć tego folderu. Wybierz inny.</string>
+    <string name="settings_download_location_failed">Nie można użyć tego folderu</string>
     <string name="action_reset">Przywróć</string>
     <string name="diagnostics_app">Aplikacja</string>
     <string name="diagnostics_version">Wersja</string>
@@ -237,17 +236,17 @@
     <string name="variant_picker_subtitle">W tej wersji dostępny jest więcej niż jeden plik APK.</string>
     <string name="variant_recommended">Zalecony</string>
     <string name="variant_reason_matches_device">Pasuje do Twojego urządzenia (%1$s)</string>
-    <string name="variant_bundled_app">Dostarczane wraz z modułem w tej samej wersji</string>
+    <string name="variant_bundled_app">Dostarczany z modułem</string>
     <string name="variant_incompatible_min_sdk">Wymaga Androida %1$d+ (masz %2$d)</string>
-    <string name="variant_incompatible_abi">Tylko wersja %1$s - niekompatybilna z tym urządzeniem</string>
+    <string name="variant_incompatible_abi">Tylko %1$s (niekompatybilny)</string>
     <string name="variant_incompatible_api">Wymaga interfejsu API LSPosed %1$d</string>
-    <string name="variant_remembered">Zapamiętałem Twój wybór na potrzeby przyszłych aktualizacji</string>
-    <string name="variant_not_module">Ten plik APK nie jest modułem Xposed</string>
+    <string name="variant_remembered">Wariant zapamiętany</string>
+    <string name="variant_not_module">To nie moduł Xposed</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$d moduł wymaga wyboru wariantu — otwórz go, aby zaktualizować</item>
-        <item quantity="few">%1$d moduły wymagają wyboru wariantu — otwórz je, aby zaktualizować</item>
-        <item quantity="many">%1$d modułów wymaga wyboru wariantu — otwórz je, aby zaktualizować</item>
-        <item quantity="other">%1$d modułów wymaga wyboru wariantu — otwórz je, aby zaktualizować</item>
+        <item quantity="one">%1$d moduł wymaga wyboru wariantu</item>
+        <item quantity="few">%1$d moduły wymagają wyboru wariantu</item>
+        <item quantity="many">%1$d modułów wymaga wyboru wariantu</item>
+        <item quantity="other">%1$d modułów wymaga wyboru wariantu</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">Anulowano: %1$d</item>
@@ -255,7 +254,7 @@
         <item quantity="many">Anulowano: %1$d</item>
         <item quantity="other">Anulowano: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">Root (su) nie jest dostępny na tym urządzeniu</string>
+    <string name="settings_root_unavailable_msg">Brak dostępu root (su)</string>
     <string name="onboarding_welcome_title">Witamy w LSP Store</string>
     <string name="onboarding_welcome_body">Narzędzie do aktualizowania i przeglądania modułów LSPosed</string>
     <string name="onboarding_appearance_title">Wybierz swój wygląd</string>
@@ -292,8 +291,8 @@
     <string name="installer_silent_failed">Cicha instalacja nie powiodła się (su)</string>
     <string name="installer_launch_failed">Nie można uruchomić instalatora</string>
     <string name="installer_uninstall_launch_failed">Nie można otworzyć deinstalatora</string>
-    <string name="installer_no_handler">Żadna aplikacja na tym urządzeniu nie może instalować plików APK</string>
-    <string name="verifier_package_mismatch">Pakiet APK %1$s nie odpowiada oczekiwanemu %2$s</string>
+    <string name="installer_no_handler">Brak instalatora APK</string>
+    <string name="verifier_package_mismatch">Niezgodny pakiet: %1$s ≠ %2$s</string>
     <string name="download_channel_name">Pliki do pobrania</string>
     <string name="download_channel_desc">Postęp pobierania pliku APK</string>
     <plurals name="download_notification_title">
@@ -317,7 +316,7 @@
     <string name="installed_update_skipped">Zignorowano tę wersję %1$s</string>
     <string name="installed_uninstalled">Odinstalowano %1$s</string>
     <string name="installed_uninstall_confirm_message">Odinstalować %1$s? Tej czynności nie można cofnąć.</string>
-    <string name="error_repository_stale">Repozytorium nadal zwraca starsze wydanie. Spróbuj ponownie.</string>
+    <string name="error_repository_stale">Repozytorium nieaktualne, spróbuj ponownie</string>
 
     <!-- Background update check -->
     <string name="updates_channel_name">Aktualizacje modułów</string>
@@ -347,7 +346,7 @@
     <string name="settings_update_mode_notify">Tylko powiadamiaj</string>
     <string name="settings_update_mode_auto">Instalacja automatyczna</string>
     <string name="settings_update_mode_desc">Sprawdza aktualizacje według harmonogramu; powiadamia lub instaluje cicho przez root.</string>
-    <string name="settings_update_mode_needs_autostart">Aktualizacje w tle wymagają autostartu: zezwól na niego w ustawieniach systemowych, inaczej sprawdzanie nie będzie uruchamiane po zamknięciu aplikacji.</string>
+    <string name="settings_update_mode_needs_autostart">Aktualizacje w tle wymagają autostartu</string>
     <string name="settings_check_interval">Interwał sprawdzania</string>
     <string name="settings_interval_days">%1$d d</string>
     <string name="settings_check_interval_desc">Przytrzymaj interwał, aby ustawić własne godziny.</string>
@@ -359,7 +358,7 @@
     <string name="settings_wifi_only">Tylko Wi-Fi</string>
     <string name="settings_wifi_only_desc">Uruchamiaj sprawdzanie w tle tylko w sieciach bez limitu danych.</string>
     <string name="settings_auto_update_needs_root">Najpierw włącz „Cichą instalację”.</string>
-    <string name="settings_notifications_needed">Powiadomienia są wyłączone: nie można pokazać alertów o aktualizacjach ani wyników automatycznych aktualizacji.</string>
+    <string name="settings_notifications_needed">Brak zgody na powiadomienia</string>
     <string name="installed_batch_processed">Przetworzono żądania aktualizacji zbiorczej</string>
     <string name="detail_downgrade">Zainstaluj starszą wersję %1$s</string>
     <string name="detail_latest_unavailable">Pliki najnowszej wersji są tymczasowo niedostępne</string>
@@ -474,17 +473,17 @@
     <string name="settings_webdav_uploaded">Wysłano na serwer</string>
     <string name="settings_webdav_downloaded">Pobrano z serwera</string>
     <string name="settings_webdav_unchanged">Już aktualne</string>
-    <string name="settings_webdav_conflict_message">Konflikt synchronizacji: wybierz Użyj urządzenia lub Użyj chmury</string>
-    <string name="settings_webdav_error_invalid_config">Adres serwera nie jest prawidłowym adresem HTTPS</string>
-    <string name="settings_webdav_error_parent">Skonfigurowany folder WebDAV nie istnieje</string>
-    <string name="settings_webdav_error_authentication">Serwer odrzucił nazwę użytkownika lub hasło</string>
+    <string name="settings_webdav_conflict_message">Konflikt synchronizacji</string>
+    <string name="settings_webdav_error_invalid_config">Adres musi być HTTPS</string>
+    <string name="settings_webdav_error_parent">Nie znaleziono folderu WebDAV</string>
+    <string name="settings_webdav_error_authentication">Nieprawidłowy login lub hasło</string>
     <string name="settings_webdav_error_credentials">Wpisz ponownie hasło aplikacji</string>
     <string name="settings_webdav_error_conflict">Plik na serwerze zmienił się podczas synchronizacji</string>
     <string name="settings_webdav_error_quota">Na serwerze brakuje miejsca</string>
-    <string name="settings_webdav_error_retryable">Nie można połączyć się z serwerem. Spróbuj później.</string>
-    <string name="settings_webdav_error_malformed">Serwer zwrócił nieprawidłowy plik kopii zapasowej</string>
-    <string name="settings_webdav_error_unsupported">Kopia na serwerze pochodzi z nowszej wersji</string>
+    <string name="settings_webdav_error_retryable">Brak połączenia z serwerem, spróbuj ponownie</string>
+    <string name="settings_webdav_error_malformed">Nieprawidłowa kopia na serwerze</string>
+    <string name="settings_webdav_error_unsupported">Kopia na serwerze jest nowsza</string>
     <string name="settings_webdav_error_too_large">Kopia na serwerze jest za duża</string>
-    <string name="settings_webdav_error_server">Serwer nie obsługuje wymaganych żądań WebDAV</string>
+    <string name="settings_webdav_error_server">Serwer nie obsługuje WebDAV</string>
     <string name="settings_webdav_error_unknown">Synchronizacja nie powiodła się</string>
 </resources>

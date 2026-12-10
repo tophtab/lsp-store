@@ -53,8 +53,7 @@
         <item quantity="other">失敗：%1$d</item>
     </plurals>
     <string name="installed_all_updated">所有模組皆已成功更新</string>
-    <string name="installer_no_handler">此裝置上沒有可安裝 APK 的應用程式</string>
-    <string name="installed_batch_failure_download">下載 APK 失敗</string>
+    <string name="installer_no_handler">沒有能安裝 APK 的應用程式</string>
     <string name="installed_check_failed">檢查更新失敗</string>
     <string name="installed_choose_variant">選擇變體</string>
     <string name="installed_pre_releases">預發行</string>
@@ -135,7 +134,7 @@
     <string name="settings_hide_icon_confirm_title">隱藏桌面圖示？</string>
     <string name="settings_hide_icon_confirm_message">LSP Store 將從桌面消失。如需再次開啟，請前往 LSPosed 管理器 > 模組 > LSP Store。</string>
     <string name="settings_hide_icon_confirm_action">隱藏</string>
-    <string name="settings_hide_icon_hidden">已隱藏桌面圖示。可從 LSPosed 管理器重新開啟 LSP Store。</string>
+    <string name="settings_hide_icon_hidden">已隱藏桌面圖示</string>
     <string name="settings_root_section">安裝</string>
     <string name="settings_root">靜默安裝</string>
     <string name="settings_root_detected">檢測到 su，APK 將靜默安裝</string>
@@ -169,7 +168,7 @@
     <string name="settings_download_location_default">預設：Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK 儲存於 %1$s</string>
     <string name="settings_download_location_reset">下載位置已恢復預設</string>
-    <string name="settings_download_location_failed">無法使用此資料夾，請選擇其他資料夾。</string>
+    <string name="settings_download_location_failed">無法使用此資料夾</string>
     <string name="action_reset">重設</string>
 
     <!-- Backup & restore -->
@@ -187,8 +186,8 @@
     <string name="backup_import_replace">覆寫現有資料</string>
     <string name="backup_import_done">資料庫已匯入</string>
     <string name="backup_import_failed">無法匯入資料庫</string>
-    <string name="backup_import_invalid">此檔案不是有效的 LSP Store 備份</string>
-    <string name="backup_import_unsupported">此備份由較新版本的 LSP Store 建立</string>
+    <string name="backup_import_invalid">不是有效的備份檔案</string>
+    <string name="backup_import_unsupported">備份來自較新版本</string>
 
     <!-- Diagnostics -->
     <string name="diagnostics_app">應用</string>
@@ -243,20 +242,20 @@
 
     <string name="variant_recommended">推薦</string>
     <string name="variant_reason_matches_device">與你的裝置相符（%1$s）</string>
-    <string name="variant_bundled_app">與模組一起發佈於同一版本</string>
-    <string name="variant_incompatible_min_sdk">需要 Android %1$d+（你的是 %2$d）</string>
-    <string name="variant_incompatible_abi">僅有 %1$s 版本，與此裝置不相容</string>
+    <string name="variant_bundled_app">與模組同版本發布</string>
+    <string name="variant_incompatible_min_sdk">需要 Android %1$d+（目前 %2$d）</string>
+    <string name="variant_incompatible_abi">僅 %1$s，不相容此裝置</string>
     <string name="variant_incompatible_api">需要 LSPosed API %1$d</string>
-    <string name="variant_remembered">已記住你的選擇，後續更新將自動使用</string>
-    <string name="variant_not_module">此 APK 不是 Xposed 模組</string>
+    <string name="variant_remembered">已記住此變體</string>
+    <string name="variant_not_module">不是 Xposed 模組</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="other">%1$d 個模組需要選擇變體，請開啟它們進行更新</item>
+        <item quantity="other">%1$d 個模組需要選變體</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="other">已取消：%1$d</item>
     </plurals>
     <string name="variant_picker_subtitle">該版本包含多個 APK。</string>
-    <string name="settings_root_unavailable_msg">此裝置沒有 root (su)</string>
+    <string name="settings_root_unavailable_msg">沒有 root 權限</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">歡迎使用 LSP Store</string>
@@ -291,7 +290,7 @@
     <string name="author_load_failed">載入模組失敗</string>
 
     <!-- Installer -->
-    <string name="error_repository_stale">儲存庫仍在提供舊版本，請稍後再試</string>
+    <string name="error_repository_stale">儲存庫回傳舊版本，請重試</string>
     <string name="error_install_failed">安裝失敗</string>
     <string name="installer_launch_failed">無法啟動安裝器</string>
     <string name="installer_uninstall_launch_failed">無法開啟解除安裝程式</string>
@@ -300,7 +299,7 @@
     <string name="detail_install_finished">安裝完成</string>
     <string name="detail_scope">作用範圍</string>
     <string name="detail_contributors">貢獻者</string>
-    <string name="verifier_package_mismatch">APK 套件名稱 %1$s 與預期的 %2$s 不一致</string>
+    <string name="verifier_package_mismatch">套件名稱不符：%1$s ≠ %2$s</string>
     <string name="installer_silent_failed">靜默安裝失敗（su）</string>
     <string name="settings_translation_https_note">LibreTranslate 端點請使用 HTTPS 位址。</string>
     <string name="installed_batch_cancelled">已取消批次更新</string>
@@ -357,7 +356,7 @@
     <string name="settings_update_mode_notify">僅通知</string>
     <string name="settings_update_mode_auto">自動安裝</string>
     <string name="settings_update_mode_desc">依設定週期檢查更新；僅通知，或透過 Root 靜默安裝。</string>
-    <string name="settings_update_mode_needs_autostart">後台更新需要自啟動權限：請在系統設定中允許自啟動，否則 App 關閉後檢查不會執行。</string>
+    <string name="settings_update_mode_needs_autostart">後台更新需要自啟動權限</string>
     <string name="settings_check_interval">檢查間隔</string>
     <string name="settings_interval_days">%1$d 天</string>
     <string name="settings_check_interval_desc">長按間隔可自訂小時數。</string>
@@ -369,7 +368,7 @@
     <string name="settings_wifi_only">僅 Wi-Fi</string>
     <string name="settings_wifi_only_desc">僅在非計量網路上執行背景檢查。</string>
     <string name="settings_auto_update_needs_root">請先開啟「靜默安裝」。</string>
-    <string name="settings_notifications_needed">通知已關閉：更新提醒和自動更新結果都無法顯示。</string>
+    <string name="settings_notifications_needed">通知權限未授予</string>
     <string name="installed_batch_processed">批次更新請求已處理</string>
     <string name="detail_downgrade">降級安裝 %1$s</string>
     <string name="detail_latest_unavailable">最新版本資源暫不可用</string>
@@ -454,17 +453,17 @@
     <string name="settings_webdav_uploaded">已上傳到伺服器</string>
     <string name="settings_webdav_downloaded">已從伺服器下載</string>
     <string name="settings_webdav_unchanged">已是最新</string>
-    <string name="settings_webdav_conflict_message">同步衝突：請選擇「使用裝置」或「使用雲端」</string>
-    <string name="settings_webdav_error_invalid_config">伺服器位址不是有效的 HTTPS 位址</string>
-    <string name="settings_webdav_error_parent">設定的 WebDAV 資料夾不存在</string>
-    <string name="settings_webdav_error_authentication">伺服器拒絕了使用者名稱或密碼</string>
+    <string name="settings_webdav_conflict_message">同步衝突</string>
+    <string name="settings_webdav_error_invalid_config">位址必須是 HTTPS</string>
+    <string name="settings_webdav_error_parent">WebDAV 資料夾不存在</string>
+    <string name="settings_webdav_error_authentication">使用者名稱或密碼錯誤</string>
     <string name="settings_webdav_error_credentials">請重新輸入應用程式密碼</string>
     <string name="settings_webdav_error_conflict">同步期間伺服器檔案發生了變更</string>
     <string name="settings_webdav_error_quota">伺服器沒有剩餘空間</string>
-    <string name="settings_webdav_error_retryable">無法連線到伺服器。請稍後再試。</string>
-    <string name="settings_webdav_error_malformed">伺服器傳回了無效的備份檔案</string>
-    <string name="settings_webdav_error_unsupported">伺服器備份來自較新的版本</string>
+    <string name="settings_webdav_error_retryable">無法連線伺服器，請重試</string>
+    <string name="settings_webdav_error_malformed">伺服器備份無效</string>
+    <string name="settings_webdav_error_unsupported">伺服器備份版本過新</string>
     <string name="settings_webdav_error_too_large">伺服器備份過大</string>
-    <string name="settings_webdav_error_server">伺服器無法處理所需的 WebDAV 要求</string>
+    <string name="settings_webdav_error_server">伺服器不支援 WebDAV</string>
     <string name="settings_webdav_error_unknown">同步失敗</string>
 </resources>

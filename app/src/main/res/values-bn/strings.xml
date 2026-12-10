@@ -52,7 +52,6 @@
         <item quantity="one">ব্যর্থতা: %1$d</item>
         <item quantity="other">ব্যর্থতা: %1$d</item>
     </plurals>
-    <string name="installed_batch_failure_download">APK ডাউনলোড ব্যর্থ হয়েছে</string>
     <string name="installed_check_failed">আপডেট চেক করতে ব্যর্থ হয়েছে</string>
     <string name="installed_choose_variant">বৈকল্পিক চয়ন করুন</string>
     <string name="installed_pre_releases">প্রি-রিলিজ</string>
@@ -128,7 +127,7 @@
     <string name="settings_hide_icon_confirm_title">লঞ্চার আইকন লুকাবেন?</string>
     <string name="settings_hide_icon_confirm_message">LSP Store লঞ্চার থেকে অদৃশ্য হবে। আবার খুলতে LSPosed ম্যানেজার > মডিউল > LSP Store-এ যান।</string>
     <string name="settings_hide_icon_confirm_action">লুকান</string>
-    <string name="settings_hide_icon_hidden">লঞ্চার আইকন লুকানো হয়েছে। LSPosed ম্যানেজার থেকে LSP Store আবার খুলুন।</string>
+    <string name="settings_hide_icon_hidden">লঞ্চার আইকন লুকানো হয়েছে</string>
     <string name="settings_root_section">ইনস্টল</string>
     <string name="settings_root">নীরব ইনস্টল</string>
     <string name="settings_root_detected">su সনাক্ত করা হয়েছে, APK গুলি নিঃশব্দে ইনস্টল হয়৷</string>
@@ -174,13 +173,13 @@
     <string name="backup_import_replace">বর্তমান ডেটা প্রতিস্থাপন করুন</string>
     <string name="backup_import_done">লাইব্রেরি আমদানি হয়েছে</string>
     <string name="backup_import_failed">লাইব্রেরি আমদানি করা যায়নি</string>
-    <string name="backup_import_invalid">এই ফাইলটি বৈধ LSP Store ব্যাকআপ নয়</string>
-    <string name="backup_import_unsupported">এই ব্যাকআপটি LSP Store-এর একটি নতুন সংস্করণে তৈরি</string>
+    <string name="backup_import_invalid">বৈধ ব্যাকআপ ফাইল নয়</string>
+    <string name="backup_import_unsupported">নতুন সংস্করণের ব্যাকআপ</string>
     <string name="settings_download_location">ডাউনলোডের অবস্থান</string>
     <string name="settings_download_location_default">ডিফল্ট: Download/LSP_Store</string>
     <string name="settings_download_location_picked">APK ফাইল %1$s-এ সংরক্ষিত হয়</string>
     <string name="settings_download_location_reset">ডাউনলোডের অবস্থান ডিফল্টে রিসেট হয়েছে</string>
-    <string name="settings_download_location_failed">এই ফোল্ডারটি ব্যবহার করা যাবে না। অন্য একটি চয়ন করুন।</string>
+    <string name="settings_download_location_failed">এই ফোল্ডার ব্যবহার করা যাবে না</string>
     <string name="action_reset">রিসেট</string>
     <string name="diagnostics_app">অ্যাপ</string>
     <string name="diagnostics_version">সংস্করণ</string>
@@ -231,21 +230,21 @@
     <string name="variant_picker_subtitle">এই রিলিজটি একাধিক APK পাঠায়।</string>
     <string name="variant_recommended">প্রস্তাবিত</string>
     <string name="variant_reason_matches_device">আপনার ডিভাইসের সাথে মেলে (%1$s)</string>
-    <string name="variant_bundled_app">একই রিলিজে মডিউলের পাশাপাশি পাঠানো হয়েছে</string>
-    <string name="variant_incompatible_min_sdk">অ্যান্ড্রয়েড প্রয়োজন %1$d+ (আপনার আছে %2$d)</string>
-    <string name="variant_incompatible_abi">শুধুমাত্র %1$s বিল্ড - এই ডিভাইসের সাথে সামঞ্জস্যপূর্ণ নয়</string>
+    <string name="variant_bundled_app">মডিউল রিলিজের সাথে আসে</string>
+    <string name="variant_incompatible_min_sdk">Android %1$d+ প্রয়োজন (আছে %2$d)</string>
+    <string name="variant_incompatible_abi">শুধু %1$s (অসামঞ্জস্যপূর্ণ)</string>
     <string name="variant_incompatible_api">LSPosed API প্রয়োজন %1$d</string>
-    <string name="variant_remembered">ভবিষ্যতের আপডেটের জন্য আপনার পছন্দ মনে রাখা</string>
-    <string name="variant_not_module">এই APK একটি Xposed মডিউল নয়</string>
+    <string name="variant_remembered">ভেরিয়েন্ট মনে রাখা হয়েছে</string>
+    <string name="variant_not_module">Xposed মডিউল নয়</string>
     <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$dটি মডিউলের জন্য ভেরিয়েন্ট বেছে নিতে হবে - আপডেট করতে সেটি খুলুন</item>
-        <item quantity="other">%1$dটি মডিউলের জন্য ভেরিয়েন্ট বেছে নিতে হবে - আপডেট করতে সেগুলি খুলুন</item>
+        <item quantity="one">%1$dটি মডিউলের জন্য ভেরিয়েন্ট বেছে নিতে হবে</item>
+        <item quantity="other">%1$dটি মডিউলের জন্য ভেরিয়েন্ট বেছে নিতে হবে</item>
     </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">বাতিল: %1$d</item>
         <item quantity="other">বাতিল: %1$d</item>
     </plurals>
-    <string name="settings_root_unavailable_msg">এই ডিভাইসে রুট (su) উপলব্ধ নেই</string>
+    <string name="settings_root_unavailable_msg">রুট (su) নেই</string>
     <string name="onboarding_welcome_title">LSP Store-এ স্বাগতম</string>
     <string name="onboarding_welcome_body">LSPosed মডিউল আপডেট ও ব্রাউজ করার টুল</string>
     <string name="onboarding_appearance_title">আপনার চেহারা চয়ন করুন</string>
@@ -280,8 +279,8 @@
     <string name="installer_silent_failed">নীরব ইনস্টল ব্যর্থ হয়েছে (সু)</string>
     <string name="installer_launch_failed">ইনস্টলার চালু করতে অক্ষম৷</string>
     <string name="installer_uninstall_launch_failed">আনইনস্টলার খোলা যায়নি</string>
-    <string name="installer_no_handler">এই ডিভাইসে কোনো অ্যাপ APK ইনস্টল করতে পারবে না</string>
-    <string name="verifier_package_mismatch">APK প্যাকেজ %1$s প্রত্যাশিত %2$s এর সাথে মেলে না</string>
+    <string name="installer_no_handler">APK ইনস্টলার পাওয়া যায়নি</string>
+    <string name="verifier_package_mismatch">প্যাকেজ মেলেনি: %1$s ≠ %2$s</string>
     <string name="download_channel_name">ডাউনলোড</string>
     <string name="download_channel_desc">APK ডাউনলোডের অগ্রগতি</string>
     <plurals name="download_notification_title">
@@ -303,7 +302,7 @@
     <string name="installed_update_skipped">%1$s-এর এই সংস্করণটি উপেক্ষা করা হয়েছে</string>
     <string name="installed_uninstalled">%1$s আনইনস্টল করা হয়েছে</string>
     <string name="installed_uninstall_confirm_message">%1$s আনইনস্টল করবেন? এটি ফেরানো যাবে না।</string>
-    <string name="error_repository_stale">রিপোজিটরি এখনও একটি পুরোনো রিলিজ দিচ্ছে। আবার চেষ্টা করুন।</string>
+    <string name="error_repository_stale">রিপোজিটরি পুরোনো, আবার চেষ্টা করুন</string>
 
     <!-- Background update check -->
     <string name="updates_channel_name">মডিউল আপডেট</string>
@@ -329,7 +328,7 @@
     <string name="settings_update_mode_notify">শুধু বিজ্ঞপ্তি</string>
     <string name="settings_update_mode_auto">স্বয়ংক্রিয় ইনস্টল</string>
     <string name="settings_update_mode_desc">নির্দিষ্ট সময়সূচিতে আপডেট দেখুন; শুধু জানান, অথবা রুটের মাধ্যমে নীরবে ইনস্টল করুন।</string>
-    <string name="settings_update_mode_needs_autostart">ব্যাকগ্রাউন্ড আপডেটের জন্য অটোস্টার্ট প্রয়োজন: সিস্টেম সেটিংসে অনুমতি দিন, নইলে অ্যাপ বন্ধ থাকলে চেক চলবে না।</string>
+    <string name="settings_update_mode_needs_autostart">ব্যাকগ্রাউন্ড আপডেটের জন্য অটোস্টার্ট প্রয়োজন</string>
     <string name="settings_check_interval">চেকের বিরতি</string>
     <string name="settings_interval_days">%1$d দিন</string>
     <string name="settings_check_interval_desc">কাস্টম ঘণ্টা সেট করতে ব্যবধানে দীর্ঘক্ষণ চাপুন।</string>
@@ -341,7 +340,7 @@
     <string name="settings_wifi_only">শুধু Wi-Fi</string>
     <string name="settings_wifi_only_desc">শুধুমাত্র আনমিটারড নেটওয়ার্কে ব্যাকগ্রাউন্ড চেক চালান।</string>
     <string name="settings_auto_update_needs_root">প্রথমে "নীরব ইনস্টল" চালু করুন।</string>
-    <string name="settings_notifications_needed">বিজ্ঞপ্তি বন্ধ আছে: আপডেট সতর্কতা এবং স্বয়ংক্রিয় আপডেটের ফলাফল দেখানো যাবে না।</string>
+    <string name="settings_notifications_needed">বিজ্ঞপ্তির অনুমতি প্রত্যাখ্যাত</string>
     <string name="installed_batch_processed">একসাথে আপডেটের অনুরোধ প্রক্রিয়া করা হয়েছে</string>
     <string name="detail_downgrade">পুরোনো সংস্করণ %1$s ইনস্টল করুন</string>
     <string name="detail_latest_unavailable">সর্বশেষ সংস্করণের ফাইল সাময়িকভাবে অনুপলব্ধ</string>
@@ -436,17 +435,17 @@
     <string name="settings_webdav_uploaded">সার্ভারে আপলোড হয়েছে</string>
     <string name="settings_webdav_downloaded">সার্ভার থেকে ডাউনলোড হয়েছে</string>
     <string name="settings_webdav_unchanged">ইতিমধ্যে হালনাগাদ</string>
-    <string name="settings_webdav_conflict_message">সিঙ্ক দ্বন্দ্ব: ডিভাইস ব্যবহার করুন বা ক্লাউড ব্যবহার করুন বেছে নিন</string>
-    <string name="settings_webdav_error_invalid_config">সার্ভার URL বৈধ HTTPS ঠিকানা নয়</string>
-    <string name="settings_webdav_error_parent">কনফিগার করা WebDAV ফোল্ডার নেই</string>
-    <string name="settings_webdav_error_authentication">সার্ভার ব্যবহারকারীর নাম বা পাসওয়ার্ড প্রত্যাখ্যান করেছে</string>
+    <string name="settings_webdav_conflict_message">সিঙ্ক দ্বন্দ্ব</string>
+    <string name="settings_webdav_error_invalid_config">URL অবশ্যই HTTPS হতে হবে</string>
+    <string name="settings_webdav_error_parent">WebDAV ফোল্ডার নেই</string>
+    <string name="settings_webdav_error_authentication">ব্যবহারকারীর নাম বা পাসওয়ার্ড ভুল</string>
     <string name="settings_webdav_error_credentials">অ্যাপ পাসওয়ার্ড আবার লিখুন</string>
     <string name="settings_webdav_error_conflict">সিঙ্কের সময় সার্ভারের ফাইল বদলে গেছে</string>
     <string name="settings_webdav_error_quota">সার্ভারে জায়গা নেই</string>
-    <string name="settings_webdav_error_retryable">সার্ভারে পৌঁছানো যায়নি। পরে আবার চেষ্টা করুন।</string>
-    <string name="settings_webdav_error_malformed">সার্ভার একটি অবৈধ ব্যাকআপ ফাইল ফেরত দিয়েছে</string>
-    <string name="settings_webdav_error_unsupported">সার্ভারের ব্যাকআপ নতুন সংস্করণের</string>
+    <string name="settings_webdav_error_retryable">সার্ভারে পৌঁছানো যায়নি, আবার চেষ্টা করুন</string>
+    <string name="settings_webdav_error_malformed">সার্ভারে অবৈধ ব্যাকআপ</string>
+    <string name="settings_webdav_error_unsupported">সার্ভারের ব্যাকআপ নতুন</string>
     <string name="settings_webdav_error_too_large">সার্ভারের ব্যাকআপ খুব বড়</string>
-    <string name="settings_webdav_error_server">সার্ভার প্রয়োজনীয় WebDAV অনুরোধ সামলাতে পারে না</string>
+    <string name="settings_webdav_error_server">সার্ভার WebDAV সমর্থন করে না</string>
     <string name="settings_webdav_error_unknown">সিঙ্ক ব্যর্থ হয়েছে</string>
 </resources>
