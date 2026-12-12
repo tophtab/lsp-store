@@ -93,14 +93,14 @@
     <string name="detail_no_apk">没有 APK 文件</string>
     <string name="detail_readme_details">详情</string>
     <string name="detail_no_readme">没有说明</string>
-    <string name="detail_share_module">分享模块</string>
+
     <string name="detail_skip_version">忽略此版本</string>
     <string name="detail_ignore_module">忽略模块</string>
     <string name="detail_unignore_module">取消忽略模块</string>
     <string name="detail_module_ignored">已忽略模块</string>
     <string name="detail_module_unignored">已恢复模块</string>
     <string name="detail_open_app">打开应用</string>
-    <string name="detail_app_info">应用信息</string>
+
     <string name="detail_uninstall">卸载</string>
     <string name="detail_open_source">打开源码</string>
     <string name="detail_installed_apk">已安装 %1$s</string>

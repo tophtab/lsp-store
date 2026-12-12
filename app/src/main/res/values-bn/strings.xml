@@ -88,14 +88,14 @@
     <string name="detail_no_apk">কোনো APK সম্পদ নেই</string>
     <string name="detail_readme_details">বিস্তারিত</string>
     <string name="detail_no_readme">কোন রিডমি</string>
-    <string name="detail_share_module">শেয়ার মডিউল</string>
+
     <string name="detail_skip_version">এই সংস্করণ উপেক্ষা করুন</string>
     <string name="detail_ignore_module">মডিউল উপেক্ষা করুন</string>
     <string name="detail_unignore_module">মডিউল আর উপেক্ষা করবেন না</string>
     <string name="detail_module_ignored">মডিউল উপেক্ষা করা হয়েছে</string>
     <string name="detail_module_unignored">মডিউল পুনরুদ্ধার করা হয়েছে</string>
     <string name="detail_open_app">অ্যাপ খুলুন</string>
-    <string name="detail_app_info">অ্যাপের তথ্য</string>
+
     <string name="detail_uninstall">আনইনস্টল</string>
     <string name="detail_open_source">ওপেন সোর্স</string>
     <string name="detail_install_finished">ইনস্টলেশন সমাপ্ত</string>

@@ -91,14 +91,14 @@
     <string name="detail_no_apk">Sin recursos APK</string>
     <string name="detail_readme_details">Detalles</string>
     <string name="detail_no_readme">Sin archivo Léame</string>
-    <string name="detail_share_module">Compartir módulo</string>
+
     <string name="detail_skip_version">Ignorar esta versión</string>
     <string name="detail_ignore_module">Ignorar módulo</string>
     <string name="detail_unignore_module">Dejar de ignorar el módulo</string>
     <string name="detail_module_ignored">Módulo ignorado</string>
     <string name="detail_module_unignored">Módulo restaurado</string>
     <string name="detail_open_app">Abrir app</string>
-    <string name="detail_app_info">Información de la aplicación</string>
+
     <string name="detail_uninstall">Desinstalar</string>
     <string name="detail_open_source">Código abierto</string>
     <string name="detail_install_finished">Instalación terminada</string>

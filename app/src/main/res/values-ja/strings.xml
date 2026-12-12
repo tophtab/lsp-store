@@ -85,14 +85,14 @@
     <string name="detail_no_apk">APK アセットなし</string>
     <string name="detail_readme_details">詳細</string>
     <string name="detail_no_readme">Readme なし</string>
-    <string name="detail_share_module">共有モジュール</string>
+
     <string name="detail_skip_version">このバージョンを無視</string>
     <string name="detail_ignore_module">モジュールを無視</string>
     <string name="detail_unignore_module">モジュールの無視を解除</string>
     <string name="detail_module_ignored">モジュールを無視しました</string>
     <string name="detail_module_unignored">モジュールを復元しました</string>
     <string name="detail_open_app">アプリを開く</string>
-    <string name="detail_app_info">アプリ情報</string>
+
     <string name="detail_uninstall">アンインストール</string>
     <string name="detail_open_source">オープンソース</string>
     <string name="detail_install_finished">インストールが完了しました</string>

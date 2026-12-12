@@ -88,14 +88,14 @@
     <string name="detail_no_apk">APK öğesi yok</string>
     <string name="detail_readme_details">Detaylar</string>
     <string name="detail_no_readme">Benioku yok</string>
-    <string name="detail_share_module">Paylaşım modülü</string>
+
     <string name="detail_skip_version">Bu sürümü yoksay</string>
     <string name="detail_ignore_module">Modülü yoksay</string>
     <string name="detail_unignore_module">Modülü yoksaymayı bırak</string>
     <string name="detail_module_ignored">Modül yoksayıldı</string>
     <string name="detail_module_unignored">Modül geri yüklendi</string>
     <string name="detail_open_app">Uygulamayı aç</string>
-    <string name="detail_app_info">Uygulama bilgisi</string>
+
     <string name="detail_uninstall">Kaldır</string>
     <string name="detail_open_source">Açık kaynak</string>
     <string name="detail_install_finished">Kurulum tamamlandı</string>

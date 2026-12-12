@@ -94,14 +94,14 @@
     <string name="detail_no_apk">Нет APK-ресурсов</string>
     <string name="detail_readme_details">Подробности</string>
     <string name="detail_no_readme">Нет файла readme</string>
-    <string name="detail_share_module">Поделиться модулем</string>
+
     <string name="detail_skip_version">Игнорировать эту версию</string>
     <string name="detail_ignore_module">Игнорировать модуль</string>
     <string name="detail_unignore_module">Не игнорировать модуль</string>
     <string name="detail_module_ignored">Модуль игнорируется</string>
     <string name="detail_module_unignored">Модуль восстановлен</string>
     <string name="detail_open_app">Открыть</string>
-    <string name="detail_app_info">Информация о приложении</string>
+
     <string name="detail_uninstall">Удалить</string>
     <string name="detail_open_source">Открытый код</string>
     <string name="detail_install_finished">Установка завершена</string>

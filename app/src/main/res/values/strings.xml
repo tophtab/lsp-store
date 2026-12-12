@@ -110,14 +110,14 @@
     <string name="detail_no_apk">No APK assets</string>
     <string name="detail_readme_details">Details</string>
     <string name="detail_no_readme">No readme</string>
-    <string name="detail_share_module">Share module</string>
+
     <string name="detail_skip_version">Ignore this version</string>
     <string name="detail_ignore_module">Ignore module</string>
     <string name="detail_unignore_module">Unignore module</string>
     <string name="detail_module_ignored">Module ignored</string>
     <string name="detail_module_unignored">Module restored</string>
     <string name="detail_open_app">Open app</string>
-    <string name="detail_app_info">App info</string>
+
     <string name="detail_uninstall">Uninstall</string>
     <string name="detail_open_source">Open source</string>
     <string name="detail_install_finished">Installation finished</string>
