@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
@@ -108,6 +109,9 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
             )
         },
         recordFailure = { libraryRepository.recordInstallResult(it, ok = false) },
+        recordHistoryFailure = { info, message ->
+            container.recordUpdatePrepareFailure(InstallSource.MANUAL, info, message)
+        },
         startInstall = coordinator::start,
         cancelInstall = coordinator::cancel,
         reloadInstalled = ::reloadInstalled,

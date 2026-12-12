@@ -118,6 +118,22 @@
     <string name="library_skipped_latest">, ultimo %1$s</string>
     <string name="library_ignored_module">Controllo aggiornamenti disabilitato</string>
     <string name="library_load_failed">Impossibile caricare</string>
+
+    <!-- Update history -->
+    <string name="history_title">Cronologia aggiornamenti</string>
+    <string name="history_empty">Nessuna cronologia aggiornamenti</string>
+    <string name="history_clear_title">Cancellare la cronologia aggiornamenti?</string>
+    <string name="history_clear_message">Questo rimuove tutti i record locali di installazione e aggiornamento.</string>
+    <string name="history_action_install">Installato</string>
+    <string name="history_action_update">Aggiornato</string>
+    <string name="history_action_reinstall">Reinstallato</string>
+    <string name="history_action_downgrade">Downgrade</string>
+    <string name="history_source_auto">Aggiornamento automatico</string>
+    <string name="history_source_batch">In blocco</string>
+    <string name="history_failed">Non riuscito</string>
+    <string name="history_no_changelog">Nessun changelog disponibile</string>
+    <string name="history_details">Dettagli</string>
+    <string name="history_collapse">Nascondi</string>
     <string name="settings_appearance">Aspetto</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_amoled">AMOLED nero</string>

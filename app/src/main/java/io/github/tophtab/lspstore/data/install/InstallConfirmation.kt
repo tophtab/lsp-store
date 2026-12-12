@@ -1,12 +1,15 @@
 package io.github.tophtab.lspstore.data.install
 
-import io.github.tophtab.lspstore.domain.variant.VariantSignature
+import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
+import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
+import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import io.github.tophtab.lspstore.domain.usecase.pendingInstallLanded
+import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,6 +20,8 @@ class InstallConfirmation(
     private val pendingRepository: PendingInstallRepository,
     private val registry: InstallTaskRegistry,
     private val serializer: SystemInstallSerializer,
+    private val history: InstallHistoryRepository? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val readInstalled: suspend (String) -> InstalledModule?,
 ) {
     private val mutex = Mutex()
@@ -36,7 +41,36 @@ class InstallConfirmation(
                 VariantSignature.ofAsset(it, pending.packageName)
             })
         }
-        pendingRepository.clearIfCurrent(pending)
+        val cleared = pendingRepository.clearIfCurrent(pending)
+        if (cleared && history != null) {
+            val landedVersionName = installed.versionName?.takeIf { it.isNotBlank() }
+                ?: pending.versionName.ifBlank { target?.releaseVersion?.versionName.orEmpty() }
+            history.record(
+                InstallHistoryEntry(
+                    repoPackageName = repo,
+                    packageName = installed.packageName,
+                    title = pending.title.ifBlank { installed.label },
+                    action = resolveInstallHistoryAction(
+                        previousVersionCode = pending.previousVersionCode,
+                        previousVersionName = pending.previousVersionName,
+                        previousReleaseTag = pending.previousReleaseTag,
+                        targetVersionCode = installed.versionCode,
+                        targetVersionName = landedVersionName,
+                        targetReleaseTag = target?.releaseTag,
+                    ),
+                    source = pending.source,
+                    succeeded = true,
+                    previousVersionCode = pending.previousVersionCode,
+                    previousVersionName = pending.previousVersionName,
+                    previousReleaseTag = pending.previousReleaseTag,
+                    versionCode = installed.versionCode,
+                    versionName = landedVersionName,
+                    releaseTag = target?.releaseTag,
+                    assetName = pending.assetName,
+                    timestamp = clock(),
+                ),
+            )
+        }
         val id = InstallTaskRegistry.idOf(pending)
         serializer.markCompleted(pending.packageName, id)
         registry.release(id)

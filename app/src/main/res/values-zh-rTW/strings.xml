@@ -121,6 +121,22 @@
     <string name="library_ignored_module">已關閉此模組的更新檢查</string>
     <string name="library_load_failed">載入失敗</string>
 
+    <!-- Update history -->
+    <string name="history_title">更新記錄</string>
+    <string name="history_empty">尚無更新記錄</string>
+    <string name="history_clear_title">清除更新記錄？</string>
+    <string name="history_clear_message">這將移除本機儲存的所有安裝與更新記錄。</string>
+    <string name="history_action_install">安裝</string>
+    <string name="history_action_update">更新</string>
+    <string name="history_action_reinstall">重新安裝</string>
+    <string name="history_action_downgrade">降級</string>
+    <string name="history_source_auto">自動更新</string>
+    <string name="history_source_batch">批次</string>
+    <string name="history_failed">失敗</string>
+    <string name="history_no_changelog">沒有更新日誌</string>
+    <string name="history_details">詳情</string>
+    <string name="history_collapse">收起</string>
+
     <!-- Settings -->
     <string name="settings_appearance">外觀</string>
     <string name="settings_theme">主題</string>

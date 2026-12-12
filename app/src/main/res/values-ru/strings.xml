@@ -121,6 +121,22 @@
     <string name="library_skipped_latest">, последний %1$s</string>
     <string name="library_ignored_module">Проверка обновлений отключена</string>
     <string name="library_load_failed">Не удалось загрузить</string>
+
+    <!-- Update history -->
+    <string name="history_title">История обновлений</string>
+    <string name="history_empty">История обновлений пуста</string>
+    <string name="history_clear_title">Очистить историю обновлений?</string>
+    <string name="history_clear_message">Будут удалены все локальные записи об установках и обновлениях.</string>
+    <string name="history_action_install">Установлено</string>
+    <string name="history_action_update">Обновлено</string>
+    <string name="history_action_reinstall">Переустановлено</string>
+    <string name="history_action_downgrade">Откат версии</string>
+    <string name="history_source_auto">Автообновление</string>
+    <string name="history_source_batch">Пакетно</string>
+    <string name="history_failed">Ошибка</string>
+    <string name="history_no_changelog">Список изменений недоступен</string>
+    <string name="history_details">Подробнее</string>
+    <string name="history_collapse">Свернуть</string>
     <string name="settings_appearance">Появление</string>
     <string name="settings_theme">Тема</string>
     <string name="settings_amoled">AMOLED черный</string>

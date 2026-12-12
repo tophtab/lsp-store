@@ -140,6 +140,22 @@
     <string name="library_ignored_module">Update check disabled</string>
     <string name="library_load_failed">Failed to load</string>
 
+    <!-- Update history -->
+    <string name="history_title">Update history</string>
+    <string name="history_empty">No update history yet</string>
+    <string name="history_clear_title">Clear update history?</string>
+    <string name="history_clear_message">This removes all locally recorded install and update entries.</string>
+    <string name="history_action_install">Installed</string>
+    <string name="history_action_update">Updated</string>
+    <string name="history_action_reinstall">Reinstalled</string>
+    <string name="history_action_downgrade">Downgraded</string>
+    <string name="history_source_auto">Auto-update</string>
+    <string name="history_source_batch">Batch</string>
+    <string name="history_failed">Failed</string>
+    <string name="history_no_changelog">No changelog available</string>
+    <string name="history_details">Details</string>
+    <string name="history_collapse">Hide</string>
+
     <!-- Settings -->
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
