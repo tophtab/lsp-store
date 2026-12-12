@@ -115,6 +115,22 @@
     <string name="library_skipped_latest">, नवीनतम %1$s</string>
     <string name="library_ignored_module">अद्यतन जाँच अक्षम किया गया</string>
     <string name="library_load_failed">लोड करने में विफल</string>
+
+    <!-- Update history -->
+    <string name="history_title">अपडेट इतिहास</string>
+    <string name="history_empty">अभी तक कोई अपडेट इतिहास नहीं है</string>
+    <string name="history_clear_title">अपडेट इतिहास साफ़ करें?</string>
+    <string name="history_clear_message">यह स्थानीय रूप से सहेजे गए सभी इंस्टॉल और अपडेट रिकॉर्ड हटा देगा।</string>
+    <string name="history_action_install">इंस्टॉल किया गया</string>
+    <string name="history_action_update">अपडेट किया गया</string>
+    <string name="history_action_reinstall">फिर से इंस्टॉल किया गया</string>
+    <string name="history_action_downgrade">डाउनग्रेड किया गया</string>
+    <string name="history_source_auto">ऑटो-अपडेट</string>
+    <string name="history_source_batch">बैच</string>
+    <string name="history_failed">विफल</string>
+    <string name="history_no_changelog">कोई चेंजलॉग उपलब्ध नहीं है</string>
+    <string name="history_details">विवरण</string>
+    <string name="history_collapse">छिपाएँ</string>
     <string name="settings_appearance">उपस्थिति</string>
     <string name="settings_theme">थीम</string>
     <string name="settings_amoled">AMOLED काला</string>

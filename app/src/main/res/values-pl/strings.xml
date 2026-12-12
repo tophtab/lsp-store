@@ -121,6 +121,22 @@
     <string name="library_skipped_latest">, najnowsze %1$s</string>
     <string name="library_ignored_module">Sprawdzanie aktualizacji wyłączone</string>
     <string name="library_load_failed">Nie udało się załadować</string>
+
+    <!-- Update history -->
+    <string name="history_title">Historia aktualizacji</string>
+    <string name="history_empty">Brak historii aktualizacji</string>
+    <string name="history_clear_title">Wyczyścić historię aktualizacji?</string>
+    <string name="history_clear_message">Spowoduje to usunięcie wszystkich lokalnych wpisów instalacji i aktualizacji.</string>
+    <string name="history_action_install">Zainstalowano</string>
+    <string name="history_action_update">Zaktualizowano</string>
+    <string name="history_action_reinstall">Zainstalowano ponownie</string>
+    <string name="history_action_downgrade">Obniżono wersję</string>
+    <string name="history_source_auto">Autoaktualizacja</string>
+    <string name="history_source_batch">Zbiorczo</string>
+    <string name="history_failed">Niepowodzenie</string>
+    <string name="history_no_changelog">Brak listy zmian</string>
+    <string name="history_details">Szczegóły</string>
+    <string name="history_collapse">Zwiń</string>
     <string name="settings_appearance">Wygląd</string>
     <string name="settings_theme">Motyw</string>
     <string name="settings_amoled">AMOLED-owy czarny</string>

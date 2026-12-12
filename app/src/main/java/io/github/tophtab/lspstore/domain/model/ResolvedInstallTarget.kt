@@ -42,6 +42,7 @@ data class ConfirmedInstallRecord(
 }
 
 /** Selected APK versions take precedence over release labels. */
+@Serializable
 enum class InstallAction { INSTALL, UPDATE, REINSTALL, DOWNGRADE }
 
 fun installAction(target: ResolvedInstallTarget?, installed: InstalledModule?, state: ModuleVariantState?): InstallAction {

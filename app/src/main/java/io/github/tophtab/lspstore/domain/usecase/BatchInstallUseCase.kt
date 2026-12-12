@@ -181,6 +181,7 @@ class BatchInstallUseCase(
     private val abandonDownload: (asset: ReleaseAsset) -> Unit,
     private val downloadSlots: DownloadSlots,
     private val registry: InstallTaskRegistry = InstallTaskRegistry(),
+    private val onPrepareFailure: (suspend (UpdateInfo, String?) -> Unit)? = null,
 ) {
 
     data class Result(
@@ -385,6 +386,7 @@ class BatchInstallUseCase(
                                                 BatchFailureKind.DOWNLOAD,
                                                 prepared.message,
                                             )
+                                            onPrepareFailure?.invoke(info, prepared.message)
                                             onItem(packageName) {
                                                 it.copy(phase = BatchInstallPhase.FAILED)
                                             }
@@ -407,6 +409,7 @@ class BatchInstallUseCase(
                                 markCancelled(packageName)
                             } else {
                                 recordFailure(info, BatchFailureKind.DOWNLOAD, error.message)
+                                onPrepareFailure?.invoke(info, error.message)
                                 onItem(packageName) {
                                     it.copy(phase = BatchInstallPhase.FAILED)
                                 }

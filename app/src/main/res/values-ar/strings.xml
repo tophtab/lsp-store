@@ -127,6 +127,22 @@
     <string name="library_skipped_latest">, الأحدث %1$s</string>
     <string name="library_ignored_module">تم تعطيل التحقق من التحديث</string>
     <string name="library_load_failed">فشل التحميل</string>
+
+    <!-- Update history -->
+    <string name="history_title">سجل التحديثات</string>
+    <string name="history_empty">لا يوجد سجل تحديثات بعد</string>
+    <string name="history_clear_title">مسح سجل التحديثات؟</string>
+    <string name="history_clear_message">سيؤدي هذا إلى إزالة جميع سجلات التثبيت والتحديث المحفوظة محليًا.</string>
+    <string name="history_action_install">تم التثبيت</string>
+    <string name="history_action_update">تم التحديث</string>
+    <string name="history_action_reinstall">تمت إعادة التثبيت</string>
+    <string name="history_action_downgrade">تم الرجوع لإصدار أقدم</string>
+    <string name="history_source_auto">تحديث تلقائي</string>
+    <string name="history_source_batch">تحديث جماعي</string>
+    <string name="history_failed">فشل</string>
+    <string name="history_no_changelog">لا يوجد سجل تغييرات متاح</string>
+    <string name="history_details">التفاصيل</string>
+    <string name="history_collapse">إخفاء</string>
     <string name="settings_appearance">مظهر</string>
     <string name="settings_theme">السمة</string>
     <string name="settings_amoled">أموليد أسود</string>

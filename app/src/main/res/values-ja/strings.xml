@@ -112,6 +112,22 @@
     <string name="library_skipped_latest">、最新 %1$s</string>
     <string name="library_ignored_module">更新チェックが無効になっています</string>
     <string name="library_load_failed">ロードに失敗しました</string>
+
+    <!-- Update history -->
+    <string name="history_title">更新履歴</string>
+    <string name="history_empty">更新履歴はまだありません</string>
+    <string name="history_clear_title">更新履歴を消去しますか？</string>
+    <string name="history_clear_message">端末に保存されたインストールおよび更新履歴がすべて削除されます。</string>
+    <string name="history_action_install">インストール</string>
+    <string name="history_action_update">更新</string>
+    <string name="history_action_reinstall">再インストール</string>
+    <string name="history_action_downgrade">ダウングレード</string>
+    <string name="history_source_auto">自動更新</string>
+    <string name="history_source_batch">一括</string>
+    <string name="history_failed">失敗</string>
+    <string name="history_no_changelog">変更履歴はありません</string>
+    <string name="history_details">詳細</string>
+    <string name="history_collapse">閉じる</string>
     <string name="settings_appearance">外観</string>
     <string name="settings_theme">テーマ</string>
     <string name="settings_amoled">AMOLEDブラック</string>

@@ -112,6 +112,22 @@
     <string name="library_skipped_latest">, 최신 %1$s</string>
     <string name="library_ignored_module">업데이트 확인이 비활성화되었습니다.</string>
     <string name="library_load_failed">로드하지 못했습니다.</string>
+
+    <!-- Update history -->
+    <string name="history_title">업데이트 기록</string>
+    <string name="history_empty">업데이트 기록이 없습니다</string>
+    <string name="history_clear_title">업데이트 기록을 지울까요?</string>
+    <string name="history_clear_message">기기에 저장된 모든 설치 및 업데이트 기록이 삭제됩니다.</string>
+    <string name="history_action_install">설치</string>
+    <string name="history_action_update">업데이트</string>
+    <string name="history_action_reinstall">재설치</string>
+    <string name="history_action_downgrade">다운그레이드</string>
+    <string name="history_source_auto">자동 업데이트</string>
+    <string name="history_source_batch">일괄</string>
+    <string name="history_failed">실패</string>
+    <string name="history_no_changelog">변경 기록이 없습니다</string>
+    <string name="history_details">상세</string>
+    <string name="history_collapse">접기</string>
     <string name="settings_appearance">모습</string>
     <string name="settings_theme">테마</string>
     <string name="settings_amoled">아몰레드 블랙</string>

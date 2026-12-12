@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -56,6 +57,7 @@ import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
 fun InstalledScreen(
     onOpenModule: (String) -> Unit,
     onOpenImports: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenSkipped: () -> Unit,
     reselectTick: Int = 0,
 ) {
@@ -235,6 +237,13 @@ fun InstalledScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     )
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(
+                            Icons.Filled.History,
+                            contentDescription = stringResource(R.string.history_title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     IconButton(onClick = onOpenSkipped) {
                         Icon(
                             Icons.Filled.UpdateDisabled,

@@ -9,6 +9,7 @@ import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.ModuleRepository
+import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
@@ -110,13 +111,14 @@ class PrepareModuleInstallUseCase(
 class InstallPreparedApkUseCase(
     private val execution: InstallExecution,
     private val allowUi: Boolean = true,
+    private val source: InstallSource = InstallSource.BATCH,
 ) : ModuleInstaller {
     override suspend fun install(prepared: PreparedInstall.Ready): InstallOutcome {
         val info = prepared.info
         return execution.install(
             info.module.packageName, info.module.title, prepared.asset, prepared.file,
             info.installed.packageName, prepared.target, requireNotNull(prepared.taskId),
-            info.latest.versionCode, info.latest.versionName, allowUi,
+            info.latest.versionCode, info.latest.versionName, allowUi, source,
         )
     }
 }

@@ -15,8 +15,13 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
+import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.InstallSource
+import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 
 private const val TAG = "LspStoreInstall"
 
@@ -53,6 +58,7 @@ data class ModuleInstallRequest(
     val announceRemembered: Boolean = false,
     val target: ResolvedInstallTarget? = null,
     val taskId: String? = null,
+    val source: InstallSource = InstallSource.MANUAL,
 )
 
 /**
@@ -74,6 +80,9 @@ class ModuleInstallCoordinator(
     private val libraryRepository: LibraryRepository,
     private val registry: InstallTaskRegistry,
     private val execution: InstallExecution,
+    private val history: InstallHistoryRepository? = null,
+    private val readInstalled: suspend (String) -> InstalledModule? = { null },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     val runs = registry.runs
 
@@ -104,7 +113,9 @@ class ModuleInstallCoordinator(
                     throw cancellation
                 } catch (error: Throwable) {
                     Log.w(TAG, "Install run failed", error)
-                    finish(id, context.getString(R.string.error_install_failed))
+                    val message = context.getString(R.string.error_install_failed)
+                    recordFailure(fixed, error.message?.takeIf { it.isNotBlank() } ?: message)
+                    finish(id, message)
                 } finally {
                     if (registry.runs.value[fixed.repoPackageName]?.stage != InstallStage.PENDING_CONFIRMATION) registry.release(id)
                 }
@@ -183,7 +194,9 @@ class ModuleInstallCoordinator(
             DownloadStatus.CANCELLED -> finish(repo, context.getString(R.string.download_cancelled))
             else -> {
                 task.error?.let { Log.w(TAG, "Download failed: $it") }
-                finish(repo, context.getString(R.string.detail_download_failed))
+                val message = context.getString(R.string.detail_download_failed)
+                recordFailure(request, task.error?.takeIf { it.isNotBlank() } ?: message)
+                finish(repo, message)
             }
         }
     }
@@ -193,6 +206,7 @@ class ModuleInstallCoordinator(
         val outcome = execution.install(
             request.repoPackageName, request.title, request.asset, file,
             request.installedPackage, request.target, id, request.versionCode, request.versionName,
+            source = request.source,
         )
         when (outcome) {
             InstallOutcome.Completed -> finish(id, if (request.announceRemembered) context.getString(R.string.variant_remembered) else context.getString(R.string.detail_installed_apk, request.asset.name))
@@ -202,6 +216,42 @@ class ModuleInstallCoordinator(
                 finish(id, outcome.message)
             }
         }
+    }
+
+    private suspend fun recordFailure(request: ModuleInstallRequest, errorMessage: String?) {
+        val sink = history ?: return
+        val actual = request.installedPackage ?: request.repoPackageName
+        val previous = runCatching { readInstalled(actual) }.getOrNull()
+        val targetCode = request.target?.apkVersionCode
+            ?: request.target?.releaseVersion?.versionCode
+            ?: request.versionCode
+        val targetName = request.target?.apkVersionName?.takeIf { it.isNotBlank() }
+            ?: request.versionName.ifBlank { request.target?.releaseVersion?.versionName.orEmpty() }
+        sink.record(
+            InstallHistoryEntry(
+                repoPackageName = request.repoPackageName,
+                packageName = actual,
+                title = request.title.ifBlank { request.repoPackageName },
+                action = resolveInstallHistoryAction(
+                    previousVersionCode = previous?.versionCode,
+                    previousVersionName = previous?.versionName,
+                    previousReleaseTag = null,
+                    targetVersionCode = targetCode,
+                    targetVersionName = targetName,
+                    targetReleaseTag = request.target?.releaseTag,
+                ),
+                source = request.source,
+                succeeded = false,
+                previousVersionCode = previous?.versionCode,
+                previousVersionName = previous?.versionName,
+                versionCode = targetCode,
+                versionName = targetName,
+                releaseTag = request.target?.releaseTag,
+                assetName = request.asset.name,
+                timestamp = clock(),
+                errorMessage = errorMessage?.takeIf { it.isNotBlank() },
+            ),
+        )
     }
 
     private fun log(repoPackageName: String, line: String) {

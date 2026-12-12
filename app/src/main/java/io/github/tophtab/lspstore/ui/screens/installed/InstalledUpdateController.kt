@@ -41,6 +41,7 @@ internal class InstalledUpdateController(
     private val getDetail: suspend (String) -> ModuleDetail,
     private val resolveVariant: suspend (Release, ModuleVariantState, InstalledModule) -> VariantResolution,
     private val recordFailure: suspend (String) -> Unit,
+    private val recordHistoryFailure: suspend (UpdateInfo, String?) -> Unit = { _, _ -> },
     private val startInstall: (ModuleInstallRequest) -> Unit,
     private val cancelInstall: (String) -> Unit,
     private val reloadInstalled: suspend () -> Unit,
@@ -115,7 +116,9 @@ internal class InstalledUpdateController(
                 )
                 val release = detail.releaseForUpdate(info.latest, includePreReleases)
                 if (release == null) {
-                    updateState { it.copy(message = text.repositoryStale()) }
+                    val message = text.repositoryStale()
+                    recordHistoryFailure(info, message)
+                    updateState { it.copy(message = message) }
                     return@launch
                 }
                 val state = readState().variantStates[repoPackage]
@@ -141,16 +144,20 @@ internal class InstalledUpdateController(
                         )
                     }
                     is VariantDecision.NotApplicable -> {
+                        val message = text.variantReason(decision.reason)
                         recordFailure(repoPackage)
+                        recordHistoryFailure(info, message)
                         currentCoroutineContext().ensureActive()
-                        updateState { it.copy(message = text.variantReason(decision.reason)) }
+                        updateState { it.copy(message = message) }
                     }
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
-                updateState { it.copy(message = text.checkFailed(failure)) }
+                val message = text.checkFailed(failure)
+                recordHistoryFailure(info, message)
+                updateState { it.copy(message = message) }
             } finally {
                 startingUpdates -= repoPackage
                 if (!submitted) taskId?.let(registry::release)

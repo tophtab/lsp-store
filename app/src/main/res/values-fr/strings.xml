@@ -118,6 +118,22 @@
     <string name="library_skipped_latest">, le dernier %1$s</string>
     <string name="library_ignored_module">Vérification des mises à jour désactivée</string>
     <string name="library_load_failed">Échec du chargement</string>
+
+    <!-- Update history -->
+    <string name="history_title">Historique des mises à jour</string>
+    <string name="history_empty">Aucun historique de mise à jour</string>
+    <string name="history_clear_title">Effacer l\'historique des mises à jour ?</string>
+    <string name="history_clear_message">Cela supprime tous les enregistrements locaux d\'installation et de mise à jour.</string>
+    <string name="history_action_install">Installé</string>
+    <string name="history_action_update">Mis à jour</string>
+    <string name="history_action_reinstall">Réinstallé</string>
+    <string name="history_action_downgrade">Rétrogradé</string>
+    <string name="history_source_auto">Mise à jour auto</string>
+    <string name="history_source_batch">En lot</string>
+    <string name="history_failed">Échec</string>
+    <string name="history_no_changelog">Aucun journal des modifications disponible</string>
+    <string name="history_details">Détails</string>
+    <string name="history_collapse">Replier</string>
     <string name="settings_appearance">Apparence</string>
     <string name="settings_theme">Thème</string>
     <string name="settings_amoled">AMOLED noir</string>

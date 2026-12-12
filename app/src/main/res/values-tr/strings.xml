@@ -115,6 +115,22 @@
     <string name="library_skipped_latest">, en son %1$s</string>
     <string name="library_ignored_module">Güncelleme kontrolü devre dışı bırakıldı</string>
     <string name="library_load_failed">Yüklenemedi</string>
+
+    <!-- Update history -->
+    <string name="history_title">Güncelleme geçmişi</string>
+    <string name="history_empty">Henüz güncelleme geçmişi yok</string>
+    <string name="history_clear_title">Güncelleme geçmişi temizlensin mi?</string>
+    <string name="history_clear_message">Yerel olarak kaydedilmiş tüm kurulum ve güncelleme kayıtları silinir.</string>
+    <string name="history_action_install">Kuruldu</string>
+    <string name="history_action_update">Güncellendi</string>
+    <string name="history_action_reinstall">Yeniden kuruldu</string>
+    <string name="history_action_downgrade">Sürüm düşürüldü</string>
+    <string name="history_source_auto">Otomatik güncelleme</string>
+    <string name="history_source_batch">Toplu</string>
+    <string name="history_failed">Başarısız</string>
+    <string name="history_no_changelog">Değişiklik günlüğü yok</string>
+    <string name="history_details">Ayrıntılar</string>
+    <string name="history_collapse">Gizle</string>
     <string name="settings_appearance">Dış görünüş</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_amoled">AMOLED siyah</string>

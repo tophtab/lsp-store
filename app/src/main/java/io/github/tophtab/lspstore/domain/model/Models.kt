@@ -371,4 +371,8 @@ data class PendingInstall(
     val taskId: String? = null,
     val target: ResolvedInstallTarget? = null,
     val previousLastUpdateTime: Long? = null,
+    val previousVersionCode: Long? = null,
+    val previousVersionName: String? = null,
+    val previousReleaseTag: String? = null,
+    val source: InstallSource = InstallSource.MANUAL,
 )

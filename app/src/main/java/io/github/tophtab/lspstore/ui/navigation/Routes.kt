@@ -6,6 +6,7 @@ object Routes {
     const val SETTINGS = "settings"
 
     const val FAVOURITES = "library/favourites"
+    const val HISTORY = "library/history"
     const val SKIPPED = "library/skipped"
     const val IGNORED_MODULES = "library/ignored-modules"
     const val IMPORTS = "library/imports"
