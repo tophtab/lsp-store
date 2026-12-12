@@ -445,4 +445,21 @@
     <string name="settings_webdav_error_too_large">サーバーのバックアップが大きすぎます</string>
     <string name="settings_webdav_error_server">サーバーが WebDAV 非対応です</string>
     <string name="settings_webdav_error_unknown">同期に失敗しました</string>
+    <!-- Explore -->
+    <string name="label_favourite">お気に入り</string>
+    <string name="settings_explore_mode">探索モード</string>
+    <string name="settings_explore_mode_off">オフ</string>
+    <string name="settings_explore_mode_replace">置換</string>
+    <string name="settings_explore_mode_add">追加</string>
+    <string name="settings_explore_mode_desc">リポジトリを置き換えるか探索タブを追加し、閲覧済みモジュールを一定期間隠して閲覧位置を記憶します。</string>
+    <string name="explore_title">探索</string>
+    <string name="explore_cooldown_label">閲覧済みを非表示にする期間</string>
+    <string name="explore_cooldown_desc">詳細を開いたモジュールはこの期間、探索に表示されません（リポジトリ一覧には影響しません）。</string>
+    <string name="explore_reset_seen">閲覧履歴をリセット</string>
+    <string name="explore_reset_seen_desc">以前に閲覧したすべてのモジュールを再び探索に表示します。</string>
+    <string name="explore_reset_done">探索履歴をクリアしました</string>
+    <string name="explore_label_seen">閲覧済</string>
+    <plurals name="explore_empty">
+        <item quantity="other">未閲覧のモジュールをすべて探索しました（待機期間 %1$d 日）</item>
+    </plurals>
 </resources>

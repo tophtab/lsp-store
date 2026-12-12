@@ -1,9 +1,12 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.ui.navigation.NavPlacement
+import io.github.tophtab.lspstore.ui.navigation.Routes
 import io.github.tophtab.lspstore.ui.navigation.navPlacement
 import io.github.tophtab.lspstore.ui.navigation.selectedTopLevelRoute
 import io.github.tophtab.lspstore.ui.navigation.tabSwitchPopTarget
+import io.github.tophtab.lspstore.ui.navigation.topLevelRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -78,5 +81,28 @@ class NavigationLayoutTest {
         assertNull(tabSwitchPopTarget("home", "home", roots))
         assertNull(tabSwitchPopTarget("installed", "home", roots))
         assertNull(tabSwitchPopTarget(null, "home", roots))
+    }
+
+    @Test
+    fun exploreModeControlsTopLevelTabOrder() {
+        assertEquals(
+            listOf(Routes.INSTALLED, Routes.HOME, Routes.SETTINGS),
+            topLevelRoutes(ExploreMode.OFF),
+        )
+        assertEquals(
+            listOf(Routes.INSTALLED, Routes.EXPLORE, Routes.SETTINGS),
+            topLevelRoutes(ExploreMode.REPLACE_REPO),
+        )
+        assertEquals(
+            listOf(Routes.INSTALLED, Routes.HOME, Routes.EXPLORE, Routes.SETTINGS),
+            topLevelRoutes(ExploreMode.ADD_TAB),
+        )
+    }
+
+    @Test
+    fun removedRootRouteIsIgnoredWhenResolvingSelectionOrPopTarget() {
+        val replacedRoots = topLevelRoutes(ExploreMode.REPLACE_REPO).toSet()
+        assertNull(selectedTopLevelRoute("module/app.lsposed.demo", Routes.HOME, replacedRoots))
+        assertNull(tabSwitchPopTarget("module/app.lsposed.demo", Routes.HOME, replacedRoots))
     }
 }

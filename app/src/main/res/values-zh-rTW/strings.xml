@@ -482,4 +482,21 @@
     <string name="settings_webdav_error_too_large">伺服器備份過大</string>
     <string name="settings_webdav_error_server">伺服器不支援 WebDAV</string>
     <string name="settings_webdav_error_unknown">同步失敗</string>
+    <!-- Explore -->
+    <string name="label_favourite">已收藏</string>
+    <string name="settings_explore_mode">探索模式</string>
+    <string name="settings_explore_mode_off">關閉</string>
+    <string name="settings_explore_mode_replace">取代倉庫</string>
+    <string name="settings_explore_mode_add">新增</string>
+    <string name="settings_explore_mode_desc">取代倉庫頁或在底部新增探索分頁，依冷卻期隱藏已看模組並記住瀏覽位置。</string>
+    <string name="explore_title">探索</string>
+    <string name="explore_cooldown_label">已看模組冷卻期</string>
+    <string name="explore_cooldown_desc">檢視過詳情的模組在此期間不會再出現在探索頁，不影響倉庫列表。</string>
+    <string name="explore_reset_seen">重設瀏覽紀錄</string>
+    <string name="explore_reset_seen_desc">清除已看冷卻紀錄，讓先前看過的模組重新進入探索。</string>
+    <string name="explore_reset_done">已重設探索瀏覽紀錄</string>
+    <string name="explore_label_seen">已看</string>
+    <plurals name="explore_empty">
+        <item quantity="other">未看過的模組已全部探索完畢（冷卻期 %1$d 天）</item>
+    </plurals>
 </resources>

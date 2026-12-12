@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore.ui.navigation
 
 object Routes {
     const val HOME = "home"
+    const val EXPLORE = "explore"
     const val INSTALLED = "installed"
     const val SETTINGS = "settings"
 

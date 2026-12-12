@@ -14,6 +14,7 @@ import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.data.repository.findInstalledCopy
 import io.github.tophtab.lspstore.data.translation.translationLanguage
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.PendingInstall
@@ -50,6 +51,7 @@ class ModuleDetailViewModel(
     private val coordinator = container.moduleInstallCoordinator
     private val translationRepository = container.translationRepository
     private val settingsRepository = container.settingsRepository
+    private val exploreRepository = container.exploreRepository
 
     private val _state = MutableStateFlow(ModuleDetailUiState())
     val state = _state.asStateFlow()
@@ -89,6 +91,11 @@ class ModuleDetailViewModel(
     )
 
     init {
+        viewModelScope.launch {
+            if (settingsRepository.exploreMode.first() != ExploreMode.OFF) {
+                exploreRepository.markSeen(packageName)
+            }
+        }
         viewModelScope.launch {
             libraryRepository.favourites.collect { favourites ->
                 _state.update { it.copy(isFavourite = packageName in favourites) }

@@ -3,6 +3,8 @@ package io.github.tophtab.lspstore.data.backup
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.domain.model.ExploreCooldown
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
@@ -121,6 +123,8 @@ data class SettingsBackup(
     val wifiOnly: Boolean = false,
     val autoUpdateRoot: Boolean = false,
     val hideLauncherIcon: Boolean = false,
+    val exploreMode: ExploreMode = ExploreMode.OFF,
+    val exploreCooldownDays: Int = ExploreCooldown.DEFAULT_DAYS,
 ) {
     /**
      * The document keeps the two legacy booleans so older builds still read it;
