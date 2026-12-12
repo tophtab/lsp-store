@@ -205,9 +205,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
     if (menuOpen) {
         DetailActionsSheet(
             state = state,
-            repoPackageName = packageName,
             onDismiss = { menuOpen = false },
-            onToggleFavourite = viewModel::toggleFavourite,
             onSetModuleIgnored = viewModel::setModuleIgnored,
             onUninstall = ::requestUninstall,
         )
