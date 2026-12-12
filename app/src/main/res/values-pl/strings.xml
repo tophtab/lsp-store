@@ -502,4 +502,24 @@
     <string name="settings_webdav_error_too_large">Kopia na serwerze jest za duża</string>
     <string name="settings_webdav_error_server">Serwer nie obsługuje WebDAV</string>
     <string name="settings_webdav_error_unknown">Synchronizacja nie powiodła się</string>
+    <!-- Explore -->
+    <string name="label_favourite">Ulubione</string>
+    <string name="settings_explore_mode">Tryb Eksploruj</string>
+    <string name="settings_explore_mode_off">Wył.</string>
+    <string name="settings_explore_mode_replace">Zastąp</string>
+    <string name="settings_explore_mode_add">Dodaj</string>
+    <string name="settings_explore_mode_desc">Zastępuje Repozytorium lub dodaje kartę Eksploruj, ukrywając ostatnio przeglądane moduły i zapamiętując pozycję.</string>
+    <string name="explore_title">Eksploruj</string>
+    <string name="explore_cooldown_label">Ukrywaj obejrzane moduły przez</string>
+    <string name="explore_cooldown_desc">Otwarte moduły pozostają ukryte w Eksploruj przez ten czas bez wpływu na listę repozytorium.</string>
+    <string name="explore_reset_seen">Wyczyść historię</string>
+    <string name="explore_reset_seen_desc">Przywróć wszystkie wcześniej oglądane moduły do karty Eksploruj.</string>
+    <string name="explore_reset_done">Wyczyszczono historię Eksploruj</string>
+    <string name="explore_label_seen">Widziano</string>
+    <plurals name="explore_empty">
+        <item quantity="one">Przejrzano wszystkie nowe moduły (karencja %1$d dzień)</item>
+        <item quantity="few">Przejrzano wszystkie nowe moduły (karencja %1$d dni)</item>
+        <item quantity="many">Przejrzano wszystkie nowe moduły (karencja %1$d dni)</item>
+        <item quantity="other">Przejrzano wszystkie nowe moduły (karencja %1$d dnia)</item>
+    </plurals>
 </resources>

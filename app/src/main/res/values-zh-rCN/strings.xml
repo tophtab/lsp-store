@@ -482,4 +482,21 @@
     <string name="settings_webdav_error_too_large">服务器备份过大</string>
     <string name="settings_webdav_error_server">服务器不支持 WebDAV</string>
     <string name="settings_webdav_error_unknown">同步失败</string>
+    <!-- Explore -->
+    <string name="label_favourite">已收藏</string>
+    <string name="settings_explore_mode">探索模式</string>
+    <string name="settings_explore_mode_off">关闭</string>
+    <string name="settings_explore_mode_replace">替换仓库</string>
+    <string name="settings_explore_mode_add">添加</string>
+    <string name="settings_explore_mode_desc">替换仓库页或在底部新增探索标签页，按冷却期隐藏已看模块并记住浏览位置。</string>
+    <string name="explore_title">探索</string>
+    <string name="explore_cooldown_label">已看模块冷却期</string>
+    <string name="explore_cooldown_desc">查看过详情的模块在此期间不会再出现在探索页，不影响仓库列表。</string>
+    <string name="explore_reset_seen">重置浏览记录</string>
+    <string name="explore_reset_seen_desc">清除已看冷却记录，让此前看过的模块重新进入探索。</string>
+    <string name="explore_reset_done">已重置探索浏览记录</string>
+    <string name="explore_label_seen">已看</string>
+    <plurals name="explore_empty">
+        <item quantity="other">未看过的模块已全部探索完毕（冷却期 %1$d 天）</item>
+    </plurals>
 </resources>

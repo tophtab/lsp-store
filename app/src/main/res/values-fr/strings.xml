@@ -483,4 +483,23 @@
     <string name="settings_webdav_error_too_large">La sauvegarde du serveur est trop volumineuse</string>
     <string name="settings_webdav_error_server">Le serveur ne gère pas WebDAV</string>
     <string name="settings_webdav_error_unknown">La synchronisation a échoué</string>
+    <!-- Explore -->
+    <string name="label_favourite">Favori</string>
+    <string name="settings_explore_mode">Mode Explorer</string>
+    <string name="settings_explore_mode_off">Désactivé</string>
+    <string name="settings_explore_mode_replace">Remplacer</string>
+    <string name="settings_explore_mode_add">Ajouter</string>
+    <string name="settings_explore_mode_desc">Remplace le dépôt ou ajoute un onglet Explorer qui masque les modules vus récemment et mémorise votre position.</string>
+    <string name="explore_title">Explorer</string>
+    <string name="explore_cooldown_label">Masquer les modules vus pendant</string>
+    <string name="explore_cooldown_desc">Les modules ouverts restent masqués d\'Explorer pendant cette durée sans affecter la liste du dépôt.</string>
+    <string name="explore_reset_seen">Réinitialiser l\'historique</string>
+    <string name="explore_reset_seen_desc">Faire réapparaître tous les modules déjà consultés dans Explorer.</string>
+    <string name="explore_reset_done">Historique d\'Explorer effacé</string>
+    <string name="explore_label_seen">Vu</string>
+    <plurals name="explore_empty">
+        <item quantity="one">Tous les modules non vus ont été explorés (délai de %1$d jour)</item>
+        <item quantity="many">Tous les modules non vus ont été explorés (délai de %1$d jours)</item>
+        <item quantity="other">Tous les modules non vus ont été explorés (délai de %1$d jours)</item>
+    </plurals>
 </resources>

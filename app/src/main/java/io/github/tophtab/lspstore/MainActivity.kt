@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.recalculateWindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
@@ -72,6 +73,7 @@ import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.data.install.DownloadStatus
 import io.github.tophtab.lspstore.data.update.UpdateNotifier
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ModuleIgnoreGestureHost
@@ -82,9 +84,11 @@ import io.github.tophtab.lspstore.ui.navigation.Routes
 import io.github.tophtab.lspstore.ui.navigation.navPlacement
 import io.github.tophtab.lspstore.ui.navigation.selectedTopLevelRoute
 import io.github.tophtab.lspstore.ui.navigation.tabSwitchPopTarget
+import io.github.tophtab.lspstore.ui.navigation.topLevelRoutes
 import io.github.tophtab.lspstore.ui.screens.about.AboutScreen
 import io.github.tophtab.lspstore.ui.screens.author.AuthorScreen
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailScreen
+import io.github.tophtab.lspstore.ui.screens.explore.ExploreScreen
 import io.github.tophtab.lspstore.ui.screens.home.HomeScreen
 import io.github.tophtab.lspstore.ui.screens.imports.ExternalImportScreen
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledScreen
@@ -214,13 +218,15 @@ private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
     }
 }
 
-private val navItems = listOf(
-    KomiNavItem(Routes.INSTALLED, R.string.nav_installed, Icons.Filled.Apps),
-    KomiNavItem(Routes.HOME, R.string.nav_repository, Icons.Filled.Storefront),
-    KomiNavItem(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings),
+private val navItemByRoute = mapOf(
+    Routes.INSTALLED to KomiNavItem(Routes.INSTALLED, R.string.nav_installed, Icons.Filled.Apps),
+    Routes.HOME to KomiNavItem(Routes.HOME, R.string.nav_repository, Icons.Filled.Storefront),
+    Routes.EXPLORE to KomiNavItem(Routes.EXPLORE, R.string.explore_title, Icons.Filled.Explore),
+    Routes.SETTINGS to KomiNavItem(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings),
 )
 
-private val rootRoutes = navItems.map { it.route }.toSet()
+private fun topLevelNavItems(exploreMode: ExploreMode): List<KomiNavItem> =
+    topLevelRoutes(exploreMode).mapNotNull(navItemByRoute::get)
 
 @Composable
 private fun AppRoot(openInstalled: StateFlow<Int>) {
@@ -236,6 +242,11 @@ private fun AppRoot(openInstalled: StateFlow<Int>) {
 
 @Composable
 private fun MainContent(openInstalled: StateFlow<Int>) {
+    val container = LocalAppContainer.current
+    val exploreMode by container.settingsRepository.exploreMode
+        .collectAsStateWithLifecycle(initialValue = ExploreMode.OFF)
+    val navItems = remember(exploreMode) { topLevelNavItems(exploreMode) }
+    val rootRoutes = remember(navItems) { navItems.map { it.route }.toSet() }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -247,9 +258,13 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     // screen later does not trigger an unexpected scroll/refresh. Keep the last
     // root tab around so a detail page can still highlight the section it came
     // from while the rail stays on screen.
-    LaunchedEffect(currentRoute) {
+    LaunchedEffect(currentRoute, rootRoutes) {
         if (currentRoute != reselectRoute) reselectRoute = null
-        if (currentRoute in rootRoutes) lastRootRoute = currentRoute
+        if (currentRoute in rootRoutes) {
+            lastRootRoute = currentRoute
+        } else if (lastRootRoute != null && lastRootRoute !in rootRoutes) {
+            lastRootRoute = Routes.INSTALLED
+        }
     }
 
     RequestNotificationPermissionOnDownload()
@@ -407,6 +422,16 @@ private fun AppNavHost(
                     onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
                     onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
                     reselectTick = if (reselectRoute == Routes.HOME) reselectTick else 0,
+                )
+            }
+        }
+        composable(Routes.EXPLORE) {
+            rootPage(Routes.EXPLORE) {
+                ExploreScreen(
+                    onOpenModule = { navController.navigate(Routes.detail(it)) },
+                    onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
+                    onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
+                    reselectTick = if (reselectRoute == Routes.EXPLORE) reselectTick else 0,
                 )
             }
         }

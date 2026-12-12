@@ -26,6 +26,7 @@ import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.MODULE_ITEM_FADE_MILLIS
 import io.github.tophtab.lspstore.ui.components.MODULE_ITEM_PLACEMENT_MILLIS
 import io.github.tophtab.lspstore.ui.components.ModuleCard
+import io.github.tophtab.lspstore.ui.components.ModuleCardStatus
 import io.github.tophtab.lspstore.ui.components.ModuleListExit
 import io.github.tophtab.lspstore.ui.components.rememberModuleListExitState
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
@@ -78,7 +79,11 @@ fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> U
                     items(displayed, key = { it.packageName }) { module ->
                         ModuleCard(
                             module = module,
-                            installed = module.packageName in state.installedPackages,
+                            status = if (module.packageName in state.installedPackages) {
+                                ModuleCardStatus.INSTALLED
+                            } else {
+                                null
+                            },
                             onOpen = { onOpenModule(module.packageName) },
                             onIgnore = { viewModel.ignoreModule(module.packageName) },
                             modifier = Modifier.animateItem(

@@ -34,6 +34,8 @@ import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.remote.createProbeHttpClient
 import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
 import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
+import io.github.tophtab.lspstore.data.repository.ExploreRepository
+import io.github.tophtab.lspstore.data.repository.ExploreRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
 import io.github.tophtab.lspstore.data.repository.InstallHistoryRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
@@ -116,6 +118,7 @@ class AppContainer(context: Context) {
 
     val libraryRepository: LibraryRepository = LibraryRepositoryImpl(context)
     val installHistoryRepository: InstallHistoryRepository = InstallHistoryRepositoryImpl(appContext, json)
+    val exploreRepository: ExploreRepository = ExploreRepositoryImpl(context)
     val libraryBackupStore: LibraryBackupStore = LibraryBackupStore(appContext)
     val pendingInstallRepository: PendingInstallRepository =
         PendingInstallRepositoryImpl(context)

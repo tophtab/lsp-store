@@ -483,4 +483,23 @@
     <string name="settings_webdav_error_too_large">Il backup sul server è troppo grande</string>
     <string name="settings_webdav_error_server">Il server non supporta WebDAV</string>
     <string name="settings_webdav_error_unknown">Sincronizzazione non riuscita</string>
+    <!-- Explore -->
+    <string name="label_favourite">Preferito</string>
+    <string name="settings_explore_mode">Modalità Esplora</string>
+    <string name="settings_explore_mode_off">Disattivata</string>
+    <string name="settings_explore_mode_replace">Sostituisci</string>
+    <string name="settings_explore_mode_add">Aggiungi</string>
+    <string name="settings_explore_mode_desc">Sostituisce il repository o aggiunge una scheda Esplora che nasconde i moduli visti di recente e ricorda la tua posizione.</string>
+    <string name="explore_title">Esplora</string>
+    <string name="explore_cooldown_label">Nascondi moduli visti per</string>
+    <string name="explore_cooldown_desc">I moduli aperti restano fuori da Esplora per questo periodo senza influire sull\'elenco del repository.</string>
+    <string name="explore_reset_seen">Ripristina cronologia</string>
+    <string name="explore_reset_seen_desc">Mostra di nuovo in Esplora tutti i moduli già visualizzati.</string>
+    <string name="explore_reset_done">Cronologia di Esplora cancellata</string>
+    <string name="explore_label_seen">Visto</string>
+    <plurals name="explore_empty">
+        <item quantity="one">Tutti i moduli non visti esplorati (attesa di %1$d giorno)</item>
+        <item quantity="many">Tutti i moduli non visti esplorati (attesa di %1$d giorni)</item>
+        <item quantity="other">Tutti i moduli non visti esplorati (attesa di %1$d giorni)</item>
+    </plurals>
 </resources>

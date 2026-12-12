@@ -4,6 +4,7 @@ import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.LibraryBackupException
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
@@ -58,6 +59,8 @@ class WebDavBackupTest {
             wifiOnly = true,
             autoUpdateRoot = true,
             hideLauncherIcon = true,
+            exploreMode = ExploreMode.ADD_TAB,
+            exploreCooldownDays = 14,
         ),
     )
 
@@ -186,5 +189,16 @@ class WebDavBackupTest {
 
         assertEquals(sample(), WebDavBackup.decode(encoded))
         assertTrue(encoded.contains("futureField"))
+    }
+
+    @Test
+    fun `older settings backup without explore fields falls back to defaults`() {
+        val encoded = WebDavBackup.encode(sample())
+            .replace(Regex(""",\s*"exploreMode":\s*"ADD_TAB""""), "")
+            .replace(Regex(""",\s*"exploreCooldownDays":\s*14"""), "")
+
+        val restored = WebDavBackup.decode(encoded)
+        assertEquals(ExploreMode.OFF, restored.settings.exploreMode)
+        assertEquals(7, restored.settings.exploreCooldownDays)
     }
 }

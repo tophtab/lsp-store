@@ -3,10 +3,14 @@ package io.github.tophtab.lspstore.ui.screens.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.domain.model.ExploreCooldown
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.formatByteSize
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
+import io.github.tophtab.lspstore.ui.design.KomiCompactSegmented
+import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
@@ -96,6 +100,66 @@ internal fun AiSettingsGroup(onOpenAiSettings: () -> Unit) {
 }
 
 @Composable
+internal fun ExploreSettingsGroup(
+    exploreMode: ExploreMode,
+    exploreCooldownDays: Int,
+    onExploreModeChange: (ExploreMode) -> Unit,
+    onExploreCooldownDaysChange: (Int) -> Unit,
+    onResetExploreSeen: () -> Unit,
+) {
+    KomiSettingsSectionHead(stringResource(R.string.explore_title))
+    KomiSettingsGroup {
+        KomiSettingsRow(
+            title = stringResource(R.string.settings_explore_mode),
+            subtitle = stringResource(R.string.settings_explore_mode_desc),
+            trailing = {
+                KomiCompactSegmented(
+                    segments = ExploreMode.entries.map { mode ->
+                        KomiSegment(stringResource(mode.labelRes()))
+                    },
+                    selectedIndex = ExploreMode.entries.indexOf(exploreMode),
+                    onSelect = { index ->
+                        ExploreMode.entries.getOrNull(index)?.let(onExploreModeChange)
+                    },
+                )
+            },
+            last = exploreMode == ExploreMode.OFF,
+        )
+        if (exploreMode != ExploreMode.OFF) {
+            KomiSettingsRow(
+                title = stringResource(R.string.explore_cooldown_label),
+                subtitle = stringResource(R.string.explore_cooldown_desc),
+                trailing = {
+                    KomiCompactSegmented(
+                        segments = ExploreCooldown.OPTIONS.map { days ->
+                            KomiSegment(stringResource(R.string.settings_interval_days, days))
+                        },
+                        selectedIndex = ExploreCooldown.OPTIONS.indexOf(exploreCooldownDays),
+                        onSelect = { index ->
+                            ExploreCooldown.OPTIONS.getOrNull(index)
+                                ?.let(onExploreCooldownDaysChange)
+                        },
+                    )
+                },
+            )
+            KomiSettingsRow(
+                title = stringResource(R.string.explore_reset_seen),
+                subtitle = stringResource(R.string.explore_reset_seen_desc),
+                trailing = {
+                    KomiButton(
+                        onClick = onResetExploreSeen,
+                        label = stringResource(R.string.action_clear),
+                        variant = KomiButtonVariant.Text,
+                        size = KomiButtonSize.Small,
+                    )
+                },
+                last = true,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun AdvancedSettingsGroup(
     onOpenMirrors: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -112,4 +176,10 @@ internal fun AdvancedSettingsGroup(
             last = true,
         )
     }
+}
+
+private fun ExploreMode.labelRes(): Int = when (this) {
+    ExploreMode.OFF -> R.string.settings_explore_mode_off
+    ExploreMode.REPLACE_REPO -> R.string.settings_explore_mode_replace
+    ExploreMode.ADD_TAB -> R.string.settings_explore_mode_add
 }

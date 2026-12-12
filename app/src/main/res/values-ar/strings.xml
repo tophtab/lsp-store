@@ -540,4 +540,26 @@
     <string name="settings_webdav_error_too_large">نسخة الخادم الاحتياطية كبيرة جدًا</string>
     <string name="settings_webdav_error_server">الخادم لا يدعم WebDAV</string>
     <string name="settings_webdav_error_unknown">فشلت المزامنة</string>
+    <!-- Explore -->
+    <string name="label_favourite">مفضّلة</string>
+    <string name="settings_explore_mode">وضع الاستكشاف</string>
+    <string name="settings_explore_mode_off">إيقاف</string>
+    <string name="settings_explore_mode_replace">استبدال</string>
+    <string name="settings_explore_mode_add">إضافة</string>
+    <string name="settings_explore_mode_desc">استبدال المستودع أو إضافة تبويب استكشاف يخفي الوحدات المشاهدة مؤخرًا ويحفظ موضع التصفح.</string>
+    <string name="explore_title">استكشاف</string>
+    <string name="explore_cooldown_label">إخفاء الوحدات المشاهدة لمدة</string>
+    <string name="explore_cooldown_desc">تبقى الوحدات التي تم فتحها خارج الاستكشاف طوال هذه المدة دون التأثير على قائمة المستودع.</string>
+    <string name="explore_reset_seen">إعادة تعيين السجل</string>
+    <string name="explore_reset_seen_desc">إظهار جميع الوحدات المشاهدة سابقًا في الاستكشاف مجددًا.</string>
+    <string name="explore_reset_done">تم مسح سجل الاستكشاف</string>
+    <string name="explore_label_seen">مشاهَدة</string>
+    <plurals name="explore_empty">
+        <item quantity="zero">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار %1$d أيام)</item>
+        <item quantity="one">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار %1$d يوم)</item>
+        <item quantity="two">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار يومان · %1$d)</item>
+        <item quantity="few">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار %1$d أيام)</item>
+        <item quantity="many">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار %1$d يومًا)</item>
+        <item quantity="other">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار %1$d يوم)</item>
+    </plurals>
 </resources>

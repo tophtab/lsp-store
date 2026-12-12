@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore.ui.navigation
 
+import io.github.tophtab.lspstore.domain.model.ExploreMode
+
 /** Which navigation container the app should use for the current window. */
 enum class NavPlacement {
     /** Compact width: bottom navigation bar. */
@@ -29,6 +31,13 @@ fun navPlacement(
     else -> NavPlacement.Rail
 }
 
+/** Ordered top-level routes shown in the bottom bar and navigation rail. */
+fun topLevelRoutes(exploreMode: ExploreMode): List<String> = when (exploreMode) {
+    ExploreMode.OFF -> listOf(Routes.INSTALLED, Routes.HOME, Routes.SETTINGS)
+    ExploreMode.REPLACE_REPO -> listOf(Routes.INSTALLED, Routes.EXPLORE, Routes.SETTINGS)
+    ExploreMode.ADD_TAB -> listOf(Routes.INSTALLED, Routes.HOME, Routes.EXPLORE, Routes.SETTINGS)
+}
+
 /**
  * The root tab that should stay highlighted while a non-root page (a module
  * detail, author page, library list, ...) is on top of the back stack.
@@ -37,7 +46,7 @@ fun selectedTopLevelRoute(
     currentRoute: String?,
     lastRootRoute: String?,
     roots: Set<String>,
-): String? = currentRoute?.takeIf { it in roots } ?: lastRootRoute
+): String? = currentRoute?.takeIf { it in roots } ?: lastRootRoute?.takeIf { it in roots }
 
 /**
  * The root route a tab switch has to return to first, or null when the current
@@ -56,5 +65,5 @@ fun tabSwitchPopTarget(
     roots: Set<String>,
 ): String? {
     if (currentRoute == null || currentRoute in roots) return null
-    return lastRootRoute
+    return lastRootRoute?.takeIf { it in roots }
 }

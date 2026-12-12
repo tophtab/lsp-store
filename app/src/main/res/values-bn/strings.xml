@@ -464,4 +464,22 @@
     <string name="settings_webdav_error_too_large">সার্ভারের ব্যাকআপ খুব বড়</string>
     <string name="settings_webdav_error_server">সার্ভার WebDAV সমর্থন করে না</string>
     <string name="settings_webdav_error_unknown">সিঙ্ক ব্যর্থ হয়েছে</string>
+    <!-- Explore -->
+    <string name="label_favourite">পছন্দসই</string>
+    <string name="settings_explore_mode">অন্বেষণ মোড</string>
+    <string name="settings_explore_mode_off">বন্ধ</string>
+    <string name="settings_explore_mode_replace">প্রতিস্থাপন</string>
+    <string name="settings_explore_mode_add">যোগ করুন</string>
+    <string name="settings_explore_mode_desc">ভান্ডার প্রতিস্থাপন করুন বা একটি অন্বেষণ ট্যাব যোগ করুন যা সম্প্রতি দেখা মডিউল লুকিয়ে রাখে এবং আপনার অবস্থান মনে রাখে।</string>
+    <string name="explore_title">অন্বেষণ</string>
+    <string name="explore_cooldown_label">দেখা মডিউল লুকানোর সময়</string>
+    <string name="explore_cooldown_desc">খোলা মডিউলগুলো এই সময় পর্যন্ত অন্বেষণ থেকে লুকানো থাকবে, তবে ভান্ডার তালিকায় কোনো প্রভাব ফেলবে না।</string>
+    <string name="explore_reset_seen">দেখার ইতিহাস মুছুন</string>
+    <string name="explore_reset_seen_desc">আগে দেখা সব মডিউল আবার অন্বেষণে দেখান।</string>
+    <string name="explore_reset_done">অন্বেষণ ইতিহাস মুছে ফেলা হয়েছে</string>
+    <string name="explore_label_seen">দেখা</string>
+    <plurals name="explore_empty">
+        <item quantity="one">সব অদেখা মডিউল অন্বেষণ করা হয়েছে (%1$d দিনের বিরতি)</item>
+        <item quantity="other">সব অদেখা মডিউল অন্বেষণ করা হয়েছে (%1$d দিনের বিরতি)</item>
+    </plurals>
 </resources>

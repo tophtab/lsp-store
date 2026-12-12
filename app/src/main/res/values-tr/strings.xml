@@ -464,4 +464,22 @@
     <string name="settings_webdav_error_too_large">Sunucudaki yedek çok büyük</string>
     <string name="settings_webdav_error_server">Sunucu WebDAV desteklemiyor</string>
     <string name="settings_webdav_error_unknown">Eşitleme başarısız oldu</string>
+    <!-- Explore -->
+    <string name="label_favourite">Favori</string>
+    <string name="settings_explore_mode">Keşfet modu</string>
+    <string name="settings_explore_mode_off">Kapalı</string>
+    <string name="settings_explore_mode_replace">Değiştir</string>
+    <string name="settings_explore_mode_add">Ekle</string>
+    <string name="settings_explore_mode_desc">Depo sekmesini değiştirir veya son görüntülenen modülleri gizleyip konumunuzu hatırlayan bir Keşfet sekmesi ekler.</string>
+    <string name="explore_title">Keşfet</string>
+    <string name="explore_cooldown_label">Görülen modülleri gizleme süresi</string>
+    <string name="explore_cooldown_desc">Açılan modüller depo listesini etkilemeden bu süre boyunca Keşfet\'te gizlenir.</string>
+    <string name="explore_reset_seen">Geçmişi sıfırla</string>
+    <string name="explore_reset_seen_desc">Daha önce görüntülenen tüm modüllerin Keşfet\'te yeniden görünmesini sağlar.</string>
+    <string name="explore_reset_done">Keşfet geçmişi temizlendi</string>
+    <string name="explore_label_seen">Görüldü</string>
+    <plurals name="explore_empty">
+        <item quantity="one">Görülmemiş tüm modüller keşfedildi (%1$d gün bekleme)</item>
+        <item quantity="other">Görülmemiş tüm modüller keşfedildi (%1$d gün bekleme)</item>
+    </plurals>
 </resources>

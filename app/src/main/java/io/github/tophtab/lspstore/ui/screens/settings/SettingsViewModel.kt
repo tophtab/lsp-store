@@ -27,6 +27,8 @@ import io.github.tophtab.lspstore.data.webdav.WebDavSyncOutcome
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncResult
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.ExploreCooldown
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
@@ -46,6 +48,8 @@ data class SettingsUiState(
     val checkIntervalHours: Int = UpdateScheduler.DEFAULT_INTERVAL_HOURS,
     val wifiOnly: Boolean = false,
     val hideLauncherIcon: Boolean = false,
+    val exploreMode: ExploreMode = ExploreMode.OFF,
+    val exploreCooldownDays: Int = ExploreCooldown.DEFAULT_DAYS,
     /** Document tree URI of the chosen download folder; blank means default. */
     val downloadLocation: String = "",
     /** Readable path of [downloadLocation], null while the default is used. */
@@ -82,6 +86,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private val settingsRepository = container.settingsRepository
     private val moduleRepository = container.moduleRepository
     private val libraryRepository = container.libraryRepository
+    private val exploreRepository = container.exploreRepository
     private val libraryBackupStore = container.libraryBackupStore
     private val installer = container.installer
     private val appContext = container.appContext
@@ -150,6 +155,16 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             settingsRepository.hideLauncherIcon.collect { hidden ->
                 _state.update { it.copy(hideLauncherIcon = hidden) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.exploreMode.collect { mode ->
+                _state.update { it.copy(exploreMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.exploreCooldownDays.collect { days ->
+                _state.update { it.copy(exploreCooldownDays = days) }
             }
         }
         viewModelScope.launch {
@@ -340,6 +355,26 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setDynamicColor(enabled: Boolean) {
         settingsWriter.save(settingsRepository.dynamicColor, enabled, settingsRepository::setDynamicColor)
+    }
+
+    fun setExploreMode(mode: ExploreMode) {
+        settingsWriter.save(settingsRepository.exploreMode, mode, settingsRepository::setExploreMode)
+    }
+
+    fun setExploreCooldownDays(days: Int) {
+        val normalized = ExploreCooldown.normalize(days)
+        settingsWriter.save(
+            settingsRepository.exploreCooldownDays,
+            normalized,
+            settingsRepository::setExploreCooldownDays,
+        )
+    }
+
+    fun resetExploreSeen() {
+        viewModelScope.launch {
+            exploreRepository.clearSeen()
+            _state.update { it.copy(message = appContext.getString(R.string.explore_reset_done)) }
+        }
     }
 
     fun setMaxConcurrentDownloads(count: Int) {

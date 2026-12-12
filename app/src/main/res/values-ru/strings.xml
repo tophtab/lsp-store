@@ -502,4 +502,24 @@
     <string name="settings_webdav_error_too_large">Резервная копия на сервере слишком большая</string>
     <string name="settings_webdav_error_server">Сервер не поддерживает WebDAV</string>
     <string name="settings_webdav_error_unknown">Синхронизация не удалась</string>
+    <!-- Explore -->
+    <string name="label_favourite">Избранное</string>
+    <string name="settings_explore_mode">Режим «Обзор»</string>
+    <string name="settings_explore_mode_off">Выкл.</string>
+    <string name="settings_explore_mode_replace">Заменить</string>
+    <string name="settings_explore_mode_add">Добавить</string>
+    <string name="settings_explore_mode_desc">Заменяет «Репозиторий» или добавляет вкладку «Обзор», скрывая недавно просмотренные модули и запоминая позицию.</string>
+    <string name="explore_title">Обзор</string>
+    <string name="explore_cooldown_label">Скрывать просмотренные на</string>
+    <string name="explore_cooldown_desc">Открытые модули скрываются из «Обзора» на указанный срок, не затрагивая список репозитория.</string>
+    <string name="explore_reset_seen">Сбросить историю</string>
+    <string name="explore_reset_seen_desc">Снова показать все ранее просмотренные модули в «Обзоре».</string>
+    <string name="explore_reset_done">История «Обзора» очищена</string>
+    <string name="explore_label_seen">Просмотрено</string>
+    <plurals name="explore_empty">
+        <item quantity="one">Все непросмотренные модули изучены (пауза %1$d день)</item>
+        <item quantity="few">Все непросмотренные модули изучены (пауза %1$d дня)</item>
+        <item quantity="many">Все непросмотренные модули изучены (пауза %1$d дней)</item>
+        <item quantity="other">Все непросмотренные модули изучены (пауза %1$d дня)</item>
+    </plurals>
 </resources>

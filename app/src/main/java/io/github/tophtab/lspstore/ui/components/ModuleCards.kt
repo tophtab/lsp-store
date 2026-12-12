@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package io.github.tophtab.lspstore.ui.components
 
 import android.os.SystemClock
@@ -11,8 +9,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,7 +53,6 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.ui.design.KomiDiamond
 import io.github.tophtab.lspstore.ui.design.KomiDivider
-import io.github.tophtab.lspstore.ui.design.KomiInfoChip
 import io.github.tophtab.lspstore.ui.design.KomiStarValue
 import io.github.tophtab.lspstore.ui.design.KomiStat
 import io.github.tophtab.lspstore.ui.design.KomiSurface
@@ -71,7 +66,15 @@ private const val IGNORE_HOLD_ANIMATION_MILLIS = 100
 internal const val IGNORE_HOLD_MILLIS = IGNORE_HOLD_START_DELAY_MILLIS + IGNORE_HOLD_ANIMATION_MILLIS
 private const val IGNORE_HOLD_SCALE = 0.90f
 private const val IGNORE_HOLD_ALPHA = 0.80f
+private const val SESSION_DIMMED_ALPHA = IGNORE_HOLD_ALPHA
 private const val IGNORE_CANCEL_MILLIS = 150
+
+/** Single status label rendered beside the card's bottom-right chevron. */
+enum class ModuleCardStatus {
+    INSTALLED,
+    FAVOURITE,
+    SEEN,
+}
 
 /** Exit snapshots display the card without allowing another gesture or action. */
 internal val LocalModuleCardInteractionsEnabled = compositionLocalOf { true }
@@ -272,10 +275,11 @@ private suspend fun PointerInputScope.detectIgnoreHold(
 @Composable
 fun ModuleCard(
     module: Module,
-    installed: Boolean,
     onOpen: () -> Unit,
     onIgnore: () -> Unit,
     modifier: Modifier = Modifier,
+    status: ModuleCardStatus? = null,
+    dimmed: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     val viewConfiguration = LocalViewConfiguration.current
@@ -329,10 +333,11 @@ fun ModuleCard(
                 },
             )
             .graphicsLayer {
+                val baseAlpha = if (dimmed) SESSION_DIMMED_ALPHA else 1f
                 val scale = 1f + (IGNORE_HOLD_SCALE - 1f) * holdProgress.value
                 scaleX = scale
                 scaleY = scale
-                alpha = 1f + (IGNORE_HOLD_ALPHA - 1f) * holdProgress.value
+                alpha = baseAlpha * (1f + (IGNORE_HOLD_ALPHA - 1f) * holdProgress.value)
             },
         onClick = if (interactionsEnabled) gesture::open else null,
         contentPadding = PaddingValues(15.dp),
@@ -393,15 +398,6 @@ fun ModuleCard(
 
             // Version chips are intentionally omitted: the LSPosed module
             // version is shown on the detail page, not in the feed.
-            if (installed) {
-                FlowRow(
-                    modifier = Modifier.padding(top = 11.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    KomiInfoChip(stringResource(R.string.label_installed))
-                }
-            }
 
             KomiDivider(
                 modifier = Modifier.padding(top = 12.dp),
@@ -420,6 +416,7 @@ fun ModuleCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -432,12 +429,32 @@ fun ModuleCard(
                             )
                         }
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        status?.let { currentStatus ->
+                            KomiText(
+                                text = when (currentStatus) {
+                                    ModuleCardStatus.INSTALLED -> stringResource(R.string.label_installed)
+                                    ModuleCardStatus.FAVOURITE -> stringResource(R.string.label_favourite)
+                                    ModuleCardStatus.SEEN -> stringResource(R.string.explore_label_seen)
+                                },
+                                role = KomiTextRole.Label,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
                 if (ready) {
                     KomiText(
