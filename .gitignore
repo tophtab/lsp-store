@@ -2,6 +2,8 @@
 *.jks
 *.keystore
 release.keystore*
+lsp-store-signing/
+CREDENTIALS.txt
 
 # Build output
 *.iml
