@@ -1,11 +1,16 @@
 package io.github.tophtab.lspstore.data.install
 
+import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
+import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.InstallSource
+import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -20,11 +25,14 @@ class InstallExecution(
     private val serializer: SystemInstallSerializer,
     private val registry: InstallTaskRegistry,
     private val confirmation: InstallConfirmation,
+    private val history: InstallHistoryRepository? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun install(
         repo: String, title: String, asset: ReleaseAsset, file: File,
         installedPackage: String?, target: ResolvedInstallTarget?, taskId: String,
         versionCode: Long = 0L, versionName: String = "", allowUi: Boolean = true,
+        source: InstallSource = InstallSource.MANUAL,
     ): InstallOutcome {
         val identity = readInstallIdentity(file)
         val actual = identity?.packageName ?: installedPackage ?: repo
@@ -40,6 +48,8 @@ class InstallExecution(
         )
         registry.stage(taskId, InstallStage.WAITING_TO_INSTALL)
         var pending: PendingInstall? = null
+        var previousInstalled: InstalledModule? = null
+        var previousReleaseTag: String? = null
         var delegated = false
         try {
             val outcome = installWithSlot(
@@ -50,13 +60,31 @@ class InstallExecution(
                     // Persist before invoking the installer: package broadcasts and process
                     // death can occur before its call returns.
                     registry.stage(taskId, InstallStage.INSTALLING)
+                    val previous = confirmation.installed(actual)
+                    previousInstalled = previous
+                    val prevTag = if (history != null && previous != null) {
+                        runCatching {
+                            library.variantStates.first()[repo]
+                                ?.confirmedInstall
+                                ?.takeIf { it.matches(previous) }
+                                ?.target
+                                ?.releaseTag
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                    previousReleaseTag = prevTag
                     val entry = PendingInstall(
                         packageName = actual, repoPackageName = repo, title = title,
                         versionCode = identity?.versionCode ?: versionCode,
                         versionName = identity?.versionName ?: versionName,
-                        assetName = asset.name, createdAt = System.currentTimeMillis(),
+                        assetName = asset.name, createdAt = clock(),
                         downloadKey = assetCacheKey(asset), taskId = taskId, target = resolved,
-                        previousLastUpdateTime = confirmation.installed(actual)?.lastUpdateTime ?: 0L,
+                        previousLastUpdateTime = previous?.lastUpdateTime ?: 0L,
+                        previousVersionCode = previous?.versionCode,
+                        previousVersionName = previous?.versionName,
+                        previousReleaseTag = prevTag,
+                        source = source,
                     )
                     pending = entry
                     pendingRepository.markPending(entry)
@@ -85,6 +113,36 @@ class InstallExecution(
                 is InstallOutcome.Failure -> {
                     installer.invalidateDownload(asset)
                     library.recordInstallResult(repo, false)
+                    if (history != null) {
+                        val targetCode = identity?.versionCode ?: versionCode
+                        val targetName = identity?.versionName?.takeIf { it.isNotBlank() } ?: versionName
+                        history.record(
+                            InstallHistoryEntry(
+                                repoPackageName = repo,
+                                packageName = actual,
+                                title = title.ifBlank { repo },
+                                action = resolveInstallHistoryAction(
+                                    previousVersionCode = previousInstalled?.versionCode,
+                                    previousVersionName = previousInstalled?.versionName,
+                                    previousReleaseTag = previousReleaseTag,
+                                    targetVersionCode = targetCode,
+                                    targetVersionName = targetName,
+                                    targetReleaseTag = resolved?.releaseTag,
+                                ),
+                                source = source,
+                                succeeded = false,
+                                previousVersionCode = previousInstalled?.versionCode,
+                                previousVersionName = previousInstalled?.versionName,
+                                previousReleaseTag = previousReleaseTag,
+                                versionCode = targetCode,
+                                versionName = targetName,
+                                releaseTag = resolved?.releaseTag,
+                                assetName = asset.name,
+                                timestamp = clock(),
+                                errorMessage = outcome.message.takeIf { it.isNotBlank() },
+                            ),
+                        )
+                    }
                 }
             }
             return outcome

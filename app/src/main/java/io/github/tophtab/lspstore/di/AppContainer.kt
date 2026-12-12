@@ -34,6 +34,8 @@ import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.remote.createProbeHttpClient
 import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
 import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
+import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
+import io.github.tophtab.lspstore.data.repository.InstallHistoryRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
@@ -59,8 +61,12 @@ import io.github.tophtab.lspstore.domain.usecase.ResolveVariantUseCase
 import io.github.tophtab.lspstore.domain.usecase.pendingInstallLanded
 import io.github.tophtab.lspstore.domain.usecase.checkPendingInstalls
 import io.github.tophtab.lspstore.domain.usecase.settlePendingInstall
+import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
+import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
@@ -109,6 +115,7 @@ class AppContainer(context: Context) {
     val downloadSlots: DownloadSlots = DownloadSlots { _maxConcurrentDownloads.value }
 
     val libraryRepository: LibraryRepository = LibraryRepositoryImpl(context)
+    val installHistoryRepository: InstallHistoryRepository = InstallHistoryRepositoryImpl(appContext, json)
     val libraryBackupStore: LibraryBackupStore = LibraryBackupStore(appContext)
     val pendingInstallRepository: PendingInstallRepository =
         PendingInstallRepositoryImpl(context)
@@ -165,6 +172,7 @@ class AppContainer(context: Context) {
     val installTaskRegistry = InstallTaskRegistry(initiallyReady = false)
     val installConfirmation = InstallConfirmation(
         libraryRepository, pendingInstallRepository, installTaskRegistry, systemInstallSerializer,
+        history = installHistoryRepository,
         readInstalled = { packageName ->
             try {
                 installedRepository.getInstalledModule(packageName)
@@ -178,6 +186,7 @@ class AppContainer(context: Context) {
     val installExecution = InstallExecution(
         installer, settingsRepository, libraryRepository, pendingInstallRepository,
         systemInstallSerializer, installTaskRegistry, installConfirmation,
+        history = installHistoryRepository,
     )
 
     init {
@@ -202,6 +211,16 @@ class AppContainer(context: Context) {
         libraryRepository = libraryRepository,
         registry = installTaskRegistry,
         execution = installExecution,
+        history = installHistoryRepository,
+        readInstalled = { packageName ->
+            try {
+                installedRepository.getInstalledModule(packageName)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                null
+            }
+        },
     )
 
     private val translationHttpClient: HttpClient = createTranslationHttpClient()
@@ -220,7 +239,7 @@ class AppContainer(context: Context) {
     )
 
     /** Global install slot + outcome bookkeeping for one downloaded APK. */
-    val installPreparedApkUseCase = InstallPreparedApkUseCase(installExecution)
+    val installPreparedApkUseCase = InstallPreparedApkUseCase(installExecution, source = InstallSource.BATCH)
 
     /** "Update all": concurrent downloads, serialized installs. */
     val batchInstallUseCase: BatchInstallUseCase = BatchInstallUseCase(
@@ -229,10 +248,17 @@ class AppContainer(context: Context) {
         abandonDownload = { asset -> downloadManager.cancel(downloadManager.keyOf(asset)) },
         downloadSlots = downloadSlots,
         registry = installTaskRegistry,
+        onPrepareFailure = { info, detail ->
+            recordUpdatePrepareFailure(InstallSource.BATCH, info, detail)
+        },
     )
 
     /** Background twin: same bookkeeping, never opens an installer UI. */
-    private val silentInstallPreparedApkUseCase = InstallPreparedApkUseCase(installExecution, allowUi = false)
+    private val silentInstallPreparedApkUseCase = InstallPreparedApkUseCase(
+        installExecution,
+        allowUi = false,
+        source = InstallSource.AUTO,
+    )
 
     /** "Update all" for the background check: a non-root install just fails. */
     private val backgroundBatchInstallUseCase: BatchInstallUseCase = BatchInstallUseCase(
@@ -241,7 +267,41 @@ class AppContainer(context: Context) {
         abandonDownload = { asset -> downloadManager.cancel(downloadManager.keyOf(asset)) },
         downloadSlots = downloadSlots,
         registry = installTaskRegistry,
+        onPrepareFailure = { info, detail ->
+            recordUpdatePrepareFailure(InstallSource.AUTO, info, detail)
+        },
     )
+
+    suspend fun recordUpdatePrepareFailure(
+        source: InstallSource,
+        info: UpdateInfo,
+        errorMessage: String?,
+    ) {
+        installHistoryRepository.record(
+            InstallHistoryEntry(
+                repoPackageName = info.module.packageName,
+                packageName = info.installed.packageName,
+                title = info.module.title.ifBlank { info.module.packageName },
+                action = resolveInstallHistoryAction(
+                    previousVersionCode = info.installed.versionCode,
+                    previousVersionName = info.installed.versionName,
+                    previousReleaseTag = null,
+                    targetVersionCode = info.latest.versionCode,
+                    targetVersionName = info.latest.versionName,
+                    targetReleaseTag = info.latest.raw,
+                ),
+                source = source,
+                succeeded = false,
+                previousVersionCode = info.installed.versionCode,
+                previousVersionName = info.installed.versionName,
+                versionCode = info.latest.versionCode,
+                versionName = info.latest.versionName,
+                releaseTag = info.latest.raw,
+                timestamp = System.currentTimeMillis(),
+                errorMessage = errorMessage?.takeIf { it.isNotBlank() },
+            ),
+        )
+    }
 
     val updateNotifier = UpdateNotifier(appContext)
 

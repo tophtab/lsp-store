@@ -115,6 +115,22 @@
     <string name="library_skipped_latest">, সর্বশেষ %1$s</string>
     <string name="library_ignored_module">আপডেট চেক নিষ্ক্রিয়</string>
     <string name="library_load_failed">লোড করতে ব্যর্থ হয়েছে</string>
+
+    <!-- Update history -->
+    <string name="history_title">আপডেট ইতিহাস</string>
+    <string name="history_empty">এখনো কোনো আপডেট ইতিহাস নেই</string>
+    <string name="history_clear_title">আপডেট ইতিহাস মুছবেন?</string>
+    <string name="history_clear_message">এটি ডিভাইসে সংরক্ষিত সব ইনস্টল ও আপডেট রেকর্ড মুছে ফেলবে।</string>
+    <string name="history_action_install">ইনস্টল করা হয়েছে</string>
+    <string name="history_action_update">আপডেট করা হয়েছে</string>
+    <string name="history_action_reinstall">পুনরায় ইনস্টল করা হয়েছে</string>
+    <string name="history_action_downgrade">ডাউনগ্রেড করা হয়েছে</string>
+    <string name="history_source_auto">স্বয়ংক্রিয় আপডেট</string>
+    <string name="history_source_batch">ব্যাচ</string>
+    <string name="history_failed">ব্যর্থ</string>
+    <string name="history_no_changelog">কোনো পরিবর্তন তালিকা উপলব্ধ নেই</string>
+    <string name="history_details">বিস্তারিত</string>
+    <string name="history_collapse">লুকান</string>
     <string name="settings_appearance">চেহারা</string>
     <string name="settings_theme">থিম</string>
     <string name="settings_amoled">AMOLED কালো</string>

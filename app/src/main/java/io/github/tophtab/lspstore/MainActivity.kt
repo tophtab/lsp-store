@@ -90,6 +90,7 @@ import io.github.tophtab.lspstore.ui.screens.imports.ExternalImportScreen
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledScreen
 import io.github.tophtab.lspstore.ui.screens.library.FavouritesScreen
 import io.github.tophtab.lspstore.ui.screens.library.IgnoredModulesScreen
+import io.github.tophtab.lspstore.ui.screens.library.InstallHistoryScreen
 import io.github.tophtab.lspstore.ui.screens.library.SkippedUpdatesScreen
 import io.github.tophtab.lspstore.ui.screens.licenses.LicensesScreen
 import io.github.tophtab.lspstore.ui.screens.mirrors.MirrorPickerScreen
@@ -414,6 +415,7 @@ private fun AppNavHost(
                 InstalledScreen(
                     onOpenModule = { navController.navigate(Routes.detail(it)) },
                     onOpenImports = { navController.navigate(Routes.IMPORTS) },
+                    onOpenHistory = { navController.navigate(Routes.HISTORY) },
                     onOpenSkipped = { navController.navigate(Routes.SKIPPED) },
                     reselectTick = if (reselectRoute == Routes.INSTALLED) reselectTick else 0,
                 )
@@ -452,6 +454,12 @@ private fun AppNavHost(
         }
         composable(Routes.FAVOURITES) {
             FavouritesScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModule = { navController.navigate(Routes.detail(it)) },
+            )
+        }
+        composable(Routes.HISTORY) {
+            InstallHistoryScreen(
                 onBack = { navController.popBackStack() },
                 onOpenModule = { navController.navigate(Routes.detail(it)) },
             )
