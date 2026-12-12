@@ -147,6 +147,7 @@ fun SettingsScreen(
                 AppearanceSettingsGroup(
                     state = state,
                     onThemeModeChange = viewModel::setThemeMode,
+                    onPaletteChange = viewModel::setThemePalette,
                     onAmoledChange = viewModel::setAmoled,
                     onDynamicColorChange = viewModel::setDynamicColor,
                     onHideIconChange = { checked ->
@@ -154,13 +155,7 @@ fun SettingsScreen(
                         else viewModel.setHideLauncherIcon(false)
                     },
                 )
-                TranslationSettingsGroup(
-                    settings = state.translation,
-                    expanded = translationExpanded,
-                    onToggle = { translationExpanded = !translationExpanded },
-                    onUpdate = viewModel::updateTranslation,
-                )
-                DownloadSettingsGroup(
+                DownloadsAndInstallSettingsGroup(
                     state = state,
                     onPickLocation = {
                         downloadLocationPicker.launch(state.downloadLocation.takeIf { it.isNotBlank() }?.toUri())
@@ -168,8 +163,8 @@ fun SettingsScreen(
                     onResetLocation = viewModel::resetDownloadLocation,
                     onMaxDownloadsChange = viewModel::setMaxConcurrentDownloads,
                     onRetentionChange = viewModel::setDownloadRetentionWeeks,
+                    onRootInstallChange = viewModel::setRootInstall,
                 )
-                RootSettingsGroup(state, viewModel::setRootInstall)
                 UpdateSettingsGroup(
                     state = state,
                     onModeChange = { mode ->
@@ -180,20 +175,27 @@ fun SettingsScreen(
                     onCustomInterval = ::openCustomInterval,
                     onWifiOnlyChange = viewModel::setWifiOnly,
                 )
-                StorageSettingsGroup(state, viewModel::clearDownloadedApks, viewModel::clearIndexCache)
-                BackupSettingsGroup(
-                    state = state,
-                    onExport = { backupExport.launch(viewModel.backupFileName()) },
-                    onImport = { backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    onOpenWebDav = onOpenWebDav,
+                TranslationAndAiSettingsGroup(
+                    settings = state.translation,
+                    expanded = translationExpanded,
+                    onToggle = { translationExpanded = !translationExpanded },
+                    onUpdate = viewModel::updateTranslation,
+                    onOpenAiSettings = onOpenAiSettings,
                 )
-                AiSettingsGroup(onOpenAiSettings)
                 ExploreSettingsGroup(
                     exploreMode = state.exploreMode,
                     exploreCooldownDays = state.exploreCooldownDays,
                     onExploreModeChange = viewModel::setExploreMode,
                     onExploreCooldownDaysChange = viewModel::setExploreCooldownDays,
                     onResetExploreSeen = viewModel::resetExploreSeen,
+                )
+                StorageAndBackupSettingsGroup(
+                    state = state,
+                    onClearDownloads = viewModel::clearDownloadedApks,
+                    onClearIndexCache = viewModel::clearIndexCache,
+                    onExport = { backupExport.launch(viewModel.backupFileName()) },
+                    onImport = { backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    onOpenWebDav = onOpenWebDav,
                 )
                 AdvancedSettingsGroup(
                     onOpenMirrors = onOpenMirrors,

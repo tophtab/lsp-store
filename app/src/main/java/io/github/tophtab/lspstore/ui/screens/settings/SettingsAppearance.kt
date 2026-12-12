@@ -1,11 +1,32 @@
 package io.github.tophtab.lspstore.ui.screens.settings
 
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.ui.design.KomiCompactSegmented
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
@@ -13,51 +34,108 @@ import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
 import io.github.tophtab.lspstore.ui.labelRes
+import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
+import io.github.tophtab.lspstore.ui.theme.paletteSwatchBrush
 
 private val ThemeModeOrder = listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SYSTEM)
+
+/**
+ * Pure availability rules for appearance settings.
+ *
+ * Starry sky lives directly inside [ThemePalette] as a palette choice. While it
+ * is active (and not overridden by Dynamic Color), Theme mode and AMOLED are
+ * disabled because Starry is always a dark glass theme; the palette picker and
+ * Dynamic Color toggle remain interactive so the user is never deadlocked.
+ */
+data class AppearanceCapabilities(
+    val starryActive: Boolean,
+    val themeModeEnabled: Boolean,
+    val amoledEnabled: Boolean,
+    val dynamicColorVisible: Boolean,
+)
+
+fun appearanceCapabilities(
+    palette: ThemePalette,
+    themeMode: ThemeMode,
+    dynamicColor: Boolean,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): AppearanceCapabilities {
+    val dynamicSupported = sdkInt >= Build.VERSION_CODES.S
+    val dynamicActive = dynamicSupported && dynamicColor
+    val starryActive = !dynamicActive && palette == ThemePalette.STARRY
+    return AppearanceCapabilities(
+        starryActive = starryActive,
+        themeModeEnabled = !starryActive,
+        amoledEnabled = !starryActive && themeMode != ThemeMode.LIGHT,
+        dynamicColorVisible = dynamicSupported,
+    )
+}
 
 @Composable
 internal fun AppearanceSettingsGroup(
     state: SettingsUiState,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onPaletteChange: (ThemePalette) -> Unit,
     onAmoledChange: (Boolean) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onHideIconChange: (Boolean) -> Unit,
 ) {
+    val caps = appearanceCapabilities(
+        palette = state.themePalette,
+        themeMode = state.themeMode,
+        dynamicColor = state.dynamicColor,
+    )
+    val starryOverrideHint = stringResource(R.string.settings_appearance_starry_active)
+
     KomiSettingsSectionHead(stringResource(R.string.settings_appearance))
     KomiSettingsGroup {
-        val starryUi = io.github.tophtab.lspstore.ui.LocalAppContainer.current.starryUi
-        val starry by starryUi.enabled.collectAsStateWithLifecycle()
-        KomiSettingsSwitchRow(
-            title = stringResource(R.string.settings_starry_theme),
-            subtitle = stringResource(R.string.settings_starry_theme_desc),
-            checked = starry,
-            onCheckedChange = starryUi::set,
-        )
         KomiSettingsRow(
             title = stringResource(R.string.settings_theme),
+            subtitle = if (!caps.themeModeEnabled) starryOverrideHint else null,
+            enabled = caps.themeModeEnabled,
             trailing = {
                 KomiCompactSegmented(
-                    segments = ThemeModeOrder.map {
-                        KomiSegment(stringResource(it.labelRes()))
-                    },
+                    segments = ThemeModeOrder.map { KomiSegment(stringResource(it.labelRes())) },
                     selectedIndex = ThemeModeOrder.indexOf(state.themeMode),
                     onSelect = { onThemeModeChange(ThemeModeOrder[it]) },
+                    enabled = caps.themeModeEnabled,
+                )
+            },
+        )
+        KomiSettingsRow(
+            title = stringResource(R.string.settings_palette),
+            subtitle = when {
+                state.dynamicColor && caps.dynamicColorVisible -> stringResource(R.string.settings_dynamic)
+                caps.starryActive -> stringResource(R.string.settings_starry_theme) + " · " +
+                    stringResource(R.string.settings_starry_theme_desc)
+                else -> stringResource(state.themePalette.labelRes())
+            },
+            trailing = {
+                PaletteSwatchPicker(
+                    selected = if (state.dynamicColor && caps.dynamicColorVisible) null else state.themePalette,
+                    onSelect = onPaletteChange,
                 )
             },
         )
         KomiSettingsSwitchRow(
             title = stringResource(R.string.settings_amoled),
-            subtitle = stringResource(R.string.settings_amoled_desc),
+            subtitle = when {
+                caps.starryActive -> starryOverrideHint
+                state.themeMode == ThemeMode.LIGHT -> stringResource(R.string.settings_amoled_light_hint)
+                else -> stringResource(R.string.settings_amoled_desc)
+            },
             checked = state.amoled,
             onCheckedChange = onAmoledChange,
+            enabled = caps.amoledEnabled,
         )
-        KomiSettingsSwitchRow(
-            title = stringResource(R.string.settings_dynamic),
-            subtitle = stringResource(R.string.settings_dynamic_desc),
-            checked = state.dynamicColor,
-            onCheckedChange = onDynamicColorChange,
-        )
+        if (caps.dynamicColorVisible) {
+            KomiSettingsSwitchRow(
+                title = stringResource(R.string.settings_dynamic),
+                subtitle = stringResource(R.string.settings_dynamic_desc),
+                checked = state.dynamicColor,
+                onCheckedChange = onDynamicColorChange,
+            )
+        }
         KomiSettingsSwitchRow(
             title = stringResource(R.string.settings_hide_icon),
             subtitle = stringResource(R.string.settings_hide_icon_desc),
@@ -65,5 +143,71 @@ internal fun AppearanceSettingsGroup(
             onCheckedChange = onHideIconChange,
             last = true,
         )
+    }
+}
+
+@Composable
+internal fun PaletteSwatchPicker(
+    selected: ThemePalette?,
+    onSelect: (ThemePalette) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val ringColor = MaterialTheme.colorScheme.primary
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemePalette.entries.forEach { palette ->
+            val isSelected = palette == selected
+            val brush = paletteSwatchBrush(palette, dark = isDark)
+            val label = stringResource(palette.labelRes())
+            val checkColor = when {
+                palette == ThemePalette.MONOCHROME && isDark -> Color(0xFF111215)
+                palette == ThemePalette.TEAL && isDark -> Color(0xFF003336)
+                palette == ThemePalette.COBALT && isDark -> Color(0xFF062052)
+                else -> Color.White
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (isSelected) {
+                            Modifier.border(2.dp, ringColor, CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(role = Role.RadioButton) { onSelect(palette) }
+                    .semantics {
+                        contentDescription = label
+                        this.selected = isSelected
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(brush)
+                        .border(1.dp, surfaceColor.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = checkColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }

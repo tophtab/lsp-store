@@ -21,6 +21,7 @@ import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
@@ -31,6 +32,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 interface SettingsRepository {
     val rootInstall: Flow<Boolean>
     val themeMode: Flow<ThemeMode>
+    val themePalette: Flow<ThemePalette>
     val amoled: Flow<Boolean>
     val dynamicColor: Flow<Boolean>
     val onboardingComplete: Flow<Boolean>
@@ -90,6 +92,7 @@ interface SettingsRepository {
 
     suspend fun setRootInstall(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setThemePalette(palette: ThemePalette)
     suspend fun setAmoled(enabled: Boolean)
     suspend fun setDynamicColor(enabled: Boolean)
     suspend fun setOnboardingComplete(complete: Boolean)
@@ -146,6 +149,8 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
     private object Keys {
         val ROOT_INSTALL = booleanPreferencesKey("root_install")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PALETTE = stringPreferencesKey("theme_palette")
+        val STARRY_THEME = booleanPreferencesKey("starry_theme")
         val AMOLED = booleanPreferencesKey("amoled")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
@@ -186,8 +191,15 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
     override val rootInstall: Flow<Boolean> = context.settingsDataStore.data
         .map { it[Keys.ROOT_INSTALL] ?: false }
 
+    private val legacyStarryPrefs by lazy {
+        context.applicationContext.getSharedPreferences(LEGACY_STARRY_PREFS, Context.MODE_PRIVATE)
+    }
+
     override val themeMode: Flow<ThemeMode> = context.settingsDataStore.data
         .map { prefs -> ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] } ?: ThemeMode.SYSTEM }
+
+    override val themePalette: Flow<ThemePalette> = context.settingsDataStore.data
+        .map(::readThemePalette)
 
     override val amoled: Flow<Boolean> = context.settingsDataStore.data
         .map { it[Keys.AMOLED] ?: true }
@@ -267,6 +279,14 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    override suspend fun setThemePalette(palette: ThemePalette) {
+        context.settingsDataStore.edit {
+            it[Keys.THEME_PALETTE] = palette.name
+            it.remove(Keys.STARRY_THEME)
+        }
+        legacyStarryPrefs.edit().putBoolean(LEGACY_STARRY_KEY, palette == ThemePalette.STARRY).apply()
     }
 
     override suspend fun setAmoled(enabled: Boolean) {
@@ -425,6 +445,15 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         return applied
     }
 
+    private fun readThemePalette(prefs: Preferences): ThemePalette {
+        val stored = prefs[Keys.THEME_PALETTE]
+        if (stored != null) {
+            return ThemePalette.entries.firstOrNull { it.name == stored } ?: ThemePalette.TEAL
+        }
+        val legacyStarry = prefs[Keys.STARRY_THEME] ?: legacyStarryPrefs.getBoolean(LEGACY_STARRY_KEY, false)
+        return if (legacyStarry) ThemePalette.STARRY else ThemePalette.TEAL
+    }
+
     private fun readUpdateMode(prefs: Preferences): UpdateMode = UpdateMode.fromStored(
         rootInstall = prefs[Keys.ROOT_INSTALL] ?: false,
         backgroundCheck = prefs[Keys.BACKGROUND_CHECK] ?: false,
@@ -480,6 +509,7 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             themeMode = ThemeMode.entries
                 .firstOrNull { it.name == prefs[Keys.THEME_MODE] }
                 ?: ThemeMode.SYSTEM,
+            themePalette = readThemePalette(prefs),
             amoled = prefs[Keys.AMOLED] ?: true,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             preferredMirror = prefs[Keys.PREFERRED_MIRROR].orEmpty(),
@@ -513,6 +543,9 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         prefs[Keys.ONBOARDING_DONE] = backup.onboardingComplete
         prefs[Keys.ROOT_INSTALL] = rootInstall
         prefs[Keys.THEME_MODE] = backup.themeMode.name
+        prefs[Keys.THEME_PALETTE] = backup.themePalette.name
+        prefs.remove(Keys.STARRY_THEME)
+        legacyStarryPrefs.edit().putBoolean(LEGACY_STARRY_KEY, backup.themePalette == ThemePalette.STARRY).apply()
         prefs[Keys.AMOLED] = backup.amoled
         prefs[Keys.DYNAMIC_COLOR] = backup.dynamicColor
         prefs[Keys.PREFERRED_MIRROR] = backup.preferredMirror
@@ -535,5 +568,10 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         prefs[Keys.EXPLORE_MODE] = backup.exploreMode.name
         prefs.remove(Keys.EXPLORE_ENABLED)
         prefs[Keys.EXPLORE_COOLDOWN_DAYS] = ExploreCooldown.normalize(backup.exploreCooldownDays)
+    }
+
+    private companion object {
+        const val LEGACY_STARRY_PREFS = "starry_ui"
+        const val LEGACY_STARRY_KEY = "starry_backdrop"
     }
 }

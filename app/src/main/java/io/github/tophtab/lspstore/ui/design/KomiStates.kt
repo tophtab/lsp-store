@@ -29,7 +29,7 @@ fun KomiLoading(modifier: Modifier = Modifier) {
         CircularProgressIndicator(
             modifier = Modifier.size(30.dp),
             strokeWidth = 2.5.dp,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRailItem
@@ -25,20 +27,42 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** One destination in [KomiNavigationRail]. */
+/** One destination in the navigation bar or [KomiNavigationRail]. */
 data class KomiNavItem(
     val route: String,
     @param:StringRes val labelRes: Int,
-    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector = selectedIcon,
 )
+
+/** Shared icon + optional numeric badge for bottom bar and navigation rail. */
+@Composable
+fun KomiNavIcon(
+    item: KomiNavItem,
+    selected: Boolean,
+    badgeCount: Int = 0,
+) {
+    val iconVector = if (selected) item.selectedIcon else item.unselectedIcon
+    if (badgeCount > 0) {
+        BadgedBox(
+            badge = {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                ) {
+                    Text(if (badgeCount > 99) "99+" else badgeCount.toString())
+                }
+            },
+        ) {
+            Icon(imageVector = iconVector, contentDescription = null)
+        }
+    } else {
+        Icon(imageVector = iconVector, contentDescription = null)
+    }
+}
 
 /**
  * The wide-window navigation column.
- *
- * A hand-rolled rail on top of [NavigationRailItem] rather than material3's
- * `NavigationRail`, because that component fixes its items to the top (or, via
- * the adaptive suite, to the center or bottom). The three destinations here sit
- * as a single block in the vertical center, 32dp apart.
  */
 @Composable
 fun KomiNavigationRail(
@@ -46,11 +70,13 @@ fun KomiNavigationRail(
     selectedRoute: String?,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    badgeCounts: Map<String, Int> = emptyMap(),
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxHeight().width(80.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = colors.surfaceContainerLow,
+        contentColor = colors.onSurface,
     ) {
         Column(
             modifier = Modifier
@@ -60,14 +86,21 @@ fun KomiNavigationRail(
                         WindowInsetsSides.Start + WindowInsetsSides.Vertical,
                     ),
                 ),
-            verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items.forEach { item ->
+                val selected = item.route == selectedRoute
                 NavigationRailItem(
-                    selected = item.route == selectedRoute,
+                    selected = selected,
                     onClick = { onSelect(item.route) },
-                    icon = { Icon(imageVector = item.icon, contentDescription = null) },
+                    icon = {
+                        KomiNavIcon(
+                            item = item,
+                            selected = selected,
+                            badgeCount = badgeCounts[item.route] ?: 0,
+                        )
+                    },
                     label = {
                         Text(
                             text = stringResource(item.labelRes),
@@ -77,13 +110,13 @@ fun KomiNavigationRail(
                     },
                     alwaysShowLabel = true,
                     colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = MaterialTheme.colorScheme.primary,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        disabledIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedIconColor = colors.onPrimaryContainer,
+                        selectedTextColor = colors.onSurface,
+                        indicatorColor = colors.primaryContainer,
+                        unselectedIconColor = colors.onSurfaceVariant,
+                        unselectedTextColor = colors.onSurfaceVariant,
+                        disabledIconColor = colors.onSurfaceVariant,
+                        disabledTextColor = colors.onSurfaceVariant,
                     ),
                 )
             }

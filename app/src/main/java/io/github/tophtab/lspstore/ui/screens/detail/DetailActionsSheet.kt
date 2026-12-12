@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,13 @@ internal fun DetailActionsSheet(
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.detail_share_module)
     val installedPackage = state.installed?.packageName ?: repoPackageName
+    val launchIntent = remember(installedPackage, state.installed?.versionCode) {
+        if (state.installed != null) {
+            context.packageManager.getLaunchIntentForPackage(installedPackage)
+        } else {
+            null
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -62,19 +70,21 @@ internal fun DetailActionsSheet(
                 onClick = {
                     onDismiss()
                     state.detail?.module?.let { module ->
-                        context.startActivity(
-                            Intent.createChooser(
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, module.title)
-                                    putExtra(
-                                        Intent.EXTRA_TEXT,
-                                        "${module.title}\n${module.url ?: module.packageName}",
-                                    )
-                                },
-                                shareTitle,
-                            ),
-                        )
+                        runCatching {
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, module.title)
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "${module.title}\n${module.url ?: module.packageName}",
+                                        )
+                                    },
+                                    shareTitle,
+                                ),
+                            )
+                        }
                     }
                 },
             )
@@ -101,26 +111,29 @@ internal fun DetailActionsSheet(
                 },
             )
             state.installed?.let {
-                ActionSheetRow(
-                    icon = Icons.AutoMirrored.Filled.OpenInNew,
-                    label = stringResource(R.string.detail_open_app),
-                    onClick = {
-                        onDismiss()
-                        context.packageManager.getLaunchIntentForPackage(installedPackage)
-                            ?.let { intent -> context.startActivity(intent) }
-                    },
-                )
+                if (launchIntent != null) {
+                    ActionSheetRow(
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        label = stringResource(R.string.detail_open_app),
+                        onClick = {
+                            onDismiss()
+                            runCatching { context.startActivity(launchIntent) }
+                        },
+                    )
+                }
                 ActionSheetRow(
                     icon = Icons.Outlined.Info,
                     label = stringResource(R.string.detail_app_info),
                     onClick = {
                         onDismiss()
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                "package:$installedPackage".toUri(),
-                            ),
-                        )
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    "package:$installedPackage".toUri(),
+                                ),
+                            )
+                        }
                     },
                 )
                 ActionSheetRow(

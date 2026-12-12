@@ -9,16 +9,20 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiFilterChip
 import io.github.tophtab.lspstore.ui.design.KomiSettingsExpandableRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
+import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
 import io.github.tophtab.lspstore.ui.design.KomiText
@@ -27,13 +31,15 @@ import io.github.tophtab.lspstore.ui.labelRes
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
-internal fun TranslationSettingsGroup(
+internal fun TranslationAndAiSettingsGroup(
     settings: TranslationSettings,
     expanded: Boolean,
     onToggle: () -> Unit,
     onUpdate: ((TranslationSettings) -> TranslationSettings) -> Unit,
+    onOpenAiSettings: () -> Unit,
 ) {
-    KomiSettingsSectionHead(stringResource(R.string.settings_translation))
+    val aiConfig by LocalAppContainer.current.aiConfig.configFlow.collectAsStateWithLifecycle()
+    KomiSettingsSectionHead(stringResource(R.string.settings_ai_translation))
     KomiSettingsGroup {
         KomiSettingsExpandableRow(
             title = stringResource(R.string.settings_translation_provider),
@@ -132,6 +138,11 @@ internal fun TranslationSettingsGroup(
             onCheckedChange = { checked ->
                 onUpdate { it.copy(autoTranslate = checked) }
             },
+        )
+        KomiSettingsRow(
+            title = stringResource(R.string.ai_title),
+            subtitle = stringResource(if (aiConfig.ready) R.string.ai_ready else R.string.ai_not_ready),
+            onClick = onOpenAiSettings,
             last = true,
         )
     }

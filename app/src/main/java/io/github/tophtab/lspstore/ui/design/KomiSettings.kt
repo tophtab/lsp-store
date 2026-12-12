@@ -1,7 +1,9 @@
 package io.github.tophtab.lspstore.ui.design
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -19,11 +20,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,33 +36,24 @@ import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 /**
- * Settings section heading: a large label and a hairline rule filling the rest.
+ * Settings section heading: crisp accent label aligned with the group card.
  */
 @Composable
 fun KomiSettingsSectionHead(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    KomiText(
+        text = label,
+        role = KomiTextRole.Label,
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        KomiText(
-            text = label,
-            role = KomiTextRole.Title,
-            fontSize = 18.sp,
-            maxLines = 1,
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
-    }
+            .padding(start = 6.dp, top = 12.dp, bottom = 6.dp),
+    )
 }
 
 @Composable
@@ -68,11 +64,12 @@ fun KomiSettingsGroup(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.padding(6.dp), content = content)
+        Column(modifier = Modifier.padding(4.dp), content = content)
     }
 }
 
@@ -87,24 +84,29 @@ fun KomiSettingsRow(
     last: Boolean = false,
     enabled: Boolean = true,
 ) {
+    val contentAlpha = if (enabled) 1f else 0.42f
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.small)
                 .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (leading != null) 16.dp else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (leading != null) {
-                leading()
+                Box(modifier = Modifier.alpha(contentAlpha)) {
+                    leading()
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).alpha(contentAlpha)) {
                 KomiText(
                     text = title,
-                    role = KomiTextRole.Label,
-                    fontSize = 12.5.sp,
+                    role = KomiTextRole.Body,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -113,8 +115,8 @@ fun KomiSettingsRow(
                         text = it,
                         role = KomiTextRole.Body,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 1.dp),
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
@@ -124,15 +126,15 @@ fun KomiSettingsRow(
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp).alpha(contentAlpha),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         if (!last) {
             KomiDivider(
-                modifier = Modifier.padding(start = if (leading != null) 56.dp else 12.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             )
         }
     }
@@ -148,9 +150,11 @@ fun KomiSettingsSwitchRow(
     last: Boolean = false,
     enabled: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
     KomiSettingsRow(
         title = title,
         subtitle = subtitle,
+        onClick = { onCheckedChange(!checked) },
         modifier = modifier,
         last = last,
         enabled = enabled,
@@ -159,12 +163,17 @@ fun KomiSettingsSwitchRow(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 enabled = enabled,
-                colors = androidx.compose.material3.SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.onPrimary,
+                    checkedTrackColor = colors.primary,
+                    uncheckedThumbColor = colors.outline,
+                    uncheckedTrackColor = colors.surfaceContainerHigh,
+                    uncheckedBorderColor = colors.outline.copy(alpha = 0.65f),
+                    disabledCheckedThumbColor = colors.onPrimary.copy(alpha = 0.6f),
+                    disabledCheckedTrackColor = colors.primary.copy(alpha = 0.3f),
+                    disabledUncheckedThumbColor = colors.outline.copy(alpha = 0.4f),
+                    disabledUncheckedTrackColor = colors.surfaceContainerHigh.copy(alpha = 0.4f),
+                    disabledUncheckedBorderColor = colors.outlineVariant.copy(alpha = 0.4f),
                 ),
             )
         },
@@ -172,8 +181,8 @@ fun KomiSettingsSwitchRow(
 }
 
 /**
- * Row that reveals extra controls underneath, matching komi's expandable
- * settings rows (translation provider). The chevron rotates while open.
+ * Row that reveals extra controls underneath (e.g. translation provider).
+ * The chevron rotates smoothly while opening/closing.
  */
 @Composable
 fun KomiSettingsExpandableRow(
@@ -182,20 +191,27 @@ fun KomiSettingsExpandableRow(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    last: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(180),
+        label = "expand-chevron",
+    )
     KomiSettingsRow(
         title = title,
         subtitle = subtitle,
         modifier = modifier,
         onClick = onToggle,
+        last = last && !expanded,
         trailing = {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier
                     .size(20.dp)
-                    .rotate(if (expanded) 90f else 0f),
+                    .rotate(rotation),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },

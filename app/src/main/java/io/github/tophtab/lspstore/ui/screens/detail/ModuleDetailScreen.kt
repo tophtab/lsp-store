@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -93,7 +95,32 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                 },
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.action_back),
+                scrolled = heroScrolledAway,
                 actions = {
+                    if (state.detail != null) {
+                        val favouriteDescription = stringResource(
+                            if (state.isFavourite) {
+                                R.string.library_remove_favourite
+                            } else {
+                                R.string.module_favourite
+                            },
+                        )
+                        IconButton(onClick = viewModel::toggleFavourite) {
+                            Icon(
+                                imageVector = if (state.isFavourite) {
+                                    Icons.Filled.Favorite
+                                } else {
+                                    Icons.Outlined.FavoriteBorder
+                                },
+                                contentDescription = favouriteDescription,
+                                tint = if (state.isFavourite) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                        }
+                    }
                     if (canTranslate) {
                         val translateDescription = stringResource(
                             if (state.showTranslation) {
@@ -102,29 +129,16 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                                 R.string.detail_translate_page
                             },
                         )
-                        // A toggle button, not a plain action: the checked state
-                        // is what says "the page is translated", and TalkBack
-                        // announces it. The checked colours are the cyan
-                        // fill + onPrimary pair, the only role pairing in this
-                        // palette that keeps the icon at full contrast (11:1);
-                        // tinting the bare icon with `primary` measured 1.13:1
-                        // on the light surface and read as disabled.
-                        // The checked fill is a rounded square, not the default
-                        // circle: it mirrors the bottom bar's selected-item
-                        // indicator, whose 16dp pill corners become a square
-                        // silhouette around this square icon. `shapes.medium`
-                        // is that same 16dp radius, and it is also the corner
-                        // Material 3 gives a selected icon-only button.
                         IconToggleButton(
                             checked = state.showTranslation,
                             onCheckedChange = { viewModel.toggleTranslation() },
                             colors = IconButtonDefaults.iconToggleButtonColors(
                                 containerColor = Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
-                                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             ),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = MaterialTheme.shapes.small,
                         ) {
                             if (state.showTranslation && state.isTranslating) {
                                 CircularProgressIndicator(
@@ -132,7 +146,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                                         .size(20.dp)
                                         .semantics { contentDescription = translateDescription },
                                     strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             } else {
                                 Icon(
@@ -143,7 +157,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                         }
                     }
                     if (sourceUrl != null) {
-                        IconButton(onClick = { uriHandler.openUri(sourceUrl) }) {
+                        IconButton(onClick = { runCatching { uriHandler.openUri(sourceUrl) } }) {
                             Icon(
                                 Icons.Filled.OpenInBrowser,
                                 contentDescription = stringResource(R.string.detail_open_source),
@@ -181,6 +195,8 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                     onOpenAuthor = onOpenAuthor,
                     onCancel = viewModel::cancelInstall,
                     onSelectChannel = viewModel::selectChannel,
+                    onRunAiExplain = viewModel::runAiExplain,
+                    onRunAiAnalyze = viewModel::runAiAnalyze,
                 )
             }
         }

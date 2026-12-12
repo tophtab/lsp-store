@@ -81,6 +81,8 @@ internal fun DetailContent(
     onOpenAuthor: (String) -> Unit,
     onCancel: () -> Unit,
     onSelectChannel: (ReleaseChannel) -> Unit,
+    onRunAiExplain: () -> Unit,
+    onRunAiAnalyze: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val releases = detail.releasesFor(state.channel)
@@ -95,6 +97,7 @@ internal fun DetailContent(
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val device by container.deviceProfileFlow.collectAsStateWithLifecycle()
+    val aiConfig by container.aiConfig.configFlow.collectAsStateWithLifecycle()
     val emptyVariantState = remember { ModuleVariantState() }
     val variantState = state.variantState ?: emptyVariantState
     val probes = remember(state.probedTag, state.probes, selectedRelease) {
@@ -230,7 +233,6 @@ internal fun DetailContent(
                 state = state,
                 targetVersion = selectedRelease?.version,
                 target = selectedTarget,
-                showUpdateHint = state.updateAvailable && selectedRelease == latestRelease,
                 installEnabled = selectedTarget != null,
                 notApplicableReason = when {
                     selectedRelease == null && selectedReleaseTag.isNotBlank() -> stringResource(R.string.detail_resources_unavailable)
@@ -252,9 +254,14 @@ internal fun DetailContent(
         }
 
         // No model configured means no AI buttons, not an empty AI block.
-        if (container.moduleAi.configured) {
+        if (aiConfig.ready) {
             detailItem(key = "ai") {
-                ModuleAiSection(detail = detail)
+                ModuleAiSection(
+                    explain = state.aiExplain,
+                    analyze = state.aiAnalyze,
+                    onRunExplain = onRunAiExplain,
+                    onRunAnalyze = onRunAiAnalyze,
+                )
             }
         }
 

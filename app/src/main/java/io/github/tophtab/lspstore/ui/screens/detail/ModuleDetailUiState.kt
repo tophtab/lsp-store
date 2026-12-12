@@ -11,6 +11,12 @@ import io.github.tophtab.lspstore.domain.usecase.UpdateChecker
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 
+data class AiSlotState(
+    val text: String? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
 data class ModuleDetailUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -59,6 +65,8 @@ data class ModuleDetailUiState(
     val installLogs: List<String> = emptyList(),
     /** Mirrors the root switch: a silent uninstall asks for confirmation first. */
     val rootInstall: Boolean = false,
+    val aiExplain: AiSlotState = AiSlotState(),
+    val aiAnalyze: AiSlotState = AiSlotState(),
 ) {
     val isTranslating: Boolean
         get() = translationsInFlight > 0

@@ -2,5 +2,5 @@
     <color name="ic_launcher_background">#CDF2F0</color>
     <!-- The Compose background colours from ui/theme; named so the window and
          the splash screen use the same value as the first drawn frame. -->
-    <color name="app_background">#F1FBFA</color>
+    <color name="app_background">#F5F7F8</color>
 </resources>

@@ -26,8 +26,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -75,11 +82,32 @@ internal fun CatalogBrowseScaffold(
     onOpenIgnoredModules: () -> Unit,
     onOpenModule: (Module, Boolean) -> Unit,
     onIgnoreModule: (String) -> Unit,
+    onUndoIgnoreModule: ((String) -> Unit)? = null,
     cardStatus: (Module, Boolean) -> ModuleCardStatus?,
     cardDimmed: (Module, Boolean) -> Boolean = { _, _ -> false },
     showHeaderWhenFeedEmpty: Boolean = false,
 ) {
     val focusManager = LocalFocusManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val ignoredLabel = stringResource(R.string.detail_module_ignored)
+    val undoLabel = stringResource(R.string.action_undo)
+    val handleIgnore: (String) -> Unit = { pkg ->
+        onIgnoreModule(pkg)
+        if (onUndoIgnoreModule != null) {
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = ignoredLabel,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    onUndoIgnoreModule(pkg)
+                }
+            }
+        }
+    }
     val searching = searchQuery.isNotBlank()
     val segments = listOf(
         KomiSegment(stringResource(R.string.home_section_recently_updated)),
@@ -90,6 +118,7 @@ internal fun CatalogBrowseScaffold(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = rootContentWindowInsets(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         when {
             isLoading -> KomiLoading(Modifier.padding(innerPadding))
@@ -192,7 +221,7 @@ internal fun CatalogBrowseScaffold(
                                 isRefreshing = isRefreshing,
                                 onRefresh = onRefresh,
                                 onOpenModule = { module -> onOpenModule(module, true) },
-                                onIgnoreModule = onIgnoreModule,
+                                onIgnoreModule = handleIgnore,
                                 cardStatus = { module -> cardStatus(module, true) },
                                 cardDimmed = { module -> cardDimmed(module, true) },
                                 modifier = Modifier
@@ -214,7 +243,7 @@ internal fun CatalogBrowseScaffold(
                             isRefreshing = isRefreshing,
                             onRefresh = onRefresh,
                             onOpenModule = { module -> onOpenModule(module, false) },
-                            onIgnoreModule = onIgnoreModule,
+                            onIgnoreModule = handleIgnore,
                             cardStatus = { module -> cardStatus(module, false) },
                             cardDimmed = { module -> cardDimmed(module, false) },
                             modifier = Modifier

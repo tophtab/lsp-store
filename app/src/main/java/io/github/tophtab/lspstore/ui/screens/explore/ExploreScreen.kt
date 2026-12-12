@@ -162,6 +162,7 @@ fun ExploreScreen(
             onOpenModule(module.packageName)
         },
         onIgnoreModule = viewModel::ignoreModule,
+        onUndoIgnoreModule = viewModel::restoreIgnoredModule,
         cardStatus = { module, fromSearch -> statusFor(module.packageName, fromSearch) },
         cardDimmed = { module, fromSearch ->
             !fromSearch && statusFor(module.packageName, fromSearch = false) != null

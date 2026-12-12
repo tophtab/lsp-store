@@ -73,7 +73,7 @@ fun KomiStarValue(stars: Int, modifier: Modifier = Modifier) {
             Icons.Filled.Star,
             contentDescription = null,
             modifier = Modifier.size(15.dp),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            tint = MaterialTheme.colorScheme.primary,
         )
         KomiText(
             text = compactCount(stars),
