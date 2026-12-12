@@ -1,6 +1,5 @@
 package io.github.tophtab.lspstore.ui.theme
 
-import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -26,29 +25,12 @@ import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
 import kotlin.random.Random
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 群星 look: the same starry wallpaper, blur, tint, nebula glow and accent the
  * 群星 panel uses (theme "星云紫"), with translucent "glass" surfaces on top.
  * It is a dark theme of its own; when it is on, the app is always dark.
  */
-class StarryUiPrefs(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("starry_ui", Context.MODE_PRIVATE)
-    private val _enabled = MutableStateFlow(prefs.getBoolean(KEY, false))
-    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
-
-    fun set(on: Boolean) {
-        prefs.edit().putBoolean(KEY, on).apply()
-        _enabled.value = on
-    }
-
-    private companion object {
-        const val KEY = "starry_backdrop"
-    }
-}
 
 // 群星 panel tokens (constellation/ui/index.html, theme nebula)
 private val Accent = Color(0xFFC9A7FF)

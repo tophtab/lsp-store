@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -401,12 +403,12 @@ fun ModuleCard(
 
             KomiDivider(
                 modifier = Modifier.padding(top = 12.dp),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             )
 
             // The stats still measure this box while hidden. The ready hint
             // occupies exactly that height, including with larger system fonts.
-            Box(modifier = Modifier.fillMaxWidth().padding(top = 11.dp)) {
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -435,24 +437,37 @@ fun ModuleCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         status?.let { currentStatus ->
-                            KomiText(
-                                text = when (currentStatus) {
-                                    ModuleCardStatus.INSTALLED -> stringResource(R.string.label_installed)
-                                    ModuleCardStatus.FAVOURITE -> stringResource(R.string.label_favourite)
-                                    ModuleCardStatus.SEEN -> stringResource(R.string.explore_label_seen)
-                                },
-                                role = KomiTextRole.Label,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                            )
+                            val colors = MaterialTheme.colorScheme
+                            val (pillBg, pillFg) = when (currentStatus) {
+                                ModuleCardStatus.INSTALLED -> colors.primaryContainer to colors.onPrimaryContainer
+                                ModuleCardStatus.FAVOURITE -> colors.tertiaryContainer to colors.onTertiaryContainer
+                                ModuleCardStatus.SEEN -> colors.surfaceContainerHigh to colors.onSurfaceVariant
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = pillBg,
+                                contentColor = pillFg,
+                            ) {
+                                KomiText(
+                                    text = when (currentStatus) {
+                                        ModuleCardStatus.INSTALLED -> stringResource(R.string.label_installed)
+                                        ModuleCardStatus.FAVOURITE -> stringResource(R.string.label_favourite)
+                                        ModuleCardStatus.SEEN -> stringResource(R.string.explore_label_seen)
+                                    },
+                                    role = KomiTextRole.Label,
+                                    color = pillFg,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                )
+                            }
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -460,9 +475,9 @@ fun ModuleCard(
                     KomiText(
                         text = stringResource(R.string.module_ignore_ready),
                         role = KomiTextRole.Body,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.primary,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.matchParentSize().wrapContentHeight(),

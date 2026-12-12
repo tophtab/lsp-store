@@ -37,7 +37,7 @@
     <string name="installed_section_unknown">Introuvable dans le référentiel (%1$d)</string>
     <string name="pending_install">En attente d\'installation</string>
     <string name="installed_update_all_count">Tout mettre à jour (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">Mise à jour par lots annulée</string>
     <string name="installed_batch_stop">Arrêter %1$d/%2$d</string>
     <string name="installed_state_queued">En file d\'attente</string>
@@ -147,7 +147,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store disparaîtra du lanceur. Pour le rouvrir, allez dans LSPosed Manager > Modules > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Masquer</string>
     <string name="settings_hide_icon_hidden">Icône du lanceur masquée</string>
-    <string name="settings_root_section">Installation</string>
     <string name="settings_root">Installation silencieuse</string>
     <string name="settings_root_detected">su détecté, les APK s\'installent silencieusement</string>
     <string name="settings_root_unavailable">su n\'est pas disponible sur cet appareil</string>
@@ -164,11 +163,9 @@
     <string name="import_pick_module">Choisissez un module de référentiel</string>
     <string name="import_search_hint">Modules de recherche</string>
     <string name="import_load_failed">Échec du chargement des modules</string>
-    <string name="settings_downloads">Téléchargements</string>
     <string name="settings_max_downloads">Téléchargements simultanés</string>
     <string name="settings_download_retention">Conservation des téléchargements</string>
     <string name="settings_retention_weeks">%1$dsem</string>
-    <string name="settings_storage">Stockage</string>
     <string name="settings_downloaded">APK téléchargés : %1$s</string>
     <string name="settings_clear_index">Effacer le cache de l\'index des modules</string>
     <string name="settings_clear_apks">Effacer les APK téléchargés</string>
@@ -178,7 +175,6 @@
     <string name="settings_apks_cleared">APK téléchargés effacés</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">Sauvegarde et restauration</string>
     <string name="backup_export">Exporter la bibliothèque</string>
     <string name="backup_export_desc">Enregistrez favoris, éléments ignorés, versions ignorées, liens et choix de variante dans un fichier JSON.</string>
     <string name="backup_import">Importer la bibliothèque</string>
@@ -228,7 +224,6 @@
     <string name="mirror_testing">Essai…</string>
     <string name="mirror_unreachable">Inaccessible</string>
     <string name="mirror_latency">%1$d ms</string>
-    <string name="settings_translation">Traduction</string>
     <string name="settings_translation_provider">Fournisseur de traduction</string>
     <string name="settings_translation_auto">Traduction automatique</string>
     <string name="settings_translation_auto_desc">Traduit automatiquement la description, le README et les notes de version du module à l\'ouverture de sa page.</string>
@@ -347,7 +342,6 @@
     </plurals>
     <string name="updates_auto_channel_name">Résultats des mises à jour automatiques</string>
     <string name="updates_auto_channel_desc">Résumés silencieux des mises à jour automatiques via root</string>
-    <string name="settings_updates_section">Mises à jour</string>
     <string name="settings_update_mode">Mises à jour en arrière-plan</string>
     <string name="settings_update_mode_off">Désactivé</string>
     <string name="settings_update_mode_notify">Notification seule</string>
@@ -356,7 +350,6 @@
     <string name="settings_update_mode_needs_autostart">Les mises à jour en arrière-plan nécessitent le démarrage automatique</string>
     <string name="settings_check_interval">Intervalle de vérification</string>
     <string name="settings_interval_days">%1$d j</string>
-    <string name="settings_check_interval_desc">Appuyez longuement sur l\'intervalle pour définir des heures personnalisées.</string>
     <string name="settings_check_interval_custom_current">Intervalle personnalisé : %1$d h. Appuyez longuement pour le modifier.</string>
     <string name="settings_check_interval_custom_title">Intervalle de vérification personnalisé</string>
     <string name="settings_check_interval_custom_desc">Saisissez un nombre entier d\'heures entre 1 et 168.</string>
@@ -502,4 +495,20 @@
         <item quantity="many">Tous les modules non vus ont été explorés (délai de %1$d jours)</item>
         <item quantity="other">Tous les modules non vus ont été explorés (délai de %1$d jours)</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">Palette de couleurs</string>
+    <string name="palette_teal">Sarcelle océan</string>
+    <string name="palette_cobalt">Cobalt moderne</string>
+    <string name="palette_monochrome">Monochrome</string>
+    <string name="settings_appearance_starry_active">Ignoré avec le thème ciel étoilé</string>
+    <string name="settings_amoled_light_hint">S\'applique uniquement en mode sombre</string>
+    <string name="installed_section_updates">Mises à jour disponibles (%1$d)</string>
+    <string name="installed_section_current">À jour (%1$d)</string>
+    <string name="action_undo">Annuler</string>
+    <string name="settings_interval_custom">Personnalisé</string>
+    <string name="settings_install_downloads">Téléchargements et installation</string>
+    <string name="settings_updates_section">Mises à jour</string>
+    <string name="settings_ai_translation">Traduction et IA</string>
+    <string name="settings_data_storage">Stockage et sauvegarde</string>
 </resources>

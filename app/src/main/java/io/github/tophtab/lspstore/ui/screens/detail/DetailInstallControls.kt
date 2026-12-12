@@ -1,11 +1,8 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
-import io.github.tophtab.lspstore.domain.model.formatByteSize
-import io.github.tophtab.lspstore.domain.model.installAction
-import io.github.tophtab.lspstore.domain.model.InstallAction
-import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Icon
@@ -27,8 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,30 +34,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.InstallStage
+import io.github.tophtab.lspstore.data.install.ModuleInstallRun
+import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
+import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
+import io.github.tophtab.lspstore.domain.model.formatByteSize
+import io.github.tophtab.lspstore.domain.model.installAction
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 /**
- * The install button, komi style: the download progress fills the button itself
- * instead of a bar underneath, and while a transfer is running a tap on the same
- * button cancels it. There is no separate pause/resume/cancel row any more.
+ * Primary install button whose background fills with download progress and
+ * doubles as the cancel control while a transfer is running.
  */
 @Composable
 internal fun InstallControls(
     state: ModuleDetailUiState,
-    run: io.github.tophtab.lspstore.data.install.ModuleInstallRun? = state.activeInstall,
+    run: ModuleInstallRun? = state.activeInstall,
     targetVersion: ModuleVersion?,
     target: ResolvedInstallTarget?,
-    showUpdateHint: Boolean,
     installEnabled: Boolean,
     notApplicableReason: String?,
     onInstall: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    // A run that is already installing has nothing left to cancel, so the button
-    // shows the stage and stays inert (komi does the same). A queued run has not
-    // started transferring yet but can still be cancelled.
     val queued = run?.takeIf { it.stage == InstallStage.QUEUED || it.stage == InstallStage.PREPARING }
     val downloading = run?.takeIf { it.stage == InstallStage.DOWNLOADING }
     val installing = run?.stage == InstallStage.INSTALLING || run?.stage == InstallStage.WAITING_TO_INSTALL
@@ -68,22 +65,6 @@ internal fun InstallControls(
     val active = queued != null || downloading != null || installing || pending
 
     Column {
-        if (showUpdateHint && targetVersion != null) {
-            KomiText(
-                text = stringResource(
-                    R.string.detail_update_available,
-                    targetVersion.versionName,
-                    targetVersion.versionCode,
-                ),
-                role = KomiTextRole.Label,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-        }
-
-        // Stage labels belong to active install tasks. Background APK
-        // recommendations leave the selected action available on entry.
         val buttonLabel = when {
             pending -> stringResource(R.string.pending_install)
             run?.stage == InstallStage.PREPARING -> stringResource(R.string.installed_state_preparing)
@@ -102,8 +83,6 @@ internal fun InstallControls(
                 }
             }
         }
-        // While downloading the second line is the byte counter plus the cancel
-        // affordance; the percentage is already the filled part of the button.
         val buttonSubtitle = downloading?.let {
             stringResource(
                 R.string.download_progress,
@@ -117,8 +96,7 @@ internal fun InstallControls(
             subtitle = buttonSubtitle,
             progress = downloading?.progress,
             active = active,
-            enabled = queued != null || downloading != null ||
-                (!active && installEnabled),
+            enabled = queued != null || downloading != null || (!active && installEnabled),
             leadingIcon = if (active) null else Icons.Filled.Download,
             onClick = if (queued != null || downloading != null) onCancel else onInstall,
         )
@@ -136,12 +114,10 @@ internal fun InstallControls(
 }
 
 /**
- * Primary action bar whose background doubles as a progress indicator, ported
- * from komi's `PrimaryAction`: a dimmed accent while a transfer runs, the accent
- * filling from the left as bytes land, muted surface when there is nothing to
- * install.
- *
- * @param progress 0..1 while downloading, null when idle or installing.
+ * Dual-layer contrast-safe action bar: when idle, renders solid `primary` +
+ * `onPrimary`; while transferring, renders `primaryContainer` + `onPrimaryContainer`
+ * as the base layer and clips a `primary` + `onPrimary` layer to the live progress
+ * width so text stays sharp across the progress boundary in every palette.
  */
 @Composable
 private fun InstallActionButton(
@@ -157,66 +133,102 @@ private fun InstallActionButton(
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
     val animatedProgress by animateFloatAsState(
-        targetValue = progress ?: 0f,
-        animationSpec = tween(durationMillis = 350),
+        targetValue = (progress ?: 0f).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 320),
         label = "install-progress",
     )
-    val container = if (enabled || active) colors.primary else colors.surfaceContainerHigh
-    val content = if (enabled || active) colors.onPrimary else colors.onSurface.copy(alpha = 0.45f)
+    val baseBg = when {
+        active -> colors.primaryContainer
+        enabled -> colors.primary
+        else -> colors.surfaceContainerHigh
+    }
+    val baseFg = when {
+        active -> colors.onPrimaryContainer
+        enabled -> colors.onPrimary
+        else -> colors.onSurface.copy(alpha = 0.42f)
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(shape)
-            .drawBehind {
-                drawRect(container.copy(alpha = if (active) 0.35f else 1f))
-                // Queued has no byte progress, so it only shows the dimmed
-                // active container; the fill starts with the transfer.
-                if (active && progress != null) {
-                    drawRect(
-                        color = container,
-                        size = Size(width = size.width * animatedProgress, height = size.height),
-                    )
-                }
-            }
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .background(baseBg)
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ActionLabelContent(
+            label = label,
+            subtitle = subtitle,
+            leadingIcon = leadingIcon,
+            contentColor = baseFg,
+        )
+        if (active && progress != null && animatedProgress > 0f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithContent {
+                        clipRect(right = size.width * animatedProgress) {
+                            drawRect(colors.primary)
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                if (leadingIcon != null) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = content,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                KomiText(
-                    text = label,
-                    role = KomiTextRole.Title,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ActionLabelContent(
+                    label = label,
+                    subtitle = subtitle,
+                    leadingIcon = leadingIcon,
+                    contentColor = colors.onPrimary,
                 )
             }
-            subtitle?.let {
-                Spacer(Modifier.height(2.dp))
-                KomiText(
-                    text = it,
-                    role = KomiTextRole.Label,
-                    fontSize = 11.sp,
-                    color = content.copy(alpha = 0.8f),
-                    maxLines = 1,
+        }
+    }
+}
+
+@Composable
+private fun ActionLabelContent(
+    label: String,
+    subtitle: String?,
+    leadingIcon: ImageVector?,
+    contentColor: Color,
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
                 )
             }
+            KomiText(
+                text = label,
+                role = KomiTextRole.Title,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.5.sp,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        subtitle?.let {
+            Spacer(Modifier.height(2.dp))
+            KomiText(
+                text = it,
+                role = KomiTextRole.Label,
+                fontSize = 11.sp,
+                color = contentColor.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

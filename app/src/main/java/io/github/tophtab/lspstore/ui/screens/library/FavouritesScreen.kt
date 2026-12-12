@@ -129,7 +129,7 @@ private fun FavouriteRow(
                 Icon(
                     Icons.Filled.Favorite,
                     contentDescription = stringResource(R.string.library_remove_favourite),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.tertiary,
                 )
             }
         }

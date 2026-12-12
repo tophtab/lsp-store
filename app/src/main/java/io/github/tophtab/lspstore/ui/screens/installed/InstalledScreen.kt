@@ -1,6 +1,6 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -8,11 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
@@ -22,6 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,8 +54,10 @@ import io.github.tophtab.lspstore.ui.design.KomiExtendedFab
 import io.github.tophtab.lspstore.ui.design.KomiLoading
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
+import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
+import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
 fun InstalledScreen(
@@ -143,6 +149,7 @@ fun InstalledScreen(
     }
 
     val repositoryIndex = if (repositoryCount > 0) 0 else -1
+    val showRepository = selectedIndex == repositoryIndex && repositoryIndex >= 0
 
     // A hand-off is processed for batch progress while its installation remains
     // pending. Duplicate requests are excluded from batchTotal by the ViewModel.
@@ -173,20 +180,18 @@ fun InstalledScreen(
     }
 
     // The list reserves room for the FAB only when a FAB is actually on
-    // screen; otherwise the unknown segment and a clean repository segment
-    // would end in dead space.
-    val fabVisible = state.batchRunning && state.batchTotal > 1 ||
-        !state.batchRunning && state.updates.isNotEmpty()
+    // screen. "Update all" only floats on the unfiltered repository list so it
+    // never obscures unrelated unknown modules or filtered search hits.
+    val showBatchStopFab = state.batchRunning && state.batchTotal > 1
+    val showUpdateAllFab = !state.batchRunning && showRepository && query.isBlank() && state.updates.isNotEmpty()
+    val fabVisible = showBatchStopFab || showUpdateAllFab
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = rootContentWindowInsets(),
         floatingActionButton = {
-            // While a batch runs the FAB is its only cancel-all control (the
-            // top bar no longer carries one). A single update shows its state
-            // in the row, so it gets no FAB.
             when {
-                state.batchRunning && state.batchTotal > 1 -> KomiExtendedFab(
+                showBatchStopFab -> KomiExtendedFab(
                     onClick = viewModel::cancelBatch,
                     label = stringResource(
                         R.string.installed_batch_stop,
@@ -196,7 +201,7 @@ fun InstalledScreen(
                     icon = Icons.Filled.Stop,
                 )
 
-                !state.batchRunning && state.updates.isNotEmpty() -> KomiExtendedFab(
+                showUpdateAllFab -> KomiExtendedFab(
                     onClick = viewModel::updateAll,
                     label = stringResource(
                         R.string.installed_update_all_count,
@@ -236,6 +241,16 @@ fun InstalledScreen(
                         leadingIcon = Icons.Filled.Search,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        trailing = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(
+                                        Icons.Filled.Clear,
+                                        contentDescription = stringResource(R.string.action_clear),
+                                    )
+                                }
+                            }
+                        },
                     )
                     IconButton(onClick = onOpenHistory) {
                         Icon(
@@ -282,14 +297,51 @@ fun InstalledScreen(
                         )
                     }
                     else -> {
-                        KomiSegmented(
-                            segments = segments,
-                            selectedIndex = selectedIndex,
-                            onSelect = { selected = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                        if (segments.size > 1) {
+                            KomiSegmented(
+                                segments = segments,
+                                selectedIndex = selectedIndex,
+                                onSelect = { selected = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        } else if (showRepository) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                KomiText(
+                                    text = segments.first().label,
+                                    role = KomiTextRole.Label,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                if (updates.isNotEmpty()) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ) {
+                                        KomiText(
+                                            text = stringResource(
+                                                R.string.installed_section_updates,
+                                                updates.size,
+                                            ),
+                                            role = KomiTextRole.Label,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         // The refresh container starts below the segment row, so the
                         // indicator appears between the capsules and the list and only
                         // a pull on the list refreshes.
@@ -299,7 +351,8 @@ fun InstalledScreen(
                             updates = updates,
                             upToDate = upToDate,
                             unknown = unknown,
-                            showRepository = selectedIndex == repositoryIndex && repositoryIndex >= 0,
+                            showRepository = showRepository,
+                            showUnknownHeading = segments.size <= 1,
                             listState = listState,
                             fabVisible = fabVisible,
                             onRefresh = viewModel::refresh,

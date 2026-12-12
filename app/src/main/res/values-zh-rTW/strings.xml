@@ -48,7 +48,7 @@
     <string name="installed_section_unknown">未找到倉庫 (%1$d)</string>
     <string name="pending_install">等待安裝</string>
     <string name="installed_update_all_count">全部更新(%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <plurals name="installed_finished_failures">
         <item quantity="other">失敗：%1$d</item>
     </plurals>
@@ -151,7 +151,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store 將從桌面消失。如需再次開啟，請前往 LSPosed 管理器 > 模組 > LSP Store。</string>
     <string name="settings_hide_icon_confirm_action">隱藏</string>
     <string name="settings_hide_icon_hidden">已隱藏桌面圖示</string>
-    <string name="settings_root_section">安裝</string>
     <string name="settings_root">靜默安裝</string>
     <string name="settings_root_detected">檢測到 su，APK 將靜默安裝</string>
     <string name="settings_root_unavailable">此裝置沒有 su</string>
@@ -168,11 +167,9 @@
     <string name="import_pick_module">選擇倉庫模組</string>
     <string name="import_search_hint">搜尋模組</string>
     <string name="import_load_failed">載入模組失敗</string>
-    <string name="settings_downloads">下載</string>
     <string name="settings_max_downloads">同時下載數</string>
     <string name="settings_download_retention">下載保留時間</string>
     <string name="settings_retention_weeks">%1$d週</string>
-    <string name="settings_storage">儲存</string>
     <string name="settings_downloaded">已下載的 APK：%1$s</string>
     <string name="settings_clear_index">清除模組索引快取</string>
     <string name="settings_clear_apks">清除已下載的 APK</string>
@@ -188,7 +185,6 @@
     <string name="action_reset">重設</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">備份與復原</string>
     <string name="backup_export">匯出資料庫</string>
     <string name="backup_export_desc">將收藏、忽略項目、略過版本、手動關聯和變體選擇儲存為 JSON 檔案。</string>
     <string name="backup_import">匯入資料庫</string>
@@ -238,7 +234,6 @@
     <string name="mirror_testing">測試中…</string>
     <string name="mirror_unreachable">無法訪問</string>
     <string name="mirror_latency">%1$d 毫秒</string>
-    <string name="settings_translation">翻譯</string>
     <string name="settings_translation_provider">翻譯服務</string>
     <string name="settings_translation_auto">自動翻譯</string>
     <string name="settings_translation_auto_desc">開啟模組頁面時自動翻譯簡介、README 和更新內容。</string>
@@ -366,7 +361,6 @@
     </plurals>
     <string name="updates_auto_channel_name">自動更新結果</string>
     <string name="updates_auto_channel_desc">Root 自動更新的靜默摘要</string>
-    <string name="settings_updates_section">更新</string>
     <string name="settings_update_mode">後台更新</string>
     <string name="settings_update_mode_off">關閉</string>
     <string name="settings_update_mode_notify">僅通知</string>
@@ -375,7 +369,6 @@
     <string name="settings_update_mode_needs_autostart">後台更新需要自啟動權限</string>
     <string name="settings_check_interval">檢查間隔</string>
     <string name="settings_interval_days">%1$d 天</string>
-    <string name="settings_check_interval_desc">長按間隔可自訂小時數。</string>
     <string name="settings_check_interval_custom_current">自訂間隔：%1$d 小時，長按可修改。</string>
     <string name="settings_check_interval_custom_title">自訂檢查間隔</string>
     <string name="settings_check_interval_custom_desc">輸入 1 到 168 之間的整數小時。</string>
@@ -499,4 +492,20 @@
     <plurals name="explore_empty">
         <item quantity="other">未看過的模組已全部探索完畢（冷卻期 %1$d 天）</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">配色風格</string>
+    <string name="palette_teal">深海青</string>
+    <string name="palette_cobalt">現代鈷藍</string>
+    <string name="palette_monochrome">極簡黑白</string>
+    <string name="settings_appearance_starry_active">開啟群星夜色時暫不生效</string>
+    <string name="settings_amoled_light_hint">僅在深色模式下生效</string>
+    <string name="installed_section_updates">可更新 (%1$d)</string>
+    <string name="installed_section_current">已是最新 (%1$d)</string>
+    <string name="action_undo">復原</string>
+    <string name="settings_interval_custom">自訂</string>
+    <string name="settings_install_downloads">下載與安裝</string>
+    <string name="settings_updates_section">更新</string>
+    <string name="settings_ai_translation">翻譯與 AI</string>
+    <string name="settings_data_storage">儲存與備份</string>
 </resources>

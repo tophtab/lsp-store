@@ -26,6 +26,7 @@ data class HomeUiState(
     val recentlyUpdated: List<Module> = emptyList(),
     val mostStarred: List<Module> = emptyList(),
     val installedPackages: Set<String> = emptySet(),
+    val favouritePackages: Set<String> = emptySet(),
     val searchQuery: String = "",
     val searchResults: List<Module> = emptyList(),
     /**
@@ -52,6 +53,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
     private val libraryRepository = container.libraryRepository
+    private val installer = container.installer
     private val catalogLoader = CatalogLoader(moduleRepository, installedRepository)
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -76,6 +78,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             // shelf and from search, but not from the installed tab: the package
             // is still installed and still needs managing.
             libraryRepository.hiddenModules.collect { hidden = it; rebuildShelves() }
+        }
+        viewModelScope.launch {
+            libraryRepository.favourites.collect { favourites ->
+                _state.update { it.copy(favouritePackages = favourites.toSet()) }
+            }
+        }
+        viewModelScope.launch {
+            // Keep installed badges live after installing or removing a module
+            // from the detail page or another app without requiring pull-to-refresh.
+            installer.installedPackages.collect { reloadInstalled() }
+        }
+        viewModelScope.launch {
+            installer.packageChanges.collect { reloadInstalled() }
         }
         load(force = false)
     }
@@ -128,6 +143,18 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun ignoreModule(packageName: String) {
         viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = true) }
+    }
+
+    fun restoreIgnoredModule(packageName: String) {
+        viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = false) }
+    }
+
+    private suspend fun reloadInstalled() {
+        runCatching { installedRepository.getInstalledModules(force = true) }
+            .onSuccess { modules ->
+                installed = modules
+                rebuildInstalledBadges()
+            }
     }
 
     private fun load(force: Boolean) {

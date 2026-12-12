@@ -103,9 +103,10 @@ class AppContainer(context: Context) {
             io.github.tophtab.lspstore.data.ai.AiClient(aiConfig),
             installedRepository,
         ) { deviceProfileProvider.profile.value }
-    val starryUi: io.github.tophtab.lspstore.ui.theme.StarryUiPrefs =
-        io.github.tophtab.lspstore.ui.theme.StarryUiPrefs(context)
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(context)
+
+    /** Live count of available updates reported by InstalledViewModel for nav badges. */
+    val availableUpdateCount: MutableStateFlow<Int> = MutableStateFlow(0)
 
     /**
      * Latest "max concurrent downloads" value, mirrored so [DownloadSlots] can

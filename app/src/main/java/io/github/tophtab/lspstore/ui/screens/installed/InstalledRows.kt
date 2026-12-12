@@ -1,7 +1,5 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,12 +62,12 @@ internal fun UpdateRow(
     KomiSurface(
         modifier = Modifier.fillMaxWidth(),
         onClick = onOpen,
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ModuleAvatar(
                 info.module,
-                size = 44,
+                size = 46,
                 installed = info.installed,
             )
             Spacer(Modifier.width(12.dp))
@@ -87,9 +86,10 @@ internal fun UpdateRow(
                         info.latest.versionName,
                     ),
                     role = KomiTextRole.Mono,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -127,7 +127,7 @@ internal fun UpdateRow(
                     leadingIcon = Icons.Filled.SystemUpdate,
                 )
             }
-            Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(4.dp))
             MoreActionsButton { actionsOpen = true }
         }
     }
@@ -178,7 +178,7 @@ internal fun InstalledRow(
                 packageName = module.packageName,
                 label = module.label,
                 lastUpdateTime = module.lastUpdateTime,
-                size = 48,
+                size = 46,
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f, fill = true)) {
@@ -201,12 +201,10 @@ internal fun InstalledRow(
             }
 
             if (launchIntent != null) {
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clickable { context.startActivity(launchIntent) },
-                    contentAlignment = Alignment.Center,
+                Spacer(Modifier.width(2.dp))
+                IconButton(
+                    onClick = { runCatching { context.startActivity(launchIntent) } },
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.OpenInNew,

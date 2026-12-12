@@ -35,7 +35,7 @@
     <string name="installed_section_unknown">リポジトリ (%1$d) に見つかりません</string>
     <string name="pending_install">インストールを保留中</string>
     <string name="installed_update_all_count">すべて更新 (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">バッチ更新がキャンセルされました</string>
     <string name="installed_batch_stop">停止 %1$d/%2$d</string>
     <string name="installed_state_queued">待機中</string>
@@ -141,7 +141,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store はランチャーから消えます。再度開くには、LSPosed Manager > モジュール > LSP Store に移動してください。</string>
     <string name="settings_hide_icon_confirm_action">隠す</string>
     <string name="settings_hide_icon_hidden">ランチャーアイコンを隠しました</string>
-    <string name="settings_root_section">インストール</string>
     <string name="settings_root">サイレントインストール</string>
     <string name="settings_root_detected">su が検出され、APK がサイレントにインストールされます</string>
     <string name="settings_root_unavailable">このデバイスでは su を利用できません</string>
@@ -158,11 +157,9 @@
     <string name="import_pick_module">リポジトリモジュールを選択してください</string>
     <string name="import_search_hint">検索モジュール</string>
     <string name="import_load_failed">モジュールのロードに失敗しました</string>
-    <string name="settings_downloads">ダウンロード</string>
     <string name="settings_max_downloads">同時ダウンロード数</string>
     <string name="settings_download_retention">ダウンロード保持期間</string>
     <string name="settings_retention_weeks">%1$d週</string>
-    <string name="settings_storage">ストレージ</string>
     <string name="settings_downloaded">ダウンロードしたAPK: %1$s</string>
     <string name="settings_clear_index">モジュールインデックスのキャッシュを削除</string>
     <string name="settings_clear_apks">ダウンロードした APK を削除</string>
@@ -172,7 +169,6 @@
     <string name="settings_apks_cleared">ダウンロードしたAPKがクリアされました</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">バックアップと復元</string>
     <string name="backup_export">ライブラリをエクスポート</string>
     <string name="backup_export_desc">お気に入り、無視した項目、スキップしたバージョン、リンク、バリアントの選択を JSON ファイルに保存します。</string>
     <string name="backup_import">ライブラリをインポート</string>
@@ -222,7 +218,6 @@
     <string name="mirror_testing">テスト中…</string>
     <string name="mirror_unreachable">到達不可</string>
     <string name="mirror_latency">%1$dミリ秒</string>
-    <string name="settings_translation">翻訳</string>
     <string name="settings_translation_provider">翻訳プロバイダー</string>
     <string name="settings_translation_auto">自動翻訳</string>
     <string name="settings_translation_auto_desc">モジュールページを開いたときに説明、README、更新内容を自動翻訳します。</string>
@@ -329,7 +324,6 @@
     </plurals>
     <string name="updates_auto_channel_name">自動更新の結果</string>
     <string name="updates_auto_channel_desc">root 自動更新のサイレント概要</string>
-    <string name="settings_updates_section">更新</string>
     <string name="settings_update_mode">バックグラウンド更新</string>
     <string name="settings_update_mode_off">オフ</string>
     <string name="settings_update_mode_notify">通知のみ</string>
@@ -338,7 +332,6 @@
     <string name="settings_update_mode_needs_autostart">バックグラウンド更新には自動起動の許可が必要です</string>
     <string name="settings_check_interval">確認間隔</string>
     <string name="settings_interval_days">%1$d 日</string>
-    <string name="settings_check_interval_desc">間隔を長押ししてカスタム時間を設定します。</string>
     <string name="settings_check_interval_custom_current">カスタム間隔：%1$d 時間（長押しで変更）</string>
     <string name="settings_check_interval_custom_title">確認間隔をカスタム</string>
     <string name="settings_check_interval_custom_desc">1～168 の整数で時間を入力してください。</string>
@@ -462,4 +455,20 @@
     <plurals name="explore_empty">
         <item quantity="other">未閲覧のモジュールをすべて探索しました（待機期間 %1$d 日）</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">カラーパレット</string>
+    <string name="palette_teal">オーシャンティール</string>
+    <string name="palette_cobalt">モダンコバルト</string>
+    <string name="palette_monochrome">モノクローム</string>
+    <string name="settings_appearance_starry_active">星空テーマ有効時は無効</string>
+    <string name="settings_amoled_light_hint">ダークモード時のみ適用</string>
+    <string name="installed_section_updates">更新あり (%1$d)</string>
+    <string name="installed_section_current">最新 (%1$d)</string>
+    <string name="action_undo">元に戻す</string>
+    <string name="settings_interval_custom">カスタム</string>
+    <string name="settings_install_downloads">ダウンロードとインストール</string>
+    <string name="settings_updates_section">更新</string>
+    <string name="settings_ai_translation">翻訳と AI</string>
+    <string name="settings_data_storage">ストレージとバックアップ</string>
 </resources>

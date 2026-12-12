@@ -53,7 +53,7 @@
     <string name="installed_section_unknown">Not found in repository (%1$d)</string>
     <string name="pending_install">Pending install</string>
     <string name="installed_update_all_count">Update all (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">Batch update cancelled</string>
     <string name="installed_batch_stop">Stop %1$d/%2$d</string>
     <string name="installed_state_queued">Queued</string>
@@ -170,7 +170,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store will disappear from your launcher. To open it again, go to LSPosed Manager > Modules > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Hide</string>
     <string name="settings_hide_icon_hidden">Launcher icon hidden</string>
-    <string name="settings_root_section">Install</string>
     <string name="settings_root">Silent install</string>
     <string name="settings_root_detected">su detected, APKs install silently</string>
     <string name="settings_root_unavailable">su not available on this device</string>
@@ -187,11 +186,9 @@
     <string name="import_pick_module">Pick a repository module</string>
     <string name="import_search_hint">Search modules</string>
     <string name="import_load_failed">Failed to load modules</string>
-    <string name="settings_downloads">Downloads</string>
     <string name="settings_max_downloads">Concurrent downloads</string>
     <string name="settings_download_retention">Download retention</string>
     <string name="settings_retention_weeks">%1$dw</string>
-    <string name="settings_storage">Storage</string>
     <string name="settings_downloaded">Downloaded APKs: %1$s</string>
     <string name="settings_clear_index">Clear module index cache</string>
     <string name="settings_clear_apks">Clear downloaded APKs</string>
@@ -207,7 +204,6 @@
     <string name="action_reset">Reset</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">Backup &amp; restore</string>
     <string name="backup_export">Export library</string>
     <string name="backup_export_desc">Save favourites, ignored items, skipped versions, links and variant choices to a JSON file.</string>
     <string name="backup_import">Import library</string>
@@ -306,7 +302,6 @@
     <string name="mirror_testing">Testing…</string>
     <string name="mirror_unreachable">Unreachable</string>
     <string name="mirror_latency">%1$d ms</string>
-    <string name="settings_translation">Translation</string>
     <string name="settings_translation_provider">Translation provider</string>
     <string name="settings_translation_auto">Auto-translate</string>
     <string name="settings_translation_auto_desc">Translate a module page automatically when you open it.</string>
@@ -430,7 +425,6 @@
     </plurals>
     <string name="updates_auto_channel_name">Auto-update results</string>
     <string name="updates_auto_channel_desc">Silent summaries of automatic root updates</string>
-    <string name="settings_updates_section">Updates</string>
     <string name="settings_update_mode">Background updates</string>
     <string name="settings_update_mode_off">Off</string>
     <string name="settings_update_mode_notify">Notify only</string>
@@ -439,7 +433,6 @@
     <string name="settings_update_mode_needs_autostart">Background updates need autostart</string>
     <string name="settings_check_interval">Check interval</string>
     <string name="settings_interval_days">%1$d d</string>
-    <string name="settings_check_interval_desc">Long-press the interval to set custom hours.</string>
     <string name="settings_check_interval_custom_current">Custom interval: %1$d h. Long-press to change.</string>
     <string name="settings_check_interval_custom_title">Custom check interval</string>
     <string name="settings_check_interval_custom_desc">Enter a whole number of hours from 1 to 168.</string>
@@ -526,4 +519,20 @@
         <item quantity="one">All unseen modules explored (%1$d day cooldown)</item>
         <item quantity="other">All unseen modules explored (%1$d days cooldown)</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">Color palette</string>
+    <string name="palette_teal">Ocean Teal</string>
+    <string name="palette_cobalt">Modern Cobalt</string>
+    <string name="palette_monochrome">Monochrome</string>
+    <string name="settings_appearance_starry_active">Overridden while Starry sky is on</string>
+    <string name="settings_amoled_light_hint">Only applies in dark mode</string>
+    <string name="installed_section_updates">Updates available (%1$d)</string>
+    <string name="installed_section_current">Up to date (%1$d)</string>
+    <string name="action_undo">Undo</string>
+    <string name="settings_interval_custom">Custom</string>
+    <string name="settings_install_downloads">Downloads &amp; install</string>
+    <string name="settings_updates_section">Updates</string>
+    <string name="settings_ai_translation">Translation &amp; AI</string>
+    <string name="settings_data_storage">Storage &amp; backup</string>
 </resources>

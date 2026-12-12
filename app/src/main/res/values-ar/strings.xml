@@ -40,7 +40,7 @@
     <string name="installed_section_unknown">غير موجود في المستودع (%1$d)</string>
     <string name="pending_install">في انتظار التثبيت</string>
     <string name="installed_update_all_count">تحديث الكل (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">تم إلغاء التحديث الدفعي</string>
     <string name="installed_batch_stop">إيقاف %1$d/%2$d</string>
     <string name="installed_state_queued">في الانتظار</string>
@@ -156,7 +156,6 @@
     <string name="settings_hide_icon_confirm_message">سيختفي LSP Store من المشغّل. لإعادة فتحه، انتقل إلى مدير LSPosed > الوحدات > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">إخفاء</string>
     <string name="settings_hide_icon_hidden">تم إخفاء رمز المشغّل</string>
-    <string name="settings_root_section">تثبيت</string>
     <string name="settings_root">تثبيت صامت</string>
     <string name="settings_root_detected">تم اكتشاف su، ويتم تثبيت ملفات APK بصمت</string>
     <string name="settings_root_unavailable">su غير متوفر على هذا الجهاز</string>
@@ -173,11 +172,9 @@
     <string name="import_pick_module">اختر وحدة المستودع</string>
     <string name="import_search_hint">وحدات البحث</string>
     <string name="import_load_failed">فشل تحميل الوحدات</string>
-    <string name="settings_downloads">التنزيلات</string>
     <string name="settings_max_downloads">التنزيلات المتزامنة</string>
     <string name="settings_download_retention">مدة الاحتفاظ بالتنزيلات</string>
     <string name="settings_retention_weeks">%1$dأ</string>
-    <string name="settings_storage">تخزين</string>
     <string name="settings_downloaded">ملفات APK التي تم تنزيلها: %1$s</string>
     <string name="settings_clear_index">مسح ذاكرة التخزين المؤقت لفهرس الوحدات</string>
     <string name="settings_clear_apks">مسح ملفات APK التي تم تنزيلها</string>
@@ -187,7 +184,6 @@
     <string name="settings_apks_cleared">تم مسح ملفات APK التي تم تنزيلها</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">النسخ الاحتياطي والاستعادة</string>
     <string name="backup_export">تصدير المكتبة</string>
     <string name="backup_export_desc">احفظ المفضلة والعناصر المتجاهلة والإصدارات المتجاهَلة والروابط واختيارات المتغيرات في ملف JSON.</string>
     <string name="backup_import">استيراد المكتبة</string>
@@ -237,7 +233,6 @@
     <string name="mirror_testing">اختبار…</string>
     <string name="mirror_unreachable">غير قابل للوصول</string>
     <string name="mirror_latency">%1$d مللي ثانية</string>
-    <string name="settings_translation">ترجمة</string>
     <string name="settings_translation_provider">مزود الترجمة</string>
     <string name="settings_translation_auto">ترجمة تلقائية</string>
     <string name="settings_translation_auto_desc">ترجمة وصف الوحدة وREADME ومحتوى التحديث تلقائيًا عند فتح صفحتها.</string>
@@ -374,7 +369,6 @@
     </plurals>
     <string name="updates_auto_channel_name">نتائج التحديث التلقائي</string>
     <string name="updates_auto_channel_desc">ملخصات صامتة للتحديثات التلقائية عبر root</string>
-    <string name="settings_updates_section">التحديثات</string>
     <string name="settings_update_mode">تحديثات الخلفية</string>
     <string name="settings_update_mode_off">إيقاف</string>
     <string name="settings_update_mode_notify">إشعار فقط</string>
@@ -383,7 +377,6 @@
     <string name="settings_update_mode_needs_autostart">تحديثات الخلفية تتطلب التشغيل التلقائي</string>
     <string name="settings_check_interval">فاصل الفحص</string>
     <string name="settings_interval_days">%1$d ي</string>
-    <string name="settings_check_interval_desc">اضغط مطولاً على الفاصل لتعيين ساعات مخصصة.</string>
     <string name="settings_check_interval_custom_current">فاصل مخصص: %1$d س. اضغط مطولاً للتغيير.</string>
     <string name="settings_check_interval_custom_title">فاصل فحص مخصص</string>
     <string name="settings_check_interval_custom_desc">أدخل عددًا صحيحًا من الساعات بين 1 و168.</string>
@@ -562,4 +555,20 @@
         <item quantity="many">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار %1$d يومًا)</item>
         <item quantity="other">تم استكشاف جميع الوحدات غير المشاهدة (فترة الانتظار %1$d يوم)</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">لوحة الألوان</string>
+    <string name="palette_teal">أزرق مخضر</string>
+    <string name="palette_cobalt">كوبالت عصري</string>
+    <string name="palette_monochrome">أحادي اللون</string>
+    <string name="settings_appearance_starry_active">معطّل أثناء تفعيل السماء المرصعة بالنجوم</string>
+    <string name="settings_amoled_light_hint">ينطبق في الوضع الداكن فقط</string>
+    <string name="installed_section_updates">التحديثات المتاحة (%1$d)</string>
+    <string name="installed_section_current">محدّثة (%1$d)</string>
+    <string name="action_undo">تراجع</string>
+    <string name="settings_interval_custom">مخصص</string>
+    <string name="settings_install_downloads">التنزيلات والتثبيت</string>
+    <string name="settings_updates_section">التحديثات</string>
+    <string name="settings_ai_translation">الترجمة والذكاء الاصطناعي</string>
+    <string name="settings_data_storage">التخزين والنسخ الاحتياطي</string>
 </resources>

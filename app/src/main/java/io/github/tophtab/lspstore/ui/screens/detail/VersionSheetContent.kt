@@ -154,7 +154,7 @@ internal fun VersionRow(
                     text = release.version?.versionName ?: release.tagName,
                     role = KomiTextRole.Stamp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                    color = if (isSelected) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
@@ -188,7 +188,7 @@ internal fun VersionRow(
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -203,10 +203,10 @@ internal fun VersionBadge(text: String) {
         role = KomiTextRole.Label,
         fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.onPrimaryContainer, shape)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

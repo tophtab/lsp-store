@@ -118,8 +118,13 @@ fun HomeScreen(
         onOpenIgnoredModules = onOpenIgnoredModules,
         onOpenModule = { module, _ -> onOpenModule(module.packageName) },
         onIgnoreModule = viewModel::ignoreModule,
+        onUndoIgnoreModule = viewModel::restoreIgnoredModule,
         cardStatus = { module, _ ->
-            if (module.packageName in state.installedPackages) ModuleCardStatus.INSTALLED else null
+            when {
+                module.packageName in state.installedPackages -> ModuleCardStatus.INSTALLED
+                module.packageName in state.favouritePackages -> ModuleCardStatus.FAVOURITE
+                else -> null
+            }
         },
     )
 }

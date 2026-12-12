@@ -36,7 +36,7 @@
     <string name="installed_section_unknown">সংগ্রহস্থলে পাওয়া যায়নি (%1$d)</string>
     <string name="pending_install">মুলতুবি ইনস্টল</string>
     <string name="installed_update_all_count">সব আপডেট করুন (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">ব্যাচ আপডেট বাতিল করা হয়েছে</string>
     <string name="installed_batch_stop">থামুন %1$d/%2$d</string>
     <string name="installed_state_queued">সারিতে</string>
@@ -144,7 +144,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store লঞ্চার থেকে অদৃশ্য হবে। আবার খুলতে LSPosed ম্যানেজার > মডিউল > LSP Store-এ যান।</string>
     <string name="settings_hide_icon_confirm_action">লুকান</string>
     <string name="settings_hide_icon_hidden">লঞ্চার আইকন লুকানো হয়েছে</string>
-    <string name="settings_root_section">ইনস্টল</string>
     <string name="settings_root">নীরব ইনস্টল</string>
     <string name="settings_root_detected">su সনাক্ত করা হয়েছে, APK গুলি নিঃশব্দে ইনস্টল হয়৷</string>
     <string name="settings_root_unavailable">su এই ডিভাইসে উপলব্ধ নয়</string>
@@ -161,11 +160,9 @@
     <string name="import_pick_module">একটি সংগ্রহস্থল মডিউল চয়ন করুন</string>
     <string name="import_search_hint">অনুসন্ধান মডিউল</string>
     <string name="import_load_failed">মডিউল লোড করতে ব্যর্থ হয়েছে৷</string>
-    <string name="settings_downloads">ডাউনলোড</string>
     <string name="settings_max_downloads">একসাথে ডাউনলোড</string>
     <string name="settings_download_retention">ডাউনলোড রাখার সময়</string>
     <string name="settings_retention_weeks">%1$dসপ্তাহ</string>
-    <string name="settings_storage">স্টোরেজ</string>
     <string name="settings_downloaded">ডাউনলোড করা APK: %1$s</string>
     <string name="settings_clear_index">মডিউল ইনডেক্স ক্যাশে সাফ করুন</string>
     <string name="settings_clear_apks">ডাউনলোড করা APK সাফ করুন</string>
@@ -175,7 +172,6 @@
     <string name="settings_apks_cleared">ডাউনলোড করা APK সাফ করা হয়েছে</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">ব্যাকআপ ও পুনরুদ্ধার</string>
     <string name="backup_export">লাইব্রেরি রপ্তানি করুন</string>
     <string name="backup_export_desc">প্রিয় তালিকা, উপেক্ষিত আইটেম, এড়িয়ে যাওয়া সংস্করণ, লিঙ্ক এবং ভ্যারিয়েন্ট পছন্দ একটি JSON ফাইলে সংরক্ষণ করুন।</string>
     <string name="backup_import">লাইব্রেরি আমদানি করুন</string>
@@ -225,7 +221,6 @@
     <string name="mirror_testing">পরীক্ষা করা হচ্ছে…</string>
     <string name="mirror_unreachable">পৌঁছানো যাচ্ছে না</string>
     <string name="mirror_latency">%1$d মি.সে</string>
-    <string name="settings_translation">অনুবাদ</string>
     <string name="settings_translation_provider">অনুবাদ প্রদানকারী</string>
     <string name="settings_translation_auto">স্বয়ংক্রিয় অনুবাদ</string>
     <string name="settings_translation_auto_desc">মডিউলের পৃষ্ঠা খুললে বিবরণ, README এবং আপডেটের বিষয়বস্তু স্বয়ংক্রিয়ভাবে অনুবাদ করুন।</string>
@@ -338,7 +333,6 @@
     </plurals>
     <string name="updates_auto_channel_name">স্বয়ংক্রিয় আপডেটের ফলাফল</string>
     <string name="updates_auto_channel_desc">রুট স্বয়ংক্রিয় আপডেটের নীরব সারাংশ</string>
-    <string name="settings_updates_section">আপডেট</string>
     <string name="settings_update_mode">ব্যাকগ্রাউন্ড আপডেট</string>
     <string name="settings_update_mode_off">বন্ধ</string>
     <string name="settings_update_mode_notify">শুধু বিজ্ঞপ্তি</string>
@@ -347,7 +341,6 @@
     <string name="settings_update_mode_needs_autostart">ব্যাকগ্রাউন্ড আপডেটের জন্য অটোস্টার্ট প্রয়োজন</string>
     <string name="settings_check_interval">চেকের বিরতি</string>
     <string name="settings_interval_days">%1$d দিন</string>
-    <string name="settings_check_interval_desc">কাস্টম ঘণ্টা সেট করতে ব্যবধানে দীর্ঘক্ষণ চাপুন।</string>
     <string name="settings_check_interval_custom_current">কাস্টম ব্যবধান: %1$d ঘণ্টা। পরিবর্তন করতে দীর্ঘক্ষণ চাপুন।</string>
     <string name="settings_check_interval_custom_title">কাস্টম চেকের ব্যবধান</string>
     <string name="settings_check_interval_custom_desc">1 থেকে 168-এর মধ্যে পূর্ণ ঘণ্টার সংখ্যা লিখুন।</string>
@@ -482,4 +475,20 @@
         <item quantity="one">সব অদেখা মডিউল অন্বেষণ করা হয়েছে (%1$d দিনের বিরতি)</item>
         <item quantity="other">সব অদেখা মডিউল অন্বেষণ করা হয়েছে (%1$d দিনের বিরতি)</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">রঙের প্যালেট</string>
+    <string name="palette_teal">ওশান টিল</string>
+    <string name="palette_cobalt">মডার্ন কোবাল্ট</string>
+    <string name="palette_monochrome">মনোক্রোম</string>
+    <string name="settings_appearance_starry_active">স্টারি স্কাই চালু থাকলে প্রযোজ্য নয়</string>
+    <string name="settings_amoled_light_hint">শুধুমাত্র ডার্ক মোডে প্রযোজ্য</string>
+    <string name="installed_section_updates">আপডেট উপলব্ধ (%1$d)</string>
+    <string name="installed_section_current">আপ টু ডেট (%1$d)</string>
+    <string name="action_undo">পূর্বাবস্থায় ফেরান</string>
+    <string name="settings_interval_custom">কাস্টম</string>
+    <string name="settings_install_downloads">ডাউনলোড ও ইনস্টল</string>
+    <string name="settings_updates_section">আপডেট</string>
+    <string name="settings_ai_translation">অনুবাদ ও AI</string>
+    <string name="settings_data_storage">স্টোরেজ ও ব্যাকআপ</string>
 </resources>

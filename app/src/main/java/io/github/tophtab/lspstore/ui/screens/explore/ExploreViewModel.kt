@@ -260,6 +260,10 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = true) }
     }
 
+    fun restoreIgnoredModule(packageName: String) {
+        viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = false) }
+    }
+
     fun saveAnchor(tabIndex: Int, packageName: String?) {
         val normalized = packageName?.trim()?.takeIf { it.isNotEmpty() }
         if (tabIndex == 1) {

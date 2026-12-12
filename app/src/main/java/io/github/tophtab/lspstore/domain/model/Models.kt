@@ -10,6 +10,14 @@ enum class ThemeMode {
     DARK,
 }
 
+@Serializable
+enum class ThemePalette {
+    TEAL,
+    COBALT,
+    MONOCHROME,
+    STARRY,
+}
+
 /**
  * Which release streams a module page offers. The page shows one stream picker
  * (stable / pre-release / all) instead of a single binary opt-in, so the same

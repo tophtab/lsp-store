@@ -1,8 +1,7 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,15 +13,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
@@ -34,6 +28,10 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.ui.components.formatRelativeTime
+import io.github.tophtab.lspstore.ui.design.KomiButton
+import io.github.tophtab.lspstore.ui.design.KomiButtonSize
+import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
+import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.compactCount
@@ -44,14 +42,14 @@ internal fun SectionHeading(title: String, modifier: Modifier = Modifier) {
     KomiText(
         text = title,
         role = KomiTextRole.Title,
-        fontSize = 22.sp,
+        fontSize = 18.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.fillMaxWidth(),
     )
 }
 
-/** komi's install log block: a mono list of the download / install steps. */
+/** Install log block: a mono list of the download / install steps. */
 @Composable
 internal fun InstallLogCard(lines: List<String>) {
     KomiSurface(contentPadding = PaddingValues(14.dp)) {
@@ -75,7 +73,7 @@ internal fun StatsSection(detail: ModuleDetail) {
         SectionHeading(stringResource(R.string.detail_stats))
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatItem(
@@ -99,31 +97,30 @@ internal fun StatsSection(detail: ModuleDetail) {
 
 @Composable
 internal fun StatItem(label: String, stat: Long, modifier: Modifier = Modifier) {
-    val shape = MaterialTheme.shapes.medium
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+    KomiSurface(
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        KomiText(
-            text = label,
-            role = KomiTextRole.Label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        KomiText(
-            text = compactCount(stat.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()),
-            role = KomiTextRole.Title,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
+        Column {
+            KomiText(
+                text = label,
+                role = KomiTextRole.Label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            KomiText(
+                text = compactCount(stat.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()),
+                role = KomiTextRole.Title,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -135,38 +132,39 @@ internal fun WhatsNewCard(
     onToggleExpanded: () -> Unit,
 ) {
     val needsExpansion = notes.length > 320
-    val collapsedHeight = 220.dp
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = MaterialTheme.shapes.medium,
+    val collapsedHeight = 200.dp
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
+
+    KomiSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        color = cardColor,
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KomiText(
+                    text = release.version?.versionName ?: release.tagName,
+                    role = KomiTextRole.Title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KomiText(
-                text = release.version?.versionName ?: release.tagName,
-                role = KomiTextRole.Title,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            KomiText(
-                text = formatRelativeTime(release.publishedAt),
-                role = KomiTextRole.Label,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        KomiSurface(contentPadding = PaddingValues(14.dp)) {
+                KomiText(
+                    text = formatRelativeTime(release.publishedAt),
+                    role = KomiTextRole.Label,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            KomiDivider(modifier = Modifier.padding(vertical = 10.dp))
             Box {
                 Box(
                     modifier = if (!expanded && needsExpansion) {
@@ -188,42 +186,22 @@ internal fun WhatsNewCard(
                             .matchParentSize()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-                                        MaterialTheme.colorScheme.surface,
-                                    ),
+                                    0.45f to cardColor.copy(alpha = 0f),
+                                    0.80f to cardColor.copy(alpha = 0.65f),
+                                    1.0f to cardColor,
                                 ),
                             ),
                     )
                 }
             }
-        }
-        if (needsExpansion) {
-            Spacer(Modifier.height(12.dp))
-            val shape = MaterialTheme.shapes.small
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.onSurface)
-                    .clickable(onClick = onToggleExpanded)
-                    .padding(horizontal = 22.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                KomiText(
-                    text = stringResource(if (expanded) R.string.show_less else R.string.read_more),
-                    role = KomiTextRole.Title,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.surface,
-                )
-                if (!expanded) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.size(18.dp),
+            if (needsExpansion) {
+                Spacer(Modifier.height(10.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    KomiButton(
+                        onClick = onToggleExpanded,
+                        label = stringResource(if (expanded) R.string.show_less else R.string.read_more),
+                        variant = KomiButtonVariant.Tonal,
+                        size = KomiButtonSize.Small,
                     )
                 }
             }

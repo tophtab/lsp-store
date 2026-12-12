@@ -36,7 +36,7 @@
     <string name="installed_section_unknown">भंडार में नहीं मिला (%1$d)</string>
     <string name="pending_install">लंबित स्थापना</string>
     <string name="installed_update_all_count">सभी अपडेट करें (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">बैच अद्यतन रद्द कर दिया गया</string>
     <string name="installed_batch_stop">रोकें %1$d/%2$d</string>
     <string name="installed_state_queued">कतार में</string>
@@ -144,7 +144,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store लॉन्चर से गायब हो जाएगा। इसे फिर खोलने के लिए LSPosed Manager > मॉड्यूल > LSP Store पर जाएं।</string>
     <string name="settings_hide_icon_confirm_action">छिपाएं</string>
     <string name="settings_hide_icon_hidden">लॉन्चर आइकन छिपा दिया गया</string>
-    <string name="settings_root_section">इंस्टॉल</string>
     <string name="settings_root">साइलेंट इंस्टाल</string>
     <string name="settings_root_detected">सु का पता चला, APK चुपचाप इंस्टॉल हो जाते हैं</string>
     <string name="settings_root_unavailable">su इस डिवाइस पर उपलब्ध नहीं है</string>
@@ -161,11 +160,9 @@
     <string name="import_pick_module">एक रिपोजिटरी मॉड्यूल चुनें</string>
     <string name="import_search_hint">मॉड्यूल खोजें</string>
     <string name="import_load_failed">मॉड्यूल लोड करने में विफल</string>
-    <string name="settings_downloads">डाउनलोड</string>
     <string name="settings_max_downloads">एक साथ डाउनलोड</string>
     <string name="settings_download_retention">डाउनलोड रखने की अवधि</string>
     <string name="settings_retention_weeks">%1$dहफ़्ते</string>
-    <string name="settings_storage">भंडारण</string>
     <string name="settings_downloaded">डाउनलोड किए गए एपीके: %1$s</string>
     <string name="settings_clear_index">मॉड्यूल इंडेक्स कैश साफ़ करें</string>
     <string name="settings_clear_apks">डाउनलोड किए गए APK साफ़ करें</string>
@@ -175,7 +172,6 @@
     <string name="settings_apks_cleared">डाउनलोड किए गए APK साफ़ किए गए</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">बैकअप और पुनर्स्थापना</string>
     <string name="backup_export">लाइब्रेरी निर्यात करें</string>
     <string name="backup_export_desc">पसंदीदा, अनदेखे आइटम, छोड़े गए संस्करण, लिंक और वेरिएंट चयन को JSON फ़ाइल में सहेजें।</string>
     <string name="backup_import">लाइब्रेरी आयात करें</string>
@@ -225,7 +221,6 @@
     <string name="mirror_testing">परीक्षण…</string>
     <string name="mirror_unreachable">पहुँच से बाहर</string>
     <string name="mirror_latency">%1$d एमएस</string>
-    <string name="settings_translation">अनुवाद</string>
     <string name="settings_translation_provider">अनुवाद प्रदाता</string>
     <string name="settings_translation_auto">स्वचालित अनुवाद</string>
     <string name="settings_translation_auto_desc">मॉड्यूल पेज खोलने पर विवरण, README और अपडेट सामग्री अपने आप अनुवादित करें।</string>
@@ -338,7 +333,6 @@
     </plurals>
     <string name="updates_auto_channel_name">स्वचालित अपडेट परिणाम</string>
     <string name="updates_auto_channel_desc">Root स्वचालित अपडेट के मौन सारांश</string>
-    <string name="settings_updates_section">अपडेट</string>
     <string name="settings_update_mode">बैकग्राउंड अपडेट</string>
     <string name="settings_update_mode_off">बंद</string>
     <string name="settings_update_mode_notify">केवल सूचना</string>
@@ -347,7 +341,6 @@
     <string name="settings_update_mode_needs_autostart">बैकग्राउंड अपडेट के लिए ऑटोस्टार्ट आवश्यक है</string>
     <string name="settings_check_interval">जाँच अंतराल</string>
     <string name="settings_interval_days">%1$d दिन</string>
-    <string name="settings_check_interval_desc">कस्टम घंटे सेट करने के लिए अंतराल को देर तक दबाएँ.</string>
     <string name="settings_check_interval_custom_current">कस्टम अंतराल: %1$d घं. बदलने के लिए देर तक दबाएँ.</string>
     <string name="settings_check_interval_custom_title">कस्टम जाँच अंतराल</string>
     <string name="settings_check_interval_custom_desc">1 से 168 के बीच घंटों की पूर्ण संख्या दर्ज करें.</string>
@@ -482,4 +475,20 @@
         <item quantity="one">सभी अनदेखे मॉड्यूल एक्सप्लोर हो चुके हैं (%1$d दिन की अवधि)</item>
         <item quantity="other">सभी अनदेखे मॉड्यूल एक्सप्लोर हो चुके हैं (%1$d दिनों की अवधि)</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">रंग पैलेट</string>
+    <string name="palette_teal">ओशन टील</string>
+    <string name="palette_cobalt">मॉडर्न कोबाल्ट</string>
+    <string name="palette_monochrome">मोनोक्रोम</string>
+    <string name="settings_appearance_starry_active">स्टारी स्काई चालू होने पर निष्क्रिय</string>
+    <string name="settings_amoled_light_hint">केवल डार्क मोड में लागू होता है</string>
+    <string name="installed_section_updates">उपलब्ध अपडेट (%1$d)</string>
+    <string name="installed_section_current">अप टू डेट (%1$d)</string>
+    <string name="action_undo">पूर्ववत करें</string>
+    <string name="settings_interval_custom">कस्टम</string>
+    <string name="settings_install_downloads">डाउनलोड और इंस्टॉल</string>
+    <string name="settings_updates_section">अपडेट</string>
+    <string name="settings_ai_translation">अनुवाद और AI</string>
+    <string name="settings_data_storage">स्टोरेज और बैकअप</string>
 </resources>

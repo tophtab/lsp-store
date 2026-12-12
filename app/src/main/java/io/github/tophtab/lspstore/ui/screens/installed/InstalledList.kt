@@ -2,17 +2,24 @@ package io.github.tophtab.lspstore.ui.screens.installed
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
@@ -20,7 +27,12 @@ import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import io.github.tophtab.lspstore.ui.components.PullToRefreshBox
+import io.github.tophtab.lspstore.ui.design.KomiButton
+import io.github.tophtab.lspstore.ui.design.KomiButtonSize
+import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiSectionHeader
+import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 internal data class InstalledListActions(
     val onOpenModule: (String) -> Unit,
@@ -42,6 +54,7 @@ internal fun InstalledList(
     upToDate: List<InstalledModule>,
     unknown: List<InstalledModule>,
     showRepository: Boolean,
+    showUnknownHeading: Boolean,
     listState: LazyListState,
     fabVisible: Boolean,
     onRefresh: () -> Unit,
@@ -76,6 +89,14 @@ internal fun InstalledList(
         ) {
             when {
                 showRepository -> {
+                    if (updates.isNotEmpty()) {
+                        item(key = "header:updates") {
+                            ListSubheader(
+                                text = stringResource(R.string.installed_section_updates, updates.size),
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
                     items(updates, key = { "u:${it.module.packageName}" }) { info ->
                         val progress = remember(progressFor, info.module.packageName) { progressFor(info.module.packageName) }
                         val install by progress.collectAsStateWithLifecycle(
@@ -114,6 +135,14 @@ internal fun InstalledList(
                             },
                         )
                     }
+                    if (updates.isNotEmpty() && upToDate.isNotEmpty()) {
+                        item(key = "header:current") {
+                            ListSubheader(
+                                text = stringResource(R.string.installed_section_current, upToDate.size),
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    }
                     items(upToDate, key = { "c:${it.packageName}" }) { module ->
                         val repoPackage = state.repoPackageByInstalled[module.packageName]
                         InstalledRow(
@@ -147,12 +176,27 @@ internal fun InstalledList(
                 }
 
                 else -> {
-                    item {
-                        KomiSectionHeader(
-                            title = stringResource(R.string.installed_section_unknown, unknown.size),
-                            actionLabel = stringResource(R.string.import_link),
-                            onAction = actions.onOpenImports,
-                        )
+                    item(key = "header:unknown") {
+                        if (showUnknownHeading) {
+                            KomiSectionHeader(
+                                title = stringResource(R.string.installed_section_unknown, unknown.size),
+                                actionLabel = stringResource(R.string.import_link),
+                                onAction = actions.onOpenImports,
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(Modifier.weight(1f))
+                                KomiButton(
+                                    onClick = actions.onOpenImports,
+                                    label = stringResource(R.string.import_link),
+                                    variant = KomiButtonVariant.Text,
+                                    size = KomiButtonSize.Small,
+                                )
+                            }
+                        }
                     }
                     items(unknown, key = { "x:${it.packageName}" }) { module ->
                         InstalledRow(
@@ -174,4 +218,20 @@ internal fun InstalledList(
             }
         }
     }
+}
+
+@Composable
+private fun ListSubheader(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    KomiText(
+        text = text,
+        role = KomiTextRole.Label,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier.padding(horizontal = 4.dp),
+        maxLines = 1,
+    )
 }

@@ -1,6 +1,7 @@
 package io.github.tophtab.lspstore.data.ai
 
 import android.content.Context
+import androidx.core.content.edit
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -12,6 +13,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -22,24 +26,34 @@ import kotlinx.serialization.json.Json
  */
 class AiConfigStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val _config = MutableStateFlow(readConfig())
+    val configFlow: StateFlow<Config> = _config.asStateFlow()
 
     data class Config(val baseUrl: String, val model: String, val key: String) {
         val ready: Boolean get() = key.isNotBlank()
         val maskedKey: String get() = if (key.length <= 10) "••••" else key.take(5) + "••••" + key.takeLast(4)
     }
 
-    fun load(): Config = Config(
+    private fun readConfig(): Config = Config(
         baseUrl = prefs.getString(KEY_BASE, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE,
         model = prefs.getString(KEY_MODEL, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL,
         key = prefs.getString(KEY_KEY, null).orEmpty().trim(),
     )
 
+    fun load(): Config = readConfig().also { _config.value = it }
+
     fun save(config: Config) {
-        prefs.edit()
-            .putString(KEY_BASE, config.baseUrl.trim().trimEnd('/'))
-            .putString(KEY_MODEL, config.model.trim())
-            .putString(KEY_KEY, config.key.trim())
-            .apply()
+        val normalized = Config(
+            baseUrl = config.baseUrl.trim().trimEnd('/'),
+            model = config.model.trim(),
+            key = config.key.trim(),
+        )
+        prefs.edit {
+            putString(KEY_BASE, normalized.baseUrl)
+            putString(KEY_MODEL, normalized.model)
+            putString(KEY_KEY, normalized.key)
+        }
+        _config.value = normalized
     }
 
     companion object {

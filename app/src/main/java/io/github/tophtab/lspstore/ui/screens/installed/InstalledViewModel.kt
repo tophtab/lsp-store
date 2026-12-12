@@ -158,6 +158,7 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             installedListSnapshots(repositoryIndex, installedCopies, preferences).collect { snapshot ->
                 followedCopies = snapshot.installedByRepo
+                container.availableUpdateCount.value = snapshot.updates.size
                 _state.update { it.withSnapshot(snapshot) }
             }
         }

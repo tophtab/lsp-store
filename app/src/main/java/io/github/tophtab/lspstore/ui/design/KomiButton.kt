@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.ui.design
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -41,8 +43,8 @@ private data class ButtonMetrics(
 )
 
 private fun metricsFor(size: KomiButtonSize): ButtonMetrics = when (size) {
-    KomiButtonSize.Small -> ButtonMetrics(34.dp, 14.dp, 12.sp, 15.dp, 7.dp)
-    KomiButtonSize.Medium -> ButtonMetrics(44.dp, 20.dp, 13.5.sp, 18.dp, 9.dp)
+    KomiButtonSize.Small -> ButtonMetrics(34.dp, 14.dp, 12.sp, 15.dp, 6.dp)
+    KomiButtonSize.Medium -> ButtonMetrics(44.dp, 20.dp, 13.5.sp, 18.dp, 8.dp)
 }
 
 @Composable
@@ -80,7 +82,10 @@ fun KomiButton(
             modifier = layout,
             enabled = active,
             contentPadding = contentPadding,
-            colors = ButtonDefaults.buttonColors(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
             content = content,
         )
 
@@ -89,7 +94,10 @@ fun KomiButton(
             modifier = layout,
             enabled = active,
             contentPadding = contentPadding,
-            colors = ButtonDefaults.filledTonalButtonColors(),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
             content = content,
         )
 
@@ -98,8 +106,9 @@ fun KomiButton(
             modifier = layout,
             enabled = active,
             contentPadding = contentPadding,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                contentColor = MaterialTheme.colorScheme.primary,
             ),
             content = content,
         )
@@ -110,7 +119,7 @@ fun KomiButton(
             enabled = active,
             contentPadding = contentPadding,
             colors = ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                contentColor = MaterialTheme.colorScheme.primary,
             ),
             content = content,
         )
@@ -130,9 +139,8 @@ fun KomiButton(
 }
 
 /**
- * Page-level action in the bottom-right corner. Same primary-container colours
- * as komi-store's classic extended FAB, with a label that can carry a live
- * count ("Update all (4)").
+ * Page-level primary action in the bottom-right corner, using the primary focal
+ * color for clear visual hierarchy over the list.
  */
 @Composable
 fun KomiExtendedFab(
@@ -144,8 +152,9 @@ fun KomiExtendedFab(
     ExtendedFloatingActionButton(
         onClick = onClick,
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
         icon = {
             if (icon != null) {
                 Icon(
@@ -159,8 +168,9 @@ fun KomiExtendedFab(
             KomiText(
                 text = label,
                 role = KomiTextRole.Label,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = MaterialTheme.colorScheme.onPrimary,
                 fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
         },
@@ -192,6 +202,7 @@ private fun RowScope.ButtonContent(
             role = KomiTextRole.Label,
             color = contentColor,
             fontSize = metrics.font,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
     }

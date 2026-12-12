@@ -2,6 +2,8 @@
 
 package io.github.tophtab.lspstore.ui.design
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -14,19 +16,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import io.github.tophtab.lspstore.ui.theme.LocalIsStarryTheme
 
 /**
- * Standard Material top bar with a single-line title.
- *
- * The bar deliberately has no subtitle slot: Material's small top app bar is a
- * single-line component, and a second line in the 64dp title slot breaks that
- * spec. Pages that used to pass one (the author page) put the context in the
- * content instead.
+ * Standard Material top bar with a single-line title and optional scroll-lifted
+ * container colour so scrolled content stays cleanly separated.
  */
 @Composable
 fun KomiTopBar(
@@ -34,8 +35,19 @@ fun KomiTopBar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     backContentDescription: String? = null,
+    scrolled: Boolean = false,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val starry = LocalIsStarryTheme.current
+    val targetContainer = when {
+        scrolled && starry -> colors.surfaceContainerHigh
+        scrolled -> colors.surfaceContainer
+        starry -> Color.Transparent
+        else -> colors.background
+    }
+    val containerColor by animateColorAsState(targetContainer, tween(180), label = "topbar-bg")
+
     TopAppBar(
         modifier = modifier,
         title = {
@@ -60,17 +72,17 @@ fun KomiTopBar(
             actions?.let {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     content = it,
                 )
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = containerColor,
+            scrolledContainerColor = containerColor,
+            titleContentColor = colors.onSurface,
+            navigationIconContentColor = colors.onSurface,
+            actionIconContentColor = colors.onSurface,
         ),
     )
 }

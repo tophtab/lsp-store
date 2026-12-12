@@ -36,7 +36,7 @@
     <string name="installed_section_unknown">Depoda bulunamadı (%1$d)</string>
     <string name="pending_install">Yükleme bekleniyor</string>
     <string name="installed_update_all_count">Tümünü güncelle (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">Toplu güncelleme iptal edildi</string>
     <string name="installed_batch_stop">Durdur %1$d/%2$d</string>
     <string name="installed_state_queued">Sırada</string>
@@ -144,7 +144,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store başlatıcıdan kaybolacak. Yeniden açmak için LSPosed Manager > Modüller > LSP Store bölümüne gidin.</string>
     <string name="settings_hide_icon_confirm_action">Gizle</string>
     <string name="settings_hide_icon_hidden">Başlatıcı simgesi gizlendi</string>
-    <string name="settings_root_section">Kurulum</string>
     <string name="settings_root">Sessiz kurulum</string>
     <string name="settings_root_detected">su algılandı, APK\'lar sessizce yükleniyor</string>
     <string name="settings_root_unavailable">su bu cihazda mevcut değil</string>
@@ -161,11 +160,9 @@
     <string name="import_pick_module">Bir depo modülü seçin</string>
     <string name="import_search_hint">Arama modülleri</string>
     <string name="import_load_failed">Modüller yüklenemedi</string>
-    <string name="settings_downloads">İndirmeler</string>
     <string name="settings_max_downloads">Eşzamanlı indirmeler</string>
     <string name="settings_download_retention">İndirilenleri saklama süresi</string>
     <string name="settings_retention_weeks">%1$dha</string>
-    <string name="settings_storage">Depolamak</string>
     <string name="settings_downloaded">İndirilen APK\'lar: %1$s</string>
     <string name="settings_clear_index">Modül dizini önbelleğini temizle</string>
     <string name="settings_clear_apks">İndirilen APK\'leri temizle</string>
@@ -175,7 +172,6 @@
     <string name="settings_apks_cleared">İndirilen APK\'lar temizlendi</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">Yedekleme ve geri yükleme</string>
     <string name="backup_export">Kitaplığı dışa aktar</string>
     <string name="backup_export_desc">Favorileri, yok sayılan öğeleri, atlanan sürümleri, bağlantıları ve varyant seçimlerini bir JSON dosyasına kaydedin.</string>
     <string name="backup_import">Kitaplığı içe aktar</string>
@@ -225,7 +221,6 @@
     <string name="mirror_testing">Test…</string>
     <string name="mirror_unreachable">Erişilemiyor</string>
     <string name="mirror_latency">%1$d ms</string>
-    <string name="settings_translation">Çeviri</string>
     <string name="settings_translation_provider">Çeviri sağlayıcı</string>
     <string name="settings_translation_auto">Otomatik çeviri</string>
     <string name="settings_translation_auto_desc">Bir modül sayfasını açtığınızda açıklamayı, README ve sürüm notlarını otomatik olarak çevirir.</string>
@@ -338,7 +333,6 @@
     </plurals>
     <string name="updates_auto_channel_name">Otomatik güncelleme sonuçları</string>
     <string name="updates_auto_channel_desc">Root ile otomatik güncellemelerin sessiz özetleri</string>
-    <string name="settings_updates_section">Güncellemeler</string>
     <string name="settings_update_mode">Arka plan güncellemeleri</string>
     <string name="settings_update_mode_off">Kapalı</string>
     <string name="settings_update_mode_notify">Yalnızca bildir</string>
@@ -347,7 +341,6 @@
     <string name="settings_update_mode_needs_autostart">Arka plan güncellemeleri otomatik başlatma gerektirir</string>
     <string name="settings_check_interval">Denetim aralığı</string>
     <string name="settings_interval_days">%1$d g</string>
-    <string name="settings_check_interval_desc">Özel saat ayarlamak için aralığa uzun basın.</string>
     <string name="settings_check_interval_custom_current">Özel aralık: %1$d sa. Değiştirmek için uzun basın.</string>
     <string name="settings_check_interval_custom_title">Özel denetim aralığı</string>
     <string name="settings_check_interval_custom_desc">1 ile 168 arasında tam saat sayısı girin.</string>
@@ -482,4 +475,20 @@
         <item quantity="one">Görülmemiş tüm modüller keşfedildi (%1$d gün bekleme)</item>
         <item quantity="other">Görülmemiş tüm modüller keşfedildi (%1$d gün bekleme)</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">Renk paleti</string>
+    <string name="palette_teal">Okyanus camgöbeği</string>
+    <string name="palette_cobalt">Modern kobalt</string>
+    <string name="palette_monochrome">Monokrom</string>
+    <string name="settings_appearance_starry_active">Yıldızlı gökyüzü etkinken devre dışı</string>
+    <string name="settings_amoled_light_hint">Yalnızca koyu modda uygulanır</string>
+    <string name="installed_section_updates">Güncellemeler (%1$d)</string>
+    <string name="installed_section_current">Güncel (%1$d)</string>
+    <string name="action_undo">Geri al</string>
+    <string name="settings_interval_custom">Özel</string>
+    <string name="settings_install_downloads">İndirmeler ve kurulum</string>
+    <string name="settings_updates_section">Güncellemeler</string>
+    <string name="settings_ai_translation">Çeviri ve yapay zeka</string>
+    <string name="settings_data_storage">Depolama ve yedekleme</string>
 </resources>

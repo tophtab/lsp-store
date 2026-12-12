@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.ThemePalette
 
 enum class OnboardingStep { WELCOME, APPEARANCE, PERMISSIONS }
 
@@ -17,6 +18,7 @@ data class OnboardingUiState(
     val steps: List<OnboardingStep> = OnboardingStep.entries,
     val currentIndex: Int = 0,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePalette: ThemePalette = ThemePalette.TEAL,
     val amoled: Boolean = true,
     val dynamicColor: Boolean = false,
 ) {
@@ -37,6 +39,9 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
             settingsRepository.themeMode.collect { mode -> _state.update { it.copy(themeMode = mode) } }
         }
         viewModelScope.launch {
+            settingsRepository.themePalette.collect { palette -> _state.update { it.copy(themePalette = palette) } }
+        }
+        viewModelScope.launch {
             settingsRepository.amoled.collect { enabled -> _state.update { it.copy(amoled = enabled) } }
         }
         viewModelScope.launch {
@@ -46,6 +51,15 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setThemePalette(palette: ThemePalette) {
+        viewModelScope.launch {
+            settingsRepository.setThemePalette(palette)
+            if (_state.value.dynamicColor) {
+                settingsRepository.setDynamicColor(false)
+            }
+        }
     }
 
     fun setAmoled(enabled: Boolean) {

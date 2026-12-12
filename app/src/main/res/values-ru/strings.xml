@@ -38,7 +38,7 @@
     <string name="installed_section_unknown">Не найден в репозитории (%1$d)</string>
     <string name="pending_install">Ожидает установки</string>
     <string name="installed_update_all_count">Обновить все (%1$d)</string>
-    <string name="installed_version_arrow">%1$s -&gt; %2$s</string>
+    <string name="installed_version_arrow">%1$s → %2$s</string>
     <string name="installed_batch_cancelled">Пакетное обновление отменено</string>
     <string name="installed_batch_stop">Остановить %1$d/%2$d</string>
     <string name="installed_state_queued">В очереди</string>
@@ -150,7 +150,6 @@
     <string name="settings_hide_icon_confirm_message">LSP Store исчезнет из лаунчера. Чтобы снова открыть его, перейдите в LSPosed Manager > Модули > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Скрыть</string>
     <string name="settings_hide_icon_hidden">Значок в лаунчере скрыт</string>
-    <string name="settings_root_section">Установка</string>
     <string name="settings_root">Тихая установка</string>
     <string name="settings_root_detected">su обнаружен, APK устанавливаются автоматически</string>
     <string name="settings_root_unavailable">su недоступен на этом устройстве</string>
@@ -167,11 +166,9 @@
     <string name="import_pick_module">Выберите модуль репозитория</string>
     <string name="import_search_hint">Поиск модулей</string>
     <string name="import_load_failed">Не удалось загрузить модули</string>
-    <string name="settings_downloads">Загрузки</string>
     <string name="settings_max_downloads">Одновременные загрузки</string>
     <string name="settings_download_retention">Хранение загрузок</string>
     <string name="settings_retention_weeks">%1$dнед</string>
-    <string name="settings_storage">Хранилище</string>
     <string name="settings_downloaded">Скачано APK: %1$s</string>
     <string name="settings_clear_index">Очистить кэш индекса модулей</string>
     <string name="settings_clear_apks">Очистить скачанные APK</string>
@@ -181,7 +178,6 @@
     <string name="settings_apks_cleared">Загруженные APK-файлы удалены.</string>
 
     <!-- Backup & restore -->
-    <string name="settings_backup">Резервное копирование и восстановление</string>
     <string name="backup_export">Экспорт библиотеки</string>
     <string name="backup_export_desc">Сохраните избранное, игнорируемые элементы, пропущенные версии, привязки и выбор вариантов в файл JSON.</string>
     <string name="backup_import">Импорт библиотеки</string>
@@ -231,7 +227,6 @@
     <string name="mirror_testing">Тестирование…</string>
     <string name="mirror_unreachable">Недоступен</string>
     <string name="mirror_latency">%1$d мс</string>
-    <string name="settings_translation">Перевод</string>
     <string name="settings_translation_provider">Поставщик переводов</string>
     <string name="settings_translation_auto">Автоперевод</string>
     <string name="settings_translation_auto_desc">Автоматически переводить описание, README и список изменений модуля при открытии его страницы.</string>
@@ -356,7 +351,6 @@
     </plurals>
     <string name="updates_auto_channel_name">Результаты автообновления</string>
     <string name="updates_auto_channel_desc">Тихие сводки автоматических обновлений через root</string>
-    <string name="settings_updates_section">Обновления</string>
     <string name="settings_update_mode">Фоновые обновления</string>
     <string name="settings_update_mode_off">Выкл.</string>
     <string name="settings_update_mode_notify">Только уведомлять</string>
@@ -365,7 +359,6 @@
     <string name="settings_update_mode_needs_autostart">Для фоновых обновлений нужен автозапуск</string>
     <string name="settings_check_interval">Интервал проверки</string>
     <string name="settings_interval_days">%1$d д</string>
-    <string name="settings_check_interval_desc">Удерживайте интервал, чтобы задать часы вручную.</string>
     <string name="settings_check_interval_custom_current">Свой интервал: %1$d ч. Удерживайте, чтобы изменить.</string>
     <string name="settings_check_interval_custom_title">Свой интервал проверки</string>
     <string name="settings_check_interval_custom_desc">Введите целое число часов от 1 до 168.</string>
@@ -522,4 +515,20 @@
         <item quantity="many">Все непросмотренные модули изучены (пауза %1$d дней)</item>
         <item quantity="other">Все непросмотренные модули изучены (пауза %1$d дня)</item>
     </plurals>
+
+    <!-- UI polish & palettes -->
+    <string name="settings_palette">Цветовая палитра</string>
+    <string name="palette_teal">Морской бирюзовый</string>
+    <string name="palette_cobalt">Кобальтовый</string>
+    <string name="palette_monochrome">Монохром</string>
+    <string name="settings_appearance_starry_active">Не применяется при теме «Звёздное небо»</string>
+    <string name="settings_amoled_light_hint">Работает только в тёмной теме</string>
+    <string name="installed_section_updates">Доступны обновления (%1$d)</string>
+    <string name="installed_section_current">Актуальные (%1$d)</string>
+    <string name="action_undo">Отменить</string>
+    <string name="settings_interval_custom">Свой</string>
+    <string name="settings_install_downloads">Загрузки и установка</string>
+    <string name="settings_updates_section">Обновления</string>
+    <string name="settings_ai_translation">Перевод и ИИ</string>
+    <string name="settings_data_storage">Хранилище и резервные копии</string>
 </resources>

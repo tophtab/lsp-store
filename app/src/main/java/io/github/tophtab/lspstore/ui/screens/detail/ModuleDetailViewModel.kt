@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.ai.ModuleAiService
 import io.github.tophtab.lspstore.data.install.ModuleInstallRequest
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
@@ -236,6 +237,8 @@ class ModuleDetailViewModel(
                 val installed = findInstalled()
                 detail to installed
             }.onSuccess { (detail, installed) ->
+                val cachedExplain = container.moduleAi.cached(ModuleAiService.Kind.EXPLAIN, detail)
+                val cachedAnalyze = container.moduleAi.cached(ModuleAiService.Kind.ANALYZE, detail)
                 _state.update {
                     val tracked = isPreReleaseTracked(installed)
                     it.copy(
@@ -249,6 +252,16 @@ class ModuleDetailViewModel(
                         // The persisted opt-in may point at a stream this module
                         // no longer publishes; fall back to stable in that case.
                         channel = if (channelChosen) it.channel else defaultChannel(detail, tracked),
+                        aiExplain = if (it.aiExplain.text == null && !it.aiExplain.loading && cachedExplain != null) {
+                            it.aiExplain.copy(text = cachedExplain)
+                        } else {
+                            it.aiExplain
+                        },
+                        aiAnalyze = if (it.aiAnalyze.text == null && !it.aiAnalyze.loading && cachedAnalyze != null) {
+                            it.aiAnalyze.copy(text = cachedAnalyze)
+                        } else {
+                            it.aiAnalyze
+                        },
                     )
                 }
                 updatePendingState()
@@ -393,6 +406,44 @@ class ModuleDetailViewModel(
 
     fun translateNotes(tagName: String, text: String, manual: Boolean = false) =
         translationController.translateNotes(tagName, text, manual)
+
+    fun runAiExplain() {
+        val detail = _state.value.detail ?: return
+        if (_state.value.aiExplain.loading) return
+        val force = _state.value.aiExplain.text != null
+        viewModelScope.launch {
+            _state.update { it.copy(aiExplain = it.aiExplain.copy(loading = true, error = null)) }
+            try {
+                val result = container.moduleAi.explain(detail, force = force)
+                _state.update { it.copy(aiExplain = AiSlotState(text = result, loading = false)) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(aiExplain = it.aiExplain.copy(loading = false, error = e.message ?: e.javaClass.simpleName))
+                }
+            }
+        }
+    }
+
+    fun runAiAnalyze() {
+        val detail = _state.value.detail ?: return
+        if (_state.value.aiAnalyze.loading) return
+        val force = _state.value.aiAnalyze.text != null
+        viewModelScope.launch {
+            _state.update { it.copy(aiAnalyze = it.aiAnalyze.copy(loading = true, error = null)) }
+            try {
+                val result = container.moduleAi.analyze(detail, force = force)
+                _state.update { it.copy(aiAnalyze = AiSlotState(text = result, loading = false)) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(aiAnalyze = it.aiAnalyze.copy(loading = false, error = e.message ?: e.javaClass.simpleName))
+                }
+            }
+        }
+    }
 
     /**
      * Mirrors the coordinator run into UI state. A run that disappeared while this
