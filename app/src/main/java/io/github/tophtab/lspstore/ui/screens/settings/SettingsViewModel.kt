@@ -30,6 +30,7 @@ import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
@@ -39,6 +40,7 @@ data class SettingsUiState(
     val rootInstall: Boolean = false,
     val rootAvailable: Boolean? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePalette: ThemePalette = ThemePalette.TEAL,
     val amoled: Boolean = true,
     val dynamicColor: Boolean = false,
     val translation: TranslationSettings = TranslationSettings(),
@@ -114,6 +116,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             settingsRepository.themeMode.collect { mode -> _state.update { it.copy(themeMode = mode) } }
+        }
+        viewModelScope.launch {
+            settingsRepository.themePalette.collect { palette -> _state.update { it.copy(themePalette = palette) } }
         }
         viewModelScope.launch {
             settingsRepository.amoled.collect { enabled -> _state.update { it.copy(amoled = enabled) } }
@@ -230,6 +235,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setThemeMode(mode: ThemeMode) {
         settingsWriter.save(settingsRepository.themeMode, mode, settingsRepository::setThemeMode)
+    }
+
+    fun setThemePalette(palette: ThemePalette) {
+        settingsWriter.save(settingsRepository.themePalette, palette) {
+            settingsRepository.setThemePalette(palette)
+            if (_state.value.dynamicColor) {
+                settingsRepository.setDynamicColor(false)
+            }
+        }
     }
 
     fun updateWebDavServerUrl(value: String) {

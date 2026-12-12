@@ -54,6 +54,7 @@ import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
 
 /**
  * Parse on a worker and retain the page's result so lazy scroll restoration
@@ -61,8 +62,8 @@ import io.github.tophtab.lspstore.ui.theme.KomiTextRole
  */
 @Composable
 internal fun rememberReadmeBlocks(html: String?, baseUrl: String?, document: ReadmeDocument): List<ReadmeBlock>? {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val accent = MaterialTheme.colorScheme.onPrimaryContainer
+    val dark = LocalIsDarkTheme.current
+    val accent = MaterialTheme.colorScheme.primary
     val inlineCode = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
     val key = remember(html, baseUrl, dark, accent, inlineCode) {
         ReadmeDocumentKey(html.orEmpty(), baseUrl, dark, accent, inlineCode)
@@ -179,7 +180,7 @@ private fun ReadmeBlockBody(block: ReadmeBlock, bodyStyle: TextStyle) {
                 modifier = Modifier
                     .width(3.dp)
                     .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.onPrimaryContainer),
+                    .background(MaterialTheme.colorScheme.primary),
             )
             Text(
                 text = block.annotated,

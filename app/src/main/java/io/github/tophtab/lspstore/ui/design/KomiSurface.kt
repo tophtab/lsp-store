@@ -14,19 +14,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * The panel primitive: 16dp corner, 1dp outline, a hairline shadow. This is the
- * surface shape used for cards, settings groups and dialogs.
+ * Primary card container: 16dp corner, crisp tonal surface and a whisper-thin
+ * hairline border so cards lift cleanly off the neutral background without
+ * visual clutter or heavy drop shadows.
  */
 @Composable
 fun KomiSurface(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    elevation: Dp = 1.dp,
+    elevation: Dp = 0.dp,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable () -> Unit,
 ) {
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val border = BorderStroke(0.5.dp, borderColor)
     if (onClick != null) {
         Surface(
             onClick = onClick,
@@ -62,7 +64,7 @@ fun KomiDivider(
     HorizontalDivider(
         modifier = modifier,
         color = if (color != Color.Unspecified) color
-        else MaterialTheme.colorScheme.outlineVariant,
-        thickness = if (thickness != Dp.Unspecified) thickness else 1.dp,
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+        thickness = if (thickness != Dp.Unspecified) thickness else 0.75.dp,
     )
 }

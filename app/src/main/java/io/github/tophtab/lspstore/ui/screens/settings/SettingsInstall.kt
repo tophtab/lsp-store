@@ -3,9 +3,11 @@ package io.github.tophtab.lspstore.ui.screens.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.DownloadRetention
+import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.domain.model.ExploreCooldown
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
@@ -18,14 +20,15 @@ import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
 
 @Composable
-internal fun DownloadSettingsGroup(
+internal fun DownloadsAndInstallSettingsGroup(
     state: SettingsUiState,
     onPickLocation: () -> Unit,
     onResetLocation: () -> Unit,
     onMaxDownloadsChange: (Int) -> Unit,
     onRetentionChange: (Int) -> Unit,
+    onRootInstallChange: (Boolean) -> Unit,
 ) {
-    KomiSettingsSectionHead(stringResource(R.string.settings_downloads))
+    KomiSettingsSectionHead(stringResource(R.string.settings_install_downloads))
     KomiSettingsGroup {
         KomiSettingsRow(
             title = stringResource(R.string.settings_download_location),
@@ -81,18 +84,7 @@ internal fun DownloadSettingsGroup(
                     onSelect = { onRetentionChange(DownloadRetention.WEEK_OPTIONS[it]) },
                 )
             },
-            last = true,
         )
-    }
-}
-
-@Composable
-internal fun RootSettingsGroup(
-    state: SettingsUiState,
-    onRootInstallChange: (Boolean) -> Unit,
-) {
-    KomiSettingsSectionHead(stringResource(R.string.settings_root_section))
-    KomiSettingsGroup {
         KomiSettingsSwitchRow(
             title = stringResource(R.string.settings_root),
             subtitle = when (state.rootAvailable) {
@@ -115,6 +107,15 @@ internal fun UpdateSettingsGroup(
     onCustomInterval: (Int) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
 ) {
+    val presetIndex = UpdateScheduler.INTERVAL_OPTIONS.indexOf(state.checkIntervalHours)
+    val customSelected = presetIndex < 0
+    val intervalSegments = buildList {
+        UpdateScheduler.INTERVAL_OPTIONS.forEach {
+            add(KomiSegment(stringResource(R.string.settings_interval_days, it / 24)))
+        }
+        add(KomiSegment(stringResource(R.string.settings_interval_custom)))
+    }
+
     KomiSettingsSectionHead(stringResource(R.string.settings_updates_section))
     KomiSettingsGroup {
         KomiSettingsRow(
@@ -136,35 +137,23 @@ internal fun UpdateSettingsGroup(
         if (state.updateMode != UpdateMode.OFF) {
             KomiSettingsRow(
                 title = stringResource(R.string.settings_check_interval),
-                subtitle = state.checkIntervalHours
-                    .takeIf { it !in UpdateScheduler.INTERVAL_OPTIONS }
-                    ?.let {
-                        stringResource(
-                            R.string.settings_check_interval_custom_current,
-                            it,
-                        )
-                    }
-                    ?: stringResource(R.string.settings_check_interval_desc),
+                subtitle = if (customSelected) {
+                    stringResource(R.string.settings_check_interval_custom_current, state.checkIntervalHours)
+                } else {
+                    null
+                },
                 trailing = {
                     KomiCompactSegmented(
-                        segments = UpdateScheduler.INTERVAL_OPTIONS.map {
-                            KomiSegment(stringResource(R.string.settings_interval_days, it / 24))
-                        },
-                        selectedIndex = UpdateScheduler.INTERVAL_OPTIONS
-                            .indexOf(state.checkIntervalHours),
+                        segments = intervalSegments,
+                        selectedIndex = if (customSelected) intervalSegments.lastIndex else presetIndex,
                         onSelect = { index ->
                             UpdateScheduler.INTERVAL_OPTIONS.getOrNull(index)
                                 ?.let(onIntervalChange)
                                 ?: onCustomInterval(state.checkIntervalHours)
                         },
                         onLongSelect = { index ->
-                            // Editing an existing custom value keeps
-                            // it; a long-press on a preset starts
-                            // from that preset's hours.
-                            val initial =
-                                state.checkIntervalHours.takeIf {
-                                    it !in UpdateScheduler.INTERVAL_OPTIONS
-                                } ?: UpdateScheduler.INTERVAL_OPTIONS[index]
+                            val initial = state.checkIntervalHours.takeIf { customSelected }
+                                ?: UpdateScheduler.INTERVAL_OPTIONS.getOrElse(index) { state.checkIntervalHours }
                             onCustomInterval(initial)
                         },
                     )
@@ -181,9 +170,74 @@ internal fun UpdateSettingsGroup(
     }
 }
 
-/** Label of one background-update mode in the segmented control. */
+@Composable
+internal fun ExploreSettingsGroup(
+    exploreMode: ExploreMode,
+    exploreCooldownDays: Int,
+    onExploreModeChange: (ExploreMode) -> Unit,
+    onExploreCooldownDaysChange: (Int) -> Unit,
+    onResetExploreSeen: () -> Unit,
+) {
+    KomiSettingsSectionHead(stringResource(R.string.explore_title))
+    KomiSettingsGroup {
+        KomiSettingsRow(
+            title = stringResource(R.string.settings_explore_mode),
+            subtitle = stringResource(R.string.settings_explore_mode_desc),
+            trailing = {
+                KomiCompactSegmented(
+                    segments = ExploreMode.entries.map { mode ->
+                        KomiSegment(stringResource(mode.labelRes()))
+                    },
+                    selectedIndex = ExploreMode.entries.indexOf(exploreMode),
+                    onSelect = { index ->
+                        ExploreMode.entries.getOrNull(index)?.let(onExploreModeChange)
+                    },
+                )
+            },
+            last = exploreMode == ExploreMode.OFF,
+        )
+        if (exploreMode != ExploreMode.OFF) {
+            KomiSettingsRow(
+                title = stringResource(R.string.explore_cooldown_label),
+                subtitle = stringResource(R.string.explore_cooldown_desc),
+                trailing = {
+                    KomiCompactSegmented(
+                        segments = ExploreCooldown.OPTIONS.map { days ->
+                            KomiSegment(stringResource(R.string.settings_interval_days, days))
+                        },
+                        selectedIndex = ExploreCooldown.OPTIONS.indexOf(exploreCooldownDays),
+                        onSelect = { index ->
+                            ExploreCooldown.OPTIONS.getOrNull(index)
+                                ?.let(onExploreCooldownDaysChange)
+                        },
+                    )
+                },
+            )
+            KomiSettingsRow(
+                title = stringResource(R.string.explore_reset_seen),
+                subtitle = stringResource(R.string.explore_reset_seen_desc),
+                trailing = {
+                    KomiButton(
+                        onClick = onResetExploreSeen,
+                        label = stringResource(R.string.action_clear),
+                        variant = KomiButtonVariant.Text,
+                        size = KomiButtonSize.Small,
+                    )
+                },
+                last = true,
+            )
+        }
+    }
+}
+
 private fun UpdateMode.labelRes(): Int = when (this) {
     UpdateMode.OFF -> R.string.settings_update_mode_off
     UpdateMode.NOTIFY -> R.string.settings_update_mode_notify
     UpdateMode.AUTO_ROOT -> R.string.settings_update_mode_auto
+}
+
+private fun ExploreMode.labelRes(): Int = when (this) {
+    ExploreMode.OFF -> R.string.settings_explore_mode_off
+    ExploreMode.REPLACE_REPO -> R.string.settings_explore_mode_replace
+    ExploreMode.ADD_TAB -> R.string.settings_explore_mode_add
 }

@@ -1,115 +1,342 @@
 package io.github.tophtab.lspstore.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import io.github.tophtab.lspstore.domain.model.ThemePalette
 
 /**
- * Material 3 "icon cyan" scheme.
- *
- * The brand colour is the launcher icon's background itself (#CDF2F0): it is
- * mapped to `primary`, paired with a dark teal `onPrimary` so buttons, chips
- * and selected indicators carry the exact icon cyan while text stays readable.
- *
- * Material's stock TonalSpot generator cannot express this: it reserves
- * `primary` for tone 40 (dark teal) and keeps `surface` nearly neutral. The
- * supporting roles here still come from Material Color Utilities tonal
- * palettes anchored to the icon hue (HCT 194.8), with low-chroma neutrals so
- * backgrounds and containers share the cyan cast (surface = tone 98).
- *
- * Regenerate supporting roles from tonal palettes; `primary` and `onPrimary`
- * are intentionally fixed to the icon colour and its readable on-colour.
+ * Refined Brand Teal ("深海青" — default):
+ * Crisp neutral cool-alabaster canvas (#F5F7F8), pure white elevated cards (#FFFFFF),
+ * deep high-contrast oceanic teal primary (#0B7278), soft airy cyan container (#D6F2F0)
+ * echoing the icon's background, and rose-coral tertiary (#C95074) echoing the icon's
+ * accent triangle.
  */
-
-private val IconCyanLight = lightColorScheme(
-    primary = Color(0xFFCDF2F0),
-    onPrimary = Color(0xFF00363A),
-    primaryContainer = Color(0xFFCDF2F0),
-    onPrimaryContainer = Color(0xFF00363A),
-    secondary = Color(0xFF006A68),
+val TealLightScheme = lightColorScheme(
+    primary = Color(0xFF0B7278),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD6F2F0),
+    onPrimaryContainer = Color(0xFF04393D),
+    secondary = Color(0xFF476266),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCDF2F0),
-    onSecondaryContainer = Color(0xFF00363A),
-    tertiary = Color(0xFF4A607B),
+    secondaryContainer = Color(0xFFDCEAEB),
+    onSecondaryContainer = Color(0xFF122D30),
+    tertiary = Color(0xFFC95074),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFD2E4FF),
-    onTertiaryContainer = Color(0xFF031D35),
-    error = Color(0xFFBA1A1A),
+    tertiaryContainer = Color(0xFFFFE4EC),
+    onTertiaryContainer = Color(0xFF6B1733),
+    error = Color(0xFFD93025),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF1FBFA),
-    onBackground = Color(0xFF141D1D),
-    surface = Color(0xFFF1FBFA),
-    onSurface = Color(0xFF141D1D),
-    surfaceVariant = Color(0xFFCCE8E6),
-    onSurfaceVariant = Color(0xFF324B4A),
-    outline = Color(0xFF627C7B),
-    outlineVariant = Color(0xFFB0CCCA),
-    inverseSurface = Color(0xFF293232),
-    inverseOnSurface = Color(0xFFE8F3F2),
-    inversePrimary = Color(0xFFCDF2F0),
+    background = Color(0xFFF5F7F8),
+    onBackground = Color(0xFF11181C),
+    surface = Color(0xFFF5F7F8),
+    onSurface = Color(0xFF11181C),
+    surfaceVariant = Color(0xFFE7EDEF),
+    onSurfaceVariant = Color(0xFF5B6B73),
+    outline = Color(0xFF8B9BA3),
+    outlineVariant = Color(0xFFE2E8EC),
+    inverseSurface = Color(0xFF222A2E),
+    inverseOnSurface = Color(0xFFF0F4F6),
+    inversePrimary = Color(0xFF58D5D0),
     scrim = Color(0xFF000000),
-    surfaceTint = Color(0xFFCDF2F0),
-    surfaceBright = Color(0xFFF1FBFA),
-    surfaceDim = Color(0xFFD2DCDB),
+    surfaceTint = Color(0xFF0B7278),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFE6ECEE),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEBF6F4),
-    surfaceContainer = Color(0xFFE6F0EF),
-    surfaceContainerHigh = Color(0xFFE0EAE9),
-    surfaceContainerHighest = Color(0xFFDAE5E3),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFEEF2F4),
+    surfaceContainerHigh = Color(0xFFE7EDEF),
+    surfaceContainerHighest = Color(0xFFDEE6E9),
 )
 
-private val IconCyanDark = darkColorScheme(
-    primary = Color(0xFFCDF2F0),
-    onPrimary = Color(0xFF00363A),
-    primaryContainer = Color(0xFF00504E),
-    onPrimaryContainer = Color(0xFFCDF2F0),
-    secondary = Color(0xFFA8EFED),
-    onSecondary = Color(0xFF00363A),
-    secondaryContainer = Color(0xFF00504E),
-    onSecondaryContainer = Color(0xFFCDF2F0),
-    tertiary = Color(0xFFB2C8E8),
-    onTertiary = Color(0xFF1B324B),
-    tertiaryContainer = Color(0xFF324863),
-    onTertiaryContainer = Color(0xFFD2E4FF),
+val TealDarkScheme = darkColorScheme(
+    primary = Color(0xFF58D5D0),
+    onPrimary = Color(0xFF003336),
+    primaryContainer = Color(0xFF10464A),
+    onPrimaryContainer = Color(0xFFC8F5F3),
+    secondary = Color(0xFFAECBD0),
+    onSecondary = Color(0xFF193438),
+    secondaryContainer = Color(0xFF273F43),
+    onSecondaryContainer = Color(0xFFDCEAEB),
+    tertiary = Color(0xFFFF9AB8),
+    onTertiary = Color(0xFF541028),
+    tertiaryContainer = Color(0xFF4D1E31),
+    onTertiaryContainer = Color(0xFFFFD8E4),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0C1515),
-    onBackground = Color(0xFFDAE5E3),
-    surface = Color(0xFF0C1515),
-    onSurface = Color(0xFFDAE5E3),
-    surfaceVariant = Color(0xFF324B4A),
-    onSurfaceVariant = Color(0xFFB0CCCA),
-    outline = Color(0xFF7B9694),
-    outlineVariant = Color(0xFF324B4A),
-    inverseSurface = Color(0xFFDAE5E3),
-    inverseOnSurface = Color(0xFF293232),
-    inversePrimary = Color(0xFF006A68),
+    background = Color(0xFF0E1215),
+    onBackground = Color(0xFFEBF0F3),
+    surface = Color(0xFF0E1215),
+    onSurface = Color(0xFFEBF0F3),
+    surfaceVariant = Color(0xFF222B31),
+    onSurfaceVariant = Color(0xFF94A3AC),
+    outline = Color(0xFF62737D),
+    outlineVariant = Color(0xFF232D33),
+    inverseSurface = Color(0xFFEBF0F3),
+    inverseOnSurface = Color(0xFF1B2226),
+    inversePrimary = Color(0xFF0B7278),
     scrim = Color(0xFF000000),
-    surfaceTint = Color(0xFFCDF2F0),
-    surfaceBright = Color(0xFF313B3A),
-    surfaceDim = Color(0xFF0C1515),
-    surfaceContainerLowest = Color(0xFF07100F),
-    surfaceContainerLow = Color(0xFF141D1D),
-    surfaceContainer = Color(0xFF182121),
-    surfaceContainerHigh = Color(0xFF222C2B),
-    surfaceContainerHighest = Color(0xFF2D3736),
+    surfaceTint = Color(0xFF58D5D0),
+    surfaceBright = Color(0xFF2D373E),
+    surfaceDim = Color(0xFF0A0D10),
+    surfaceContainerLowest = Color(0xFF0A0E10),
+    surfaceContainerLow = Color(0xFF161C20),
+    surfaceContainer = Color(0xFF1B2227),
+    surfaceContainerHigh = Color(0xFF222B31),
+    surfaceContainerHighest = Color(0xFF2B353C),
 )
 
-/** AMOLED black keeps the generated tonal roles and only darkens surfaces. */
-val CyanAmoledScheme = IconCyanDark.copy(
+val TealAmoledScheme = TealDarkScheme.copy(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
     surfaceDim = Color(0xFF000000),
     surfaceContainerLowest = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF081210),
-    surfaceContainer = Color(0xFF0E1817),
-    surfaceContainerHigh = Color(0xFF182221),
-    surfaceContainerHighest = Color(0xFF222C2B),
+    surfaceContainerLow = Color(0xFF111518),
+    surfaceContainer = Color(0xFF161B1F),
+    surfaceContainerHigh = Color(0xFF1C2227),
+    surfaceContainerHighest = Color(0xFF252D33),
+    outlineVariant = Color(0xFF1D252A),
 )
 
-val CyanLightScheme = IconCyanLight
-val CyanDarkScheme = IconCyanDark
+/**
+ * Modern Cobalt ("现代钴蓝"):
+ * Clean porcelain slate canvas, pure white cards, vivid cobalt blue primary and
+ * indigo-violet tertiary accents.
+ */
+val CobaltLightScheme = lightColorScheme(
+    primary = Color(0xFF2563EB),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFDCE8FF),
+    onPrimaryContainer = Color(0xFF0F2D75),
+    secondary = Color(0xFF525F7A),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE1E8F5),
+    onSecondaryContainer = Color(0xFF1A253D),
+    tertiary = Color(0xFF7C3AED),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFEDE9FE),
+    onTertiaryContainer = Color(0xFF4C1D95),
+    error = Color(0xFFDC2626),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D),
+    background = Color(0xFFF5F7FB),
+    onBackground = Color(0xFF111622),
+    surface = Color(0xFFF5F7FB),
+    onSurface = Color(0xFF111622),
+    surfaceVariant = Color(0xFFE6EBF4),
+    onSurfaceVariant = Color(0xFF5A6478),
+    outline = Color(0xFF8C96AA),
+    outlineVariant = Color(0xFFE2E7F0),
+    inverseSurface = Color(0xFF212735),
+    inverseOnSurface = Color(0xFFF0F3FA),
+    inversePrimary = Color(0xFF78A6FF),
+    scrim = Color(0xFF000000),
+    surfaceTint = Color(0xFF2563EB),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFE4E9F2),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFEEF1F7),
+    surfaceContainerHigh = Color(0xFFE6EBF4),
+    surfaceContainerHighest = Color(0xFFDCE3EF),
+)
+
+val CobaltDarkScheme = darkColorScheme(
+    primary = Color(0xFF78A6FF),
+    onPrimary = Color(0xFF062052),
+    primaryContainer = Color(0xFF1B356B),
+    onPrimaryContainer = Color(0xFFDCE8FF),
+    secondary = Color(0xFFB4C1DA),
+    onSecondary = Color(0xFF222E46),
+    secondaryContainer = Color(0xFF2A354B),
+    onSecondaryContainer = Color(0xFFE1E8F5),
+    tertiary = Color(0xFFC4B5FD),
+    onTertiary = Color(0xFF2E1065),
+    tertiaryContainer = Color(0xFF3B276B),
+    onTertiaryContainer = Color(0xFFEDE9FE),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF0E1117),
+    onBackground = Color(0xFFEAEFF7),
+    surface = Color(0xFF0E1117),
+    onSurface = Color(0xFFEAEFF7),
+    surfaceVariant = Color(0xFF222A38),
+    onSurfaceVariant = Color(0xFF94A0B8),
+    outline = Color(0xFF606C84),
+    outlineVariant = Color(0xFF242C3B),
+    inverseSurface = Color(0xFFEAEFF7),
+    inverseOnSurface = Color(0xFF1B202B),
+    inversePrimary = Color(0xFF2563EB),
+    scrim = Color(0xFF000000),
+    surfaceTint = Color(0xFF78A6FF),
+    surfaceBright = Color(0xFF2C3546),
+    surfaceDim = Color(0xFF0A0D12),
+    surfaceContainerLowest = Color(0xFF0A0C11),
+    surfaceContainerLow = Color(0xFF161B24),
+    surfaceContainer = Color(0xFF1C222D),
+    surfaceContainerHigh = Color(0xFF222A38),
+    surfaceContainerHighest = Color(0xFF2A3445),
+)
+
+val CobaltAmoledScheme = CobaltDarkScheme.copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceDim = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF10141C),
+    surfaceContainer = Color(0xFF151A24),
+    surfaceContainerHigh = Color(0xFF1B2230),
+    surfaceContainerHighest = Color(0xFF232C3D),
+    outlineVariant = Color(0xFF1D2432),
+)
+
+/**
+ * Monochrome Editorial ("极简黑白"):
+ * Neutral paper/obsidian grays paired with high-contrast ink actions and restrained
+ * emerald-teal semantic accents, matching the Geist type system.
+ */
+val MonochromeLightScheme = lightColorScheme(
+    primary = Color(0xFF17181C),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE8E9ED),
+    onPrimaryContainer = Color(0xFF17181C),
+    secondary = Color(0xFF565963),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFECEEF1),
+    onSecondaryContainer = Color(0xFF1D1F24),
+    tertiary = Color(0xFF0D9488),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFCCFBF1),
+    onTertiaryContainer = Color(0xFF115E59),
+    error = Color(0xFFDC2626),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D),
+    background = Color(0xFFF6F6F7),
+    onBackground = Color(0xFF141518),
+    surface = Color(0xFFF6F6F7),
+    onSurface = Color(0xFF141518),
+    surfaceVariant = Color(0xFFE8E9EC),
+    onSurfaceVariant = Color(0xFF666972),
+    outline = Color(0xFF91949E),
+    outlineVariant = Color(0xFFE4E5E9),
+    inverseSurface = Color(0xFF202126),
+    inverseOnSurface = Color(0xFFF3F4F6),
+    inversePrimary = Color(0xFFE5E7EB),
+    scrim = Color(0xFF000000),
+    surfaceTint = Color(0xFF17181C),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFE5E6EA),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFEFEFF1),
+    surfaceContainerHigh = Color(0xFFE8E9EC),
+    surfaceContainerHighest = Color(0xFFDFE0E5),
+)
+
+val MonochromeDarkScheme = darkColorScheme(
+    primary = Color(0xFFF3F4F6),
+    onPrimary = Color(0xFF111215),
+    primaryContainer = Color(0xFF292B31),
+    onPrimaryContainer = Color(0xFFF3F4F6),
+    secondary = Color(0xFFB4B7C0),
+    onSecondary = Color(0xFF222429),
+    secondaryContainer = Color(0xFF2B2D33),
+    onSecondaryContainer = Color(0xFFE6E7EB),
+    tertiary = Color(0xFF2DD4BF),
+    onTertiary = Color(0xFF042F2E),
+    tertiaryContainer = Color(0xFF123C38),
+    onTertiaryContainer = Color(0xFF99F6E4),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF0C0C0E),
+    onBackground = Color(0xFFF2F3F5),
+    surface = Color(0xFF0C0C0E),
+    onSurface = Color(0xFFF2F3F5),
+    surfaceVariant = Color(0xFF24262B),
+    onSurfaceVariant = Color(0xFF9A9DA6),
+    outline = Color(0xFF666972),
+    outlineVariant = Color(0xFF26282E),
+    inverseSurface = Color(0xFFF2F3F5),
+    inverseOnSurface = Color(0xFF1A1B1F),
+    inversePrimary = Color(0xFF17181C),
+    scrim = Color(0xFF000000),
+    surfaceTint = Color(0xFFF3F4F6),
+    surfaceBright = Color(0xFF303238),
+    surfaceDim = Color(0xFF08080A),
+    surfaceContainerLowest = Color(0xFF08080A),
+    surfaceContainerLow = Color(0xFF151619),
+    surfaceContainer = Color(0xFF1B1C20),
+    surfaceContainerHigh = Color(0xFF24262B),
+    surfaceContainerHighest = Color(0xFF2E3037),
+)
+
+val MonochromeAmoledScheme = MonochromeDarkScheme.copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceDim = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF111214),
+    surfaceContainer = Color(0xFF16171A),
+    surfaceContainerHigh = Color(0xFF1E2024),
+    surfaceContainerHighest = Color(0xFF27292F),
+    outlineVariant = Color(0xFF202227),
+)
+
+fun paletteColorScheme(
+    palette: ThemePalette,
+    dark: Boolean,
+    amoled: Boolean = false,
+): ColorScheme = when (palette) {
+    ThemePalette.TEAL -> when {
+        !dark -> TealLightScheme
+        amoled -> TealAmoledScheme
+        else -> TealDarkScheme
+    }
+
+    ThemePalette.COBALT -> when {
+        !dark -> CobaltLightScheme
+        amoled -> CobaltAmoledScheme
+        else -> CobaltDarkScheme
+    }
+
+    ThemePalette.MONOCHROME -> when {
+        !dark -> MonochromeLightScheme
+        amoled -> MonochromeAmoledScheme
+        else -> MonochromeDarkScheme
+    }
+
+    ThemePalette.STARRY -> StarryScheme
+}
+
+fun paletteSwatchBrush(palette: ThemePalette, dark: Boolean): Brush = when (palette) {
+    ThemePalette.TEAL -> {
+        val c = if (dark) Color(0xFF58D5D0) else Color(0xFF0B7278)
+        Brush.linearGradient(listOf(c, c))
+    }
+
+    ThemePalette.COBALT -> {
+        val c = if (dark) Color(0xFF78A6FF) else Color(0xFF2563EB)
+        Brush.linearGradient(listOf(c, c))
+    }
+
+    ThemePalette.MONOCHROME -> {
+        val c = if (dark) Color(0xFFE5E7EB) else Color(0xFF17181C)
+        Brush.linearGradient(listOf(c, c))
+    }
+
+    ThemePalette.STARRY -> Brush.linearGradient(
+        listOf(Color(0xFF7C4DFF), Color(0xFF266EFF), Color(0xFFFF5CAA)),
+    )
+}

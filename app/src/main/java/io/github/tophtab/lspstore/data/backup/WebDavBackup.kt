@@ -6,6 +6,7 @@ import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import java.security.MessageDigest
@@ -112,6 +113,7 @@ data class SettingsBackup(
     val onboardingComplete: Boolean = false,
     val rootInstall: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePalette: ThemePalette = ThemePalette.TEAL,
     val amoled: Boolean = true,
     val dynamicColor: Boolean = false,
     val preferredMirror: String = "",

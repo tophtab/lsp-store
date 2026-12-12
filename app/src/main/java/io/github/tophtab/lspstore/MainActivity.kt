@@ -15,6 +15,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -31,7 +37,10 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemColors
 import androidx.compose.material3.Text
@@ -75,8 +84,10 @@ import io.github.tophtab.lspstore.data.update.UpdateNotifier
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ModuleIgnoreGestureHost
+import io.github.tophtab.lspstore.ui.design.KomiNavIcon
 import io.github.tophtab.lspstore.ui.design.KomiNavItem
 import io.github.tophtab.lspstore.ui.design.KomiNavigationRail
 import io.github.tophtab.lspstore.ui.navigation.NavPlacement
@@ -183,12 +194,15 @@ class MainActivity : ComponentActivity() {
 private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
     val mode by container.settingsRepository.themeMode
         .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+    val palette by container.settingsRepository.themePalette
+        .collectAsStateWithLifecycle(initialValue = ThemePalette.TEAL)
     val amoled by container.settingsRepository.amoled
         .collectAsStateWithLifecycle(initialValue = true)
     val dynamicColor by container.settingsRepository.dynamicColor
         .collectAsStateWithLifecycle(initialValue = false)
-    val starry by container.starryUi.enabled.collectAsStateWithLifecycle(initialValue = false)
-    // The starry theme is dark on its own: while it is on, the app is dark.
+    val dynamicActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val starry = !dynamicActive && palette == ThemePalette.STARRY
+    // The starry palette is dark on its own: while active, the app is dark.
     val darkTheme = starry || when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -202,10 +216,10 @@ private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
         controller.isAppearanceLightNavigationBars = !darkTheme
     }
     LspStoreTheme(
+        palette = palette,
         darkTheme = darkTheme,
         dynamicColor = dynamicColor,
         amoled = amoled,
-        starry = starry,
     ) {
         if (starry) {
             Box(Modifier.fillMaxSize()) {
@@ -219,10 +233,30 @@ private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
 }
 
 private val navItemByRoute = mapOf(
-    Routes.INSTALLED to KomiNavItem(Routes.INSTALLED, R.string.nav_installed, Icons.Filled.Apps),
-    Routes.HOME to KomiNavItem(Routes.HOME, R.string.nav_repository, Icons.Filled.Storefront),
-    Routes.EXPLORE to KomiNavItem(Routes.EXPLORE, R.string.explore_title, Icons.Filled.Explore),
-    Routes.SETTINGS to KomiNavItem(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings),
+    Routes.INSTALLED to KomiNavItem(
+        route = Routes.INSTALLED,
+        labelRes = R.string.nav_installed,
+        selectedIcon = Icons.Filled.Apps,
+        unselectedIcon = Icons.Outlined.Apps,
+    ),
+    Routes.HOME to KomiNavItem(
+        route = Routes.HOME,
+        labelRes = R.string.nav_repository,
+        selectedIcon = Icons.Filled.Storefront,
+        unselectedIcon = Icons.Outlined.Storefront,
+    ),
+    Routes.EXPLORE to KomiNavItem(
+        route = Routes.EXPLORE,
+        labelRes = R.string.explore_title,
+        selectedIcon = Icons.Filled.Explore,
+        unselectedIcon = Icons.Outlined.Explore,
+    ),
+    Routes.SETTINGS to KomiNavItem(
+        route = Routes.SETTINGS,
+        labelRes = R.string.nav_settings,
+        selectedIcon = Icons.Filled.Settings,
+        unselectedIcon = Icons.Outlined.Settings,
+    ),
 )
 
 private fun topLevelNavItems(exploreMode: ExploreMode): List<KomiNavItem> =
@@ -316,12 +350,17 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
         if (installedRequests > 0) onNavigate(Routes.INSTALLED)
     }
 
-    // Keep the palette the hand-rolled bar used. In dark mode primary differs
-    // from the stock secondaryContainer indicator color.
+    val updateCount by container.availableUpdateCount.collectAsStateWithLifecycle()
+    val badgeCounts = remember(updateCount) {
+        if (updateCount > 0) mapOf(Routes.INSTALLED to updateCount) else emptyMap()
+    }
+
+    // Material 3 tonal indicator pill keeps bottom navigation soft and balanced
+    // while primary buttons and FABs hold visual emphasis.
     val navigationItemColors = NavigationItemColors(
-        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.onSurface,
-        selectedIndicatorColor = MaterialTheme.colorScheme.primary,
+        selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
         disabledIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -337,10 +376,12 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
                 items = navItems,
                 selectedRoute = selectedRootRoute,
                 onSelect = { onNavigate(it) },
+                badgeCounts = badgeCounts,
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             AppNavHost(
                 navController = navController,
+                rootRoutes = rootRoutes,
                 reselectRoute = reselectRoute,
                 reselectTick = reselectTick,
                 modifier = Modifier
@@ -360,6 +401,7 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
         }
         AppNavHost(
             navController = navController,
+            rootRoutes = rootRoutes,
             reselectRoute = reselectRoute,
             reselectTick = reselectTick,
             modifier = Modifier.fillMaxSize(),
@@ -370,10 +412,17 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
                     navigationSuiteType = navigationSuiteType,
                     navigationItems = {
                         navItems.forEach { item ->
+                            val selected = item.route == route
                             NavigationSuiteItem(
-                                selected = item.route == route,
+                                selected = selected,
                                 onClick = { onNavigate(item.route) },
-                                icon = { Icon(imageVector = item.icon, contentDescription = null) },
+                                icon = {
+                                    KomiNavIcon(
+                                        item = item,
+                                        selected = selected,
+                                        badgeCount = badgeCounts[item.route] ?: 0,
+                                    )
+                                },
                                 label = { Text(text = stringResource(item.labelRes), maxLines = 1) },
                                 colors = navigationItemColors,
                             )
@@ -396,23 +445,49 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
 @Composable
 private fun AppNavHost(
     navController: NavHostController,
+    rootRoutes: Set<String>,
     reselectRoute: String?,
     reselectTick: Int,
     modifier: Modifier = Modifier,
     rootPage: @Composable (String, @Composable () -> Unit) -> Unit = { _, content -> content() },
 ) {
+    val navSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
+    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 220, easing = FastOutSlowInEasing)
+
     NavHost(
         navController = navController,
         startDestination = Routes.INSTALLED,
         modifier = modifier,
-        // Page switches are instant on purpose. The stock NavHost defaults
-        // (700 ms cross-fade plus an animated content-size change with TopStart
-        // alignment) made every switch to or from a screen without the bottom
-        // bar look like the new page growing out of the top-left corner.
-        enterTransition = { EnterTransition.None },
-        exitTransition = { ExitTransition.None },
-        popEnterTransition = { EnterTransition.None },
-        popExitTransition = { ExitTransition.None },
+        // Root tab switches stay instant (zero bottom-bar jump), while pushing
+        // or popping secondary screens uses a crisp subtle slide + fade.
+        enterTransition = {
+            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
+                EnterTransition.None
+            } else {
+                fadeIn(navSpec) + slideInHorizontally(slideSpec) { it / 12 }
+            }
+        },
+        exitTransition = {
+            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(150))
+            }
+        },
+        popEnterTransition = {
+            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
+                EnterTransition.None
+            } else {
+                fadeIn(navSpec)
+            }
+        },
+        popExitTransition = {
+            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(160)) + slideOutHorizontally(slideSpec) { it / 12 }
+            }
+        },
         sizeTransform = null,
     ) {
         composable(Routes.HOME) {
