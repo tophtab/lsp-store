@@ -88,14 +88,14 @@
     <string name="detail_no_apk">कोई एपीके संपत्ति नहीं</string>
     <string name="detail_readme_details">विवरण</string>
     <string name="detail_no_readme">कोई रीडमी नहीं</string>
-    <string name="detail_share_module">शेयर मॉड्यूल</string>
+
     <string name="detail_skip_version">इस संस्करण को अनदेखा करें</string>
     <string name="detail_ignore_module">मॉड्यूल अनदेखा करें</string>
     <string name="detail_unignore_module">मॉड्यूल को अनदेखा करना बंद करें</string>
     <string name="detail_module_ignored">मॉड्यूल अनदेखा किया गया</string>
     <string name="detail_module_unignored">मॉड्यूल पुनर्स्थापित किया गया</string>
     <string name="detail_open_app">ऐप खोलें</string>
-    <string name="detail_app_info">अनुप्रयोग की जानकारी</string>
+
     <string name="detail_uninstall">अनइंस्टॉल करें</string>
     <string name="detail_open_source">ओपन सोर्स</string>
     <string name="detail_install_finished">स्थापना समाप्त</string>

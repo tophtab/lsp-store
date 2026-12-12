@@ -85,14 +85,14 @@
     <string name="detail_no_apk">APK 자산 없음</string>
     <string name="detail_readme_details">세부</string>
     <string name="detail_no_readme">읽어보기 없음</string>
-    <string name="detail_share_module">모듈 공유</string>
+
     <string name="detail_skip_version">이 버전 무시</string>
     <string name="detail_ignore_module">모듈 무시</string>
     <string name="detail_unignore_module">모듈 무시 해제</string>
     <string name="detail_module_ignored">모듈을 무시했습니다</string>
     <string name="detail_module_unignored">모듈을 복원했습니다</string>
     <string name="detail_open_app">앱 열기</string>
-    <string name="detail_app_info">앱 정보</string>
+
     <string name="detail_uninstall">제거</string>
     <string name="detail_open_source">오픈 소스</string>
     <string name="detail_install_finished">설치 완료</string>
