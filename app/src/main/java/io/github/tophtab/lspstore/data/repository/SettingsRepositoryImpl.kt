@@ -18,6 +18,8 @@ import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
+import io.github.tophtab.lspstore.domain.model.ExploreCooldown
+import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
@@ -56,6 +58,12 @@ interface SettingsRepository {
     /** Remove the launcher entry; off until the user turns it on. */
     val hideLauncherIcon: Flow<Boolean>
 
+    /** Where the Explore browse tab appears: off, replacing Repository, or added beside it. */
+    val exploreMode: Flow<ExploreMode>
+
+    /** Days a viewed module stays out of the Explore feed. */
+    val exploreCooldownDays: Flow<Int>
+
     /**
      * Document tree URI of the folder APKs are exported to. Blank keeps the
      * default `Download/LSP_Store`.
@@ -93,6 +101,8 @@ interface SettingsRepository {
     suspend fun setCheckIntervalHours(hours: Int)
     suspend fun setWifiOnly(enabled: Boolean)
     suspend fun setHideLauncherIcon(hidden: Boolean)
+    suspend fun setExploreMode(mode: ExploreMode)
+    suspend fun setExploreCooldownDays(days: Int)
     suspend fun setDownloadLocation(treeUri: String)
     suspend fun setNotifiedUpdateSignature(signature: String)
 
@@ -154,6 +164,9 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val AUTO_UPDATE_ROOT = booleanPreferencesKey("auto_update_root")
         val HIDE_LAUNCHER_ICON = booleanPreferencesKey("hide_launcher_icon")
+        val EXPLORE_ENABLED = booleanPreferencesKey("explore_enabled")
+        val EXPLORE_MODE = stringPreferencesKey("explore_mode")
+        val EXPLORE_COOLDOWN_DAYS = intPreferencesKey("explore_cooldown_days")
         val DOWNLOAD_LOCATION = stringPreferencesKey("download_location")
         val NOTIFIED_UPDATE_SIGNATURE = stringPreferencesKey("notified_update_signature")
 
@@ -211,6 +224,12 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
 
     override val hideLauncherIcon: Flow<Boolean> = context.settingsDataStore.data
         .map { it[Keys.HIDE_LAUNCHER_ICON] ?: false }
+
+    override val exploreMode: Flow<ExploreMode> = context.settingsDataStore.data
+        .map(::readExploreMode)
+
+    override val exploreCooldownDays: Flow<Int> = context.settingsDataStore.data
+        .map { ExploreCooldown.normalize(it[Keys.EXPLORE_COOLDOWN_DAYS] ?: ExploreCooldown.DEFAULT_DAYS) }
 
     override val downloadLocation: Flow<String> = context.settingsDataStore.data
         .map { it[Keys.DOWNLOAD_LOCATION].orEmpty() }
@@ -314,6 +333,19 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         context.settingsDataStore.edit { it[Keys.HIDE_LAUNCHER_ICON] = hidden }
     }
 
+    override suspend fun setExploreMode(mode: ExploreMode) {
+        context.settingsDataStore.edit {
+            it[Keys.EXPLORE_MODE] = mode.name
+            it.remove(Keys.EXPLORE_ENABLED)
+        }
+    }
+
+    override suspend fun setExploreCooldownDays(days: Int) {
+        context.settingsDataStore.edit {
+            it[Keys.EXPLORE_COOLDOWN_DAYS] = ExploreCooldown.normalize(days)
+        }
+    }
+
     override suspend fun setDownloadLocation(treeUri: String) {
         context.settingsDataStore.edit { it[Keys.DOWNLOAD_LOCATION] = treeUri }
     }
@@ -399,6 +431,14 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         autoUpdateRoot = prefs[Keys.AUTO_UPDATE_ROOT] ?: false,
     )
 
+    private fun readExploreMode(prefs: Preferences): ExploreMode {
+        val raw = prefs[Keys.EXPLORE_MODE]
+        if (raw != null) {
+            return ExploreMode.entries.firstOrNull { it.name == raw } ?: ExploreMode.OFF
+        }
+        return if (prefs[Keys.EXPLORE_ENABLED] == true) ExploreMode.ADD_TAB else ExploreMode.OFF
+    }
+
     private fun webDavInterval(prefs: Preferences): Int =
         (prefs[Keys.WEBDAV_INTERVAL_HOURS] ?: WebDavSettings.DEFAULT_INTERVAL_HOURS)
             .coerceIn(WebDavSettings.MIN_INTERVAL_HOURS, WebDavSettings.MAX_INTERVAL_HOURS)
@@ -455,6 +495,10 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             wifiOnly = prefs[Keys.WIFI_ONLY] ?: false,
             autoUpdateRoot = updateMode.autoUpdateRoot,
             hideLauncherIcon = prefs[Keys.HIDE_LAUNCHER_ICON] ?: false,
+            exploreMode = readExploreMode(prefs),
+            exploreCooldownDays = ExploreCooldown.normalize(
+                prefs[Keys.EXPLORE_COOLDOWN_DAYS] ?: ExploreCooldown.DEFAULT_DAYS,
+            ),
         )
     }
 
@@ -488,5 +532,8 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         prefs[Keys.WIFI_ONLY] = backup.wifiOnly
         prefs[Keys.AUTO_UPDATE_ROOT] = updateMode.autoUpdateRoot
         prefs[Keys.HIDE_LAUNCHER_ICON] = backup.hideLauncherIcon
+        prefs[Keys.EXPLORE_MODE] = backup.exploreMode.name
+        prefs.remove(Keys.EXPLORE_ENABLED)
+        prefs[Keys.EXPLORE_COOLDOWN_DAYS] = ExploreCooldown.normalize(backup.exploreCooldownDays)
     }
 }

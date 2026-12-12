@@ -445,4 +445,21 @@
     <string name="settings_webdav_error_too_large">서버 백업이 너무 큽니다</string>
     <string name="settings_webdav_error_server">서버가 WebDAV를 지원하지 않습니다</string>
     <string name="settings_webdav_error_unknown">동기화에 실패했습니다</string>
+    <!-- Explore -->
+    <string name="label_favourite">즐겨찾기</string>
+    <string name="settings_explore_mode">탐색 모드</string>
+    <string name="settings_explore_mode_off">끄기</string>
+    <string name="settings_explore_mode_replace">대체</string>
+    <string name="settings_explore_mode_add">추가</string>
+    <string name="settings_explore_mode_desc">저장소 탭을 대체하거나 탐색 탭을 추가해 최근 본 모듈을 숨기고 탐색 위치를 기억합니다.</string>
+    <string name="explore_title">탐색</string>
+    <string name="explore_cooldown_label">본 모듈 숨김 기간</string>
+    <string name="explore_cooldown_desc">상세 페이지를 연 모듈은 이 기간 동안 탐색에 표시되지 않으며 저장소 목록에는 영향을 주지 않습니다.</string>
+    <string name="explore_reset_seen">탐색 기록 초기화</string>
+    <string name="explore_reset_seen_desc">이전에 본 모든 모듈을 다시 탐색에 표시합니다.</string>
+    <string name="explore_reset_done">탐색 기록을 초기화했습니다</string>
+    <string name="explore_label_seen">확인됨</string>
+    <plurals name="explore_empty">
+        <item quantity="other">확인하지 않은 모듈을 모두 탐색했습니다 (숨김 기간 %1$d일)</item>
+    </plurals>
 </resources>

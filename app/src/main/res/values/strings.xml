@@ -508,4 +508,22 @@
         <item quantity="one">At most %1$d keyword</item>
         <item quantity="other">At most %1$d keywords</item>
     </plurals>
+    <!-- Explore -->
+    <string name="label_favourite">Favourited</string>
+    <string name="settings_explore_mode">Explore mode</string>
+    <string name="settings_explore_mode_off">Off</string>
+    <string name="settings_explore_mode_replace">Replace</string>
+    <string name="settings_explore_mode_add">Add</string>
+    <string name="settings_explore_mode_desc">Replace Repository or add an Explore tab that hides recently viewed modules and remembers your place.</string>
+    <string name="explore_title">Explore</string>
+    <string name="explore_cooldown_label">Hide seen modules for</string>
+    <string name="explore_cooldown_desc">Opened modules stay out of Explore for this long without affecting the repository list.</string>
+    <string name="explore_reset_seen">Reset seen history</string>
+    <string name="explore_reset_seen_desc">Make all previously viewed modules appear in Explore again.</string>
+    <string name="explore_reset_done">Explore history cleared</string>
+    <string name="explore_label_seen">Seen</string>
+    <plurals name="explore_empty">
+        <item quantity="one">All unseen modules explored (%1$d day cooldown)</item>
+        <item quantity="other">All unseen modules explored (%1$d days cooldown)</item>
+    </plurals>
 </resources>

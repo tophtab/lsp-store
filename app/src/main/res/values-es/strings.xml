@@ -483,4 +483,23 @@
     <string name="settings_webdav_error_too_large">La copia del servidor es demasiado grande</string>
     <string name="settings_webdav_error_server">El servidor no admite WebDAV</string>
     <string name="settings_webdav_error_unknown">La sincronización falló</string>
+    <!-- Explore -->
+    <string name="label_favourite">Favorito</string>
+    <string name="settings_explore_mode">Modo Explorar</string>
+    <string name="settings_explore_mode_off">Desactivado</string>
+    <string name="settings_explore_mode_replace">Reemplazar</string>
+    <string name="settings_explore_mode_add">Añadir</string>
+    <string name="settings_explore_mode_desc">Reemplaza Repositorio o añade una pestaña Explorar que oculta los módulos vistos recientemente y recuerda tu posición.</string>
+    <string name="explore_title">Explorar</string>
+    <string name="explore_cooldown_label">Ocultar módulos vistos durante</string>
+    <string name="explore_cooldown_desc">Los módulos abiertos se mantienen fuera de Explorar durante este tiempo sin afectar a la lista del repositorio.</string>
+    <string name="explore_reset_seen">Restablecer historial</string>
+    <string name="explore_reset_seen_desc">Volver a mostrar en Explorar todos los módulos vistos anteriormente.</string>
+    <string name="explore_reset_done">Historial de Explorar borrado</string>
+    <string name="explore_label_seen">Visto</string>
+    <plurals name="explore_empty">
+        <item quantity="one">Todos los módulos no vistos explorados (espera de %1$d día)</item>
+        <item quantity="many">Todos los módulos no vistos explorados (espera de %1$d días)</item>
+        <item quantity="other">Todos los módulos no vistos explorados (espera de %1$d días)</item>
+    </plurals>
 </resources>

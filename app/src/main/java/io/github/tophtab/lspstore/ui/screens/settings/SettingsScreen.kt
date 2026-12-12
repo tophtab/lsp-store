@@ -188,7 +188,17 @@ fun SettingsScreen(
                     onOpenWebDav = onOpenWebDav,
                 )
                 AiSettingsGroup(onOpenAiSettings)
-                AdvancedSettingsGroup(onOpenMirrors, onOpenAbout)
+                ExploreSettingsGroup(
+                    exploreMode = state.exploreMode,
+                    exploreCooldownDays = state.exploreCooldownDays,
+                    onExploreModeChange = viewModel::setExploreMode,
+                    onExploreCooldownDaysChange = viewModel::setExploreCooldownDays,
+                    onResetExploreSeen = viewModel::resetExploreSeen,
+                )
+                AdvancedSettingsGroup(
+                    onOpenMirrors = onOpenMirrors,
+                    onOpenAbout = onOpenAbout,
+                )
             }
         }
     }

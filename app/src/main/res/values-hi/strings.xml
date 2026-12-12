@@ -464,4 +464,22 @@
     <string name="settings_webdav_error_too_large">सर्वर का बैकअप बहुत बड़ा है</string>
     <string name="settings_webdav_error_server">सर्वर WebDAV का समर्थन नहीं करता</string>
     <string name="settings_webdav_error_unknown">सिंक विफल रहा</string>
+    <!-- Explore -->
+    <string name="label_favourite">पसंदीदा</string>
+    <string name="settings_explore_mode">एक्सप्लोर मोड</string>
+    <string name="settings_explore_mode_off">बंद</string>
+    <string name="settings_explore_mode_replace">बदलें</string>
+    <string name="settings_explore_mode_add">जोड़ें</string>
+    <string name="settings_explore_mode_desc">रिपॉज़िटरी बदलें या एक एक्सप्लोर टैब जोड़ें जो हाल में देखे गए मॉड्यूल छिपाता है और आपकी स्थिति याद रखता है।</string>
+    <string name="explore_title">एक्सप्लोर</string>
+    <string name="explore_cooldown_label">देखे गए मॉड्यूल छिपाने की अवधि</string>
+    <string name="explore_cooldown_desc">खोले गए मॉड्यूल इतने समय तक एक्सप्लोर में नहीं दिखेंगे, रिपॉज़िटरी सूची पर कोई असर नहीं पड़ेगा।</string>
+    <string name="explore_reset_seen">देखे गए का इतिहास रीसेट करें</string>
+    <string name="explore_reset_seen_desc">पहले देखे गए सभी मॉड्यूल को फिर से एक्सप्लोर में दिखाएँ।</string>
+    <string name="explore_reset_done">एक्सप्लोर इतिहास साफ़ हो गया</string>
+    <string name="explore_label_seen">देखा गया</string>
+    <plurals name="explore_empty">
+        <item quantity="one">सभी अनदेखे मॉड्यूल एक्सप्लोर हो चुके हैं (%1$d दिन की अवधि)</item>
+        <item quantity="other">सभी अनदेखे मॉड्यूल एक्सप्लोर हो चुके हैं (%1$d दिनों की अवधि)</item>
+    </plurals>
 </resources>
