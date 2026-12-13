@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +53,7 @@ internal fun UpdateRow(
     onChooseVariant: () -> Unit,
     onSkipVersion: () -> Unit,
     onToggleIgnoreUpdate: () -> Unit,
+    onUnlink: (() -> Unit)?,
     preReleasesEnabled: Boolean,
     canTrackPreReleases: Boolean,
     onTogglePreReleases: () -> Unit,
@@ -141,6 +143,7 @@ internal fun UpdateRow(
             onChooseVariant = onChooseVariant,
             onSkipVersion = onSkipVersion,
             onToggleIgnoreUpdate = onToggleIgnoreUpdate,
+            onUnlink = onUnlink,
             preReleasesEnabled = if (canTrackPreReleases) preReleasesEnabled else null,
             onTogglePreReleases = onTogglePreReleases,
             onUninstall = onUninstall,
@@ -156,6 +159,8 @@ internal fun InstalledRow(
     onClick: (() -> Unit)?,
     onChooseVariant: (() -> Unit)?,
     onToggleIgnoreUpdate: (() -> Unit)?,
+    onUnlink: (() -> Unit)?,
+    onLink: (() -> Unit)?,
     preReleasesEnabled: Boolean,
     canTrackPreReleases: Boolean,
     onTogglePreReleases: (() -> Unit)?,
@@ -200,6 +205,21 @@ internal fun InstalledRow(
                 )
             }
 
+            if (onLink != null) {
+                Spacer(Modifier.width(2.dp))
+                IconButton(
+                    onClick = onLink,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Link,
+                        contentDescription = stringResource(R.string.import_link),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
             if (launchIntent != null) {
                 Spacer(Modifier.width(2.dp))
                 IconButton(
@@ -242,6 +262,7 @@ internal fun InstalledRow(
             onDismiss = { actionsOpen = false },
             onChooseVariant = onChooseVariant,
             onToggleIgnoreUpdate = onToggleIgnoreUpdate,
+            onUnlink = onUnlink,
             preReleasesEnabled = if (canTrackPreReleases) preReleasesEnabled else null,
             onTogglePreReleases = onTogglePreReleases,
             onUninstall = onUninstall,

@@ -101,7 +101,6 @@ import io.github.tophtab.lspstore.ui.screens.author.AuthorScreen
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailScreen
 import io.github.tophtab.lspstore.ui.screens.explore.ExploreScreen
 import io.github.tophtab.lspstore.ui.screens.home.HomeScreen
-import io.github.tophtab.lspstore.ui.screens.imports.ExternalImportScreen
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledScreen
 import io.github.tophtab.lspstore.ui.screens.library.FavouritesScreen
 import io.github.tophtab.lspstore.ui.screens.library.IgnoredModulesScreen
@@ -514,7 +513,6 @@ private fun AppNavHost(
             rootPage(Routes.INSTALLED) {
                 InstalledScreen(
                     onOpenModule = { navController.navigate(Routes.detail(it)) },
-                    onOpenImports = { navController.navigate(Routes.IMPORTS) },
                     onOpenHistory = { navController.navigate(Routes.HISTORY) },
                     onOpenSkipped = { navController.navigate(Routes.SKIPPED) },
                     reselectTick = if (reselectRoute == Routes.INSTALLED) reselectTick else 0,
@@ -545,12 +543,6 @@ private fun AppNavHost(
         }
         composable(Routes.LICENSES) {
             LicensesScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Routes.IMPORTS) {
-            ExternalImportScreen(
-                onBack = { navController.popBackStack() },
-                onOpenModule = { navController.navigate(Routes.detail(it)) },
-            )
         }
         composable(Routes.FAVOURITES) {
             FavouritesScreen(
