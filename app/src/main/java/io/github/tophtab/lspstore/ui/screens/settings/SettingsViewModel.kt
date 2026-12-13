@@ -447,10 +447,19 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             }
             // MIUI/HyperOS refuses the periodic job when autostart is off, so
             // the switch would look enabled while nothing runs once the app is
-            // closed. Other ROMs always report enabled here.
-            if (mode != UpdateMode.OFF && !container.autostartStatus.isEnabled()) {
-                _state.update {
-                    it.copy(message = appContext.getString(R.string.settings_update_mode_needs_autostart))
+            // closed. Automatic root installs already have the grant needed to
+            // flip that hidden app-op; notify-only has to keep the manual gate.
+            // Other ROMs always report enabled here.
+            if (mode != UpdateMode.OFF) {
+                val autostartEnabled = if (mode == UpdateMode.AUTO_ROOT) {
+                    container.autostartStatus.ensureEnabled()
+                } else {
+                    container.autostartStatus.isEnabled()
+                }
+                if (!autostartEnabled) {
+                    _state.update {
+                        it.copy(message = appContext.getString(R.string.settings_update_mode_needs_autostart))
+                    }
                 }
             }
         }
