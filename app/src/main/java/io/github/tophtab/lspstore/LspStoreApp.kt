@@ -21,6 +21,7 @@ import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
 
@@ -173,13 +174,20 @@ class LspStoreApp : Application(), ImageLoaderFactory {
      */
     private fun syncUpdateSchedule() {
         appScope.launch {
+            val mode = container.settingsRepository.updateMode.first()
             UpdateScheduler.sync(
                 context = this@LspStoreApp,
-                mode = container.settingsRepository.updateMode.first(),
+                mode = mode,
                 intervalHours = container.settingsRepository.checkIntervalHours.first(),
                 wifiOnly = container.settingsRepository.wifiOnly.first(),
                 reset = false,
             )
+            // Silent updates run through root, so the same root grant can also
+            // flip MIUI's hidden autostart app-op. Without it the periodic job
+            // is refused once the app process is gone.
+            if (mode == UpdateMode.AUTO_ROOT) {
+                container.autostartStatus.ensureEnabled()
+            }
         }
     }
 
