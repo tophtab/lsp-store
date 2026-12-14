@@ -6,9 +6,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -67,6 +70,10 @@ class DownloadManager(
     private val taskStore = DownloadTaskStore()
     val tasks = taskStore.tasks
 
+    /** Incremented when stored APK files change so UI storage counters stay current. */
+    private val _storageRevision = MutableStateFlow(0L)
+    val storageRevision = _storageRevision.asStateFlow()
+
     /** Private working copies of the APKs; the exported ones live in the download folder. */
     private val workingDir: File
         get() = File(context.cacheDir, "apk")
@@ -88,7 +95,71 @@ class DownloadManager(
                 true
             }
         }
-        if (removed) exporter.delete(key)
+        if (removed) {
+            exporter.delete(key)
+            notifyStorageChanged()
+        }
+    }
+
+    /**
+     * Deletes the private working copy for [key] when no active download,
+     * export, or install still references it.
+     */
+    suspend fun deleteWorkingCopy(
+        key: String,
+        pendingKeys: suspend () -> Set<String> = { emptySet() },
+        activeKeys: () -> Set<String> = { emptySet() },
+    ) = withContext(Dispatchers.IO) {
+        if (!isAssetCacheKey(key)) return@withContext
+        if (tasks.value[key]?.status?.isTerminal != false) {
+            jobs[key]?.join()
+        }
+        exports[key]?.join()
+        val pending = pendingKeys()
+        val removed = synchronized(this@DownloadManager) {
+            if (key in pending || key in activeKeys() || isKeyBusyLocked(key)) {
+                false
+            } else {
+                invalidateCachedDownload(workingDir, key)
+                taskStore.remove(key)
+                true
+            }
+        }
+        if (removed) notifyStorageChanged()
+    }
+
+    /**
+     * Applies [retentionWeeks] to both exported APKs and idle private working
+     * copies, leaving active transfers, in-flight exports, and pending installs
+     * untouched.
+     */
+    suspend fun deleteExpired(
+        retentionWeeks: suspend () -> Int,
+        pendingKeys: suspend () -> Set<String> = { emptySet() },
+        activeKeys: () -> Set<String> = { emptySet() },
+        nowMillis: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
+        exporter.deleteExpired()
+        if (DownloadRetention.normalize(retentionWeeks()) != DownloadRetention.FOREVER) {
+            exports.values.toList().forEach { it.join() }
+            jobs.entries.toList().forEach { (key, job) ->
+                if (tasks.value[key]?.status?.isTerminal != false) job.join()
+            }
+            val weeks = DownloadRetention.normalize(retentionWeeks())
+            if (weeks != DownloadRetention.FOREVER) {
+                val pending = pendingKeys()
+                synchronized(this@DownloadManager) {
+                    val protected = pending + activeKeys() + busyKeysLocked()
+                    val removedKeys = pruneWorkingDownloads(workingDir, weeks, nowMillis, protected)
+                    removedKeys.forEach { key ->
+                        if (tasks.value[key]?.status?.isTerminal != false) {
+                            taskStore.remove(key)
+                        }
+                    }
+                }
+            }
+        }
+        notifyStorageChanged()
     }
 
     /**
@@ -124,6 +195,7 @@ class DownloadManager(
         // The working copy is ours; a cancelled transfer should not leave it
         // behind. A later attempt simply starts from zero.
         runCatching { task.file?.delete() }
+        notifyStorageChanged()
     }
 
     suspend fun downloadBlocking(
@@ -222,6 +294,7 @@ class DownloadManager(
                             )
                         }
                         if (!taskStore.complete(attempt, target)) return@launch
+                        notifyStorageChanged()
                         // Best effort and off the critical path: the install uses
                         // the private file, so a failed export never blocks it.
                         exportCompleted(key, asset, target)
@@ -239,6 +312,7 @@ class DownloadManager(
                     return@launch
                 }
                 taskStore.fail(attempt, t.message ?: "Download failed")
+                notifyStorageChanged()
             } finally {
                 val self = coroutineContext[Job]
                 if (self != null) jobs.remove(key, self) else jobs.remove(key)
@@ -273,6 +347,7 @@ class DownloadManager(
                 val self = coroutineContext[Job]
                 try {
                     exporter.export(file, exportedApkName(key, asset))
+                    notifyStorageChanged()
                 } finally {
                     if (self != null) exports.remove(key, self) else exports.remove(key)
                 }
@@ -325,6 +400,24 @@ class DownloadManager(
         taskStore.clear()
         runCatching { workingDir.deleteRecursively() }
         exporter.deleteAll()
+        notifyStorageChanged()
+    }
+
+    private fun isKeyBusyLocked(key: String): Boolean =
+        jobs.containsKey(key) ||
+            exports.containsKey(key) ||
+            tasks.value[key]?.status?.isTerminal == false
+
+    private fun busyKeysLocked(): Set<String> = buildSet {
+        addAll(jobs.keys)
+        addAll(exports.keys)
+        tasks.value.forEach { (key, task) ->
+            if (!task.status.isTerminal) add(key)
+        }
+    }
+
+    private fun notifyStorageChanged() {
+        _storageRevision.update { it + 1L }
     }
 }
 
@@ -362,4 +455,38 @@ internal fun invalidateCachedDownload(directory: File, key: String) {
     if (!isAssetCacheKey(key)) return
     directory.listFiles()?.filter { it.isFile && it.name.startsWith("$key-") }
         ?.forEach { it.delete() }
+}
+
+/** Extracts the 16-hex asset cache key prefix from a working APK file name, or null. */
+internal fun workingApkKey(fileName: String): String? {
+    val dash = fileName.indexOf('-')
+    if (dash != 16) return null
+    val key = fileName.substring(0, dash)
+    return key.takeIf(::isAssetCacheKey)
+}
+
+/**
+ * Deletes expired private working APKs in [directory], skipping any file whose
+ * cache key is in [protectedKeys]. Returns the cache keys of removed files.
+ */
+internal fun pruneWorkingDownloads(
+    directory: File,
+    weeks: Int,
+    nowMillis: Long,
+    protectedKeys: Set<String> = emptySet(),
+): Set<String> {
+    val retention = DownloadRetention.normalize(weeks)
+    if (retention == DownloadRetention.FOREVER) return emptySet()
+    val files = directory.listFiles() ?: return emptySet()
+    val removedKeys = mutableSetOf<String>()
+    for (file in files) {
+        if (!file.isFile) continue
+        val key = workingApkKey(file.name)
+        if (key != null && key in protectedKeys) continue
+        if (!DownloadRetention.isExpired(file.lastModified(), retention, nowMillis)) continue
+        if (file.delete() && key != null) {
+            removedKeys += key
+        }
+    }
+    return removedKeys
 }

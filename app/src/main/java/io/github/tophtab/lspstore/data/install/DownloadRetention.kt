@@ -1,6 +1,6 @@
 package io.github.tophtab.lspstore.data.install
 
-/** Retention of exported APKs; the private installer copy is managed separately. */
+/** Retention of downloaded APKs (both exported copies and idle private working copies). */
 object DownloadRetention {
     const val FOREVER = -1
     const val DEFAULT_WEEKS = FOREVER

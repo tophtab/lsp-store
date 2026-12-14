@@ -51,7 +51,18 @@ class InstallConfirmationTest {
                 else -> error("Unexpected pending call $name")
             }
         }
-        val confirmation = InstallConfirmation(library, repository, registry, serializer) { installed?.takeIf { entry -> entry.packageName == it } }
+        val settled = mutableListOf<PendingInstall>()
+        val confirmation = InstallConfirmation(
+            library,
+            repository,
+            registry,
+            serializer,
+            onSettled = { entry ->
+                assertFalse(registry.isRunning(entry.repoPackageName ?: entry.packageName))
+                assertFalse(entry.packageName in pending.value)
+                settled += entry
+            },
+        ) { installed?.takeIf { entry -> entry.packageName == it } }
         suspend fun begin(target: Boolean = true): PendingInstall {
             val id = requireNotNull(registry.claim("repo", "actual"))
             val asset = ReleaseAsset("OS2_module.apk", "https://example.invalid/a", null, 10, 0, null)
@@ -151,5 +162,20 @@ class InstallConfirmationTest {
         assertTrue(harness.confirmation.confirm(entry))
         assertFalse("record" in harness.events)
         assertTrue(harness.states.value.isEmpty())
+    }
+
+    @Test fun settledCallbackRunsOnlyAfterConfirmOrCancelReleasesPendingAndRegistry() = runTest {
+        val harness = Harness()
+        val failedAttempt = harness.begin()
+        assertFalse(harness.confirmation.confirm(failedAttempt))
+        assertTrue(harness.settled.isEmpty())
+
+        harness.landed()
+        assertTrue(harness.confirmation.confirm(failedAttempt))
+        assertEquals(listOf(failedAttempt), harness.settled)
+
+        val cancelled = harness.begin()
+        assertTrue(harness.confirmation.cancel(cancelled))
+        assertEquals(listOf(failedAttempt, cancelled), harness.settled)
     }
 }
