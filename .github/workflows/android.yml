@@ -46,7 +46,11 @@ jobs:
   # A release-only failure (R8/proguard keep rules) therefore surfaces on master
   # after the merge instead of on the PR.
   checks:
-    if: github.event_name == 'pull_request'
+    # Also runnable on demand from master: a manual run is the only way to
+    # refresh the checks-scoped Gradle cache, because PR jobs restore it but
+    # never save it (the action only saves on the default branch). See the
+    # retry note in the lint step.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     # Pinned instead of ubuntu-latest: the preinstalled SDK, cmdline-tools and JDK
     # are part of what the steps below rely on, so an image rollover (which has
     # broken setup here before - see the setup-android note) should be a
@@ -71,11 +75,28 @@ jobs:
       # configuration and dependency resolution, so Gradle overlaps them rather
       # than paying for both separately.
       - name: Lint and unit tests
-        run: >-
-          ./gradlew
-          :app:lintDebug
-          :app:testDebugUnitTest
-          --stacktrace
+        run: |
+          set -o pipefail
+          # A manual run from master refreshes the restored dependency metadata.
+          # It is how an incomplete checks-scoped cache gets rebuilt.
+          EXTRA=()
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            EXTRA=(--refresh-dependencies)
+          fi
+          LOG="$RUNNER_TEMP/gradle-checks.log"
+          if ./gradlew :app:lintDebug :app:testDebugUnitTest "${EXTRA[@]}" --stacktrace 2>&1 | tee "$LOG"; then
+            exit 0
+          fi
+          # A Gradle home restored from an older run can claim a test-only jar is
+          # cached when it was evicted, failing resolution before any test runs.
+          # Re-resolve once instead of failing the PR on a cache artifact. The
+          # manual run above is what puts a complete entry back.
+          if grep -qE "Could not find .*\.jar" "$LOG"; then
+            echo "::warning::dependency cache is incomplete; retrying with --refresh-dependencies"
+            ./gradlew :app:lintDebug :app:testDebugUnitTest --refresh-dependencies --stacktrace
+          else
+            exit 1
+          fi
 
   # Every push, plus manual builds: one job that produces *one* signed APK and
   # publishes it as a release when the push is a tag. A branch build (master push
