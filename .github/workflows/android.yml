@@ -184,39 +184,61 @@ jobs:
           #
           # Unit tests normally already ran on the pull request that produced
           # this commit (a squash merge keeps its tree), and repeating them here
-          # means compiling the whole debug variant - ~70s of a ~280s job. So run
-          # them only when a pull request cannot have covered this push: build or
-          # dependency files changed, or there is no base commit to diff against
-          # (first push to a ref, tag built from scratch). Test-file changes are
-          # not in that list: the pull request ran exactly those tests.
+          # means compiling the whole debug variant and running the suite
+          # (~140s). So run them only when the push can have changed something
+          # the pull request did not cover:
+          #   - a build or dependency file changed by more than the two version
+          #     lines a release commit bumps, or
+          #   - there is no base commit to diff against (first push to a ref, tag
+          #     built from scratch).
+          # Test-file changes are not in that list: the pull request ran exactly
+          # those tests.
           #
-          # When tests do run, refresh the dependency metadata too. Because this
-          # job skips tests most of the time, the Gradle dependency cache it saves
-          # can end up without the test-only jars while the cached module metadata
-          # still claims they are present; Gradle then fails with "Could not find
-          # junit-4.13.2.jar" instead of downloading it, and a re-run restores the
-          # same broken cache. Every release commit bumps app/build.gradle.kts, so
-          # this branch runs at least once per release - exactly when a stale
-          # cache would block publishing.
+          # When tests do run, refresh the dependency metadata too. The refresh is
+          # what can leave the Gradle dependency cache without the test-only jars
+          # while the module metadata claims they are present; Gradle then fails
+          # with "Could not find junit-4.13.2.jar" instead of downloading it, and
+          # a re-run restores the same broken cache. Keeping the refresh on the
+          # test branch means a build that skips tests never rewrites that
+          # metadata, so it cannot save the inconsistent cache it would otherwise
+          # create.
           TASKS=":app:assembleRelease"
           FLAGS=""
+          RUN_TESTS=0
           if [ -z "$PUSH_BEFORE" ] \
              || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-            echo "::notice::base commit unknown; running unit tests"
+            RUN_TESTS=1
+            WHY="base commit unknown"
+          else
+            # Only build files matter here: every other path is covered by the
+            # PR checks. -U0 keeps this to changed lines, and the two version
+            # fields are exactly what a release commit touches. Command
+            # substitution rather than piping into grep: with pipefail a grep
+            # that exits early (empty diff, everything filtered) would fail the
+            # step.
+            BUILD_DIFF="$(git diff -U0 "$PUSH_BEFORE" HEAD -- \
+              gradle 'build.gradle*' 'settings.gradle*' gradle.properties 'app/build.gradle*' || true)"
+            CHANGED_LINES="$(grep -E '^[+-][^+-]' <<< "$BUILD_DIFF" || true)"
+            NON_VERSION="$(grep -vE '^[+-][[:space:]]*(versionCode|versionName)[[:space:]]*=' \
+              <<< "$CHANGED_LINES" || true)"
+            if [ -z "$BUILD_DIFF" ]; then
+              WHY="no build files changed"
+            elif [ -n "$NON_VERSION" ] || [ -z "$CHANGED_LINES" ]; then
+              # A rename or mode-only diff has no +/- content lines but is still
+              # a build change; treat it like one.
+              RUN_TESTS=1
+              WHY="build files changed"
+            else
+              WHY="only versionCode/versionName changed"
+            fi
+          fi
+          if [ "$RUN_TESTS" = 1 ]; then
+            echo "::notice::$WHY; running unit tests"
             TASKS=":app:testDebugUnitTest $TASKS"
             FLAGS="--refresh-dependencies"
           else
-            # Command substitution rather than a pipe into grep: with pipefail a
-            # grep that exits early can fail the whole pipeline.
-            CHANGED="$(git diff --name-only "$PUSH_BEFORE" HEAD)"
-            if grep -qE '^(gradle/|build\.gradle|app/build\.gradle|settings\.gradle|gradle\.properties)' <<< "$CHANGED"; then
-              echo "::notice::build files changed; running unit tests"
-              TASKS=":app:testDebugUnitTest $TASKS"
-              FLAGS="--refresh-dependencies"
-            else
-              echo "::notice::pull-request checks covered this tree; skipping unit tests"
-            fi
+            echo "::notice::$WHY; pull-request checks covered this tree; skipping unit tests"
           fi
           #
           # The version name is left alone (no `.dev` suffix) so this APK can be
