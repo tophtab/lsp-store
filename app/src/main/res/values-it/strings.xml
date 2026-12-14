@@ -342,6 +342,7 @@
     <string name="settings_update_mode_auto">Installazione automatica</string>
     <string name="settings_update_mode_desc">Controlla gli aggiornamenti a intervalli regolari; notifica oppure installa in silenzio tramite root.</string>
     <string name="settings_update_mode_needs_autostart">Gli aggiornamenti in background richiedono l’avvio automatico</string>
+    <string name="settings_update_mode_autostart_enabled">Avvio automatico attivato</string>
     <string name="settings_check_interval">Intervallo di controllo</string>
     <string name="settings_interval_days">%1$d g</string>
     <string name="settings_check_interval_custom_current">Intervallo personalizzato: %1$d h. Tieni premuto per modificarlo.</string>
