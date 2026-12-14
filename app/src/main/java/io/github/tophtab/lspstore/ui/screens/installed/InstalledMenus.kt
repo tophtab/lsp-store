@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Science
@@ -61,6 +62,7 @@ internal fun ModuleActionsSheet(
     onChooseVariant: (() -> Unit)?,
     onSkipVersion: (() -> Unit)? = null,
     onToggleIgnoreUpdate: (() -> Unit)?,
+    onUnlink: (() -> Unit)? = null,
     preReleasesEnabled: Boolean? = null,
     onTogglePreReleases: (() -> Unit)? = null,
     onUninstall: () -> Unit,
@@ -110,6 +112,15 @@ internal fun ModuleActionsSheet(
                 ) {
                     onDismiss()
                     onSkipVersion()
+                }
+            }
+            if (onUnlink != null) {
+                InstalledActionRow(
+                    icon = Icons.Filled.LinkOff,
+                    label = stringResource(R.string.import_unlink),
+                ) {
+                    onDismiss()
+                    onUnlink()
                 }
             }
             if (repoPackageName != null && onToggleIgnoreUpdate != null) {
