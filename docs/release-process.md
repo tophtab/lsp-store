@@ -122,10 +122,24 @@ export KEYSTORE_FILE=~/lsp-store-signing/release.keystore.jks \
    当作该版本的更新说明展示。中文在前、英文在后，3–5 条面向用户的改动。
 3. 在 `CHANGELOG.md` 里加一节，使用 `增加：` / `减少：` / `修复：` 三个分类；
    没有改动的分类写 `- 无。`。
-4. 先推 master，等 `build` 任务绿了（它会把这次的 APK 上传成构建产物），再打 tag：
+4. 版本号也走 PR（`master` 只接受 PR）：从 `master` 开 release 分支，提交版本号、
+   release notes 和 CHANGELOG，开 PR，checks 绿了 squash merge：
 
    ```bash
-   git push origin master
+   git switch -c release/1.0.0
+   # 改 app/build.gradle.kts、release-notes/1.0.0.md、CHANGELOG.md
+   git add -A
+   git commit -m "Release 1.0.0"
+   git push -u origin release/1.0.0
+   gh pr create --title "Release 1.0.0" \
+     --body "Bump versionName/versionCode, add release notes and changelog."
+   gh pr merge --squash --delete-branch
+   ```
+
+   合并后等 `master` 的 `build` 任务绿了（它会把这次的 APK 上传成构建产物），再打 tag：
+
+   ```bash
+   git switch master && git pull
    # 等 CI 的 build 任务跑完（约 3–4 分钟）
    git tag v1.0.0
    git push origin v1.0.0
@@ -133,9 +147,9 @@ export KEYSTORE_FILE=~/lsp-store-signing/release.keystore.jks \
 
    发版任务会**复用** master 那次跑出来、已经验过的那个 APK，不再编译：整条发布链
    （下载 → 校验版本/签名 → 建 Release → 镜像）大约 1 分钟。
-   如果 tag 和 master 是一起推的（`git push origin master --tags`），同一提交的构建还
-   没跑完，找不到产物，就直接从源码构建一次（约 3–4 分钟）——代码一样，只是没省下这次
-   编译。tag 打在很早、已经被清理（30 天）的提交上也是同样的回退路径。
+   如果 tag 推得太早、同一提交的 build 还没跑完，找不到产物，就直接从源码构建一次
+   （约 3–4 分钟）——代码一样，只是没省下这次编译。tag 打在很早、已经被清理（30 天）
+   的提交上也是同样的回退路径。
 
 5. 发版任务（`build`，push 触发）依次执行：找该提交的构建产物（有就复用，不再编译）→
    没有就解 keystore → `assembleRelease`（`assembleRelease` 里本来就跑
