@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore
 import android.app.Application
 import android.content.Intent
 import android.content.IntentFilter
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import io.github.tophtab.lspstore.data.device.LauncherIcon
 import io.github.tophtab.lspstore.data.device.PackageIconFetcher
@@ -184,9 +186,21 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             )
             // Silent updates run through root, so the same root grant can also
             // flip MIUI's hidden autostart app-op. Without it the periodic job
-            // is refused once the app process is gone.
+            // is refused once the app process is gone. Only a switch this
+            // repair actually flipped is worth a toast; a denied su stays
+            // silent so it does not nag on every launch.
             if (mode == UpdateMode.AUTO_ROOT) {
-                container.autostartStatus.ensureEnabled()
+                val wasEnabled = container.autostartStatus.isEnabled()
+                val enabled = container.autostartStatus.ensureEnabled()
+                if (!wasEnabled && enabled) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            this@LspStoreApp,
+                            R.string.settings_update_mode_autostart_enabled,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
             }
         }
     }
