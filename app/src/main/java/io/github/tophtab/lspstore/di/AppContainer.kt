@@ -22,10 +22,13 @@ import io.github.tophtab.lspstore.data.install.ApkExportStore
 import io.github.tophtab.lspstore.data.install.ApkInstaller
 import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
+import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.ModuleInstallCoordinator
 import io.github.tophtab.lspstore.data.install.SystemInstallSerializer
 import io.github.tophtab.lspstore.data.install.UninstallOutcome
+import io.github.tophtab.lspstore.data.install.assetCacheKey
+import io.github.tophtab.lspstore.data.install.isAssetCacheKey
 import io.github.tophtab.lspstore.data.probe.RangeProbe
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.MirrorState
@@ -68,6 +71,7 @@ import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
+import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
@@ -169,7 +173,7 @@ class AppContainer(context: Context) {
             ),
         )
         DownloadCleanupScheduler.sync(appContext, backup.downloadRetentionWeeks)
-        apkExportStore.deleteExpired()
+        cleanupExpiredDownloads()
     }
 
     val downloadManager: DownloadManager = DownloadManager(context, apkExportStore)
@@ -187,6 +191,7 @@ class AppContainer(context: Context) {
     val installConfirmation = InstallConfirmation(
         libraryRepository, pendingInstallRepository, installTaskRegistry, systemInstallSerializer,
         history = installHistoryRepository,
+        onSettled = ::onInstallSettled,
         readInstalled = { packageName ->
             try {
                 installedRepository.getInstalledModule(packageName)
@@ -235,6 +240,7 @@ class AppContainer(context: Context) {
                 null
             }
         },
+        onDownloadReleased = ::scheduleZeroRetentionCleanup,
     )
 
     private val translationHttpClient: HttpClient = createTranslationHttpClient()
@@ -259,7 +265,7 @@ class AppContainer(context: Context) {
     val batchInstallUseCase: BatchInstallUseCase = BatchInstallUseCase(
         prepareInstall = prepareModuleInstallUseCase,
         installPrepared = installPreparedApkUseCase,
-        abandonDownload = { asset -> downloadManager.cancel(downloadManager.keyOf(asset)) },
+        abandonDownload = ::abandonDownload,
         downloadSlots = downloadSlots,
         registry = installTaskRegistry,
         onPrepareFailure = { info, detail ->
@@ -278,7 +284,7 @@ class AppContainer(context: Context) {
     private val backgroundBatchInstallUseCase: BatchInstallUseCase = BatchInstallUseCase(
         prepareInstall = prepareModuleInstallUseCase,
         installPrepared = silentInstallPreparedApkUseCase,
-        abandonDownload = { asset -> downloadManager.cancel(downloadManager.keyOf(asset)) },
+        abandonDownload = ::abandonDownload,
         downloadSlots = downloadSlots,
         registry = installTaskRegistry,
         onPrepareFailure = { info, detail ->
@@ -353,6 +359,66 @@ class AppContainer(context: Context) {
         installConfirmation.cancel(pending) {
             pending.downloadKey?.let { downloadManager.invalidate(it) }
         }
+    }
+
+    /**
+     * Applies the retention policy to both exported APKs and idle private
+     * working copies, while leaving active transfers and pending installs intact.
+     */
+    suspend fun cleanupExpiredDownloads() {
+        downloadManager.deleteExpired(
+            retentionWeeks = { settingsRepository.downloadRetentionWeeks.first() },
+            pendingKeys = ::pendingDownloadKeys,
+            activeKeys = ::activeInstallDownloadKeys,
+        )
+    }
+
+    private fun activeInstallDownloadKeys(): Set<String> =
+        installTaskRegistry.runs.value.values
+            .mapNotNull { it.asset?.let(::assetCacheKey) }
+            .toSet()
+
+    private suspend fun pendingDownloadKeys(): Set<String> =
+        pendingInstallRepository.pending.first().values
+            .flatMap { pending ->
+                listOfNotNull(
+                    pending.downloadKey?.takeIf(::isAssetCacheKey),
+                    pending.target?.asset?.let(::assetCacheKey),
+                )
+            }
+            .toSet()
+
+    private suspend fun onInstallSettled(pending: PendingInstall) {
+        val keys = listOfNotNull(
+            pending.downloadKey?.takeIf(::isAssetCacheKey),
+            pending.target?.asset?.let(::assetCacheKey),
+        ).distinct()
+        keys.forEach { key ->
+            runCatching { cleanupZeroRetentionDownload(key) }
+        }
+    }
+
+    private suspend fun cleanupZeroRetentionDownload(key: String) {
+        if (!isAssetCacheKey(key)) return
+        if (DownloadRetention.normalize(settingsRepository.downloadRetentionWeeks.first()) != 0) return
+        downloadManager.deleteWorkingCopy(
+            key = key,
+            pendingKeys = ::pendingDownloadKeys,
+            activeKeys = ::activeInstallDownloadKeys,
+        )
+    }
+
+    private fun scheduleZeroRetentionCleanup(key: String) {
+        if (!isAssetCacheKey(key)) return
+        installScope.launch {
+            runCatching { cleanupZeroRetentionDownload(key) }
+        }
+    }
+
+    private fun abandonDownload(asset: ReleaseAsset) {
+        val key = downloadManager.keyOf(asset)
+        downloadManager.cancel(key)
+        scheduleZeroRetentionCleanup(key)
     }
 
     /**

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -107,9 +108,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            // The export query touches MediaStore, so it stays off the main thread.
-            val size = installer.downloadsSizeBytes()
-            _state.update { it.copy(downloadsSize = size) }
+            // Re-query whenever download storage changes (startup cleanup, installs, clears).
+            container.downloadManager.storageRevision.collectLatest {
+                val size = installer.downloadsSizeBytes()
+                _state.update { it.copy(downloadsSize = size) }
+            }
         }
         viewModelScope.launch {
             settingsRepository.rootInstall.collect { enabled -> _state.update { it.copy(rootInstall = enabled) } }
@@ -180,7 +183,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 // The tree label needs a provider query, so it stays off the
                 // main thread and only runs when the setting actually changed.
                 val label = if (uri.isBlank()) null else container.apkExportStore.locationLabel()
-                container.apkExportStore.deleteExpired()
+                container.cleanupExpiredDownloads()
                 val size = installer.downloadsSizeBytes()
                 _state.update {
                     it.copy(downloadLocationLabel = label, downloadsSize = size)
@@ -400,7 +403,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         settingsWriter.save(settingsRepository.downloadRetentionWeeks, retention) {
             settingsRepository.setDownloadRetentionWeeks(retention)
             DownloadCleanupScheduler.sync(appContext, retention)
-            container.apkExportStore.deleteExpired()
+            container.cleanupExpiredDownloads()
             val size = installer.downloadsSizeBytes()
             _state.update { it.copy(downloadsSize = size) }
         }

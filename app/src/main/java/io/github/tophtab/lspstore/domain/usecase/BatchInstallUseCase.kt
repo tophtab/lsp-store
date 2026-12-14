@@ -247,8 +247,8 @@ class BatchInstallUseCase(
                         // APK was queued: drop it instead of installing.
                         if (cancelled) {
                             markCancelled(packageName)
-                            abandonDownload(prepared.asset)
                             prepared.taskId?.let(registry::release)
+                            abandonDownload(prepared.asset)
                             continue
                         }
                         prepared.taskId?.let { registry.stage(it, InstallStage.WAITING_TO_INSTALL) }
@@ -418,8 +418,8 @@ class BatchInstallUseCase(
                             // A cancelled batch must also stop the transfer; the
                             // actual download lives in DownloadManager's scope.
                             if (!preparedNormally) {
-                                asset?.let(abandonDownload)
                                 id?.let(registry::release)
+                                asset?.let(abandonDownload)
                             }
                             if (self != null) control.detach(packageName, self)
                         }

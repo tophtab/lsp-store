@@ -121,14 +121,16 @@ class ApkExportStore(
                 mediaStoreEntries()
                     .filter(matches)
                     .forEach { entry ->
-                        resolver.delete(
-                            ContentUris.withAppendedId(
-                                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                entry.id.toLong(),
-                            ),
-                            null,
-                            null,
-                        )
+                        runCatching {
+                            resolver.delete(
+                                ContentUris.withAppendedId(
+                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                    entry.id.toLong(),
+                                ),
+                                null,
+                                null,
+                            )
+                        }
                     }
             }
         }
