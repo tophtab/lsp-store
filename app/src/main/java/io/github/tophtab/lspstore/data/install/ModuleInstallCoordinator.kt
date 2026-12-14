@@ -82,6 +82,7 @@ class ModuleInstallCoordinator(
     private val execution: InstallExecution,
     private val history: InstallHistoryRepository? = null,
     private val readInstalled: suspend (String) -> InstalledModule? = { null },
+    private val onDownloadReleased: (String) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     val runs = registry.runs
@@ -117,7 +118,10 @@ class ModuleInstallCoordinator(
                     recordFailure(fixed, error.message?.takeIf { it.isNotBlank() } ?: message)
                     finish(id, message)
                 } finally {
-                    if (registry.runs.value[fixed.repoPackageName]?.stage != InstallStage.PENDING_CONFIRMATION) registry.release(id)
+                    if (registry.runs.value[fixed.repoPackageName]?.stage != InstallStage.PENDING_CONFIRMATION) {
+                        registry.release(id)
+                        onDownloadReleased(downloadManager.keyOf(fixed.asset))
+                    }
                 }
             }
             jobs[id] = job
@@ -128,7 +132,10 @@ class ModuleInstallCoordinator(
             }
             job.invokeOnCompletion {
                 jobs.remove(id, job)
-                if (registry.runs.value[fixed.repoPackageName]?.stage != InstallStage.PENDING_CONFIRMATION) registry.release(id)
+                if (registry.runs.value[fixed.repoPackageName]?.stage != InstallStage.PENDING_CONFIRMATION) {
+                    registry.release(id)
+                    onDownloadReleased(downloadManager.keyOf(fixed.asset))
+                }
             }
             job.start()
         }

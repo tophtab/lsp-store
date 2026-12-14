@@ -8,7 +8,7 @@ import io.github.tophtab.lspstore.LspStoreApp
 class DownloadCleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as LspStoreApp).container
-        container.apkExportStore.deleteExpired()
+        container.cleanupExpiredDownloads()
         return Result.success()
     }
 }

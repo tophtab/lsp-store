@@ -1,9 +1,14 @@
 package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.install.DownloadRetention
+import io.github.tophtab.lspstore.data.install.pruneWorkingDownloads
 import io.github.tophtab.lspstore.data.install.shouldDeleteExportedApk
+import io.github.tophtab.lspstore.data.install.workingApkKey
+import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,6 +66,82 @@ class DownloadRetentionTest {
         listOf(-2, 3, 5, Int.MAX_VALUE).forEach { weeks ->
             assertEquals(DownloadRetention.FOREVER, DownloadRetention.normalize(weeks))
             assertFalse(shouldDeleteExportedApk(name, 1L, weeks, now))
+        }
+    }
+
+    @Test
+    fun workingApkKeyParsesOnlyValidSixteenHexPrefixes() {
+        assertEquals("0123456789abcdef", workingApkKey("0123456789abcdef-module.apk"))
+        assertNull(workingApkKey("0123456789abcde-module.apk"))
+        assertNull(workingApkKey("0123456789abcdefg-module.apk"))
+        assertNull(workingApkKey("0123456789ABCDEF-module.apk"))
+        assertNull(workingApkKey("module.apk"))
+    }
+
+    @Test
+    fun zeroRetentionPrunesIdleWorkingCopiesAndProtectsActiveOnes() {
+        val dir = Files.createTempDirectory("working-zero").toFile()
+        try {
+            val activeKey = "0123456789abcdef"
+            val idleKey = "fedcba9876543210"
+            val active = File(dir, "$activeKey-active.apk").apply { writeBytes(ByteArray(32)); setLastModified(now) }
+            val idle = File(dir, "$idleKey-idle.apk").apply { writeBytes(ByteArray(64)); setLastModified(now) }
+            val orphan = File(dir, "leftover.tmp").apply { writeBytes(ByteArray(16)); setLastModified(now) }
+            val subdir = File(dir, "nested").apply { mkdir() }
+
+            val removed = pruneWorkingDownloads(dir, weeks = 0, nowMillis = now, protectedKeys = setOf(activeKey))
+
+            assertEquals(setOf(idleKey), removed)
+            assertTrue(active.exists())
+            assertFalse(idle.exists())
+            assertFalse(orphan.exists())
+            assertTrue(subdir.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun finiteRetentionPrunesOnlyExpiredIdleWorkingCopies() {
+        val dir = Files.createTempDirectory("working-finite").toFile()
+        try {
+            val expiredKey = "0123456789abcdef"
+            val protectedExpiredKey = "1111111111111111"
+            val freshKey = "fedcba9876543210"
+            val boundary = now - week
+            val expired = File(dir, "$expiredKey-old.apk").apply { writeBytes(ByteArray(32)); setLastModified(boundary) }
+            val protectedExpired = File(dir, "$protectedExpiredKey-pending.apk").apply { writeBytes(ByteArray(32)); setLastModified(boundary - 1_000L) }
+            val fresh = File(dir, "$freshKey-new.apk").apply { writeBytes(ByteArray(32)); setLastModified(boundary + 1_000L) }
+
+            val removed = pruneWorkingDownloads(
+                dir,
+                weeks = 1,
+                nowMillis = now,
+                protectedKeys = setOf(protectedExpiredKey),
+            )
+
+            assertEquals(setOf(expiredKey), removed)
+            assertFalse(expired.exists())
+            assertTrue(protectedExpired.exists())
+            assertTrue(fresh.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun foreverRetentionKeepsAllWorkingCopies() {
+        val dir = Files.createTempDirectory("working-forever").toFile()
+        try {
+            val key = "0123456789abcdef"
+            val old = File(dir, "$key-old.apk").apply { writeBytes(ByteArray(32)); setLastModified(1_000L) }
+
+            val removed = pruneWorkingDownloads(dir, weeks = DownloadRetention.FOREVER, nowMillis = now)
+
+            assertTrue(removed.isEmpty())
+            assertTrue(old.exists())
+        } finally {
+            dir.deleteRecursively()
         }
     }
 }

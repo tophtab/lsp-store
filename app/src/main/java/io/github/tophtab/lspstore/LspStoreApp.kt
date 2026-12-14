@@ -184,12 +184,12 @@ class LspStoreApp : Application(), ImageLoaderFactory {
         }
     }
 
-    /** Reconcile existing exports at startup and restore the daily cleanup. */
+    /** Reconcile existing downloads at startup and restore the daily cleanup. */
     private fun syncDownloadCleanup() {
         appScope.launch {
             val weeks = container.settingsRepository.downloadRetentionWeeks.first()
             DownloadCleanupScheduler.sync(this@LspStoreApp, weeks)
-            container.apkExportStore.deleteExpired()
+            container.cleanupExpiredDownloads()
         }
     }
 
