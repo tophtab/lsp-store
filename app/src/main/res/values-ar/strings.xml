@@ -369,6 +369,7 @@
     <string name="settings_update_mode_auto">تثبيت تلقائي</string>
     <string name="settings_update_mode_desc">افحص التحديثات وفق جدول؛ أبلغ فقط أو ثبّت بصمت عبر الجذر.</string>
     <string name="settings_update_mode_needs_autostart">تحديثات الخلفية تتطلب التشغيل التلقائي</string>
+    <string name="settings_update_mode_autostart_enabled">تم تفعيل التشغيل التلقائي</string>
     <string name="settings_check_interval">فاصل الفحص</string>
     <string name="settings_interval_days">%1$d ي</string>
     <string name="settings_check_interval_custom_current">فاصل مخصص: %1$d س. اضغط مطولاً للتغيير.</string>

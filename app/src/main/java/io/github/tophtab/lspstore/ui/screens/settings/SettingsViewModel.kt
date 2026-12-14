@@ -445,6 +445,16 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             if (current == UpdateMode.OFF || mode == UpdateMode.OFF) {
                 syncUpdateSchedule(mode = mode)
             }
+            // Auto-install is the only mode that flips MIUI's hidden switch
+            // through root, so leaving it drops the grant again. Notify-only
+            // and WebDAV sync still run periodic jobs and keep it.
+            if (
+                current == UpdateMode.AUTO_ROOT &&
+                mode == UpdateMode.OFF &&
+                !(_state.value.webDavAutoSync && _state.value.webDavConfigured)
+            ) {
+                container.autostartStatus.disable()
+            }
             // MIUI/HyperOS refuses the periodic job when autostart is off, so
             // the switch would look enabled while nothing runs once the app is
             // closed. Automatic root installs already have the grant needed to
@@ -452,7 +462,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             // Other ROMs always report enabled here.
             if (mode != UpdateMode.OFF) {
                 val autostartEnabled = if (mode == UpdateMode.AUTO_ROOT) {
-                    container.autostartStatus.ensureEnabled()
+                    val enabled = container.autostartStatus.ensureEnabled()
+                    // Picking auto-install always confirms the switch, even
+                    // when the root repair found it already on.
+                    if (enabled) {
+                        _state.update {
+                            it.copy(message = appContext.getString(R.string.settings_update_mode_autostart_enabled))
+                        }
+                    }
+                    enabled
                 } else {
                     container.autostartStatus.isEnabled()
                 }
