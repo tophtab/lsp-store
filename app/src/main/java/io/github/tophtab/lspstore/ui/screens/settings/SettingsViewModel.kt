@@ -448,8 +448,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             // Autostart is a vendor switch (MIUI/HyperOS, vivo, OPPO, …) with
             // no common API and no common settings page. A root write only
             // covered one vendor and could silently disagree with its UI, so
-            // every enabled mode just tells the user to flip it themselves.
-            if (mode != UpdateMode.OFF) {
+            // every enabled mode on such a ROM tells the user to flip it
+            // themselves; AOSP/Pixel has no switch and stays quiet.
+            if (mode != UpdateMode.OFF && container.autostartReminder.shouldRemind()) {
                 _state.update {
                     it.copy(message = appContext.getString(R.string.settings_update_mode_needs_autostart))
                 }
