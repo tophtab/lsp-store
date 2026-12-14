@@ -126,7 +126,7 @@ export KEYSTORE_FILE=~/lsp-store-signing/release.keystore.jks \
 
    ```bash
    git push origin master
-   # 等 CI 的 build 任务跑完（约 3 分钟）
+   # 等 CI 的 build 任务跑完（约 3–4 分钟）
    git tag v1.0.0
    git push origin v1.0.0
    ```
@@ -134,14 +134,14 @@ export KEYSTORE_FILE=~/lsp-store-signing/release.keystore.jks \
    发版任务会**复用** master 那次跑出来、已经验过的那个 APK，不再编译：整条发布链
    （下载 → 校验版本/签名 → 建 Release → 镜像）大约 1 分钟。
    如果 tag 和 master 是一起推的（`git push origin master --tags`），同一提交的构建还
-   没跑完，找不到产物，就直接从源码构建一次（约 3 分钟）——代码一样，只是没省下这次
+   没跑完，找不到产物，就直接从源码构建一次（约 3–4 分钟）——代码一样，只是没省下这次
    编译。tag 打在很早、已经被清理（30 天）的提交上也是同样的回退路径。
 
 5. 发版任务（`build`，push 触发）依次执行：找该提交的构建产物（有就复用，不再编译）→
    没有就解 keystore → `assembleRelease`（`assembleRelease` 里本来就跑
    `lintVitalRelease`，它按项目的 error 策略把关，见下一条；单测只在构建文件里有版本
    号以外的改动时才附带跑——版本号提交只改 `versionCode`/`versionName`，代码树和 PR
-   checks 验过的一样，不重复编译 debug 变体，整步约 2 分钟）→ 校验签名与 APK 信息 →
+   checks 验过的一样，不重复编译 debug 变体，整步约 2–3 分钟）→ 校验签名与 APK 信息 →
    建 GitHub Release（APK + `SHA256SUMS`）→ 若配置了 `XPOSED_REPO_TOKEN`，再往组织仓库
    发一份 `versionCode-versionName` 的 release（先建 draft、传完 APK 再发布，否则索引
    bot 看不到，见「坑」）。tag 与 APK 的 `versionName` 必须一致，否则任务在发布前失败。
