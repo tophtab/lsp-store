@@ -15,6 +15,7 @@ import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
 import io.github.tophtab.lspstore.data.backup.LibraryBackupStore
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
+import io.github.tophtab.lspstore.data.device.AutostartReminder
 import io.github.tophtab.lspstore.data.device.DeviceProfileProvider
 import io.github.tophtab.lspstore.data.device.LauncherIcon
 import io.github.tophtab.lspstore.data.install.ApkExportStore
@@ -83,6 +84,9 @@ class AppContainer(context: Context) {
     /** P1: SDK + ABI immediately, vendor OS / LSPosed API after the startup refresh. */
     val deviceProfileProvider: DeviceProfileProvider = DeviceProfileProvider(context)
     val deviceProfileFlow = deviceProfileProvider.profile
+
+    /** Vendor ROMs with their own autostart switch; AOSP/Pixel needs no reminder. */
+    val autostartReminder: AutostartReminder = AutostartReminder()
     val deviceProfile: DeviceProfile
         get() = deviceProfileProvider.profile.value
 
