@@ -445,30 +445,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             if (current == UpdateMode.OFF || mode == UpdateMode.OFF) {
                 syncUpdateSchedule(mode = mode)
             }
-            // MIUI/HyperOS refuses the periodic job when autostart is off, so
-            // the switch would look enabled while nothing runs once the app is
-            // closed. Automatic root installs already have the grant needed to
-            // flip that hidden app-op; notify-only has to keep the manual gate.
-            // Other ROMs always report enabled here.
+            // Autostart is a vendor switch (MIUI/HyperOS, vivo, OPPO, …) with
+            // no common API and no common settings page. A root write only
+            // covered one vendor and could silently disagree with its UI, so
+            // every enabled mode just tells the user to flip it themselves.
             if (mode != UpdateMode.OFF) {
-                val autostartEnabled = if (mode == UpdateMode.AUTO_ROOT) {
-                    val wasEnabled = container.autostartStatus.isEnabled()
-                    val enabled = container.autostartStatus.ensureEnabled()
-                    // Only confirm a switch this action actually flipped; an
-                    // already-on switch has nothing new to report.
-                    if (!wasEnabled && enabled) {
-                        _state.update {
-                            it.copy(message = appContext.getString(R.string.settings_update_mode_autostart_enabled))
-                        }
-                    }
-                    enabled
-                } else {
-                    container.autostartStatus.isEnabled()
-                }
-                if (!autostartEnabled) {
-                    _state.update {
-                        it.copy(message = appContext.getString(R.string.settings_update_mode_needs_autostart))
-                    }
+                _state.update {
+                    it.copy(message = appContext.getString(R.string.settings_update_mode_needs_autostart))
                 }
             }
         }

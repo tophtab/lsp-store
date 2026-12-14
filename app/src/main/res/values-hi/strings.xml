@@ -333,7 +333,6 @@
     <string name="settings_update_mode_auto">स्वचालित इंस्टॉल</string>
     <string name="settings_update_mode_desc">निर्धारित समय पर अपडेट जाँचें; केवल सूचना दें या रूट के माध्यम से चुपचाप इंस्टॉल करें।</string>
     <string name="settings_update_mode_needs_autostart">ऑटोस्टार्ट मैन्युअल रूप से चालू करें</string>
-    <string name="settings_update_mode_autostart_enabled">ऑटोस्टार्ट चालू हो गया</string>
     <string name="settings_check_interval">जाँच अंतराल</string>
     <string name="settings_interval_days">%1$d दिन</string>
     <string name="settings_check_interval_custom_current">कस्टम अंतराल: %1$d घं. बदलने के लिए देर तक दबाएँ.</string>
