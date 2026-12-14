@@ -425,7 +425,6 @@
     <string name="settings_update_mode_auto">Auto install</string>
     <string name="settings_update_mode_desc">Check for updates on a schedule; notify, or install silently through root.</string>
     <string name="settings_update_mode_needs_autostart">Enable autostart manually</string>
-    <string name="settings_update_mode_autostart_enabled">Autostart enabled</string>
     <string name="settings_check_interval">Check interval</string>
     <string name="settings_interval_days">%1$d d</string>
     <string name="settings_check_interval_custom_current">Custom interval: %1$d h. Long-press to change.</string>
