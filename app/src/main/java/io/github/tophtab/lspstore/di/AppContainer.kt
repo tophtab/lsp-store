@@ -152,14 +152,21 @@ class AppContainer(context: Context) {
      * Non-DataStore side effects of a downloaded settings payload. The
      * preference flows already update theme, mirror and the settings screen.
      */
-    private suspend fun applyRestoredSettings(backup: SettingsBackup) {
+    private suspend fun applyRestoredSettings(previous: SettingsBackup, backup: SettingsBackup) {
         runCatching { LauncherIcon.setHidden(appContext, backup.hideLauncherIcon) }
         UpdateScheduler.sync(
             context = appContext,
             mode = backup.updateMode,
             intervalHours = backup.checkIntervalHours,
             wifiOnly = backup.wifiOnly,
-            reset = true,
+            reset = UpdateScheduler.scheduleChanged(
+                previousMode = previous.updateMode,
+                previousIntervalHours = previous.checkIntervalHours,
+                previousWifiOnly = previous.wifiOnly,
+                nextMode = backup.updateMode,
+                nextIntervalHours = backup.checkIntervalHours,
+                nextWifiOnly = backup.wifiOnly,
+            ),
         )
         DownloadCleanupScheduler.sync(appContext, backup.downloadRetentionWeeks)
         apkExportStore.deleteExpired()

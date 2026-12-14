@@ -8,14 +8,19 @@ import io.github.tophtab.lspstore.domain.model.UpdateInfo
  */
 object BackgroundUpdatePlan {
 
+    private const val HOUR_MILLIS = 3_600_000L
+    private const val MAX_COOLDOWN_TOLERANCE_MILLIS = 30 * 60_000L
+
     /** What the worker does with one cycle's outcome. */
     enum class WorkAction {
         SUCCESS,
         RETRY,
-        FAILURE,
 
-        /** Root stayed unavailable through every attempt; report it, then fail. */
-        NOTIFY_ROOT_UNAVAILABLE_AND_FAIL,
+        /** Retries ran out; keep the periodic schedule alive for the next cycle. */
+        SKIP_CYCLE,
+
+        /** Root stayed unavailable through every attempt; report it, then wait for the next cycle. */
+        NOTIFY_ROOT_UNAVAILABLE,
     }
 
     /**
@@ -31,10 +36,32 @@ object BackgroundUpdatePlan {
         else -> if (runAttemptCount < maxAttempts) {
             WorkAction.RETRY
         } else if (outcome == BackgroundUpdateOutcome.RootUnavailable) {
-            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE
         } else {
-            WorkAction.FAILURE
+            WorkAction.SKIP_CYCLE
         }
+    }
+
+    /**
+     * Minimum elapsed time before another background check may run. A small
+     * tolerance below the full interval absorbs WorkManager scheduling jitter
+     * and index fetch time so the next scheduled run is never skipped, while a
+     * restarted worker right after a self-update kill is suppressed.
+     */
+    fun cooldownMillis(intervalHours: Int): Long {
+        val intervalMillis = intervalHours.coerceAtLeast(1).toLong() * HOUR_MILLIS
+        val tolerance = minOf(MAX_COOLDOWN_TOLERANCE_MILLIS, intervalMillis / 10L)
+        return intervalMillis - tolerance
+    }
+
+    /**
+     * Whether [now] is still inside the cooldown window of [lastCheckAt].
+     * Unset timestamps (`<= 0`) and clock rollbacks (`now < lastCheckAt`) never
+     * suppress a run.
+     */
+    fun isWithinCooldown(lastCheckAt: Long, intervalHours: Int, now: Long): Boolean {
+        if (lastCheckAt <= 0L || now < lastCheckAt) return false
+        return (now - lastCheckAt) < cooldownMillis(intervalHours)
     }
 
     /** Stable identity of an update set, for notification dedup. Order-independent. */
