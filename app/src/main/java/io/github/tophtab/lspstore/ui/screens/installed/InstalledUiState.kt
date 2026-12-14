@@ -23,6 +23,13 @@ data class InstalledVariantPicker(
     val release: Release? = null,
 )
 
+/** The repository module picker opened from an unknown installed row. */
+data class InstalledLinkPicker(
+    val installedPackage: String,
+    val query: String = "",
+    val results: List<Module> = emptyList(),
+)
+
 data class InstalledUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -44,6 +51,7 @@ data class InstalledUiState(
     val ignoredUpdates: Set<String> = emptySet(),
     val variantStates: Map<String, ModuleVariantState> = emptyMap(),
     val variantPicker: InstalledVariantPicker? = null,
+    val linkPicker: InstalledLinkPicker? = null,
     /** Row states owned by the update run started on this screen. */
     val rowStates: Map<String, BatchInstallState> = emptyMap(),
     /** Installs started from a module page, mirrored so the row shows them too. */

@@ -62,7 +62,6 @@ import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 @Composable
 fun InstalledScreen(
     onOpenModule: (String) -> Unit,
-    onOpenImports: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSkipped: () -> Unit,
     reselectTick: Int = 0,
@@ -358,7 +357,8 @@ fun InstalledScreen(
                             onRefresh = viewModel::refresh,
                             actions = InstalledListActions(
                                 onOpenModule = onOpenModule,
-                                onOpenImports = onOpenImports,
+                                onLinkModule = viewModel::openLinkPicker,
+                                onUnlinkModule = viewModel::unlinkModule,
                                 onUpdate = viewModel::update,
                                 onCancel = viewModel::cancelRow,
                                 onChooseVariant = { viewModel.openVariantPicker(it) },
@@ -380,6 +380,16 @@ fun InstalledScreen(
             picker = picker,
             onSelect = viewModel::selectVariant,
             onDismiss = viewModel::dismissVariantPicker,
+        )
+    }
+
+    state.linkPicker?.let { picker ->
+        ModulePickerDialog(
+            query = picker.query,
+            results = picker.results,
+            onQueryChange = viewModel::onLinkQueryChange,
+            onSelect = viewModel::linkModule,
+            onDismiss = viewModel::closeLinkPicker,
         )
     }
 

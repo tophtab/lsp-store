@@ -2,10 +2,7 @@ package io.github.tophtab.lspstore.ui.screens.installed
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -14,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,16 +23,14 @@ import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import io.github.tophtab.lspstore.ui.components.PullToRefreshBox
-import io.github.tophtab.lspstore.ui.design.KomiButton
-import io.github.tophtab.lspstore.ui.design.KomiButtonSize
-import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiSectionHeader
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 internal data class InstalledListActions(
     val onOpenModule: (String) -> Unit,
-    val onOpenImports: () -> Unit,
+    val onLinkModule: (String) -> Unit,
+    val onUnlinkModule: (String) -> Unit,
     val onUpdate: (UpdateInfo) -> Unit,
     val onCancel: (String) -> Unit,
     val onChooseVariant: (String) -> Unit,
@@ -121,6 +115,11 @@ internal fun InstalledList(
                             onToggleIgnoreUpdate = {
                                 actions.onToggleIgnoreUpdate(info.module.packageName)
                             },
+                            onUnlink = if (info.installed.packageName != info.module.packageName) {
+                                { actions.onUnlinkModule(info.installed.packageName) }
+                            } else {
+                                null
+                            },
                             preReleasesEnabled =
                                 info.module.packageName in state.preReleases,
                             canTrackPreReleases = info.module.hasPreReleases,
@@ -163,6 +162,12 @@ internal fun InstalledList(
                             onToggleIgnoreUpdate = repoPackage?.let { name ->
                                 { actions.onToggleIgnoreUpdate(name) }
                             },
+                            onUnlink = if (repoPackage != null && repoPackage != module.packageName) {
+                                { actions.onUnlinkModule(module.packageName) }
+                            } else {
+                                null
+                            },
+                            onLink = null,
                             preReleasesEnabled = repoPackage != null && repoPackage in state.preReleases,
                             canTrackPreReleases = repoPackage != null && repoPackage in state.preReleaseCapable,
                             onTogglePreReleases = repoPackage?.let { name ->
@@ -176,26 +181,11 @@ internal fun InstalledList(
                 }
 
                 else -> {
-                    item(key = "header:unknown") {
-                        if (showUnknownHeading) {
+                    if (showUnknownHeading) {
+                        item(key = "header:unknown") {
                             KomiSectionHeader(
                                 title = stringResource(R.string.installed_section_unknown, unknown.size),
-                                actionLabel = stringResource(R.string.import_link),
-                                onAction = actions.onOpenImports,
                             )
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Spacer(Modifier.weight(1f))
-                                KomiButton(
-                                    onClick = actions.onOpenImports,
-                                    label = stringResource(R.string.import_link),
-                                    variant = KomiButtonVariant.Text,
-                                    size = KomiButtonSize.Small,
-                                )
-                            }
                         }
                     }
                     items(unknown, key = { "x:${it.packageName}" }) { module ->
@@ -206,6 +196,8 @@ internal fun InstalledList(
                             onClick = null,
                             onChooseVariant = null,
                             onToggleIgnoreUpdate = null,
+                            onUnlink = null,
+                            onLink = { actions.onLinkModule(module.packageName) },
                             preReleasesEnabled = false,
                             canTrackPreReleases = false,
                             onTogglePreReleases = null,

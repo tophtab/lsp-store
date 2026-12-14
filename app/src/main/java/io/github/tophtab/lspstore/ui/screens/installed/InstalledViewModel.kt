@@ -42,6 +42,9 @@ import kotlinx.coroutines.launch
 /** How often a visible screen re-checks pending installs that never landed. */
 private const val PENDING_RECONCILE_MS = 30_000L
 
+/** The link picker is a quick search, not a browse screen. */
+private const val LINK_PICKER_LIMIT = 50
+
 private data class InstalledIndexInput(val modules: List<Module> = emptyList(), val refreshTick: Int = 0)
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -153,6 +156,16 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             settingsRepository.rootInstall.collect { enabled ->
                 _state.update { it.copy(rootInstall = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            // The picker can open before the cached index arrives; keep its
+            // results current instead of leaving an empty search list.
+            indexInput.map { it.modules }.distinctUntilChanged().collect { modules ->
+                _state.update { current ->
+                    val picker = current.linkPicker ?: return@update current
+                    current.copy(linkPicker = picker.copy(results = linkPickerResults(picker.query, modules)))
+                }
             }
         }
         viewModelScope.launch {
@@ -285,6 +298,66 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
     fun selectVariant(assetName: String?) = variantController.selectVariant(assetName)
 
     fun dismissVariantPicker() = variantController.dismissVariantPicker()
+
+    /** Opens the repository module search for an installed copy missing from the index. */
+    fun openLinkPicker(installedPackage: String) {
+        _state.update {
+            it.copy(
+                linkPicker = InstalledLinkPicker(
+                    installedPackage = installedPackage,
+                    results = linkPickerResults(""),
+                ),
+            )
+        }
+    }
+
+    fun closeLinkPicker() {
+        _state.update { it.copy(linkPicker = null) }
+    }
+
+    fun onLinkQueryChange(query: String) {
+        _state.update { current ->
+            val picker = current.linkPicker ?: return@update current
+            current.copy(linkPicker = picker.copy(query = query, results = linkPickerResults(query)))
+        }
+    }
+
+    fun linkModule(repoPackageName: String) {
+        val installedPackage = _state.value.linkPicker?.installedPackage ?: return
+        viewModelScope.launch {
+            // Linking moves the row into the repository list through the same
+            // links flow the rest of the page observes.
+            libraryRepository.linkModule(installedPackage, repoPackageName)
+            _state.update {
+                it.copy(
+                    linkPicker = null,
+                    message = container.appContext.getString(R.string.import_linked),
+                )
+            }
+        }
+    }
+
+    fun unlinkModule(installedPackage: String) {
+        viewModelScope.launch {
+            libraryRepository.unlinkModule(installedPackage)
+            _state.update { it.copy(message = container.appContext.getString(R.string.import_unlinked)) }
+        }
+    }
+
+    private fun linkPickerResults(
+        query: String,
+        modules: List<Module> = indexInput.value.modules,
+    ): List<Module> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return modules.take(LINK_PICKER_LIMIT)
+        return modules.asSequence()
+            .filter {
+                it.title.contains(trimmed, ignoreCase = true) ||
+                    it.packageName.contains(trimmed, ignoreCase = true)
+            }
+            .take(LINK_PICKER_LIMIT)
+            .toList()
+    }
 
     /**
      * Skips only the version currently shown in [info]. Stored as the repository

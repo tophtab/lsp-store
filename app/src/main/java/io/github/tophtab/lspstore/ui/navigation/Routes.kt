@@ -10,7 +10,6 @@ object Routes {
     const val HISTORY = "library/history"
     const val SKIPPED = "library/skipped"
     const val IGNORED_MODULES = "library/ignored-modules"
-    const val IMPORTS = "library/imports"
     const val ABOUT = "about"
     const val LICENSES = "licenses"
     const val MIRRORS = "mirrors"
