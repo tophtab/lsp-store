@@ -133,6 +133,7 @@ export KEYSTORE_FILE=~/lsp-store-signing/release.keystore.jks \
    git push -u origin release/1.0.0
    gh pr create --title "Release 1.0.0" \
      --body "Bump versionName/versionCode, add release notes and changelog."
+   gh pr checks --watch   # 等 lint + 单测绿
    gh pr merge --squash --delete-branch
    ```
 
