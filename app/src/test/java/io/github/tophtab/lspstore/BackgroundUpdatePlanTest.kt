@@ -1,7 +1,9 @@
 package io.github.tophtab.lspstore
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
@@ -118,7 +120,7 @@ class BackgroundUpdatePlanTest {
             BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Retry, runAttemptCount = 2, maxAttempts = 3),
         )
         assertEquals(
-            WorkAction.FAILURE,
+            WorkAction.SKIP_CYCLE,
             BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Retry, runAttemptCount = 3, maxAttempts = 3),
         )
     }
@@ -134,7 +136,7 @@ class BackgroundUpdatePlanTest {
             ),
         )
         assertEquals(
-            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL,
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE,
             BackgroundUpdatePlan.workAction(
                 BackgroundUpdateOutcome.RootUnavailable,
                 runAttemptCount = 3,
@@ -142,8 +144,34 @@ class BackgroundUpdatePlanTest {
             ),
         )
         assertNotEquals(
-            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL,
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE,
             BackgroundUpdatePlan.workAction(BackgroundUpdateOutcome.Retry, runAttemptCount = 3, maxAttempts = 3),
         )
+    }
+
+    @Test
+    fun cooldownSuppressesImmediateRestartButAllowsScheduledNextCycle() {
+        val hour = 3_600_000L
+        val minute = 60_000L
+        val started = 1_000_000_000L
+
+        assertFalse(BackgroundUpdatePlan.isWithinCooldown(lastCheckAt = 0L, intervalHours = 72, now = started))
+        assertFalse(BackgroundUpdatePlan.isWithinCooldown(lastCheckAt = started, intervalHours = 72, now = started - 1L))
+
+        assertTrue(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 72, now = started + 5 * minute))
+        assertTrue(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 72, now = started + 24 * hour))
+        assertTrue(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 72, now = started + 71 * hour))
+        assertFalse(
+            BackgroundUpdatePlan.isWithinCooldown(
+                started,
+                intervalHours = 72,
+                now = started + 71 * hour + 30 * minute,
+            ),
+        )
+        assertFalse(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 72, now = started + 72 * hour))
+
+        assertEquals(54 * minute, BackgroundUpdatePlan.cooldownMillis(intervalHours = 1))
+        assertTrue(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 1, now = started + 53 * minute))
+        assertFalse(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 1, now = started + 54 * minute))
     }
 }

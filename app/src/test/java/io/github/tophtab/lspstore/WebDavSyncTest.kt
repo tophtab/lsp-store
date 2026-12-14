@@ -204,6 +204,7 @@ class WebDavSyncTest {
         val library = FakeLibrary()
         val remote = FakeRemote()
         val credentials = FakeCredentials()
+        var previousEffects: SettingsBackup? = null
         var effects: SettingsBackup? = null
         var now = 1_000L
 
@@ -212,7 +213,10 @@ class WebDavSyncTest {
             library = library.repository,
             credentials = credentials,
             clientFactory = { remote },
-            applyRestoredSettings = { effects = it },
+            applyRestoredSettings = { previous, restored ->
+                previousEffects = previous
+                effects = restored
+            },
             clock = { now },
         )
 
@@ -269,6 +273,7 @@ class WebDavSyncTest {
         assertEquals(listOf("com.example.remote"), harness.library.current.favourites)
         assertEquals(ThemeMode.DARK, harness.settings.settingsBackup.themeMode)
         assertEquals(remoteBackup.contentHash(), harness.settings.state.baselineHash)
+        assertEquals(ThemeMode.SYSTEM, harness.previousEffects?.themeMode)
         assertNotNull(harness.effects)
         assertEquals(0, harness.remote.creates)
         assertEquals(0, harness.remote.replacements)
@@ -503,6 +508,7 @@ class WebDavSyncTest {
         assertEquals(ThemeMode.LIGHT, harness.settings.settingsBackup.themeMode)
         assertEquals(remoteBackup.contentHash(), harness.settings.state.baselineHash)
         assertFalse(harness.settings.state.conflictPending)
+        assertEquals(ThemeMode.SYSTEM, harness.previousEffects?.themeMode)
         assertNotNull(harness.effects)
     }
 

@@ -24,20 +24,22 @@ class UpdateCheckWorker(
         val container = (applicationContext as LspStoreApp).container
         val outcome = container.backgroundUpdateCheck.run()
         when (BackgroundUpdatePlan.workAction(outcome, runAttemptCount, MAX_ATTEMPTS)) {
-            WorkAction.SUCCESS -> Result.success()
+            WorkAction.SUCCESS, WorkAction.SKIP_CYCLE -> Result.success()
             // The index or the installed scan could not be refreshed (offline,
             // mirror down): retry with backoff instead of reporting success.
             WorkAction.RETRY -> Result.retry()
-            WorkAction.FAILURE -> Result.failure()
-            WorkAction.NOTIFY_ROOT_UNAVAILABLE_AND_FAIL -> {
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE -> {
                 container.updateNotifier.notifyAutoUpdateRootUnavailable()
-                Result.failure()
+                // Returning Result.failure() on a PeriodicWorkRequest moves it
+                // into a terminal FAILED state and cancels future cycles; report
+                // success so WorkManager keeps the schedule for the next period.
+                Result.success()
             }
         }
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Throwable) {
-        if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+        if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
     }
 
     private companion object {

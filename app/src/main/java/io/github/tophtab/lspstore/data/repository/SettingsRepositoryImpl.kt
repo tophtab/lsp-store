@@ -75,6 +75,9 @@ interface SettingsRepository {
     /** Notification dedup state: update set already announced. Not user-facing. */
     val notifiedUpdateSignature: Flow<String>
 
+    /** Epoch millis of the last completed or started background update cycle. Local-only. */
+    val lastBackgroundCheckAt: Flow<Long>
+
     /** WebDAV connection and schedule, as the settings screen shows it. */
     val webDavSettings: Flow<WebDavSettings>
 
@@ -108,6 +111,7 @@ interface SettingsRepository {
     suspend fun setExploreCooldownDays(days: Int)
     suspend fun setDownloadLocation(treeUri: String)
     suspend fun setNotifiedUpdateSignature(signature: String)
+    suspend fun setLastBackgroundCheckAt(timestampMillis: Long)
 
     /**
      * Stores the connection fields. A null [encryptedPassword] keeps the
@@ -174,6 +178,7 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         val EXPLORE_COOLDOWN_DAYS = intPreferencesKey("explore_cooldown_days")
         val DOWNLOAD_LOCATION = stringPreferencesKey("download_location")
         val NOTIFIED_UPDATE_SIGNATURE = stringPreferencesKey("notified_update_signature")
+        val LAST_BACKGROUND_CHECK_AT = longPreferencesKey("last_background_check_at")
 
         val WEBDAV_SERVER_URL = stringPreferencesKey("webdav_server_url")
         val WEBDAV_USERNAME = stringPreferencesKey("webdav_username")
@@ -248,6 +253,9 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
 
     override val notifiedUpdateSignature: Flow<String> = context.settingsDataStore.data
         .map { it[Keys.NOTIFIED_UPDATE_SIGNATURE] ?: "" }
+
+    override val lastBackgroundCheckAt: Flow<Long> = context.settingsDataStore.data
+        .map { it[Keys.LAST_BACKGROUND_CHECK_AT] ?: 0L }
 
     override val webDavSettings: Flow<WebDavSettings> = context.settingsDataStore.data.map { prefs ->
         WebDavSettings(
@@ -372,6 +380,10 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
 
     override suspend fun setNotifiedUpdateSignature(signature: String) {
         context.settingsDataStore.edit { it[Keys.NOTIFIED_UPDATE_SIGNATURE] = signature }
+    }
+
+    override suspend fun setLastBackgroundCheckAt(timestampMillis: Long) {
+        context.settingsDataStore.edit { it[Keys.LAST_BACKGROUND_CHECK_AT] = timestampMillis }
     }
 
     override suspend fun saveWebDavConfig(

@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore
 
+import androidx.work.NetworkType
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,5 +50,76 @@ class UpdateSchedulerTest {
                 UpdateScheduler.parseIntervalHours(it.toString()),
             )
         }
+    }
+
+    @Test
+    fun periodicRequestWaitsFullIntervalBeforeFirstRun() {
+        val request = UpdateScheduler.buildWorkRequest(intervalHours = 72, wifiOnly = true)
+        val expectedMillis = TimeUnit.HOURS.toMillis(72)
+
+        assertEquals(expectedMillis, request.workSpec.intervalDuration)
+        assertEquals(expectedMillis, request.workSpec.initialDelay)
+        assertEquals(NetworkType.UNMETERED, request.workSpec.constraints.requiredNetworkType)
+        assertTrue(request.workSpec.constraints.requiresBatteryNotLow())
+
+        val metered = UpdateScheduler.buildWorkRequest(intervalHours = 999, wifiOnly = false)
+        val maxMillis = TimeUnit.HOURS.toMillis(UpdateScheduler.MAX_INTERVAL_HOURS.toLong())
+        assertEquals(maxMillis, metered.workSpec.intervalDuration)
+        assertEquals(maxMillis, metered.workSpec.initialDelay)
+        assertEquals(NetworkType.CONNECTED, metered.workSpec.constraints.requiredNetworkType)
+    }
+
+    @Test
+    fun scheduleChangedIgnoresUnrelatedAndNotifyAutoSwitches() {
+        assertFalse(
+            UpdateScheduler.scheduleChanged(
+                previousMode = UpdateMode.AUTO_ROOT,
+                previousIntervalHours = 72,
+                previousWifiOnly = true,
+                nextMode = UpdateMode.AUTO_ROOT,
+                nextIntervalHours = 72,
+                nextWifiOnly = true,
+            ),
+        )
+        assertFalse(
+            UpdateScheduler.scheduleChanged(
+                previousMode = UpdateMode.NOTIFY,
+                previousIntervalHours = 72,
+                previousWifiOnly = false,
+                nextMode = UpdateMode.AUTO_ROOT,
+                nextIntervalHours = 72,
+                nextWifiOnly = false,
+            ),
+        )
+        assertTrue(
+            UpdateScheduler.scheduleChanged(
+                previousMode = UpdateMode.OFF,
+                previousIntervalHours = 72,
+                previousWifiOnly = false,
+                nextMode = UpdateMode.AUTO_ROOT,
+                nextIntervalHours = 72,
+                nextWifiOnly = false,
+            ),
+        )
+        assertTrue(
+            UpdateScheduler.scheduleChanged(
+                previousMode = UpdateMode.AUTO_ROOT,
+                previousIntervalHours = 72,
+                previousWifiOnly = false,
+                nextMode = UpdateMode.AUTO_ROOT,
+                nextIntervalHours = 24,
+                nextWifiOnly = false,
+            ),
+        )
+        assertTrue(
+            UpdateScheduler.scheduleChanged(
+                previousMode = UpdateMode.AUTO_ROOT,
+                previousIntervalHours = 72,
+                previousWifiOnly = false,
+                nextMode = UpdateMode.AUTO_ROOT,
+                nextIntervalHours = 72,
+                nextWifiOnly = true,
+            ),
+        )
     }
 }
