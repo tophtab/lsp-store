@@ -323,7 +323,7 @@
     <string name="settings_update_mode_notify">通知のみ</string>
     <string name="settings_update_mode_auto">自動インストール</string>
     <string name="settings_update_mode_desc">設定した間隔で更新を確認し、通知するか root 経由でサイレントにインストールします。</string>
-    <string name="settings_update_mode_needs_autostart">バックグラウンド更新には自動起動の許可が必要です</string>
+    <string name="settings_update_mode_needs_autostart">自動起動を手動で有効にしてください</string>
     <string name="settings_update_mode_autostart_enabled">自動起動を有効にしました</string>
     <string name="settings_check_interval">確認間隔</string>
     <string name="settings_interval_days">%1$d 日</string>

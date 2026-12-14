@@ -332,7 +332,7 @@
     <string name="settings_update_mode_notify">শুধু বিজ্ঞপ্তি</string>
     <string name="settings_update_mode_auto">স্বয়ংক্রিয় ইনস্টল</string>
     <string name="settings_update_mode_desc">নির্দিষ্ট সময়সূচিতে আপডেট দেখুন; শুধু জানান, অথবা রুটের মাধ্যমে নীরবে ইনস্টল করুন।</string>
-    <string name="settings_update_mode_needs_autostart">ব্যাকগ্রাউন্ড আপডেটের জন্য অটোস্টার্ট প্রয়োজন</string>
+    <string name="settings_update_mode_needs_autostart">অটোস্টার্ট ম্যানুয়ালি চালু করুন</string>
     <string name="settings_update_mode_autostart_enabled">অটোস্টার্ট চালু হয়েছে</string>
     <string name="settings_check_interval">চেকের বিরতি</string>
     <string name="settings_interval_days">%1$d দিন</string>
