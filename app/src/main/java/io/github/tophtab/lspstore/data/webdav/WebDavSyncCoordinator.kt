@@ -56,7 +56,7 @@ class WebDavSyncCoordinator(
     private val credentials: WebDavCredentialStore,
     private val clientFactory: (WebDavEndpoint) -> WebDavClient,
     /** Applies the non-DataStore side effects of restored settings. */
-    private val applyRestoredSettings: suspend (SettingsBackup) -> Unit = {},
+    private val applyRestoredSettings: suspend (previous: SettingsBackup, restored: SettingsBackup) -> Unit = { _, _ -> },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
@@ -223,7 +223,7 @@ class WebDavSyncCoordinator(
             WebDavBackup.libraryHash(local.library),
         )
         if (!libraryApplied) return conflict(state)
-        runCatching { applyRestoredSettings(remote.backup.settings) }
+        runCatching { applyRestoredSettings(local.settings, remote.backup.settings) }
         return succeed(state, remoteHash, WebDavSyncResult.Downloaded)
     }
 
@@ -273,9 +273,10 @@ class WebDavSyncCoordinator(
         if (remote !is WebDavRead.Found) return conflict(state)
         // The user explicitly picked this side, so this is the one unconditional
         // replacement path. The remote content becomes the new baseline.
+        val previousSettings = settings.backupSnapshot()
         settings.restoreBackup(remote.backup.settings)
         library.restore(remote.backup.library, LibraryRestoreMode.REPLACE)
-        runCatching { applyRestoredSettings(remote.backup.settings) }
+        runCatching { applyRestoredSettings(previousSettings, remote.backup.settings) }
         return succeed(state, remote.backup.contentHash(), WebDavSyncResult.Downloaded)
     }
 

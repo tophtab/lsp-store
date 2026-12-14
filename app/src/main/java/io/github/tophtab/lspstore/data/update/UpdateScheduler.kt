@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.github.tophtab.lspstore.domain.model.UpdateMode
@@ -41,11 +42,56 @@ object UpdateScheduler {
     fun parseIntervalHours(raw: String): Int? =
         raw.trim().toIntOrNull()?.takeIf { it in MIN_INTERVAL_HOURS..MAX_INTERVAL_HOURS }
 
+    fun clampIntervalHours(intervalHours: Int): Int =
+        intervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS)
+
     /**
      * The periodic check runs for every mode except [UpdateMode.OFF]; the mode
      * itself is read by the worker, so notify and auto install share one cycle.
      */
     fun shouldSchedule(mode: UpdateMode): Boolean = mode != UpdateMode.OFF
+
+    /**
+     * Whether moving from the previous update settings to the next ones changes
+     * the WorkManager job (enabled state, interval or network constraint).
+     * Switching between [UpdateMode.NOTIFY] and [UpdateMode.AUTO_ROOT] leaves
+     * the running cycle intact, because the worker reads the mode when it fires.
+     */
+    fun scheduleChanged(
+        previousMode: UpdateMode,
+        previousIntervalHours: Int,
+        previousWifiOnly: Boolean,
+        nextMode: UpdateMode,
+        nextIntervalHours: Int,
+        nextWifiOnly: Boolean,
+    ): Boolean = shouldSchedule(previousMode) != shouldSchedule(nextMode) ||
+        clampIntervalHours(previousIntervalHours) != clampIntervalHours(nextIntervalHours) ||
+        previousWifiOnly != nextWifiOnly
+
+    /**
+     * Builds the periodic check request. Setting an initial delay equal to the
+     * interval ensures that creating or resetting the schedule waits one full
+     * cycle instead of firing immediately right after a settings change, backup
+     * restore, or startup recovery.
+     */
+    internal fun buildWorkRequest(
+        intervalHours: Int,
+        wifiOnly: Boolean,
+    ): PeriodicWorkRequest {
+        val clamped = clampIntervalHours(intervalHours).toLong()
+        return PeriodicWorkRequestBuilder<UpdateCheckWorker>(clamped, TimeUnit.HOURS)
+            .setInitialDelay(clamped, TimeUnit.HOURS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(
+                        if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
+                    )
+                    .setRequiresBatteryNotLow(true)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+            .build()
+    }
 
     /**
      * Enables, retunes or cancels the periodic check. [reset] false keeps the
@@ -63,20 +109,7 @@ object UpdateScheduler {
             workManager.cancelUniqueWork(WORK_NAME)
             return
         }
-        val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-            intervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS).toLong(),
-            TimeUnit.HOURS,
-        )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(
-                        if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
-                    )
-                    .setRequiresBatteryNotLow(true)
-                    .build(),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
-            .build()
+        val request = buildWorkRequest(intervalHours, wifiOnly)
         workManager.enqueueUniquePeriodicWork(
             WORK_NAME,
             if (reset) {

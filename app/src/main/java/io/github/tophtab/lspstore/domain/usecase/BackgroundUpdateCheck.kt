@@ -55,9 +55,23 @@ class BackgroundUpdateCheck(
     private val notifier: UpdateNotifier,
     private val selfPackage: String,
     private val prunePending: suspend (List<InstalledModule>) -> List<PendingInstall>,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
     suspend fun run(): BackgroundUpdateOutcome {
+        if (settingsRepository.updateMode.first() == UpdateMode.OFF) {
+            // A worker enqueued before the user switched off still runs once.
+            return BackgroundUpdateOutcome.Done
+        }
+        val intervalHours = settingsRepository.checkIntervalHours.first()
+        val lastCheckAt = settingsRepository.lastBackgroundCheckAt.first()
+        if (BackgroundUpdatePlan.isWithinCooldown(lastCheckAt, intervalHours, clock())) {
+            // A self-update kills this process before WorkManager records
+            // Result.success(), so the interrupted run restarts on the next
+            // app launch. Completing immediately advances the cycle cleanly.
+            return BackgroundUpdateOutcome.Done
+        }
+
         val index = try {
             moduleRepository.getIndex(force = true)
         } catch (cancellation: CancellationException) {
@@ -95,6 +109,7 @@ class BackgroundUpdateCheck(
 
         if (updates.isEmpty()) {
             settingsRepository.setNotifiedUpdateSignature("")
+            settingsRepository.setLastBackgroundCheckAt(clock())
             return BackgroundUpdateOutcome.Done
         }
 
@@ -123,7 +138,16 @@ class BackgroundUpdateCheck(
             pendingPackages = pendingPackages,
             runningPackages = coordinator.runningPackages(),
         )
-        if (targets.isEmpty()) return BackgroundUpdateOutcome.Done
+        if (targets.isEmpty()) {
+            settingsRepository.setLastBackgroundCheckAt(clock())
+            return BackgroundUpdateOutcome.Done
+        }
+
+        // Persist the cycle timestamp before installing: replacing LSP Store
+        // itself via root kills this process before batchInstall returns, so
+        // the restarted worker needs this marker to avoid re-running inside
+        // the configured interval.
+        settingsRepository.setLastBackgroundCheckAt(clock())
 
         // Terminal phases are collected here instead of a UI state: the batch
         // reports every transition, and the counts below are all the summary
@@ -177,12 +201,14 @@ class BackgroundUpdateCheck(
     ): BackgroundUpdateOutcome {
         val signature = BackgroundUpdatePlan.notificationSignature(updates)
         if (signature == settingsRepository.notifiedUpdateSignature.first()) {
+            settingsRepository.setLastBackgroundCheckAt(clock())
             return BackgroundUpdateOutcome.Done
         }
         // Persist only when the notification landed: a denied permission must
         // not swallow the announcement once the user grants it.
         val posted = notifier.notifyUpdates(updates)
         if (posted) settingsRepository.setNotifiedUpdateSignature(signature)
+        settingsRepository.setLastBackgroundCheckAt(clock())
         return BackgroundUpdateOutcome.Done
     }
 }
