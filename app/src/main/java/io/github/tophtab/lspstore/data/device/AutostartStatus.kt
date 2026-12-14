@@ -76,6 +76,36 @@ class AutostartStatus(private val context: Context) {
         isEnabled()
     }
 
+    /**
+     * Turns MIUI/HyperOS autostart back off through root once no scheduled job
+     * in the app needs it.
+     *
+     * The off state is [AppOpsManager.MODE_IGNORED]; `deny` maps to a different
+     * mode that [isEnabled] still counts as on. Other ROMs have no switch, so
+     * there is nothing to turn off.
+     *
+     * @return whether autostart is off afterwards.
+     */
+    suspend fun disable(): Boolean = enableLock.withLock {
+        if (!isMiui() || !isEnabled()) return@withLock true
+        val packageName = context.packageName
+        val command = "cmd appops set ${shellQuote(packageName)} $MIUI_AUTOSTART_OP ignore"
+        // A missing su or a denied prompt leaves autostart on; the setting is
+        // only an optimisation here, so the failure stays silent.
+        try {
+            installerCommandSucceeded(
+                command = listOf("su", "-c", command),
+                logDirectory = context.cacheDir,
+                timeoutMs = ROOT_TIMEOUT_MS,
+            )
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // Best effort: a missing cache file or shell failure is a no-op.
+        }
+        !isEnabled()
+    }
+
     private fun shellQuote(value: String): String =
         "'" + value.replace("'", "'\\''") + "'"
 

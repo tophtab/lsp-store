@@ -351,6 +351,7 @@
     <string name="settings_update_mode_auto">Instalacja automatyczna</string>
     <string name="settings_update_mode_desc">Sprawdza aktualizacje według harmonogramu; powiadamia lub instaluje cicho przez root.</string>
     <string name="settings_update_mode_needs_autostart">Aktualizacje w tle wymagają autostartu</string>
+    <string name="settings_update_mode_autostart_enabled">Autostart włączony</string>
     <string name="settings_check_interval">Interwał sprawdzania</string>
     <string name="settings_interval_days">%1$d d</string>
     <string name="settings_check_interval_custom_current">Interwał niestandardowy: %1$d godz. Przytrzymaj, aby zmienić.</string>
