@@ -147,8 +147,68 @@ jobs:
           done
           echo "::notice::no APK artifact for ${GITHUB_SHA:0:8}; building from source"
 
+      # One diff decides three things below: whether unit tests run, whether
+      # lintVitalRelease runs, and whether the Gradle cache is saved. Keeping it
+      # in one step means the three cannot disagree.
+      - name: Classify the push
+        id: changes
+        if: env.PREBUILT_APK == ''
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          CHANGED=build
+          if [ -z "$PUSH_BEFORE" ] \
+             || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            echo "::notice::base commit unknown; treating this as a build change"
+          else
+            # Only build files matter: every other path is covered by the pull
+            # request checks. -U0 keeps this to changed lines, and the two
+            # version fields are exactly what a release commit touches. Command
+            # substitution rather than piping into grep: with pipefail a grep
+            # that exits early (empty diff, everything filtered) would fail the
+            # step.
+            BUILD_DIFF="$(git diff -U0 "$PUSH_BEFORE" HEAD -- \
+              gradle 'build.gradle*' 'settings.gradle*' gradle.properties 'app/build.gradle*' || true)"
+            CHANGED_LINES="$(grep -E '^[+-][^+-]' <<< "$BUILD_DIFF" || true)"
+            NON_VERSION="$(grep -vE '^[+-][[:space:]]*(versionCode|versionName)[[:space:]]*=' \
+              <<< "$CHANGED_LINES" || true)"
+            if [ -z "$BUILD_DIFF" ]; then
+              CHANGED=none
+              echo "::notice::no build files changed"
+            elif [ -n "$NON_VERSION" ] || [ -z "$CHANGED_LINES" ]; then
+              # A rename or mode-only diff has no +/- content lines but is still
+              # a build change; treat it like one.
+              echo "::notice::build files changed"
+            else
+              CHANGED=version
+              echo "::notice::only versionCode/versionName changed"
+            fi
+          fi
+          if [ "$CHANGED" = build ]; then
+            echo "build_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+          # A tag that falls back to a source build is not a release commit on a
+          # branch; keep its lint gate.
+          if [ "$CHANGED" = version ] && [ "$GITHUB_REF_TYPE" = branch ]; then
+            echo "version_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: gradle/actions/setup-gradle@v4
         if: env.PREBUILT_APK == ''
+        with:
+          # The action writes a new cache entry on every run (its key includes
+          # the commit), ~20s including its cleanup build. Only a non-version
+          # build-file change can alter what the cache mainly carries - the
+          # downloaded dependencies and transforms - so every other push is
+          # restore-only. The local build-cache entries a feature push adds are
+          # worth less than the save.
+          cache-read-only: ${{ steps.changes.outputs.build_changed != 'true' }}
 
       # The release keystore lives in secrets as base64. Losing it means every
       # installed copy can never be updated again, so keep an offline backup.
@@ -172,27 +232,31 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          PUSH_BEFORE: ${{ github.event.before }}
+          BUILD_CHANGED: ${{ steps.changes.outputs.build_changed }}
+          VERSION_ONLY: ${{ steps.changes.outputs.version_only }}
         run: |
           set -euo pipefail
-          # No separate :app:lintDebug here. assembleRelease already runs
+          # No separate :app:lintDebug here. assembleRelease runs
           # lintVitalRelease, and app/build.gradle.kts promotes the project's own
           # error policy (MissingTranslation/ExtraTranslation) to fatal checks, so
           # the APK that gets published is gated by exactly the checks a full lint
           # would fail on - for ~40s instead of ~150s. The full lint, warnings
           # included, runs on pull requests.
           #
+          # The exception is a release commit: "Classify the push" saw only
+          # versionCode/versionName change, so this tree is the one the pull
+          # request already linted. Building it with lintVital adds no signal and
+          # only competes with R8 for the four cores, so skip it. A tag that
+          # falls back to a source build is excluded (version_only is
+          # branch-only).
+          #
           # Unit tests normally already ran on the pull request that produced
           # this commit (a squash merge keeps its tree), and repeating them here
           # means compiling the whole debug variant and running the suite
           # (~140s). So run them only when the push can have changed something
-          # the pull request did not cover:
-          #   - a build or dependency file changed by more than the two version
-          #     lines a release commit bumps, or
-          #   - there is no base commit to diff against (first push to a ref, tag
-          #     built from scratch).
-          # Test-file changes are not in that list: the pull request ran exactly
-          # those tests.
+          # the pull request did not cover: a non-version build-file change, or
+          # no base commit to diff against. Test-file changes are not in that
+          # list: the pull request ran exactly those tests.
           #
           # When tests do run, refresh the dependency metadata too. The refresh is
           # what can leave the Gradle dependency cache without the test-only jars
@@ -204,41 +268,16 @@ jobs:
           # create.
           TASKS=":app:assembleRelease"
           FLAGS=""
-          RUN_TESTS=0
-          if [ -z "$PUSH_BEFORE" ] \
-             || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] \
-             || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-            RUN_TESTS=1
-            WHY="base commit unknown"
-          else
-            # Only build files matter here: every other path is covered by the
-            # PR checks. -U0 keeps this to changed lines, and the two version
-            # fields are exactly what a release commit touches. Command
-            # substitution rather than piping into grep: with pipefail a grep
-            # that exits early (empty diff, everything filtered) would fail the
-            # step.
-            BUILD_DIFF="$(git diff -U0 "$PUSH_BEFORE" HEAD -- \
-              gradle 'build.gradle*' 'settings.gradle*' gradle.properties 'app/build.gradle*' || true)"
-            CHANGED_LINES="$(grep -E '^[+-][^+-]' <<< "$BUILD_DIFF" || true)"
-            NON_VERSION="$(grep -vE '^[+-][[:space:]]*(versionCode|versionName)[[:space:]]*=' \
-              <<< "$CHANGED_LINES" || true)"
-            if [ -z "$BUILD_DIFF" ]; then
-              WHY="no build files changed"
-            elif [ -n "$NON_VERSION" ] || [ -z "$CHANGED_LINES" ]; then
-              # A rename or mode-only diff has no +/- content lines but is still
-              # a build change; treat it like one.
-              RUN_TESTS=1
-              WHY="build files changed"
-            else
-              WHY="only versionCode/versionName changed"
-            fi
-          fi
-          if [ "$RUN_TESTS" = 1 ]; then
-            echo "::notice::$WHY; running unit tests"
+          if [ "$BUILD_CHANGED" = "true" ]; then
+            echo "::notice::build files changed or base unknown; running unit tests"
             TASKS=":app:testDebugUnitTest $TASKS"
             FLAGS="--refresh-dependencies"
           else
-            echo "::notice::$WHY; pull-request checks covered this tree; skipping unit tests"
+            echo "::notice::pull-request checks covered this tree; skipping unit tests"
+          fi
+          if [ "$VERSION_ONLY" = "true" ]; then
+            echo "::notice::only versionCode/versionName changed; skipping lintVitalRelease"
+            TASKS="$TASKS -x lintVitalRelease"
           fi
           #
           # The version name is left alone (no `.dev` suffix) so this APK can be
