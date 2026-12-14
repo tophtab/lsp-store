@@ -332,7 +332,7 @@
     <string name="settings_update_mode_notify">Yalnızca bildir</string>
     <string name="settings_update_mode_auto">Otomatik yükle</string>
     <string name="settings_update_mode_desc">Güncellemeleri zamanlanmış olarak denetler; bildirir veya root üzerinden sessizce yükler.</string>
-    <string name="settings_update_mode_needs_autostart">Arka plan güncellemeleri otomatik başlatma gerektirir</string>
+    <string name="settings_update_mode_needs_autostart">Otomatik başlatmayı elle açın</string>
     <string name="settings_update_mode_autostart_enabled">Otomatik başlatma açıldı</string>
     <string name="settings_check_interval">Denetim aralığı</string>
     <string name="settings_interval_days">%1$d g</string>

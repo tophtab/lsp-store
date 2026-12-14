@@ -359,7 +359,7 @@
     <string name="settings_update_mode_notify">僅通知</string>
     <string name="settings_update_mode_auto">自動安裝</string>
     <string name="settings_update_mode_desc">依設定週期檢查更新；僅通知，或透過 Root 靜默安裝。</string>
-    <string name="settings_update_mode_needs_autostart">後台更新需要自啟動權限</string>
+    <string name="settings_update_mode_needs_autostart">請手動開啟自啟動</string>
     <string name="settings_update_mode_autostart_enabled">自啟動已開啟</string>
     <string name="settings_check_interval">檢查間隔</string>
     <string name="settings_interval_days">%1$d 天</string>

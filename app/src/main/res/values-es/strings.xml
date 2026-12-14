@@ -341,7 +341,7 @@
     <string name="settings_update_mode_notify">Solo notificar</string>
     <string name="settings_update_mode_auto">Instalación automática</string>
     <string name="settings_update_mode_desc">Comprueba actualizaciones según un calendario; avisa o instala en silencio mediante root.</string>
-    <string name="settings_update_mode_needs_autostart">Las actualizaciones en segundo plano necesitan inicio automático</string>
+    <string name="settings_update_mode_needs_autostart">Activa el inicio automático manualmente</string>
     <string name="settings_update_mode_autostart_enabled">Inicio automático activado</string>
     <string name="settings_check_interval">Intervalo de comprobación</string>
     <string name="settings_interval_days">%1$d d</string>
