@@ -113,4 +113,13 @@ class HtmlTranslationTest {
         assertTrue(chunks.all { it.length <= 30 })
         assertEquals(text, chunks.joinToString(""))
     }
+
+    @Test
+    fun `literal token markers in source html do not collide with markup tokens`() {
+        val html = "<p>Literal ⟦0⟧ and ⟦1⟧ markers stay intact</p>"
+
+        val protected = HtmlTranslation.protect(html)
+
+        assertEquals(html, HtmlTranslation.restore(protected.text, protected.tokens))
+    }
 }

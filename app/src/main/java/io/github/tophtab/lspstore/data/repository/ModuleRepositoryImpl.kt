@@ -87,7 +87,7 @@ class ModuleRepositoryImpl internal constructor(
 
     override suspend fun getIndex(force: Boolean): List<Module> {
         val ticket = cacheState
-        val source = api.prefersFullIndex()
+        val source = api.awaitPrefersFullIndex()
         return refreshMutex.withLock {
             completedSince(ticket, source)?.let { return@withLock it }
             val now = clock()
@@ -121,7 +121,7 @@ class ModuleRepositoryImpl internal constructor(
      */
     override suspend fun refreshIndexIfNeeded(force: Boolean): List<Module> {
         val ticket = cacheState
-        val source = api.prefersFullIndex()
+        val source = api.awaitPrefersFullIndex()
         return refreshMutex.withLock {
             completedSince(ticket, source)?.let { return@withLock it }
             if (!force && cacheState.refreshedSource == source) {

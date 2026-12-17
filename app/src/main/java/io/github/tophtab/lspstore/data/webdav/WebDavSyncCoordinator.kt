@@ -211,10 +211,11 @@ class WebDavSyncCoordinator(
         remote: WebDavRead.Found,
         remoteHash: String,
     ): WebDavSyncResult {
+        val restoredSettings = remote.backup.settings.normalized()
         // Both guards run against the snapshot captured before the GET. A
         // local change in between must not be overwritten by the download.
         val settingsApplied = settings.restoreBackupIfUnchanged(
-            remote.backup.settings,
+            restoredSettings,
             WebDavBackup.settingsHash(local.settings),
         )
         if (!settingsApplied) return conflict(state)
@@ -222,8 +223,16 @@ class WebDavSyncCoordinator(
             remote.backup.library,
             WebDavBackup.libraryHash(local.library),
         )
-        if (!libraryApplied) return conflict(state)
-        runCatching { applyRestoredSettings(local.settings, remote.backup.settings) }
+        if (!libraryApplied) {
+            // Roll back settings so a concurrent library edit never leaves
+            // cloud settings paired with local library data.
+            settings.restoreBackupIfUnchanged(
+                local.settings,
+                WebDavBackup.settingsHash(restoredSettings),
+            )
+            return conflict(state)
+        }
+        runCatching { applyRestoredSettings(local.settings, restoredSettings) }
         return succeed(state, remoteHash, WebDavSyncResult.Downloaded)
     }
 

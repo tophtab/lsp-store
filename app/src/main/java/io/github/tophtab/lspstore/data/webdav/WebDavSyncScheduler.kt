@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
@@ -32,6 +33,25 @@ object WebDavSyncScheduler {
         raw.trim().toIntOrNull()?.takeIf { it in MIN_INTERVAL_HOURS..MAX_INTERVAL_HOURS }
 
     /**
+     * Builds the periodic sync request. Setting an initial delay equal to the
+     * interval ensures creating or resetting the schedule waits one full cycle
+     * instead of firing immediately right after a settings change or launch.
+     */
+    internal fun buildWorkRequest(intervalHours: Int): PeriodicWorkRequest {
+        val clamped = intervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS).toLong()
+        return PeriodicWorkRequestBuilder<WebDavSyncWorker>(clamped, TimeUnit.HOURS)
+            .setInitialDelay(clamped, TimeUnit.HOURS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(true)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+            .build()
+    }
+
+    /**
      * Enables, retunes or cancels the periodic sync. [reset] false keeps the
      * schedule WorkManager already holds (process launch); true restarts the
      * cycle after a settings change.
@@ -47,18 +67,7 @@ object WebDavSyncScheduler {
             workManager.cancelUniqueWork(WORK_NAME)
             return
         }
-        val request = PeriodicWorkRequestBuilder<WebDavSyncWorker>(
-            intervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS).toLong(),
-            TimeUnit.HOURS,
-        )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .setRequiresBatteryNotLow(true)
-                    .build(),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
-            .build()
+        val request = buildWorkRequest(intervalHours)
         workManager.enqueueUniquePeriodicWork(
             WORK_NAME,
             if (reset) {

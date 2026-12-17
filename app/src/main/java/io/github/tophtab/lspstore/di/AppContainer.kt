@@ -82,7 +82,7 @@ import kotlin.coroutines.cancellation.CancellationException
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val json: Json = createJson()
-    val mirrorState: MirrorState = MirrorState()
+    val mirrorState: MirrorState = MirrorState(initiallyLoaded = false)
     val httpClient: HttpClient = createHttpClient(json)
 
     /** P1: SDK + ABI immediately, vendor OS / LSPosed API after the startup refresh. */
@@ -104,10 +104,12 @@ class AppContainer(context: Context) {
     val installedRepository: InstalledModulesRepository = InstalledModulesRepositoryImpl(context, json)
     val aiConfig: io.github.tophtab.lspstore.data.ai.AiConfigStore =
         io.github.tophtab.lspstore.data.ai.AiConfigStore(context)
+    val aiClient: io.github.tophtab.lspstore.data.ai.AiClient =
+        io.github.tophtab.lspstore.data.ai.AiClient(aiConfig)
     val moduleAi: io.github.tophtab.lspstore.data.ai.ModuleAiService =
         io.github.tophtab.lspstore.data.ai.ModuleAiService(
             context,
-            io.github.tophtab.lspstore.data.ai.AiClient(aiConfig),
+            aiClient,
             installedRepository,
         ) { deviceProfileProvider.profile.value }
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(context)
