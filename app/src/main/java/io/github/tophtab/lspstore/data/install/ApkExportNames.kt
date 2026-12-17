@@ -22,6 +22,8 @@ private val GENERIC_NAMES = setOf(
     "app-release-signed",
 )
 
+private val SAFE_EXPORT_CHARS = Regex("[^A-Za-z0-9._-]")
+
 /**
  * Name for the public copy in the download folder (`Download/LSP_Store` by
  * default).
@@ -46,7 +48,7 @@ private fun displayNameFor(baseName: String, asset: ReleaseAsset): String {
     val isGeneric = GENERIC_NAMES.any { stem.equals(it, ignoreCase = true) }
     val candidate = (if (isGeneric) projectNameFrom(asset) else stem).orEmpty()
     val clean = (candidate.ifBlank { stem })
-        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        .replace(SAFE_EXPORT_CHARS, "_")
         .take(80)
         .ifBlank { "module" }
     return if (clean.endsWith(".apk", ignoreCase = true)) clean else "$clean.apk"

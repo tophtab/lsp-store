@@ -55,15 +55,13 @@ class VariantTraitsTest {
     @Test
     fun parsesVendorOsVariants() {
         val hyperOs2 = parseTraits("OS2_HyperCeiler-2.10.166-20260402-release.apk")
-        assertEquals(VendorOs.Family.HYPEROS, hyperOs2.vendorFamily)
-        assertEquals(2, hyperOs2.vendorMajor)
+        assertEquals(VendorOs.Family.HYPEROS to 2, hyperOs2.vendor)
 
         val oneUi = parseTraits("A16_OneUI8.x-release.apk")
-        assertEquals(VendorOs.Family.ONEUI, oneUi.vendorFamily)
-        assertEquals(8, oneUi.vendorMajor)
+        assertEquals(VendorOs.Family.ONEUI to 8, oneUi.vendor)
 
         val miui = parseTraits("HyperCeiler_2.5.156_3866_release_miui.apk")
-        assertEquals(VendorOs.Family.MIUI, miui.vendorFamily)
+        assertEquals(VendorOs.Family.MIUI, miui.vendor?.first)
     }
 
     @Test
@@ -71,8 +69,10 @@ class VariantTraitsTest {
         assertTrue(parseTraits("app-debug.apk").debugName)
         assertTrue(parseTraits("app-dev.apk").debugName)
         assertFalse(parseTraits("debuggerx.apk").debugName)
-        // A package name that happens to start with `dev.` is not a dev build.
+        // A package name that happens to start with `dev.` is not a dev build,
+        // while an explicit `-debug` suffix on such a package still is.
         assertFalse(parseTraits("dev.wtonec.final-release.apk").debugName)
+        assertTrue(parseTraits("dev.wtonec.final-debug.apk").debugName)
     }
 
     @Test
@@ -93,7 +93,7 @@ class VariantTraitsTest {
     }
 
     @Test
-    fun parsesEditionsFlavorsAndTargetApp() {
+    fun parsesEditionsAndFlavors() {
         val knox = parseTraits("KnoxPatch-v0.8.3-sep-lite.apk")
         assertTrue("lite" in knox.edition)
 
@@ -103,12 +103,6 @@ class VariantTraitsTest {
 
         assertEquals(setOf("tile"), parseTraits("FiveGSwitcher-2.0.4_14-tile.apk").flavors)
         assertEquals(setOf("offline"), parseTraits("app-offline-release.apk").flavors)
-
-        assertEquals(
-            "com.google.android.apps.translate",
-            parseTraits("module_com.google.android.apps.translate.apk").targetApp,
-        )
-        assertNull(parseTraits("hupu_8.0.74.04035.apk").targetApp)
     }
 
     @Test

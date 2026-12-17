@@ -55,7 +55,6 @@ class VariantResolver(private val device: DeviceProfile) {
                 traits = traits,
                 score = score(traits, meta),
                 recommended = false,
-                blocked = null,
                 warning = when {
                     foreignPackage -> Reason(Reason.Kind.PACKAGE_MISMATCH)
                     bundledName -> Reason(Reason.Kind.BUNDLED_APP)
@@ -73,9 +72,8 @@ class VariantResolver(private val device: DeviceProfile) {
      * UI lists and probe targets share it so a row never disagrees with the
      * default above it. Every candidate remains selectable.
      */
-    fun ranked(candidates: List<ScoredAsset>): List<ScoredAsset> {
-        return candidates.sortedWith(ranking())
-    }
+    fun ranked(candidates: List<ScoredAsset>): List<ScoredAsset> =
+        candidates.sortedWith(comparator)
 
     /**
      * @param signature remembered choices take priority over automatic ranking.
@@ -115,7 +113,7 @@ class VariantResolver(private val device: DeviceProfile) {
                 // The remembered signature still fits several assets (a seeded
                 // signature may only know the ABI). Rank them as usual and keep
                 // the best one as the default instead of stopping to ask.
-                val top = matched.sortedWith(ranking()).first()
+                val top = matched.sortedWith(comparator).first()
                 return VariantDecision.Pick(
                     asset = top.asset,
                     reasons = listOf(Reason(Reason.Kind.REMEMBERED)) + matchReasons(top),
@@ -149,7 +147,7 @@ class VariantResolver(private val device: DeviceProfile) {
         if (nonDebug.size == 1) return pick(nonDebug.single())
         if (defaults.size == 1) return pick(defaults.single())
 
-        val ranked = defaults.sortedWith(ranking())
+        val ranked = defaults.sortedWith(comparator)
         val top = ranked[0]
         val second = ranked[1]
         if (isDecisive(top, second)) return pick(top)
@@ -167,34 +165,15 @@ class VariantResolver(private val device: DeviceProfile) {
         )
     }
 
-    /**
-     * Remembered choices take priority, including when cached probes arrive.
-     * Probe metadata may rank alternatives but never disables a selection.
-     */
-    fun resolveForUpdate(
-        state: ModuleVariantState,
-        release: Release,
-        probes: Map<String, ApkMeta> = emptyMap(),
-        expectedPackage: String? = null,
-        installed: InstalledVariantHint? = null,
-    ): VariantDecision = resolve(
-        release, signature = state.recommendationSignature, probes = probes, allowProbes = true,
-        expectedPackage = expectedPackage, installed = installed,
-    )
-
     /** Human-readable match labels, e.g. `["arm64-v8a", "libxposed API 102"]`. */
     fun matchLabels(traits: VariantTraits, meta: ApkMeta? = null): List<String> {
         val labels = mutableListOf<String>()
-        val abis = meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
-        abis.firstOrNull { it in device.abis }?.let { labels += it }
-        if (labels.isEmpty() && (meta?.universal == true || traits.universal) && abis.isEmpty()) {
+        val abis = effectiveAbis(traits, meta)
+        matchedAbi(abis)?.let { labels += it }
+        if (labels.isEmpty() && isUniversalOnly(traits, meta, abis)) {
             labels += "universal"
         }
-        device.vendorOs?.let { vendor ->
-            traits.vendor?.takeIf {
-                it.first == vendor.family && (vendor.major == null || it.second == null || it.second == vendor.major)
-            }?.let { labels += VendorOs(it.first, it.second).label() }
-        }
+        matchedVendorOs(traits)?.let { labels += VendorOs(it.first, it.second).label() }
         if (traits.android != null && traits.android == deviceAndroid) {
             labels += "Android ${traits.android}"
         }
@@ -230,24 +209,42 @@ class VariantResolver(private val device: DeviceProfile) {
             (expectedPackage != null && meta.packageName == expectedPackage)
     }
 
+    private fun effectiveAbis(traits: VariantTraits, meta: ApkMeta?): Set<String> =
+        meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
+
+    private fun matchedAbi(abis: Set<String>): String? =
+        abis.firstOrNull { it in device.abis }
+
+    private fun isUniversalOnly(traits: VariantTraits, meta: ApkMeta?, abis: Set<String>): Boolean =
+        abis.isEmpty() && (meta?.universal == true || traits.universal)
+
+    private fun matchedVendorOs(traits: VariantTraits): Pair<VendorOs.Family, Int?>? {
+        val vendor = device.vendorOs ?: return null
+        return traits.vendor?.takeIf {
+            it.first == vendor.family && (vendor.major == null || it.second == null || it.second == vendor.major)
+        }
+    }
+
+    private fun hasVendorOsConflict(traits: VariantTraits): Boolean {
+        val vendor = device.vendorOs ?: return false
+        val candidate = traits.vendor ?: return false
+        return candidate.first != vendor.family ||
+            (vendor.major != null && candidate.second != null && candidate.second != vendor.major)
+    }
+
     private fun score(traits: VariantTraits, meta: ApkMeta?): Int {
         var score = 0
-        val abis = meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
-        val abiMatch = abis.firstOrNull { it in device.abis }
+        val abis = effectiveAbis(traits, meta)
         when {
-            abiMatch != null -> score += 25
-            (meta?.universal == true || traits.universal) -> score += 10
+            matchedAbi(abis) != null -> score += 25
+            isUniversalOnly(traits, meta, abis) -> score += 10
         }
         val minSdk = meta?.minSdk ?: traits.minSdkToken
         if (minSdk != null && minSdk <= device.sdkInt) score += 20 + minSdk / 10
         if (traits.android != null && traits.android == deviceAndroid) score += 30
-        device.vendorOs?.let { vendor ->
-            val candidate = traits.vendor
-            if (candidate != null && candidate.first == vendor.family &&
-                (vendor.major == null || candidate.second == null || candidate.second == vendor.major)
-            ) {
-                score += if (candidate.second != null && candidate.second == vendor.major) 40 else 20
-            }
+        matchedVendorOs(traits)?.let { candidate ->
+            val vendor = device.vendorOs
+            score += if (candidate.second != null && candidate.second == vendor?.major) 40 else 20
         }
         val requiredApi = apiRequirement(meta, traits)
         if ((requiredApi != null && apiSupported(requiredApi)) ||
@@ -258,7 +255,7 @@ class VariantResolver(private val device: DeviceProfile) {
         val debug = meta?.debuggable ?: traits.debugName
         if (debug) score -= 20
         // Downloads are deliberately not part of this score: they are a
-        // preference tie-break in [ranking], so they can never outrank the
+        // preference tie-break in [comparator], so they can never outrank the
         // author's plain build or a device signal.
         return score.coerceAtLeast(0)
     }
@@ -271,12 +268,10 @@ class VariantResolver(private val device: DeviceProfile) {
         val traits = candidate.traits
         val meta = candidate.meta
         val signals = linkedSetOf<String>()
-        val abis = meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
-        val matchedAbi = abis.firstOrNull { it in device.abis }
-        if (matchedAbi != null) signals += "abi:$matchedAbi"
-        if (matchedAbi == null && abis.isEmpty() &&
-            (meta?.universal == true || traits.universal)
-        ) {
+        val abis = effectiveAbis(traits, meta)
+        val matched = matchedAbi(abis)
+        if (matched != null) signals += "abi:$matched"
+        if (matched == null && isUniversalOnly(traits, meta, abis)) {
             signals += "universal"
         }
         val minSdk = meta?.minSdk ?: traits.minSdkToken
@@ -284,13 +279,8 @@ class VariantResolver(private val device: DeviceProfile) {
         if (traits.android != null && traits.android == deviceAndroid) {
             signals += "android:${traits.android}"
         }
-        device.vendorOs?.let { vendor ->
-            val candidate = traits.vendor
-            if (candidate != null && candidate.first == vendor.family &&
-                (vendor.major == null || candidate.second == null || candidate.second == vendor.major)
-            ) {
-                signals += "os:${VendorOs(candidate.first, candidate.second).token}"
-            }
+        matchedVendorOs(traits)?.let { matchedVendor ->
+            signals += "os:${VendorOs(matchedVendor.first, matchedVendor.second).token}"
         }
         if (device.lsposedApi != null) {
             val requiredApi = apiRequirement(meta, traits)
@@ -305,7 +295,7 @@ class VariantResolver(private val device: DeviceProfile) {
     }
 
     private fun isDecisive(top: ScoredAsset, second: ScoredAsset): Boolean {
-        if (fitTier(top) > fitTier(second)) return true
+        if (fitTier(top) > fitTier(second) && !hasVendorOsConflict(top.traits)) return true
         val topSignals = strongSignals(top)
         val secondSignals = strongSignals(second)
         if (topSignals.size > secondSignals.size && topSignals.containsAll(secondSignals)) return true
@@ -322,11 +312,11 @@ class VariantResolver(private val device: DeviceProfile) {
 
     /** 2 = native ABI match, 1 = universal only, 0 = no ABI signal in the name. */
     private fun fitTier(candidate: ScoredAsset): Int {
-        val abis = candidate.meta?.abis?.takeIf { it.isNotEmpty() } ?: candidate.traits.abis
+        val abis = effectiveAbis(candidate.traits, candidate.meta)
         val index = device.abis.indexOfFirst { it in abis }
         return when {
             index >= 0 -> 100 - index
-            (candidate.meta?.universal == true || candidate.traits.universal) && abis.isEmpty() -> 1
+            isUniversalOnly(candidate.traits, candidate.meta, abis) -> 1
             else -> 0
         }
     }
@@ -344,7 +334,7 @@ class VariantResolver(private val device: DeviceProfile) {
      * the last resort, which keeps the order deterministic for brand-new releases
      * whose assets all have zero downloads.
      */
-    private fun ranking(): Comparator<ScoredAsset> =
+    private val comparator: Comparator<ScoredAsset> =
         compareBy<ScoredAsset> { isOtherApp(it) }
             .thenByDescending { it.installedFit }
             .thenByDescending { fitTier(it) }
@@ -380,9 +370,9 @@ class VariantResolver(private val device: DeviceProfile) {
         if (meta?.packageName != null && meta.packageName == installed.packageName) {
             fit += INSTALLED_PACKAGE_MATCH
         }
-        val abis = meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
+        val abis = effectiveAbis(traits, meta)
         if (installed.abi != null && installed.abi in abis) fit += 4
-        if (meta != null && candidatesGenerationsDiffer(meta, traits, installed)) {
+        if (meta != null && matchesInstalledGeneration(meta, traits, installed)) {
             // Only a probed archive knows its declaration, so an unprobed name
             // never wins or loses points for it.
             fit += 4
@@ -394,13 +384,12 @@ class VariantResolver(private val device: DeviceProfile) {
         return fit
     }
 
-    private fun candidatesGenerationsDiffer(
+    private fun matchesInstalledGeneration(
         meta: ApkMeta,
         traits: VariantTraits,
         installed: InstalledVariantHint,
     ): Boolean {
-        val modern = meta.targetApiVersion != null || meta.minApiVersion != null ||
-            traits.libxposedApi != null || traits.modernWord
+        val modern = apiRequirement(meta, traits) != null || traits.modernWord
         return modern == installed.libXposed
     }
 

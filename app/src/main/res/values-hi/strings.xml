@@ -239,7 +239,6 @@
     <string name="variant_incompatible_abi">केवल %1$s (असंगत)</string>
     <string name="variant_incompatible_api">एलएसपोज़्ड एपीआई की आवश्यकता है %1$d</string>
     <string name="variant_remembered">वैरिएंट याद रखा गया</string>
-    <string name="variant_not_module">Xposed मॉड्यूल नहीं</string>
     <plurals name="installed_finished_skipped">
         <item quantity="one">%1$d मॉड्यूल के लिए वैरिएंट चुनना आवश्यक है</item>
         <item quantity="other">%1$d मॉड्यूल के लिए वैरिएंट चुनना आवश्यक है</item>

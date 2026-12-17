@@ -73,7 +73,6 @@ import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
-import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
@@ -305,18 +304,10 @@ class AppContainer(context: Context) {
         errorMessage: String?,
     ) {
         installHistoryRepository.record(
-            InstallHistoryEntry(
+            InstallHistoryEntry.create(
                 repoPackageName = info.module.packageName,
                 packageName = info.installed.packageName,
                 title = info.module.title.ifBlank { info.module.packageName },
-                action = resolveInstallHistoryAction(
-                    previousVersionCode = info.installed.versionCode,
-                    previousVersionName = info.installed.versionName,
-                    previousReleaseTag = null,
-                    targetVersionCode = info.latest.versionCode,
-                    targetVersionName = info.latest.versionName,
-                    targetReleaseTag = info.latest.raw,
-                ),
                 source = source,
                 succeeded = false,
                 previousVersionCode = info.installed.versionCode,
@@ -325,7 +316,7 @@ class AppContainer(context: Context) {
                 versionName = info.latest.versionName,
                 releaseTag = info.latest.raw,
                 timestamp = System.currentTimeMillis(),
-                errorMessage = errorMessage?.takeIf { it.isNotBlank() },
+                errorMessage = errorMessage,
             ),
         )
     }

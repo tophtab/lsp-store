@@ -7,7 +7,6 @@ import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
-import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import io.github.tophtab.lspstore.domain.usecase.pendingInstallLanded
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import kotlinx.coroutines.flow.first
@@ -48,18 +47,10 @@ class InstallConfirmation(
                 val landedVersionName = installed.versionName?.takeIf { it.isNotBlank() }
                     ?: pending.versionName.ifBlank { target?.releaseVersion?.versionName.orEmpty() }
                 history.record(
-                    InstallHistoryEntry(
+                    InstallHistoryEntry.create(
                         repoPackageName = repo,
                         packageName = installed.packageName,
                         title = pending.title.ifBlank { installed.label },
-                        action = resolveInstallHistoryAction(
-                            previousVersionCode = pending.previousVersionCode,
-                            previousVersionName = pending.previousVersionName,
-                            previousReleaseTag = pending.previousReleaseTag,
-                            targetVersionCode = installed.versionCode,
-                            targetVersionName = landedVersionName,
-                            targetReleaseTag = target?.releaseTag,
-                        ),
                         source = pending.source,
                         succeeded = true,
                         previousVersionCode = pending.previousVersionCode,

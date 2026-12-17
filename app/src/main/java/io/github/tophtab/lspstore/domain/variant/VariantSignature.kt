@@ -72,10 +72,9 @@ data class VariantSignature(
         )
         private val SEPARATORS = Regex("[\\s_.-]+")
 
-        fun of(traits: VariantTraits, meta: ApkMeta? = null): VariantSignature = VariantSignature(
+        fun of(traits: VariantTraits): VariantSignature = VariantSignature(
             abi = traits.abis.minByOrNull(::abiRank) ?: UNIVERSAL.takeIf { traits.universal },
             api = when {
-                meta?.minApiVersion != null -> API_LIBXPOSED
                 traits.libxposedApi != null || traits.modernWord -> API_LIBXPOSED
                 traits.legacyWord -> API_LEGACY
                 else -> null

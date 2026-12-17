@@ -103,22 +103,29 @@ class ResolveVariantUseCase(
 
         val ambiguous = nameDecision is VariantDecision.Pick &&
             nameDecision.confidence == VariantDecision.Confidence.DEFAULT
-        // A device-only recommendation may still be a different application.
-        // Updates follow the installed copy when no unique remembered choice or
-        // cached package identity already establishes that link.
+        // A device-only or PackageManager-seeded recommendation may still be a
+        // different application. Updates follow the installed copy when no unique
+        // remembered asset family or cached package identity already proves that link.
+        val hasRememberedAssetFamily = state.recommendationSignature?.assetFamily != null &&
+            nameDecision.isRememberedChoice()
         val needsInstalledIdentity = installed != null &&
-            !nameDecision.isRememberedChoice() &&
+            !hasRememberedAssetFamily &&
             (nameDecision as? VariantDecision.Pick)?.asset?.let {
                 cached[it.name]?.packageName != installed.packageName
             } == true
         val shouldProbe = forceProbe || ambiguous || needsInstalledIdentity
         if (!shouldProbe) return named
 
-        val targets: List<ReleaseAsset> = resolver.ranked(named.candidates).take(maxProbes).map { it.asset }
-        if (targets.isEmpty()) return named
+        val uncachedTargets: List<ReleaseAsset> = named.candidates
+            .asSequence()
+            .map { it.asset }
+            .filterNot { it.name in cached }
+            .take(maxProbes)
+            .toList()
+        if (uncachedTargets.isEmpty()) return named
 
         val probes = cached + coroutineScope {
-            targets.filterNot { it.name in cached }.map { asset ->
+            uncachedTargets.map { asset ->
                 async {
                     val meta = try {
                         probe.fetch(asset)

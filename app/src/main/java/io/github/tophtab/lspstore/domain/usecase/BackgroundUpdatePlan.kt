@@ -79,6 +79,7 @@ object BackgroundUpdatePlan {
         runningPackages: Set<String>,
     ): List<UpdateInfo> = updates.filterNot { info ->
         info.installed.packageName in pendingPackages ||
+            info.module.packageName in pendingPackages ||
             info.module.packageName in runningPackages ||
             info.installed.packageName in runningPackages
     }

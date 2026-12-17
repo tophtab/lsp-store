@@ -24,15 +24,8 @@ class AutostartReminder {
      */
     private fun detectMiuiFramework(): Boolean =
         runCatching { Class.forName("miui.os.Build", false, javaClass.classLoader) }.isSuccess ||
-            systemProperty("ro.miui.ui.version.name").isNotEmpty() ||
-            systemProperty("ro.mi.os.version.name").isNotEmpty()
-
-    private fun systemProperty(key: String): String =
-        runCatching {
-            Class.forName("android.os.SystemProperties")
-                .getMethod("get", String::class.java)
-                .invoke(null, key) as? String
-        }.getOrNull().orEmpty()
+            readSystemProperty("ro.miui.ui.version.name").isNotEmpty() ||
+            readSystemProperty("ro.mi.os.version.name").isNotEmpty()
 
     companion object {
         /**

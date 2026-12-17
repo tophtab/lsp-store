@@ -14,18 +14,21 @@ import java.util.zip.ZipFile
  * nothing and cannot miss a variant.
  */
 object ModuleMarker {
+    const val LEGACY_INIT = "assets/xposed_init"
+    const val MODULE_PROP = "META-INF/xposed/module.prop"
+    const val SCOPE_LIST = "META-INF/xposed/scope.list"
+    const val XPOSED_PROVIDER = "io.github.libxposed.service.XposedProvider"
+    const val META_XPOSED_MODULE = "xposedmodule"
+    const val META_XPOSED_MIN_VERSION = "xposedminversion"
+    const val META_XPOSED_DESCRIPTION = "xposeddescription"
+
     val MODERN_MARKERS = setOf(
         "META-INF/xposed/java_init.list",
         "META-INF/xposed/native_init.list",
-        "META-INF/xposed/module.prop",
+        MODULE_PROP,
     )
 
-    /**
-     * True when the installed base APK or one of its splits contains a libxposed
-     * marker. A missing or unreadable APK must not fail the whole scan.
-     */
-    fun isModernModule(sourceDir: String?, splitSourceDirs: Array<String>?): Boolean =
-        readModernModule(sourceDir, splitSourceDirs) == true
+    private val ALL_MARKERS = MODERN_MARKERS + LEGACY_INIT
 
     /** null means an unreadable archive, so a scan must allow another attempt. */
     internal fun readModernModule(sourceDir: String?, splitSourceDirs: Array<String>?): Boolean? {
@@ -49,7 +52,7 @@ object ModuleMarker {
         if (!File(apkPath).isFile) return null
         return runCatching {
             ZipFile(apkPath).use { zip ->
-                (MODERN_MARKERS + "assets/xposed_init").any { zip.getEntry(it) != null }
+                ALL_MARKERS.any { zip.getEntry(it) != null }
             }
         }.getOrNull()
     }

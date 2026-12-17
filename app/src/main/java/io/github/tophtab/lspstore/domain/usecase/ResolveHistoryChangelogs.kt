@@ -5,6 +5,7 @@ import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
+import io.github.tophtab.lspstore.domain.model.normalizeVersionName
 
 /**
  * Resolves the releases whose changelogs apply to [entry], newest first.
@@ -40,7 +41,8 @@ fun resolveHistoryChangelogs(
     val prevCode = entry.previousVersionCode
     val upperCode = targetRelease?.version?.versionCode ?: entry.versionCode
     if (prevCode != null && upperCode > prevCode) {
-        val matched = stream.filter { release ->
+        val searchWindow = if (targetIdx >= 0) stream.subList(targetIdx, stream.size) else stream
+        val matched = searchWindow.filter { release ->
             val code = release.version?.versionCode
             (code != null && code > prevCode && code <= upperCode) ||
                 (targetRelease != null && release.tagName == targetRelease.tagName)
@@ -111,6 +113,3 @@ private fun findPreviousIndex(
     }
     return -1
 }
-
-private fun normalizeVersionName(name: String?): String =
-    name.orEmpty().trim().replace(' ', '_')

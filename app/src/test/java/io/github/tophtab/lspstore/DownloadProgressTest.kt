@@ -35,22 +35,17 @@ class DownloadProgressTest {
     }
 
     @Test
-    fun `pause resume failure and cancellation publish exact latest bytes immediately`() = runTest {
+    fun `failure and cancellation publish exact latest bytes immediately`() = runTest {
         val store = DownloadTaskStore { testScheduler.currentTime }
         val first = store.begin(task())
         advanceTimeBy(1)
         store.progress(first, 321, 1234)
         assertEquals(0L, store.tasks.value.getValue("apk").downloaded)
-        store.pause("apk")
-        assertEquals(DownloadStatus.PAUSED, store.tasks.value.getValue("apk").status)
-        assertEquals(321L, store.tasks.value.getValue("apk").downloaded)
-        val resumed = store.begin(task(bytes = 321))
-        assertEquals(DownloadStatus.RUNNING, store.tasks.value.getValue("apk").status)
-        store.progress(resumed, 432, 1234)
-        store.fail(resumed, "offline")
+        store.fail(first, "offline")
         assertEquals(DownloadStatus.FAILED, store.tasks.value.getValue("apk").status)
-        assertEquals(432L, store.tasks.value.getValue("apk").downloaded)
-        val retried = store.begin(task(bytes = 432))
+        assertEquals(321L, store.tasks.value.getValue("apk").downloaded)
+        val retried = store.begin(task(bytes = 321))
+        assertEquals(DownloadStatus.RUNNING, store.tasks.value.getValue("apk").status)
         store.progress(retried, 543, 1234)
         store.cancel("apk")
         assertEquals(DownloadStatus.CANCELLED, store.tasks.value.getValue("apk").status)
@@ -95,11 +90,11 @@ class DownloadProgressTest {
         val b = store.begin(task("b"))
         store.progress(a, 101, 1000)
         store.progress(b, 202, 2000)
-        store.pause("a")
+        store.cancel("a")
         store.fail(b, "offline")
         assertEquals(303L, store.tasks.value.values.sumOf { it.downloaded })
         assertEquals(3000L, store.tasks.value.values.sumOf { it.total })
-        store.clearFinished()
+        store.remove("b")
         assertEquals(setOf("a"), store.tasks.value.keys)
         store.progress(b, 999, 2000)
         assertEquals(setOf("a"), store.tasks.value.keys)
@@ -119,14 +114,14 @@ class DownloadProgressTest {
     }
 
     @Test
-    fun `notification starts pauses resumes and terminal membership changes are immediate`() = runTest {
+    fun `notification starts status changes and terminal membership changes are immediate`() = runTest {
         val throttle = DownloadNotificationThrottle { testScheduler.currentTime }
         val a = task("a")
         val b = task("b")
         assertTrue(throttle.shouldPublish(listOf(a)))
         assertTrue(throttle.shouldPublish(listOf(a, b)))
         assertFalse(throttle.shouldPublish(listOf(b, a)))
-        assertTrue(throttle.shouldPublish(listOf(a.copy(status = DownloadStatus.PAUSED), b)))
+        assertTrue(throttle.shouldPublish(listOf(a.copy(status = DownloadStatus.FAILED), b)))
         assertTrue(throttle.shouldPublish(listOf(a, b)))
         assertTrue(throttle.shouldPublish(listOf(a)))
         assertTrue(throttle.shouldPublish(emptyList()))

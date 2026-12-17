@@ -41,7 +41,49 @@ data class InstallHistoryEntry(
     val assetName: String = "",
     val timestamp: Long,
     val errorMessage: String? = null,
-)
+) {
+    companion object {
+        fun create(
+            repoPackageName: String,
+            packageName: String,
+            title: String,
+            source: InstallSource = InstallSource.MANUAL,
+            succeeded: Boolean,
+            previousVersionCode: Long? = null,
+            previousVersionName: String? = null,
+            previousReleaseTag: String? = null,
+            versionCode: Long = 0L,
+            versionName: String = "",
+            releaseTag: String? = null,
+            assetName: String = "",
+            timestamp: Long,
+            errorMessage: String? = null,
+        ): InstallHistoryEntry = InstallHistoryEntry(
+            repoPackageName = repoPackageName,
+            packageName = packageName,
+            title = title,
+            action = resolveInstallHistoryAction(
+                previousVersionCode = previousVersionCode,
+                previousVersionName = previousVersionName,
+                previousReleaseTag = previousReleaseTag,
+                targetVersionCode = versionCode,
+                targetVersionName = versionName,
+                targetReleaseTag = releaseTag,
+            ),
+            source = source,
+            succeeded = succeeded,
+            previousVersionCode = previousVersionCode,
+            previousVersionName = previousVersionName,
+            previousReleaseTag = previousReleaseTag,
+            versionCode = versionCode,
+            versionName = versionName,
+            releaseTag = releaseTag,
+            assetName = assetName,
+            timestamp = timestamp,
+            errorMessage = errorMessage?.takeIf { it.isNotBlank() },
+        )
+    }
+}
 
 /**
  * Classifies an install attempt from the previously installed package and the
@@ -58,8 +100,8 @@ fun resolveInstallHistoryAction(
     if (previousVersionCode == null) return InstallAction.INSTALL
     if (targetVersionCode > previousVersionCode) return InstallAction.UPDATE
     if (targetVersionCode < previousVersionCode) return InstallAction.DOWNGRADE
-    val prevName = previousVersionName.orEmpty().replace(' ', '_')
-    val nextName = targetVersionName.orEmpty().replace(' ', '_')
+    val prevName = normalizeVersionName(previousVersionName)
+    val nextName = normalizeVersionName(targetVersionName)
     if (prevName.isNotEmpty() && nextName.isNotEmpty() && prevName != nextName) {
         return InstallAction.UPDATE
     }

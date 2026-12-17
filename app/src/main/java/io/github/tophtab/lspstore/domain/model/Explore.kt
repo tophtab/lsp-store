@@ -130,15 +130,11 @@ object ExploreDeck {
                 val keepForSession = pkg in sessionKeptPackages
                 if (
                     keepForSession ||
-                    isEligible(
-                        module = module,
-                        hidden = hidden,
-                        installedPackages = installedPackages,
-                        favouritePackages = favouritePackages,
-                        seenAtMillis = seenAtMillis,
-                        cooldownDays = cooldownDays,
-                        nowMillis = nowMillis,
-                    )
+                    (
+                        pkg !in installedPackages &&
+                            pkg !in favouritePackages &&
+                            !isCoolingDown(seenAtMillis[pkg], nowMillis, cooldownDays)
+                        )
                 ) {
                     add(module)
                 }

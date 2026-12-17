@@ -242,7 +242,6 @@
     <string name="variant_incompatible_abi">Solo %1$s (incompatibile)</string>
     <string name="variant_incompatible_api">Richiede l\'API LSPosed %1$d</string>
     <string name="variant_remembered">Variante memorizzata</string>
-    <string name="variant_not_module">Non è un modulo Xposed</string>
     <plurals name="installed_finished_skipped">
         <item quantity="one">%1$d modulo richiede la scelta di una variante</item>
         <item quantity="many">%1$d moduli richiedono la scelta di una variante</item>

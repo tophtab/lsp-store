@@ -22,15 +22,29 @@ class SystemInstallSerializer {
         taskId: String? = null,
     ) {
         val owner = packageName to taskId
-        val acquired = withTimeoutOrNull(timeoutMs) {
-            while (!pending.compareAndSet(null, owner)) {
-                pending.first { it == null }
+        while (true) {
+            var observed: Pair<String, String?>? = pending.value
+            val acquired = withTimeoutOrNull(timeoutMs) {
+                while (true) {
+                    val current = pending.value
+                    if (current == null) {
+                        if (pending.compareAndSet(null, owner)) break
+                    } else {
+                        observed = current
+                        pending.first { it != current }
+                    }
+                }
             }
-        }
-        if (acquired == null) {
-            // The delegated installer never reported back in time; carry on so a
-            // batch update cannot deadlock on a dismissed dialog.
-            pending.value = owner
+            if (acquired != null) return
+            // The delegated installer never reported back in time; CAS-claim from
+            // the stale holder we observed (or null) so a newly legitimized holder
+            // is never clobbered.
+            val stale = observed
+            if (pending.compareAndSet(null, owner) ||
+                (stale != null && pending.compareAndSet(stale, owner))
+            ) {
+                return
+            }
         }
     }
 
@@ -40,7 +54,7 @@ class SystemInstallSerializer {
         pending.compareAndSet(packageName to taskId, null)
     }
 
-    fun isHeldBy(packageName: String): Boolean = pending.value?.first == packageName
+    internal fun isHeldBy(packageName: String): Boolean = pending.value?.first == packageName
 
     companion object {
         /**

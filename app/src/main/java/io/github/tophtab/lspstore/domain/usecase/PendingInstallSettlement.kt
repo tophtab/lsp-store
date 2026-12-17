@@ -39,7 +39,12 @@ fun pendingInstallLanded(
         if (code != null && code != installedVersionCode) return false
         if (target.apkVersionName != null && target.apkVersionName != installedVersionName) return false
         val updated = installedLastUpdateTime ?: return false
-        return updated >= pending.createdAt && updated > (pending.previousLastUpdateTime ?: 0L)
+        // PackageInfo.lastUpdateTime is truncated to whole seconds on some
+        // filesystems/ROMs; flooring createdAt to the same second accepts fast
+        // same-second installs while still requiring a strictly newer timestamp
+        // than the previous installation.
+        val minCreatedAt = (pending.createdAt / 1_000L) * 1_000L
+        return updated >= minCreatedAt && updated > (pending.previousLastUpdateTime ?: 0L)
     }
     val target = pending.versionCode
     if (target <= 0L) return true
@@ -49,7 +54,8 @@ fun pendingInstallLanded(
     // is the only one available; new entries always carry createdAt.
     if (pending.createdAt <= 0L) return true
     val installedAt = installedLastUpdateTime ?: return false
-    return installedAt >= pending.createdAt
+    val minCreatedAt = (pending.createdAt / 1_000L) * 1_000L
+    return installedAt >= minCreatedAt && installedAt > (pending.previousLastUpdateTime ?: 0L)
 }
 
 /**

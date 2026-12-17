@@ -68,7 +68,7 @@ class VariantRankingTest {
         val pick = decision as VariantDecision.Pick
         assertEquals("app-debug.apk", pick.asset.name)
         assertEquals(VariantDecision.Confidence.HIGH, pick.confidence)
-        assertTrue(pick.reasons.none { it.kind == Reason.Kind.DEBUG_BUILD })
+        assertTrue(pick.reasons.isEmpty())
     }
 
     @Test
@@ -116,7 +116,7 @@ class VariantRankingTest {
             Reason.Kind.BUNDLED_APP,
             candidates.first { it.asset.name == "Module_Client.apk" }.warning?.kind,
         )
-        assertTrue(candidates.all { it.blocked == null })
+        assertEquals(2, candidates.size)
         assertEquals("module.apk", (resolver.resolve(release) as VariantDecision.Pick).asset.name)
     }
 
@@ -125,7 +125,7 @@ class VariantRankingTest {
         val release = releaseOf("module-debug.apk", "Module_Client.apk")
         val decision = resolver.resolve(release) as VariantDecision.Pick
         assertEquals("module-debug.apk", decision.asset.name)
-        assertTrue(resolver.candidates(release).all { it.blocked == null })
+        assertEquals(2, resolver.candidates(release).size)
     }
 
     @Test
