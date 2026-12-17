@@ -127,7 +127,7 @@ class InstalledVariantControllerTest {
         var detail: suspend (String) -> ModuleDetail = { uiDetail() }
         val controller = InstalledVariantController(
             scope, { state.value }, { state.update(it) }, { detail(it) }, { it }, { uiInstalled(it) },
-            ResolveVariantUseCase(ApkProbe { null }), DeviceProfile(36, listOf("arm64-v8a")),
+            ResolveVariantUseCase(ApkProbe { null }), { DeviceProfile(36, listOf("arm64-v8a")) },
             { cleared += it }, { pkg, signature -> preferences += pkg to signature }, { requests += it },
             InstalledVariantText({ "empty" }, { "load failed" }, { if (it) "automatic" else "saved" }),
         )

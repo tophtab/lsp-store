@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -51,17 +54,24 @@ class MirrorPickerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun testAll() {
         if (_state.value.testing) return
+        _state.update { it.copy(testing = true, latencies = emptyMap(), failures = emptySet()) }
         viewModelScope.launch {
-            _state.update { it.copy(testing = true, latencies = emptyMap(), failures = emptySet()) }
-            val results = MIRRORS.associate { mirror -> mirror.host to tester.test(mirror) }
-            _state.update {
-                it.copy(
-                    testing = false,
-                    latencies = results.mapNotNull { (host, result) ->
-                        result.getOrNull()?.let { latency -> host to latency }
-                    }.toMap(),
-                    failures = results.filterValues { it.isFailure }.keys,
-                )
+            try {
+                val results = coroutineScope {
+                    MIRRORS.map { mirror ->
+                        async { mirror.host to tester.test(mirror) }
+                    }.awaitAll().toMap()
+                }
+                _state.update {
+                    it.copy(
+                        latencies = results.mapNotNull { (host, result) ->
+                            result.getOrNull()?.let { latency -> host to latency }
+                        }.toMap(),
+                        failures = results.filterValues { it.isFailure }.keys,
+                    )
+                }
+            } finally {
+                _state.update { it.copy(testing = false) }
             }
         }
     }

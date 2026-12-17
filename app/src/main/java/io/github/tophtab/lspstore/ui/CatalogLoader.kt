@@ -4,6 +4,9 @@ import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -14,11 +17,16 @@ internal class CatalogLoader(
     private val modules: ModuleRepository,
     private val installed: InstalledModulesRepository,
 ) {
-    /** The caller owns the job, dataset and refresh tick; scans run alongside the refresh. */
+    /**
+     * The caller owns the job, dataset and refresh tick; scans run alongside the refresh.
+     * When [waitForScan] is true, [onRefreshed] waits for the concurrent scan to finish so
+     * callers rebuilding an exclusion snapshot see newly installed modules.
+     */
     suspend fun load(
         hasIndex: Boolean,
         forceRefresh: Boolean,
         forceScan: Boolean,
+        waitForScan: Boolean = false,
         onCache: (List<Module>, List<InstalledModule>?) -> Unit,
         onLoading: (isLoading: Boolean, isRefreshing: Boolean) -> Unit,
         onScanned: suspend (List<InstalledModule>) -> Unit,
@@ -43,7 +51,7 @@ internal class CatalogLoader(
             onLoading(!hasIndex, showRefresh && hasIndex)
         }
 
-        launch {
+        val scanJob = launch {
             val scanned = try {
                 installed.getInstalledModules(force = forceScan)
             } catch (cancellation: CancellationException) {
@@ -58,6 +66,7 @@ internal class CatalogLoader(
 
         try {
             val refreshed = modules.refreshIndexIfNeeded(forceRefresh)
+            if (waitForScan) scanJob.join()
             ensureActive()
             onRefreshed(refreshed)
         } catch (cancellation: CancellationException) {
@@ -66,6 +75,29 @@ internal class CatalogLoader(
             ensureActive()
             // A refresh failure is visible only when there is no index to keep showing.
             onFailure(if (hasContent) null else failure)
+        }
+    }
+}
+
+/**
+ * Cancels any in-flight refresh before starting the next one and propagates coroutine
+ * cancellation cleanly via [runCatchingCancellable].
+ */
+internal class SingleLoadRunner(private val scope: CoroutineScope) {
+    private var job: Job? = null
+
+    fun <T> launch(
+        onStart: () -> Unit,
+        load: suspend () -> T,
+        onSuccess: (T) -> Unit,
+        onFailure: (Throwable) -> Unit,
+    ) {
+        job?.cancel()
+        job = scope.launch {
+            onStart()
+            runCatchingCancellable { load() }
+                .onSuccess(onSuccess)
+                .onFailure(onFailure)
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -128,4 +129,16 @@ fun formatRelativeTime(instant: Instant?): String {
         System.currentTimeMillis(),
         DateUtils.MINUTE_IN_MILLIS,
     ).toString()
+}
+
+/**
+ * Memoises [formatRelativeTime] across recompositions until [instant] or the
+ * active locale/configuration changes.
+ */
+@Composable
+fun rememberRelativeTime(instant: Instant?): String {
+    val configuration = LocalConfiguration.current
+    return remember(instant, configuration) {
+        formatRelativeTime(instant)
+    }
 }

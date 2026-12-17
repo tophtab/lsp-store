@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -423,11 +424,20 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
         disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    if (placement == NavPlacement.Rail) {
-        // The rail is the app's permanent navigation container on wide windows.
-        // It paints surfaceContainerLow against the pages' background, with a
-        // hairline seam, so it reads as its own column even behind a top bar.
-        Row(Modifier.fillMaxSize()) {
+    val isRail = placement == NavPlacement.Rail
+    val navigationSuiteType = if (placement == NavPlacement.CompactBar) {
+        NavigationSuiteType.ShortNavigationBarCompact
+    } else {
+        NavigationSuiteType.ShortNavigationBarMedium
+    }
+
+    // Keep a single AppNavHost call site across Rail/Bar breakpoints so resizing
+    // or folding a window preserves the navigation stack and screen state.
+    Row(Modifier.fillMaxSize()) {
+        if (isRail) {
+            // The rail is the app's permanent navigation container on wide windows.
+            // It paints surfaceContainerLow against the pages' background, with a
+            // hairline seam, so it reads as its own column even behind a top bar.
             KomiNavigationRail(
                 items = navItems,
                 selectedRoute = selectedRootRoute,
@@ -435,63 +445,63 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
                 badgeCounts = badgeCounts,
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            AppNavHost(
-                navController = navController,
-                rootRoutes = rootRoutes,
-                reselectRoute = reselectRoute,
-                reselectTick = reselectTick,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    // The rail already pads for the start inset.
-                    .consumeWindowInsets(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Start),
-                    ),
-            )
-        }
-    } else {
-        val navigationSuiteType = if (placement == NavPlacement.CompactBar) {
-            NavigationSuiteType.ShortNavigationBarCompact
-        } else {
-            NavigationSuiteType.ShortNavigationBarMedium
         }
         AppNavHost(
             navController = navController,
             rootRoutes = rootRoutes,
             reselectRoute = reselectRoute,
             reselectTick = reselectTick,
-            modifier = Modifier.fillMaxSize(),
-            rootPage = { route, content ->
-                // The bar and root page enter together, so saved list anchors
-                // are measured with their final viewport on the first layout.
-                NavigationSuiteScaffold(
-                    navigationSuiteType = navigationSuiteType,
-                    navigationItems = {
-                        navItems.forEach { item ->
-                            val selected = item.route == route
-                            NavigationSuiteItem(
-                                selected = selected,
-                                onClick = { onNavigate(item.route) },
-                                icon = {
-                                    KomiNavIcon(
-                                        item = item,
-                                        selected = selected,
-                                        badgeCount = badgeCounts[item.route] ?: 0,
-                                    )
-                                },
-                                label = { Text(text = stringResource(item.labelRes), maxLines = 1) },
-                                colors = navigationItemColors,
-                            )
-                        }
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .then(
+                    if (isRail) {
+                        // The rail already pads for the start inset.
+                        Modifier.consumeWindowInsets(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Start),
+                        )
+                    } else {
+                        Modifier
                     },
-                ) {
-                    // The suite places the page above the bar but reports only
-                    // the system bar inset as consumed, not the bar's own
-                    // height. The keyboard covers the bar too, so a page that
-                    // pads for the keyboard would stop one bar height short of
-                    // it. Recalculating from the page's real bounds accounts
-                    // for everything that is already below the page.
-                    Box(Modifier.fillMaxSize().recalculateWindowInsets()) { content() }
+                ),
+            rootPage = { route, content ->
+                val pageBody = remember {
+                    movableContentOf<@Composable () -> Unit> { it() }
+                }
+                if (isRail) {
+                    pageBody(content)
+                } else {
+                    // The bar and root page enter together, so saved list anchors
+                    // are measured with their final viewport on the first layout.
+                    NavigationSuiteScaffold(
+                        navigationSuiteType = navigationSuiteType,
+                        navigationItems = {
+                            navItems.forEach { item ->
+                                val selected = item.route == route
+                                NavigationSuiteItem(
+                                    selected = selected,
+                                    onClick = { onNavigate(item.route) },
+                                    icon = {
+                                        KomiNavIcon(
+                                            item = item,
+                                            selected = selected,
+                                            badgeCount = badgeCounts[item.route] ?: 0,
+                                        )
+                                    },
+                                    label = { Text(text = stringResource(item.labelRes), maxLines = 1) },
+                                    colors = navigationItemColors,
+                                )
+                            }
+                        },
+                    ) {
+                        // The suite places the page above the bar but reports only
+                        // the system bar inset as consumed, not the bar's own
+                        // height. The keyboard covers the bar too, so a page that
+                        // pads for the keyboard would stop one bar height short of
+                        // it. Recalculating from the page's real bounds accounts
+                        // for everything that is already below the page.
+                        Box(Modifier.fillMaxSize().recalculateWindowInsets()) { pageBody(content) }
+                    }
                 }
             },
         )

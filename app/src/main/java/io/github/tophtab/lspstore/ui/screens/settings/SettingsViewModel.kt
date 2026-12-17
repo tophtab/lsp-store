@@ -36,6 +36,7 @@ import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import java.time.LocalDate
 
 data class SettingsUiState(
@@ -279,16 +280,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 )
                 if (problem == null) {
                     webDavEdited = false
-                    val configured = current.webDavServerUrl.isNotBlank() &&
-                        current.webDavUsername.isNotBlank() &&
-                        (current.webDavPassword.isNotBlank() || current.webDavPasswordSaved)
                     _state.update {
                         it.copy(
                             webDavPassword = "",
                             message = appContext.getString(R.string.settings_webdav_saved),
                         )
                     }
-                    syncWebDavSchedule(reset = true, configured = configured)
+                    syncWebDavScheduleFromStorage(reset = true)
                 } else {
                     _state.update {
                         it.copy(message = appContext.getString(problem.messageRes()))
@@ -309,7 +307,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setWebDavAutoSync(enabled: Boolean) {
         settingsWriter.save(settingsRepository.webDavAutoSync, enabled) {
             settingsRepository.setWebDavAutoSync(enabled)
-            syncWebDavSchedule(reset = true, autoSync = enabled)
+            syncWebDavScheduleFromStorage(reset = true)
         }
     }
 
@@ -320,7 +318,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         )
         settingsWriter.save(settingsRepository.webDavIntervalHours, interval) {
             settingsRepository.setWebDavIntervalHours(interval)
-            syncWebDavSchedule(reset = true, intervalHours = interval)
+            syncWebDavScheduleFromStorage(reset = true)
         }
     }
 
@@ -371,17 +369,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private fun syncWebDavSchedule(
-        reset: Boolean,
-        autoSync: Boolean = _state.value.webDavAutoSync,
-        intervalHours: Int = _state.value.webDavIntervalHours,
-        configured: Boolean = _state.value.webDavConfigured,
-    ) = WebDavSyncScheduler.sync(
-        context = appContext,
-        enabled = autoSync && configured,
-        intervalHours = intervalHours,
-        reset = reset,
-    )
+    private suspend fun syncWebDavScheduleFromStorage(reset: Boolean) {
+        val stored = settingsRepository.webDavSettings.first()
+        WebDavSyncScheduler.sync(
+            context = appContext,
+            enabled = stored.autoSync && stored.isConfigured,
+            intervalHours = stored.intervalHours,
+            reset = reset,
+        )
+    }
 
     fun setAmoled(enabled: Boolean) {
         settingsWriter.save(settingsRepository.amoled, enabled, settingsRepository::setAmoled)
@@ -427,7 +423,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setRootInstall(enabled: Boolean) {
-        settingsWriter.save(settingsRepository.rootInstall, enabled) {
+        settingsWriter.save(settingsRepository.rootInstall, enabled, lockKey = ROOT_AND_UPDATE_MODE_LOCK) {
             if (enabled) {
                 val available = installer.isRootAvailable()
                 _state.update { it.copy(rootAvailable = available) }
@@ -449,7 +445,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setUpdateMode(mode: UpdateMode) {
-        settingsWriter.save(settingsRepository.updateMode, mode) {
+        settingsWriter.save(settingsRepository.updateMode, mode, lockKey = ROOT_AND_UPDATE_MODE_LOCK) {
             val previous = settingsRepository.updateMode.first()
             if (mode == UpdateMode.AUTO_ROOT && !settingsRepository.rootInstall.first()) {
                 _state.update {
@@ -462,7 +458,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             // Switching between the two enabled modes only changes what the
             // worker does, so the running cycle keeps its next run.
             if (previous == UpdateMode.OFF || mode == UpdateMode.OFF) {
-                syncUpdateSchedule(mode = mode)
+                syncUpdateSchedule(
+                    mode = mode,
+                    intervalHours = settingsRepository.checkIntervalHours.first(),
+                    wifiOnly = settingsRepository.wifiOnly.first(),
+                )
             }
             // Autostart is a vendor switch (MIUI/HyperOS, vivo, OPPO, …) with
             // no common API and no common settings page. A root write only
@@ -481,28 +481,35 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         val interval = hours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
         settingsWriter.save(settingsRepository.checkIntervalHours, interval) {
             settingsRepository.setCheckIntervalHours(interval)
-            val mode = _state.value.updateMode
-            if (mode != UpdateMode.OFF) syncUpdateSchedule(mode = mode, intervalHours = interval)
+            val mode = settingsRepository.updateMode.first()
+            if (mode != UpdateMode.OFF) {
+                syncUpdateSchedule(
+                    mode = mode,
+                    intervalHours = interval,
+                    wifiOnly = settingsRepository.wifiOnly.first(),
+                )
+            }
         }
     }
 
     fun setWifiOnly(enabled: Boolean) {
         settingsWriter.save(settingsRepository.wifiOnly, enabled) {
             settingsRepository.setWifiOnly(enabled)
-            val mode = _state.value.updateMode
-            if (mode != UpdateMode.OFF) syncUpdateSchedule(mode = mode, wifiOnly = enabled)
+            val mode = settingsRepository.updateMode.first()
+            if (mode != UpdateMode.OFF) {
+                syncUpdateSchedule(
+                    mode = mode,
+                    intervalHours = settingsRepository.checkIntervalHours.first(),
+                    wifiOnly = enabled,
+                )
+            }
         }
     }
 
-    /**
-     * Applies the background-update settings to the scheduler. A setter passes
-     * the value it has just written, because [_state] only catches up once the
-     * repository flow emits it.
-     */
     private fun syncUpdateSchedule(
         mode: UpdateMode,
-        intervalHours: Int = _state.value.checkIntervalHours,
-        wifiOnly: Boolean = _state.value.wifiOnly,
+        intervalHours: Int,
+        wifiOnly: Boolean,
     ) = UpdateScheduler.sync(
         context = appContext,
         mode = mode,
@@ -563,7 +570,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun exportLibrary(uri: Uri) {
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 libraryBackupStore.write(uri, libraryRepository.snapshot())
             }.onSuccess {
                 _state.update { it.copy(message = appContext.getString(R.string.backup_export_done)) }
@@ -611,7 +618,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     /** Parses the picked file; the user still chooses merge or replace. */
     fun readLibraryBackup(uri: Uri) {
         viewModelScope.launch {
-            runCatching { libraryBackupStore.read(uri) }
+            runCatchingCancellable { libraryBackupStore.read(uri) }
                 .onSuccess { backup -> _state.update { it.copy(pendingImport = backup) } }
                 .onFailure { error ->
                     val message = if (
@@ -631,7 +638,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         val backup = _state.value.pendingImport ?: return
         _state.update { it.copy(pendingImport = null) }
         viewModelScope.launch {
-            runCatching { libraryRepository.restore(backup, mode) }
+            runCatchingCancellable { libraryRepository.restore(backup, mode) }
                 .onSuccess {
                     _state.update { it.copy(message = appContext.getString(R.string.backup_import_done)) }
                 }
@@ -667,6 +674,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         /** Read and write are both needed to create and later delete exports. */
         private const val GRANT_FLAGS =
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+        /** Serializes root-install and update-mode writes so AUTO_ROOT checks cannot interleave. */
+        private val ROOT_AND_UPDATE_MODE_LOCK = Any()
 
         fun factory(container: AppContainer) = viewModelFactory {
             initializer { SettingsViewModel(container) }

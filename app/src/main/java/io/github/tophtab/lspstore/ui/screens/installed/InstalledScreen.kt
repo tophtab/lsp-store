@@ -152,12 +152,14 @@ fun InstalledScreen(
 
     // A hand-off is processed for batch progress while its installation remains
     // pending. Duplicate requests are excluded from batchTotal by the ViewModel.
-    val doneCount = state.rowStates.values.count {
-        it.phase == BatchInstallPhase.COMPLETED ||
-            it.phase == BatchInstallPhase.PENDING_CONFIRMATION ||
-            it.phase == BatchInstallPhase.FAILED ||
-            it.phase == BatchInstallPhase.SKIPPED ||
-            it.phase == BatchInstallPhase.CANCELLED
+    val doneCount = remember(state.rowStates) {
+        state.rowStates.values.count {
+            it.phase == BatchInstallPhase.COMPLETED ||
+                it.phase == BatchInstallPhase.PENDING_CONFIRMATION ||
+                it.phase == BatchInstallPhase.FAILED ||
+                it.phase == BatchInstallPhase.SKIPPED ||
+                it.phase == BatchInstallPhase.CANCELLED
+        }
     }
 
     LaunchedEffect(reselectTick) {

@@ -34,8 +34,14 @@ internal class DetailTranslationController(
     private var manualTranslationActive = false
 
     fun onDetailLoaded() {
-        if (readState().showTranslation) translatePage(force = manualTranslationActive)
-        else maybeAutoTranslate()
+        if (readState().showTranslation) {
+            if (manualTranslationActive) {
+                updateState { it.copy(translateRequest = it.translateRequest + 1) }
+            }
+            translatePage(force = manualTranslationActive)
+        } else {
+            maybeAutoTranslate()
+        }
     }
 
     fun toggleTranslation() {
@@ -124,6 +130,7 @@ internal class DetailTranslationController(
 
     private fun showTranslationFailure() {
         updateState { current ->
+            if (!current.showTranslation) return@updateState current
             val nothingTranslated = activeTranslations.size == 1 &&
                 current.translatedSummary == null &&
                 current.translatedReadmeHtml == null && current.translatedNotes.isEmpty()

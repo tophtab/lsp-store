@@ -15,9 +15,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -218,12 +220,16 @@ private fun WebDavSyncRows(
 ) {
     val running = state.webDavRunning
     val canSyncNow = !running && state.webDavConfigured && !state.webDavDirty
+    val configuration = LocalConfiguration.current
+    val formattedLastSuccess = remember(state.webDavLastSuccessAt, configuration) {
+        if (state.webDavLastSuccessAt > 0L) formatWebDavTime(state.webDavLastSuccessAt) else ""
+    }
     val status = when {
         state.webDavConflict -> stringResource(R.string.settings_webdav_conflict_message)
         state.webDavLastError.isNotBlank() ->
             stringResource(webDavErrorMessageRes(state.webDavLastError))
         state.webDavLastSuccessAt > 0L ->
-            stringResource(R.string.settings_webdav_last_success, formatWebDavTime(state.webDavLastSuccessAt))
+            stringResource(R.string.settings_webdav_last_success, formattedLastSuccess)
         else -> stringResource(R.string.settings_webdav_never)
     }
 

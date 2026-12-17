@@ -1,11 +1,10 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
-import java.security.MessageDigest
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 
 /** Theme colours do not identify a document; new HTML or a new base URL does. */
-internal fun readmeDocumentId(html: String?, baseUrl: String?): String = MessageDigest.getInstance("SHA-256")
-    .digest((baseUrl.orEmpty() + "\u0000" + html.orEmpty()).toByteArray())
-    .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+internal fun readmeDocumentId(html: String?, baseUrl: String?): String =
+    sha256Hex(baseUrl.orEmpty() + "\u0000" + html.orEmpty())
 
 internal sealed interface ReadmeLazyItem {
     val key: String

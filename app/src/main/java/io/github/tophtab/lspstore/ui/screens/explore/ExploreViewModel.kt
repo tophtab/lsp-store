@@ -5,6 +5,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.repository.ExploreRepository
+import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
+import io.github.tophtab.lspstore.data.repository.LibraryRepository
+import io.github.tophtab.lspstore.data.repository.ModuleRepository
+import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreDeck
@@ -13,12 +18,13 @@ import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.repoPackagesOf
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
 import io.github.tophtab.lspstore.ui.toUserMessage
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -47,15 +53,28 @@ data class ExploreUiState(
     val message: String? = null,
 )
 
-class ExploreViewModel(private val container: AppContainer) : ViewModel() {
+class ExploreViewModel internal constructor(
+    private val moduleRepository: ModuleRepository,
+    private val installedRepository: InstalledModulesRepository,
+    private val libraryRepository: LibraryRepository,
+    private val settingsRepository: SettingsRepository,
+    private val exploreRepository: ExploreRepository,
+    private val packageChanges: Flow<Any>,
+    private val loadFailedMessage: (Throwable) -> String,
+    private val resetDoneMessage: () -> String,
+) : ViewModel() {
 
-    private val moduleRepository = container.moduleRepository
-    private val installedRepository = container.installedRepository
-    private val libraryRepository = container.libraryRepository
-    private val settingsRepository = container.settingsRepository
-    private val exploreRepository = container.exploreRepository
-    private val installer = container.installer
-    private val appContext = container.appContext
+    constructor(container: AppContainer) : this(
+        moduleRepository = container.moduleRepository,
+        installedRepository = container.installedRepository,
+        libraryRepository = container.libraryRepository,
+        settingsRepository = container.settingsRepository,
+        exploreRepository = container.exploreRepository,
+        packageChanges = container.installer.packageChanges,
+        loadFailedMessage = { it.toUserMessage(container.appContext, R.string.home_load_failed) },
+        resetDoneMessage = { container.appContext.getString(R.string.explore_reset_done) },
+    )
+
     private val catalogLoader = CatalogLoader(moduleRepository, installedRepository)
 
     private val _state = MutableStateFlow(ExploreUiState())
@@ -115,39 +134,42 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
         viewModelScope.launch {
-            installer.packageChanges.collect {
+            packageChanges.collect {
                 if (!initialized) return@collect
-                val scanned = try {
+                val scanned = runCatchingCancellable {
                     installedRepository.getInstalledModules(force = true)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    return@collect
-                }
+                }.getOrNull() ?: return@collect
                 installedRaw = scanned
                 rebuildInstalledBadges()
                 applySnapshotToUi(keepActiveRows = true)
             }
         }
         viewModelScope.launch {
-            exploreRepository.seenAt.collect { value ->
-                val wasCleared = initialized && seenAt.isNotEmpty() && value.isEmpty()
-                seenAt = value
-                if (wasCleared) {
-                    sessionStartedAtMillis = System.currentTimeMillis()
-                    rebuildFrozenSnapshot(resetScrollToTop = true)
-                } else if (initialized) {
-                    _state.update { it.copy(sessionSeenPackages = computeSessionSeen()) }
-                }
-            }
-        }
-        viewModelScope.launch {
-            exploreRepository.snapshot.collect { value ->
-                // Settings -> Reset seen history clears snapshot + seenAt together.
-                if (initialized && snapshot.packages.isNotEmpty() && value.packages.isEmpty()) {
-                    sessionStartedAtMillis = System.currentTimeMillis()
-                    seenAt = emptyMap()
-                    rebuildFrozenSnapshot(resetScrollToTop = true)
+            var skipNextEmptySnapshot = false
+            exploreRepository.state.collect { stored ->
+                val seenCleared = initialized && seenAt.isNotEmpty() && stored.seenAt.isEmpty()
+                val snapCleared = initialized && snapshot.packages.isNotEmpty() && stored.snapshot.packages.isEmpty()
+                seenAt = stored.seenAt
+                when {
+                    seenCleared -> {
+                        skipNextEmptySnapshot = stored.snapshot.packages.isNotEmpty()
+                        sessionStartedAtMillis = System.currentTimeMillis()
+                        rebuildFrozenSnapshot(resetScrollToTop = true)
+                    }
+                    snapCleared -> {
+                        if (skipNextEmptySnapshot) {
+                            skipNextEmptySnapshot = false
+                        } else {
+                            sessionStartedAtMillis = System.currentTimeMillis()
+                            rebuildFrozenSnapshot(resetScrollToTop = true)
+                        }
+                    }
+                    else -> {
+                        if (stored.snapshot.packages.isNotEmpty()) skipNextEmptySnapshot = false
+                        if (initialized) {
+                            _state.update { it.copy(sessionSeenPackages = computeSessionSeen()) }
+                        }
+                    }
                 }
             }
         }
@@ -206,6 +228,7 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
                 hasIndex = index.isNotEmpty(),
                 forceRefresh = true,
                 forceScan = true,
+                waitForScan = true,
                 onCache = { modules, cachedInstalled ->
                     updateCatalog(modules, cachedInstalled)
                 },
@@ -238,7 +261,7 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            error = error?.toUserMessage(appContext, R.string.home_load_failed),
+                            error = error?.let(loadFailedMessage),
                         )
                     }
                 },
@@ -285,7 +308,7 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         _state.update {
             it.copy(
                 sessionSeenPackages = emptySet(),
-                message = appContext.getString(R.string.explore_reset_done),
+                message = resetDoneMessage(),
             )
         }
         if (initialized) {
@@ -363,7 +386,7 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            error = error?.toUserMessage(appContext, R.string.home_load_failed),
+                            error = error?.let(loadFailedMessage),
                         )
                     }
                 },

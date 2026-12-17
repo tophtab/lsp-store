@@ -10,16 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -37,7 +34,8 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -55,6 +53,7 @@ import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
+import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 
 /**
  * Parse on a worker and retain the page's result so lazy scroll restoration
@@ -110,7 +109,11 @@ private fun GuardedReadmeLinks(content: @Composable () -> Unit) {
     val guarded = remember(uriHandler) {
         object : UriHandler {
             override fun openUri(uri: String) {
-                if (uri.startsWith("http://") || uri.startsWith("https://") || uri.startsWith("mailto:")) {
+                if (
+                    uri.startsWith("http://", ignoreCase = true) ||
+                    uri.startsWith("https://", ignoreCase = true) ||
+                    uri.startsWith("mailto:", ignoreCase = true)
+                ) {
                     runCatching { uriHandler.openUri(uri) }
                 }
             }
@@ -131,17 +134,18 @@ private fun ReadmeBlockBody(block: ReadmeBlock, bodyStyle: TextStyle) {
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        is ReadmeBlock.Heading -> KomiText(
-            text = block.annotated.text,
-            role = KomiTextRole.Title,
-            fontWeight = FontWeight.Bold,
-            fontSize = when (block.level) {
-                1 -> 24.sp
-                2 -> 22.sp
-                3 -> 20.sp
-                4 -> 18.sp
-                else -> 16.sp
-            },
+        is ReadmeBlock.Heading -> Text(
+            text = block.annotated,
+            style = LocalKomiType.current.styleFor(KomiTextRole.Title).copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = when (block.level) {
+                    1 -> 24.sp
+                    2 -> 22.sp
+                    3 -> 20.sp
+                    4 -> 18.sp
+                    else -> 16.sp
+                },
+            ),
             color = MaterialTheme.colorScheme.onBackground,
         )
 
@@ -172,22 +176,49 @@ private fun ReadmeBlockBody(block: ReadmeBlock, bodyStyle: TextStyle) {
             depth = block.depth,
         )
 
-        is ReadmeBlock.Quote -> Row(
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
+        is ReadmeBlock.Quote -> {
+            val barColor = MaterialTheme.colorScheme.primary
+            Column(
                 modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.primary),
-            )
-            Text(
-                text = block.annotated,
-                style = bodyStyle,
-                color = muted,
-                modifier = Modifier.weight(1f),
-            )
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawRect(color = barColor, size = Size(3.dp.toPx(), size.height))
+                    }
+                    .padding(start = 13.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                block.blocks.forEach { child ->
+                    when (child) {
+                        is ReadmeBlock.Text -> Text(
+                            text = child.annotated,
+                            style = bodyStyle,
+                            color = muted,
+                        )
+                        is ReadmeBlock.Table -> {
+                            val rows = listOfNotNull(child.header) + child.rows
+                            Column {
+                                rows.forEachIndexed { index, row ->
+                                    ReadmeTableRowPanel(
+                                        ReadmeLazyItem.TableRow(
+                                            row = row,
+                                            first = index == 0,
+                                            last = index == rows.lastIndex,
+                                            key = "",
+                                            depth = 0,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        is ReadmeBlock.Details -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                child.blocks.forEach { ReadmeBlockBody(it, bodyStyle) }
+                            }
+                        }
+                        else -> ReadmeBlockBody(child, bodyStyle)
+                    }
+                }
+            }
         }
 
         is ReadmeBlock.Image -> AsyncImage(
