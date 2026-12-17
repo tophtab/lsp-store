@@ -13,6 +13,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -118,6 +119,8 @@ class AiClient(private val store: AiConfigStore) {
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (e: Exception) {
             throw AiException("连不上 AI 服务：${e.message ?: e.javaClass.simpleName}")
         }
@@ -138,6 +141,6 @@ class AiClient(private val store: AiConfigStore) {
     }
 
     companion object {
-        const val NOT_CONFIGURED = "还没配置 AI：到 设置 → 群星工具 → AI 设置 填 DeepSeek Key，或在群星面板「密钥」里推送"
+        const val NOT_CONFIGURED = "还没配置 AI：请到 设置 → AI 设置 填写 API Key"
     }
 }

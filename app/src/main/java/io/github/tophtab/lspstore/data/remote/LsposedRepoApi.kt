@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
+import io.ktor.http.encodeURLPathPart
 import io.github.tophtab.lspstore.data.remote.dto.FullModuleIndexDto
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListResponseDto
 import io.github.tophtab.lspstore.data.remote.dto.OnlineModuleDto
@@ -25,6 +26,7 @@ class LsposedRepoApi(
         maxAttempts: Int = Int.MAX_VALUE,
         request: suspend (String) -> T,
     ): T {
+        mirrorState.awaitLoaded()
         val hosts = mirrorState.orderedHosts(endpoint)
         val attempts = minOf(maxAttempts, hosts.size)
         var last: Throwable? = null
@@ -61,11 +63,16 @@ class LsposedRepoApi(
         }
 
     suspend fun moduleDetail(packageName: String): OnlineModuleDto =
-        fetch(RepoEndpoint.DETAIL, "module/$packageName.json") { url -> client.get(url).body() }
+        fetch(RepoEndpoint.DETAIL, "module/${packageName.encodeURLPathPart()}.json") { url -> client.get(url).body() }
 
     /**
      * True when the user pinned a host that only serves the single-file index, i.e. the
      * catalogue has to come from `modules.json` for that choice to mean anything.
      */
     fun prefersFullIndex(): Boolean = mirrorState.prefersFullIndex()
+
+    suspend fun awaitPrefersFullIndex(): Boolean {
+        mirrorState.awaitLoaded()
+        return mirrorState.prefersFullIndex()
+    }
 }

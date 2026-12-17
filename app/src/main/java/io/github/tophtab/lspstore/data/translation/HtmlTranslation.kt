@@ -26,6 +26,7 @@ internal object HtmlTranslation {
             "<(pre|code|script|style|svg|textarea)\\b[^>]*>[\\s\\S]*?</\\1\\s*>",
             "<[^>]+>",
             "https?://[^\\s<>\"')]+",
+            "\\u27E6\\d+\\u27E7",
         ).joinToString("|"),
         RegexOption.IGNORE_CASE,
     )

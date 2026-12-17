@@ -204,7 +204,7 @@ class LibraryRepositoryImpl(private val context: Context) : LibraryRepository {
         context.libraryDataStore.edit { prefs ->
             val current = decodeList(prefs[Keys.IGNORED_UPDATES])
             prefs[Keys.IGNORED_UPDATES] = encodeList(
-                if (enabled) current - packageName else listOf(packageName) + current,
+                if (enabled) current - packageName else listOf(packageName) + (current - packageName),
             )
         }
     }
@@ -433,17 +433,18 @@ class LibraryRepositoryImpl(private val context: Context) : LibraryRepository {
      * no settings key is touched.
      */
     private fun writeBackup(prefs: MutablePreferences, backup: LibraryBackup) {
-        prefs[Keys.FAVOURITES] = encodeList(backup.favourites)
-        prefs[Keys.RECENTLY_VIEWED] = encodeList(backup.recentlyViewed.take(LibraryBackup.RECENT_LIMIT))
-        prefs[Keys.SKIPPED] = backup.skippedUpdates.entries.joinToString("\n") {
+        val sanitized = backup.portable()
+        prefs[Keys.FAVOURITES] = encodeList(sanitized.favourites)
+        prefs[Keys.RECENTLY_VIEWED] = encodeList(sanitized.recentlyViewed)
+        prefs[Keys.SKIPPED] = sanitized.skippedUpdates.entries.joinToString("\n") {
             "${it.key}:${it.value}"
         }
-        prefs[Keys.IGNORED_UPDATES] = encodeList(backup.ignoredUpdates)
-        prefs[Keys.IGNORED_MODULES] = encodeList(backup.ignoredModules)
-        prefs[Keys.IGNORED_KEYWORDS] = encodeList(backup.ignoredKeywords)
-        prefs[Keys.PRE_RELEASE_MODULES] = encodeList(backup.preReleaseModules)
-        prefs[Keys.SEARCH_HISTORY] = encodeList(backup.searchHistory.take(LibraryBackup.SEARCH_HISTORY_LIMIT))
-        prefs[Keys.LINKS] = encodeLinks(backup.links)
+        prefs[Keys.IGNORED_UPDATES] = encodeList(sanitized.ignoredUpdates)
+        prefs[Keys.IGNORED_MODULES] = encodeList(sanitized.ignoredModules)
+        prefs[Keys.IGNORED_KEYWORDS] = encodeList(sanitized.ignoredKeywords)
+        prefs[Keys.PRE_RELEASE_MODULES] = encodeList(sanitized.preReleaseModules)
+        prefs[Keys.SEARCH_HISTORY] = encodeList(sanitized.searchHistory)
+        prefs[Keys.LINKS] = encodeLinks(sanitized.links)
         prefs[Keys.VARIANT_STATE] = encodeVariantStates(backup.variantStates)
     }
 

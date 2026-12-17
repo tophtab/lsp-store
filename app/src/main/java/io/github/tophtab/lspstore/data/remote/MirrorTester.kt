@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore.data.remote
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.head
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,7 +23,7 @@ class MirrorTester(private val client: HttpClient) {
             RepoEndpoint.INDEX in mirror.endpoints -> RepoEndpoint.INDEX.probePath
             else -> "" // detail-only host: ask for the site root
         }
-        runCatching {
+        try {
             val started = System.currentTimeMillis()
             client.head(mirror.host + probePath) {
                 timeout {
@@ -31,7 +32,11 @@ class MirrorTester(private val client: HttpClient) {
                     socketTimeoutMillis = 12_000
                 }
             }
-            System.currentTimeMillis() - started
+            Result.success(System.currentTimeMillis() - started)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 }

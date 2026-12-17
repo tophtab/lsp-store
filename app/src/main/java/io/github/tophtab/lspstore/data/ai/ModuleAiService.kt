@@ -3,12 +3,16 @@ package io.github.tophtab.lspstore.data.ai
 import android.content.Context
 import android.os.Build
 import android.text.Html
+import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /**
@@ -30,8 +34,13 @@ class ModuleAiService(
 
     val configured: Boolean get() = ai.configured
 
-    fun cached(kind: Kind, detail: ModuleDetail): String? =
-        File(cacheDir, cacheName(kind, detail.module.packageName)).takeIf { it.isFile }?.readText()?.substringAfter('\n')
+    suspend fun cached(kind: Kind, detail: ModuleDetail): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = File(cacheDir, cacheName(kind, detail.module.packageName))
+            if (!file.isFile) return@runCatching null
+            file.readText().substringAfter('\n', "").takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
 
     suspend fun explain(detail: ModuleDetail, force: Boolean = false): String {
         val prompt = buildString {
@@ -85,11 +94,16 @@ class ModuleAiService(
         val file = File(cacheDir, cacheName(kind, detail.module.packageName))
         val hash = sha1(system + "\n" + prompt)
         if (!force && file.isFile) {
-            val text = withContext(Dispatchers.IO) { file.readText() }
-            if (text.substringBefore('\n') == hash) return text.substringAfter('\n')
+            val text = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
+            if (text != null && text.substringBefore('\n') == hash) {
+                val cachedAnswer = text.substringAfter('\n', "")
+                if (cachedAnswer.isNotBlank()) return cachedAnswer
+            }
         }
         val answer = ai.chat(system, prompt, maxTokens)
-        withContext(Dispatchers.IO) { runCatching { file.writeText(hash + "\n" + answer) } }
+        withContext(Dispatchers.IO) {
+            runCatching { writeCacheAtomically(file, hash + "\n" + answer) }
+        }
         return answer
     }
 
@@ -131,15 +145,27 @@ class ModuleAiService(
             rom?.let { appendLine("厂商系统：$it") }
             p.vendorOs?.let { appendLine("系统家族：${it.family} ${it.major ?: ""}") }
             appendLine("LSPosed API：${p.lsposedApi ?: "未知"}")
-            appendLine("CPU 架构：${p.abis.joinToString()}")
-            append("Root：KernelSU（临时 root，只能软重启）")
+            append("CPU 架构：${p.abis.joinToString()}")
         }
     }
 
-    private fun prop(name: String): String? = runCatching {
+    private suspend fun prop(name: String): String? = try {
         val proc = ProcessBuilder("getprop", name).redirectErrorStream(true).start()
-        proc.inputStream.bufferedReader().readText().trim().also { proc.waitFor() }
-    }.getOrNull()?.takeIf { it.isNotBlank() }
+        try {
+            val finished = runInterruptible { proc.waitFor(2_000L, TimeUnit.MILLISECONDS) }
+            if (!finished) null
+            else proc.inputStream.bufferedReader().use { it.readText() }.trim().takeIf { it.isNotBlank() }
+        } finally {
+            if (proc.isAlive) proc.destroyForcibly()
+            runCatching { proc.inputStream.close() }
+            runCatching { proc.errorStream.close() }
+            runCatching { proc.outputStream.close() }
+        }
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    }
 
     private fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }

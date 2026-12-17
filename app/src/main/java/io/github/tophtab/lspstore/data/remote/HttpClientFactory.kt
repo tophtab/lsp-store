@@ -86,6 +86,9 @@ fun createProbeHttpClient(): HttpClient = HttpClient(OkHttp) {
  */
 fun createWebDavHttpClient(): HttpClient = HttpClient(OkHttp) {
     expectSuccess = false
+    // Requests attach Basic Authorization manually; never forward credentials
+    // automatically across redirects (cross-host or HTTPS downgrade).
+    followRedirects = false
 
     install(HttpTimeout) {
         connectTimeoutMillis = 15_000

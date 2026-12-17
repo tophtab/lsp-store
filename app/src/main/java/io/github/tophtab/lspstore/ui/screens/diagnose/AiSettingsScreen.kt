@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -24,7 +25,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.data.ai.AiClient
 import io.github.tophtab.lspstore.data.ai.AiConfigStore
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiButton
@@ -40,11 +40,12 @@ import kotlinx.coroutines.launch
 fun AiSettingsScreen(onBack: () -> Unit) {
     val container = LocalAppContainer.current
     val store = container.aiConfig
+    val aiClient = container.aiClient
     val initial = remember { store.load() }
-    var base by remember { mutableStateOf(initial.baseUrl) }
-    var model by remember { mutableStateOf(initial.model) }
+    var base by rememberSaveable { mutableStateOf(initial.baseUrl) }
+    var model by rememberSaveable { mutableStateOf(initial.model) }
     // The stored key is never shown; an empty field keeps it.
-    var key by remember { mutableStateOf("") }
+    var key by rememberSaveable { mutableStateOf("") }
     var status by remember {
         mutableStateOf<AiStatus>(if (initial.ready) AiStatus.Configured(initial.maskedKey) else AiStatus.Unconfigured)
     }
@@ -130,7 +131,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                                 status = AiStatus.Testing
                                 try {
                                     val started = System.currentTimeMillis()
-                                    AiClient(store).chat("你是测试助手。", "只回复两个字：能用", maxTokens = 10)
+                                    aiClient.chat("你是测试助手。", "只回复两个字：能用", maxTokens = 10)
                                     status = AiStatus.TestOk(System.currentTimeMillis() - started)
                                 } catch (c: CancellationException) {
                                     throw c

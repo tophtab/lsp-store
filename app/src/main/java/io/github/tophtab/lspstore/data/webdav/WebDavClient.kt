@@ -261,6 +261,7 @@ class KtorWebDavClient(
         when (response.status.value) {
             HttpStatusCode.OK.value,
             HttpStatusCode.Created.value,
+            HttpStatusCode.NoContent.value,
             // Already exists: the read found no file, but the collection is there.
             HttpStatusCode.MethodNotAllowed.value,
             -> Unit
@@ -304,14 +305,18 @@ class KtorWebDavClient(
         val channel = bodyAsChannel()
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(FLUSH_BYTES)
-        while (!channel.isClosedForRead) {
-            val read = channel.readAvailable(buffer, 0, buffer.size)
-            if (read < 0) break
-            if (read == 0) continue
-            if (output.size() + read > WebDavBackup.MAX_BODY_BYTES) {
-                throw WebDavException(WebDavProblem.TOO_LARGE)
+        try {
+            while (!channel.isClosedForRead) {
+                val read = channel.readAvailable(buffer, 0, buffer.size)
+                if (read < 0) break
+                if (read == 0) continue
+                if (output.size() + read > WebDavBackup.MAX_BODY_BYTES) {
+                    throw WebDavException(WebDavProblem.TOO_LARGE)
+                }
+                output.write(buffer, 0, read)
             }
-            output.write(buffer, 0, read)
+        } finally {
+            channel.cancel(null)
         }
         return output.toString(Charsets.UTF_8.name())
     }
@@ -321,10 +326,14 @@ class KtorWebDavClient(
         val channel = bodyAsChannel()
         val buffer = ByteArray(FLUSH_BYTES)
         var total = 0
-        while (!channel.isClosedForRead && total < DISCARD_LIMIT_BYTES) {
-            val read = channel.readAvailable(buffer, 0, buffer.size)
-            if (read <= 0) break
-            total += read
+        try {
+            while (!channel.isClosedForRead && total < DISCARD_LIMIT_BYTES) {
+                val read = channel.readAvailable(buffer, 0, buffer.size)
+                if (read <= 0) break
+                total += read
+            }
+        } finally {
+            channel.cancel(null)
         }
     }
 
