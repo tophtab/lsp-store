@@ -12,6 +12,7 @@ suspend fun installWithSlot(
     allowUi: Boolean,
     taskId: String? = null,
     beforeInstall: suspend () -> Unit = {},
+    onRootFallback: suspend () -> Unit = {},
 ): InstallOutcome {
     suspend fun attempt(root: Boolean, ui: Boolean): InstallOutcome {
         while (true) {
@@ -37,6 +38,7 @@ suspend fun installWithSlot(
     if (useRoot) {
         val rootOutcome = attempt(root = true, ui = false)
         if (rootOutcome !is InstallOutcome.Failure || !allowUi) return rootOutcome
+        onRootFallback()
     }
     return attempt(root = false, ui = allowUi)
 }

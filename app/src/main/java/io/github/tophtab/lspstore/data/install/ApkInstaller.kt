@@ -6,8 +6,10 @@ import android.os.Process
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
@@ -86,18 +88,27 @@ class ApkInstaller(
     val packageChanges = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val process = ProcessBuilder("su", "-c", "id")
                 .redirectErrorStream(true)
                 .start()
-            val output = process.inputStream.bufferedReader()
-            val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-            if (!finished) {
-                process.destroyForcibly()
-                return@runCatching false
+            try {
+                val finished = runInterruptible {
+                    process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+                }
+                if (!finished) return@withContext false
+                process.inputStream.bufferedReader().use { it.readText() }.contains("uid=0")
+            } finally {
+                if (process.isAlive) process.destroyForcibly()
+                runCatching { process.inputStream.close() }
+                runCatching { process.errorStream.close() }
+                runCatching { process.outputStream.close() }
             }
-            output.readText().contains("uid=0")
-        }.getOrDefault(false)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**

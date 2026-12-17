@@ -89,6 +89,14 @@ class InstallExecution(
                     pending = entry
                     pendingRepository.markPending(entry)
                 },
+                onRootFallback = {
+                    val stale = pending
+                    pending = null
+                    if (stale != null) {
+                        pendingRepository.clearIfCurrent(stale)
+                    }
+                    registry.stage(taskId, InstallStage.WAITING_TO_INSTALL)
+                },
             )
             when (outcome) {
                 InstallOutcome.Completed -> {

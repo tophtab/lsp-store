@@ -130,14 +130,20 @@ class RangeProbe(
         val key = cacheKey(asset)
         cacheGet(key)?.let { return it }
         if (failedRecently(key)) return null
+        val urls = listOfNotNull(
+            asset.downloadUrl.takeIf { it.isNotBlank() },
+            asset.fallbackUrl?.takeIf { it.isNotBlank() },
+        ).distinct()
         val meta = semaphore.withPermit {
             withTimeoutOrNull(TIMEOUT_MS) {
-                try {
-                    probe(asset.downloadUrl, asset.size)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    null
+                urls.firstNotNullOfOrNull { url ->
+                    try {
+                        probe(url, asset.size)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
             }
         }

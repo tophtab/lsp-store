@@ -49,17 +49,23 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL_ALL) {
             manager.cancelAllActive()
+            if (!observing || activeTasks().isEmpty()) {
+                stopSelf(startId)
+            }
             return START_NOT_STICKY
         }
 
         val initial = activeTasks()
         Log.d(TAG, "onStartCommand active=${initial.size}")
+        // Every startForegroundService() call must be paired with startForeground()
+        // before stopping or returning, even if the transfer already finished.
+        startForegroundCompat(buildNotification(initial))
         if (initial.isEmpty()) {
-            stopSelf()
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
             return START_NOT_STICKY
         }
-
-        if (notificationThrottle.shouldPublish(initial)) startForegroundCompat(buildNotification(initial))
+        notificationThrottle.shouldPublish(initial)
 
         if (!observing) {
             observing = true
@@ -72,8 +78,10 @@ class DownloadService : Service() {
                         return@collect
                     }
                     if (notificationThrottle.shouldPublish(active)) {
-                        NotificationManagerCompat.from(this@DownloadService)
-                            .notify(NOTIFICATION_ID, buildNotification(active))
+                        runCatching {
+                            NotificationManagerCompat.from(this@DownloadService)
+                                .notify(NOTIFICATION_ID, buildNotification(active))
+                        }
                     }
                 }
             }
@@ -103,6 +111,7 @@ class DownloadService : Service() {
     }
 
     private fun buildNotification(tasks: List<DownloadTask>): Notification {
+        val count = tasks.size.coerceAtLeast(1)
         val downloaded = tasks.sumOf { it.downloaded }
         val total = tasks.sumOf { it.total }
         val text = if (total > 0) {
@@ -118,7 +127,7 @@ class DownloadService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(resources.getQuantityString(R.plurals.download_notification_title, tasks.size, tasks.size))
+            .setContentTitle(resources.getQuantityString(R.plurals.download_notification_title, count, count))
             .setContentText(text)
             .setProgress(
                 if (total > 0) total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 0,
