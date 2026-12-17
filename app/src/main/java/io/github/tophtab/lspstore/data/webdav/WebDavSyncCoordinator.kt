@@ -7,6 +7,7 @@ import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -232,7 +233,7 @@ class WebDavSyncCoordinator(
             )
             return conflict(state)
         }
-        runCatching { applyRestoredSettings(local.settings, restoredSettings) }
+        runCatchingCancellable { applyRestoredSettings(local.settings, restoredSettings) }
         return succeed(state, remoteHash, WebDavSyncResult.Downloaded)
     }
 
@@ -283,9 +284,10 @@ class WebDavSyncCoordinator(
         // The user explicitly picked this side, so this is the one unconditional
         // replacement path. The remote content becomes the new baseline.
         val previousSettings = settings.backupSnapshot()
-        settings.restoreBackup(remote.backup.settings)
+        val restoredSettings = remote.backup.settings.normalized()
+        settings.restoreBackup(restoredSettings)
         library.restore(remote.backup.library, LibraryRestoreMode.REPLACE)
-        runCatching { applyRestoredSettings(previousSettings, remote.backup.settings) }
+        runCatchingCancellable { applyRestoredSettings(previousSettings, restoredSettings) }
         return succeed(state, remote.backup.contentHash(), WebDavSyncResult.Downloaded)
     }
 

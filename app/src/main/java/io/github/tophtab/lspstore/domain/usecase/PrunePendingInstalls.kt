@@ -17,7 +17,7 @@ data class PendingPruneResult(
 )
 
 /**
- * Pure decision table of [io.github.tophtab.lspstore.data.repository.PendingInstallRepository.prune]:
+ * Pure decision table for pruning persisted pending installs:
  * a pending install is done when [settlePendingInstall] says the device runs the
  * target (including a same-code re-upload), and is abandoned when it is older
  * than [maxAgeMs] without ever landing (cancelled or dismissed installer dialog).

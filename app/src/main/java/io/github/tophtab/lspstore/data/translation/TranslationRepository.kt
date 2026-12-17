@@ -25,17 +25,22 @@ import kotlinx.serialization.json.putJsonArray
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 
-class TranslationRepository(
+class TranslationRepository internal constructor(
     private val client: HttpClient,
     private val settingsRepository: SettingsRepository,
+    maxCacheEntries: Int,
+    maxCacheChars: Int,
 ) {
-    private val cache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean =
-            size > MAX_CACHE_ENTRIES
-    }
+    constructor(
+        client: HttpClient,
+        settingsRepository: SettingsRepository,
+    ) : this(client, settingsRepository, MAX_CACHE_ENTRIES, MAX_CACHE_CHARS)
+
+    private val cache = BoundedTextCache(maxEntries = maxCacheEntries, maxChars = maxCacheChars)
 
     suspend fun translate(text: String): Result<String> {
         if (text.isBlank()) return Result.success(text)
@@ -45,12 +50,12 @@ class TranslationRepository(
         }
 
         val target = translationTarget(settings.provider)
-        val cacheKey = "${providerCacheId(settings)}|$target|$text"
-        synchronized(cache) { cache[cacheKey] }?.let { return Result.success(it) }
+        val cacheKey = sha256Hex("text|${providerCacheId(settings)}|$target|$text")
+        cache.get(cacheKey)?.let { return Result.success(it) }
 
         return try {
             val result = translateWith(settings, text, target)
-            synchronized(cache) { cache[cacheKey] = result }
+            cache.put(cacheKey, result)
             Result.success(result)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -72,8 +77,8 @@ class TranslationRepository(
         }
 
         val target = translationTarget(settings.provider)
-        val cacheKey = "html|${providerCacheId(settings)}|$target|$html"
-        synchronized(cache) { cache[cacheKey] }?.let { return Result.success(it) }
+        val cacheKey = sha256Hex("html|${providerCacheId(settings)}|$target|$html")
+        cache.get(cacheKey)?.let { return Result.success(it) }
 
         return try {
             val protected = HtmlTranslation.protect(html)
@@ -85,7 +90,7 @@ class TranslationRepository(
             }
             val result = HtmlTranslation.restore(translated, protected.tokens)
                 ?: error("Translation lost markup")
-            synchronized(cache) { cache[cacheKey] = result }
+            cache.put(cacheKey, result)
             Result.success(result)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -230,6 +235,7 @@ class TranslationRepository(
 
     private companion object {
         const val MAX_CACHE_ENTRIES = 256
+        const val MAX_CACHE_CHARS = 512_000
         const val DEFAULT_LIBRE_URL = "https://translate.disroot.org"
 
         /**
@@ -241,6 +247,37 @@ class TranslationRepository(
         const val HTML_CHUNK_CHARS = 3_500
     }
 }
+
+/**
+ * Thread-safe LRU cache bounded by both entry count and total character length
+ * so large translated READMEs cannot grow heap usage without limit.
+ */
+private class BoundedTextCache(
+    private val maxEntries: Int,
+    private val maxChars: Int,
+) {
+    private val entries = LinkedHashMap<String, String>(64, 0.75f, true)
+    private var totalChars = 0
+
+    @Synchronized
+    fun get(key: String): String? = entries[key]
+
+    @Synchronized
+    fun put(key: String, value: String) {
+        if (value.length > maxChars) return
+        entries.remove(key)?.let { previous -> totalChars -= previous.length }
+        entries[key] = value
+        totalChars += value.length
+        val iterator = entries.entries.iterator()
+        while ((entries.size > maxEntries || totalChars > maxChars) && iterator.hasNext()) {
+            val eldest = iterator.next()
+            totalChars -= eldest.value.length
+            iterator.remove()
+        }
+    }
+}
+
+private val TRADITIONAL_CHINESE_REGIONS = setOf("TW", "HK", "MO")
 
 /**
  * Base language code the page translates into, following the app language the
@@ -266,7 +303,7 @@ internal fun translationTarget(
     locale: Locale = Locale.getDefault(),
 ): String {
     val language = translationLanguage(locale)
-    val traditionalChinese = locale.country in setOf("TW", "HK", "MO")
+    val traditionalChinese = locale.country in TRADITIONAL_CHINESE_REGIONS
     return when (provider) {
         TranslationProvider.DEEPL -> when (language) {
             "en" -> if (locale.country == "GB") "EN-GB" else "EN-US"

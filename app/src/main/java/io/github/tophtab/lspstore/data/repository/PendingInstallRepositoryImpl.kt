@@ -5,12 +5,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.data.remote.createStorageJson
 import io.github.tophtab.lspstore.domain.model.PendingInstall
-import io.github.tophtab.lspstore.domain.usecase.prunePendingInstalls
 
 private val Context.pendingInstallDataStore by preferencesDataStore(name = "pending_installs")
 
@@ -20,18 +18,8 @@ interface PendingInstallRepository {
 
     suspend fun markPending(install: PendingInstall)
 
-    suspend fun clear(packageName: String)
-
     /** Clears [install] only while it is still the stored entry; true when it was removed. */
     suspend fun clearIfCurrent(install: PendingInstall): Boolean
-
-    suspend fun clearAll()
-
-    /** Drops stale entries and returns the ones whose target version has landed. */
-    suspend fun prune(
-        installed: List<InstalledModule>,
-        now: Long = System.currentTimeMillis(),
-    ): List<PendingInstall>
 }
 
 /**
@@ -40,37 +28,25 @@ interface PendingInstallRepository {
  * `isPendingInstall` flag on its installed-app records.
  *
  * The state survives process death so the UI can keep showing "pending install"
- * until [clear] (package broadcast) or [prune] (target version reached / stale).
+ * until [clearIfCurrent] settles or cancels the hand-off.
  */
-class PendingInstallRepositoryImpl(private val context: Context) : PendingInstallRepository {
+class PendingInstallRepositoryImpl(
+    private val context: Context,
+    private val json: Json = createStorageJson(),
+) : PendingInstallRepository {
 
     private object Keys {
         val INSTALLS = stringPreferencesKey("pending_installs")
     }
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
     override val pending: Flow<Map<String, PendingInstall>> = context.pendingInstallDataStore.data
-        .map { prefs -> decode(prefs[Keys.INSTALLS]).associateBy { it.packageName } }
+        .decodedField(Keys.INSTALLS) { raw -> decode(raw).associateBy(PendingInstall::packageName) }
 
     override suspend fun markPending(install: PendingInstall) {
         context.pendingInstallDataStore.edit { prefs ->
             val current = decode(prefs[Keys.INSTALLS])
                 .filterNot { it.packageName == install.packageName }
             prefs[Keys.INSTALLS] = encode(current + install)
-        }
-    }
-
-    override suspend fun clear(packageName: String) {
-        context.pendingInstallDataStore.edit { prefs ->
-            val current = decode(prefs[Keys.INSTALLS])
-            val updated = current.filterNot { it.packageName == packageName }
-            if (updated.size != current.size) {
-                prefs[Keys.INSTALLS] = encode(updated)
-            }
         }
     }
 
@@ -84,33 +60,6 @@ class PendingInstallRepositoryImpl(private val context: Context) : PendingInstal
             }
         }
         return cleared
-    }
-
-    override suspend fun clearAll() {
-        context.pendingInstallDataStore.edit { it[Keys.INSTALLS] = "" }
-    }
-
-    /**
-     * Drops stale entries and returns the ones whose target version has landed.
-     *
-     * The decision table itself is [prunePendingInstalls] (pure, JVM-tested);
-     * this method only reads and rewrites the store.
-     */
-    override suspend fun prune(
-        installed: List<InstalledModule>,
-        now: Long,
-    ): List<PendingInstall> {
-        var landed = emptyList<PendingInstall>()
-        context.pendingInstallDataStore.edit { prefs ->
-            val current = decode(prefs[Keys.INSTALLS])
-            if (current.isEmpty()) return@edit
-            val result = prunePendingInstalls(current, installed, now)
-            if (result.kept.size != current.size) {
-                prefs[Keys.INSTALLS] = encode(result.kept)
-            }
-            landed = result.landed
-        }
-        return landed
     }
 
     private fun decode(raw: String?): List<PendingInstall> {
@@ -127,5 +76,4 @@ class PendingInstallRepositoryImpl(private val context: Context) : PendingInstal
     private data class PendingInstallState(
         val installs: List<PendingInstall> = emptyList(),
     )
-
 }

@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore.data.translation
 
+import java.util.Locale
+
 /**
  * Local, network-free language detection for the auto-translate decision.
  *
@@ -19,27 +21,14 @@ internal object ContentLanguage {
     private const val HTML_SAMPLE_CHARS = 6_000
 
     private const val SCRIPT_SHARE = 0.15
+    private const val MIN_ENGLISH_INDICATORS = 4
 
     private val tags = Regex("<[^>]*>")
 
-    private val englishIndicators = listOf(
-        "\\bthe\\b",
-        "\\band\\b",
-        "\\bfor\\b",
-        "\\bwith\\b",
-        "\\bthis\\b",
-        "\\bthat\\b",
-        "\\bfrom\\b",
-        "\\bare\\b",
-        "\\bwas\\b",
-        "\\bhave\\b",
-        "\\bhas\\b",
-        "\\bwill\\b",
-        "\\byou\\b",
-        "\\bcan\\b",
-        "\\buse\\b",
-        "\\binstall\\b",
-    ).map { Regex(it) }
+    private val englishIndicatorRegex = Regex(
+        "\\b(?:the|and|for|with|this|that|from|are|was|have|has|will|you|can|use|install)\\b",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** Base language code (`zh`, `ja`, `en`, ...) of [text], or null when unknown. */
     fun detect(text: String): String? {
@@ -47,13 +36,20 @@ internal object ContentLanguage {
         if (sample.isBlank()) return null
 
         val threshold = sample.length * SCRIPT_SHARE
-        val lower = sample.lowercase()
-        val han = sample.count { it in '\u4e00'..'\u9fff' }
-        val kana = sample.count { it in '\u3040'..'\u309f' } +
-            sample.count { it in '\u30a0'..'\u30ff' }
-        val hangul = sample.count { it in '\uac00'..'\ud7af' }
-        val arabic = sample.count { it in '\u0600'..'\u06ff' }
-        val cyrillic = sample.count { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' }
+        var han = 0
+        var kana = 0
+        var hangul = 0
+        var arabic = 0
+        var cyrillic = 0
+        for (ch in sample) {
+            when (ch) {
+                in '\u4e00'..'\u9fff' -> han++
+                in '\u3040'..'\u309f', in '\u30a0'..'\u30ff' -> kana++
+                in '\uac00'..'\ud7af' -> hangul++
+                in '\u0600'..'\u06ff' -> arabic++
+                in 'а'..'я', in 'А'..'Я', 'ё', 'Ё' -> cyrillic++
+            }
+        }
 
         return when {
             // Chinese first, like komi: a Han-heavy Japanese sample counts as zh.
@@ -62,9 +58,19 @@ internal object ContentLanguage {
             hangul > threshold -> "ko"
             arabic > threshold -> "ar"
             cyrillic > threshold -> "ru"
-            englishIndicators.count { it.containsMatchIn(lower) } >= 4 -> "en"
+            hasEnoughEnglishIndicators(sample) -> "en"
             else -> null
         }
+    }
+
+    private fun hasEnoughEnglishIndicators(sample: String): Boolean {
+        val seen = HashSet<String>(MIN_ENGLISH_INDICATORS * 2)
+        for (match in englishIndicatorRegex.findAll(sample)) {
+            if (seen.add(match.value.lowercase(Locale.ROOT)) && seen.size >= MIN_ENGLISH_INDICATORS) {
+                return true
+            }
+        }
+        return false
     }
 
     /** True when [text] is already in [language]; unknown content never matches. */

@@ -9,7 +9,7 @@ import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
-import java.security.MessageDigest
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -75,7 +75,7 @@ data class WebDavBackup(
          * the same content produce the same fingerprint even though each stores
          * its own confirmation records.
          */
-        fun contentHash(backup: WebDavBackup): String = sha256(
+        fun contentHash(backup: WebDavBackup): String = sha256Hex(
             encode(
                 backup.copy(
                     exportedAt = 0L,
@@ -87,16 +87,11 @@ data class WebDavBackup(
 
         /** Canonical hash of one library payload, used to guard a download. */
         fun libraryHash(backup: LibraryBackup): String =
-            sha256(LibraryBackup.encode(backup.portable().copy(exportedAt = 0L)))
+            sha256Hex(LibraryBackup.encode(backup.portable().copy(exportedAt = 0L)))
 
         /** Canonical hash of one settings payload, used to guard a download. */
         fun settingsHash(backup: SettingsBackup): String =
-            sha256(json.encodeToString(SettingsBackup.serializer(), backup.normalized()))
-
-        private fun sha256(text: String): String =
-            MessageDigest.getInstance("SHA-256")
-                .digest(text.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+            sha256Hex(json.encodeToString(SettingsBackup.serializer(), backup.normalized()))
     }
 }
 

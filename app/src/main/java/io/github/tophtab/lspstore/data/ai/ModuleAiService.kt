@@ -4,15 +4,19 @@ import android.content.Context
 import android.os.Build
 import android.text.Html
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
+import io.github.tophtab.lspstore.data.device.readSystemProperty
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -30,14 +34,15 @@ class ModuleAiService(
     private val deviceProfile: () -> DeviceProfile,
 ) {
     private val appContext = context.applicationContext
-    private val cacheDir = File(appContext.filesDir, "starry_ai").apply { mkdirs() }
-
-    val configured: Boolean get() = ai.configured
+    private val cacheDir by lazy { File(appContext.filesDir, "starry_ai").apply { mkdirs() } }
+    private val romMutex = Mutex()
+    @Volatile private var romLoaded = false
+    @Volatile private var cachedRom: String? = null
 
     suspend fun cached(kind: Kind, detail: ModuleDetail): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            val file = File(cacheDir, cacheName(kind, detail.module.packageName))
-            if (!file.isFile) return@runCatching null
+        runCatchingCancellable {
+            val file = cacheFileFor(cacheDir, kind, detail.module.packageName)
+            if (!file.isFile) return@runCatchingCancellable null
             file.readText().substringAfter('\n', "").takeIf { it.isNotBlank() }
         }.getOrNull()
     }
@@ -54,7 +59,7 @@ class ModuleAiService(
     suspend fun analyze(detail: ModuleDetail, force: Boolean = false): String {
         val device = deviceContext()
         val modules = withContext(Dispatchers.IO) {
-            (installed.getCachedInstalledModules() ?: runCatching { installed.getInstalledModules() }.getOrNull())
+            (installed.getCachedInstalledModules() ?: runCatchingCancellable { installed.getInstalledModules() }.getOrNull())
                 .orEmpty()
                 .filter { it.isXposedModule && it.packageName != appContext.packageName }
         }
@@ -91,10 +96,10 @@ class ModuleAiService(
         force: Boolean,
         maxTokens: Int,
     ): String {
-        val file = File(cacheDir, cacheName(kind, detail.module.packageName))
-        val hash = sha1(system + "\n" + prompt)
+        val file = cacheFileFor(cacheDir, kind, detail.module.packageName)
+        val hash = sha256Hex(system + "\n" + prompt)
         if (!force && file.isFile) {
-            val text = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
+            val text = withContext(Dispatchers.IO) { runCatchingCancellable { file.readText() }.getOrNull() }
             if (text != null && text.substringBefore('\n') == hash) {
                 val cachedAnswer = text.substringAfter('\n', "")
                 if (cachedAnswer.isNotBlank()) return cachedAnswer
@@ -102,12 +107,10 @@ class ModuleAiService(
         }
         val answer = ai.chat(system, prompt, maxTokens)
         withContext(Dispatchers.IO) {
-            runCatching { writeCacheAtomically(file, hash + "\n" + answer) }
+            runCatchingCancellable { writeCacheAtomically(file, hash + "\n" + answer) }
         }
         return answer
     }
-
-    private fun cacheName(kind: Kind, pkg: String) = "${kind.name.lowercase()}_$pkg.txt"
 
     private fun StringBuilder.appendModuleBasics(detail: ModuleDetail) {
         val m = detail.module
@@ -123,7 +126,7 @@ class ModuleAiService(
     private fun readmeText(detail: ModuleDetail, limit: Int): String {
         val html = detail.readmeHtml ?: return "（没有 README）"
         return Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT).toString()
-            .replace(Regex("\n{3,}"), "\n\n").trim().take(limit)
+            .replace(CONSECUTIVE_NEWLINES, "\n\n").trim().take(limit)
     }
 
     private fun isInstalled(pkg: String): Boolean =
@@ -131,14 +134,7 @@ class ModuleAiService(
 
     private suspend fun deviceContext(): String = withContext(Dispatchers.IO) {
         val p = deviceProfile()
-        val rom = listOf(
-            "ro.build.version.oplusrom.display",
-            "ro.build.version.oplusrom",
-            "ro.build.version.realmeui",
-            "ro.mi.os.version.name",
-            "ro.miui.ui.version.name",
-            "ro.build.version.oneui",
-        ).firstNotNullOfOrNull { prop(it)?.let { v -> "$it=$v" } }
+        val rom = readCachedRomProperty()
         buildString {
             appendLine("机型：${Build.MANUFACTURER} ${Build.MODEL}（${Build.DEVICE}）")
             appendLine("系统：Android ${Build.VERSION.RELEASE}（SDK ${Build.VERSION.SDK_INT}），${Build.DISPLAY}")
@@ -146,6 +142,20 @@ class ModuleAiService(
             p.vendorOs?.let { appendLine("系统家族：${it.family} ${it.major ?: ""}") }
             appendLine("LSPosed API：${p.lsposedApi ?: "未知"}")
             append("CPU 架构：${p.abis.joinToString()}")
+        }
+    }
+
+    private suspend fun readCachedRomProperty(): String? {
+        if (romLoaded) return cachedRom
+        return romMutex.withLock {
+            if (romLoaded) return@withLock cachedRom
+            val resolved = ROM_PROP_KEYS.firstNotNullOfOrNull { key ->
+                val value = readSystemProperty(key).takeIf { it.isNotBlank() } ?: prop(key)
+                value?.let { "$key=$it" }
+            }
+            cachedRom = resolved
+            romLoaded = true
+            resolved
         }
     }
 
@@ -167,10 +177,21 @@ class ModuleAiService(
         null
     }
 
-    private fun sha1(s: String): String =
-        MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+    internal companion object {
+        private val CONSECUTIVE_NEWLINES = Regex("\n{3,}")
+        private val ROM_PROP_KEYS = listOf(
+            "ro.build.version.oplusrom.display",
+            "ro.build.version.oplusrom",
+            "ro.build.version.realmeui",
+            "ro.mi.os.version.name",
+            "ro.miui.ui.version.name",
+            "ro.build.version.oneui",
+        )
 
-    private companion object {
+        /** Hash-derived filename so an untrusted package name can never escape [dir]. */
+        internal fun cacheFileFor(dir: File, kind: Kind, packageName: String): File =
+            File(dir, "${kind.name.lowercase()}_${sha256Hex(packageName, byteCount = 16)}.txt")
+
         const val EXPLAIN_SYSTEM = """你是 Android Xposed/LSPosed 模块专家，负责把模块讲给普通用户听。只用简体中文，说人话，不要营销腔，不确定的就说不确定，不要编造 README 里没有的功能。
 按下面的格式输出纯文本（不要用 Markdown 表格、不要用 # 标题）：
 【一句话】它是干什么的
