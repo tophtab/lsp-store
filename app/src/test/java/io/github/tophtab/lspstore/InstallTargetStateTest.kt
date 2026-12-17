@@ -1,19 +1,32 @@
 package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
+import io.github.tophtab.lspstore.data.install.ApkInstallDriver
+import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.install.InstallStage
 import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
 import io.github.tophtab.lspstore.data.install.SystemInstallSerializer
+import io.github.tophtab.lspstore.data.install.installWithSlot
 import io.github.tophtab.lspstore.domain.model.*
 import io.github.tophtab.lspstore.domain.usecase.*
 import io.github.tophtab.lspstore.domain.variant.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 
 class InstallTargetStateTest {
     private fun asset(name: String = "OS2_module.apk") = ReleaseAsset(name, "https://example.invalid/$name", null, 100, 0, null)
@@ -312,5 +325,78 @@ class InstallTargetStateTest {
         assertEquals(BatchCompletion.CANCELLED, batchCompletion(delegated, states(BatchInstallPhase.CANCELLED)))
         assertEquals(BatchCompletion.SKIPPED, batchCompletion(delegated, states(BatchInstallPhase.CANCELLED, BatchInstallPhase.SKIPPED)))
         assertEquals(BatchCompletion.FAILURES, batchCompletion(delegated, states(BatchInstallPhase.FAILED, BatchInstallPhase.SKIPPED)))
+    }
+
+    @Test fun downloadSlotsNeverLeakUnderConcurrentCancellation() = runBlocking {
+        val slots = DownloadSlots { 2 }
+        repeat(15) {
+            val entered = AtomicInteger(0)
+            val full = CompletableDeferred<Unit>()
+            val jobs = List(8) {
+                launch(Dispatchers.Default) {
+                    slots.withSlot {
+                        if (entered.incrementAndGet() == 2) full.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+            }
+            withTimeout(2_000L) { full.await() }
+            jobs.forEach { it.cancel() }
+            jobs.joinAll()
+        }
+        withTimeout(2_000L) {
+            val entered = AtomicInteger(0)
+            val both = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val workers = List(2) {
+                launch(Dispatchers.Default) {
+                    slots.withSlot {
+                        if (entered.incrementAndGet() == 2) both.complete(Unit)
+                        release.await()
+                    }
+                }
+            }
+            both.await()
+            release.complete(Unit)
+            workers.joinAll()
+        }
+    }
+
+    @Test fun registryRestoreDoesNotResurrectReleasedTask() = runBlocking {
+        val registry = InstallTaskRegistry(initiallyReady = false)
+        registry.release("task-settled")
+        registry.restore(listOf(
+            PendingInstall("com.example.settled", "com.example.settled", taskId = "task-settled"),
+            PendingInstall("com.example.pending", "com.example.pending", taskId = "task-pending"),
+        ))
+        assertFalse(registry.isRunning("com.example.settled"))
+        assertTrue(registry.isRunning("com.example.pending"))
+        assertEquals(InstallStage.PENDING_CONFIRMATION, registry.runs.value["com.example.pending"]?.stage)
+        assertNotNull(registry.claim("com.example.settled"))
+    }
+
+    @Test fun installWithSlotRunsFallbackCleanupBeforeAwaitingForeground() = runBlocking {
+        val events = mutableListOf<String>()
+        val driver = object : ApkInstallDriver {
+            override suspend fun install(file: File, useRoot: Boolean, allowUi: Boolean): InstallOutcome {
+                events += if (useRoot) "root" else "ui"
+                return if (useRoot) InstallOutcome.Failure("su failed") else InstallOutcome.DelegatedToSystem
+            }
+            override suspend fun invalidateDownload(asset: ReleaseAsset) {}
+            override suspend fun awaitForeground() { events += "awaitForeground" }
+        }
+        val outcome = installWithSlot(
+            installer = driver,
+            serializer = SystemInstallSerializer(),
+            file = File("unused.apk"),
+            packageName = "com.example.mod",
+            useRoot = true,
+            allowUi = true,
+            taskId = "task-1",
+            beforeInstall = { events += "beforeInstall" },
+            onRootFallback = { events += "onRootFallback" },
+        )
+        assertEquals(InstallOutcome.DelegatedToSystem, outcome)
+        assertEquals(listOf("beforeInstall", "root", "onRootFallback", "awaitForeground", "beforeInstall", "ui"), events)
     }
 }

@@ -197,4 +197,42 @@ class ReadmeStructureTest {
         assertEquals(listOf("Row 1", "Alpha"), table.rows[0].cells.map { it.annotated.text })
         assertEquals(listOf("Row 2", "Beta"), table.rows[1].cells.map { it.annotated.text })
     }
+
+    @Test
+    fun urlAndLinkResolutionEnforcesAllowlistsAndExactGithubHost() {
+        assertEquals("https://example.com/a.png", resolveReadmeUrl("HTTPS://example.com/a.png", base, dark = false))
+        assertEquals("http://example.com/a.png", resolveReadmeUrl("HTTP://example.com/a.png", base, dark = false))
+        listOf("file:///etc/passwd", "FILE:///etc/passwd", "content://a/b", "data:image/png;base64,AA", "javascript:alert(1)")
+            .forEach { assertNull(resolveReadmeUrl(it, base, dark = false)) }
+
+        assertEquals("HTTPS://example.com/docs", resolveReadmeLink("HTTPS://example.com/docs", base))
+        assertEquals("MAILTO:dev@example.com", resolveReadmeLink("MAILTO:dev@example.com", base))
+        assertNull(resolveReadmeLink("JAVASCRIPT:alert(1)", base))
+        assertNull(resolveReadmeLink("file:///sdcard/a", base))
+
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/docs/blob/sample.png",
+            resolveReadmeUrl("https://github.com/owner/repo/blob/main/docs/blob/sample.png", base, dark = false),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/img.png",
+            resolveReadmeUrl("https://www.github.com/owner/repo/blob/main/img.png", base, dark = false),
+        )
+        assertEquals(
+            "https://notgithub.com/owner/repo/blob/main/img.png",
+            resolveReadmeUrl("https://notgithub.com/owner/repo/blob/main/img.png", base, dark = false),
+        )
+    }
+
+    @Test
+    fun blockquotePreservesNestedBlockElements() {
+        val quote = blocks(
+            "<blockquote><p>Intro</p><ul><li>First</li><li>Second</li></ul><pre><code>val x = 1</code></pre></blockquote>",
+        ).single() as ReadmeBlock.Quote
+        assertEquals(4, quote.blocks.size)
+        assertEquals("Intro", (quote.blocks[0] as ReadmeBlock.Text).annotated.text)
+        assertEquals("First", (quote.blocks[1] as ReadmeBlock.Bullet).annotated.text)
+        assertEquals("Second", (quote.blocks[2] as ReadmeBlock.Bullet).annotated.text)
+        assertEquals("val x = 1", (quote.blocks[3] as ReadmeBlock.Code).text)
+    }
 }

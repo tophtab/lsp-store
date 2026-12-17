@@ -1,11 +1,27 @@
 package io.github.tophtab.lspstore
 
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.data.remote.MIRRORS
+import io.github.tophtab.lspstore.data.remote.Mirror
 import io.github.tophtab.lspstore.data.remote.MirrorState
+import io.github.tophtab.lspstore.data.remote.MirrorTester
 import io.github.tophtab.lspstore.data.remote.RepoEndpoint
+import io.github.tophtab.lspstore.data.remote.createHttpClient
+import io.github.tophtab.lspstore.data.remote.createJson
 
 class MirrorStateTest {
 
@@ -88,5 +104,44 @@ class MirrorStateTest {
     fun pinningTheOfficialHostKeepsThePaginatedCatalogue() {
         val state = MirrorState().apply { preferred = official }
         assertTrue(!state.prefersFullIndex())
+    }
+
+    @Test
+    fun awaitLoadedSuspendsUntilInitialPreferenceArrives() = runBlocking {
+        val state = MirrorState(initiallyLoaded = false)
+        val done = AtomicBoolean(false)
+        val waiter = launch(Dispatchers.Default) { state.awaitLoaded(); done.set(true) }
+        delay(30)
+        assertFalse(done.get())
+        state.preferred = backup
+        waiter.join()
+        assertTrue(done.get() && state.prefersFullIndex())
+    }
+
+    @Test
+    fun mirrorTesterPropagatesCancellation() = runBlocking {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                started.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                ex.sendResponseHeaders(200, -1)
+                ex.close()
+            }
+            start()
+        }
+        val client = createHttpClient(createJson())
+        try {
+            val mirror = Mirror("Test", "http://127.0.0.1:${server.address.port}/", setOf(RepoEndpoint.LIST))
+            val deferred = async(Dispatchers.Default) { MirrorTester(client).test(mirror) }
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            deferred.cancel()
+            assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
+        } finally {
+            release.countDown()
+            client.close()
+            server.stop(0)
+        }
     }
 }

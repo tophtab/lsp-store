@@ -1,12 +1,19 @@
 package io.github.tophtab.lspstore
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
+import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
+import io.github.tophtab.lspstore.domain.model.ModuleVersion
+import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
+import io.github.tophtab.lspstore.domain.model.installAction
 import io.github.tophtab.lspstore.domain.usecase.UpdateChecker
+import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
 
 /**
@@ -124,5 +131,42 @@ class SameCodeUpdateTest {
 
         assertEquals(false, hasUpdate(installed(10, "4.8"), drift))
         assertEquals(false, detailSaysUpdate(installed(10, "4.8"), drift))
+    }
+
+    @Test
+    fun confirmedSameReleaseTagWithoutTimestampsDoesNotLoopUpdates() {
+        val copy = installed(100, "1.0")
+        val latest = ModuleVersion(200L, "1.0", "200-1.0")
+        val asset = uiAsset("mod.apk")
+        val confirmed = ConfirmedInstallRecord(
+            target = ResolvedInstallTarget(
+                releaseTag = "200-1.0",
+                releaseVersion = latest,
+                publishedAt = null,
+                asset = asset,
+                signature = VariantSignature.ofAsset(asset.name),
+                apkPackageName = copy.packageName,
+                apkVersionCode = copy.versionCode,
+                apkVersionName = copy.versionName,
+            ),
+            packageName = copy.packageName,
+            versionCode = copy.versionCode,
+            versionName = copy.versionName,
+            lastUpdateTime = copy.lastUpdateTime,
+        )
+        assertFalse(UpdateChecker.isUpdateAvailable(latest, copy, publishedRaw = null, confirmed = confirmed))
+    }
+
+    @Test
+    fun singleApkSameCodeRepublishedReleaseShowsUpdateAction() {
+        val target = ResolvedInstallTarget(
+            releaseTag = "10-1.0.1",
+            releaseVersion = ModuleVersion.parse("10-1.0.1"),
+            publishedAt = "2023-11-15T00:00:00Z",
+            asset = uiAsset("mod.apk"),
+            signature = VariantSignature(),
+            apkVersionCode = null,
+        )
+        assertEquals(InstallAction.UPDATE, installAction(target, installed(10, "1.0.0"), state = null))
     }
 }

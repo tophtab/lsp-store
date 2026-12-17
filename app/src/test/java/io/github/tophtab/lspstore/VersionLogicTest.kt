@@ -10,6 +10,7 @@ import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.Release
+import io.github.tophtab.lspstore.domain.model.ReleaseChannel
 import io.github.tophtab.lspstore.domain.model.SkippedVersion
 import io.github.tophtab.lspstore.domain.model.expectedPackage
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
@@ -506,6 +507,28 @@ class VersionLogicTest {
         )
         assertTrue(release.matchesVersion(ModuleVersion.parse("42-2.0.5")!!))
         assertFalse(release.matchesVersion(ModuleVersion.parse("14-1.1.1")!!))
+    }
+
+    @Test
+    fun latestForBooleanDelegatesToChannelWithoutBorrowingStableTimestamp() {
+        val m = uiModule().copy(
+            latestRelease = ModuleVersion.parse("10-1.0"),
+            latestBetaRelease = ModuleVersion.parse("12-1.2-beta"),
+            latestReleaseTime = "2026-04-01T00:00:00Z",
+            latestBetaReleaseTime = null,
+        )
+        assertEquals(m.latestFor(ReleaseChannel.PRE_RELEASE), m.latestFor(true))
+        assertEquals(m.latestTimeFor(ReleaseChannel.PRE_RELEASE), m.latestTimeFor(true))
+        assertNull(m.latestTimeFor(true))
+    }
+
+    @Test
+    fun releaseForUpdatePicksHighestFallbackRelease() {
+        val detail = uiDetail(
+            module = uiModule().copy(latestRelease = ModuleVersion.parse("10-1.0")),
+            releases = listOf(uiRelease("15-1.5"), uiRelease("25-2.5"), uiRelease("20-2.0")),
+        )
+        assertEquals("25-2.5", detail.releaseForUpdate(ModuleVersion.parse("12-1.2")!!, ReleaseChannel.STABLE)?.tagName)
     }
 
 }

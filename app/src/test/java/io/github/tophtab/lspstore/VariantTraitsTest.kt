@@ -130,6 +130,9 @@ class VariantTraitsTest {
 
         assertTrue(parseTraits("V24.07.27_universal_release.apk").universal)
         assertEquals(setOf("x86_64"), parseTraits("V23.01.21_x86_64_release.apk").abis)
+        assertEquals(setOf("x86", "x86_64"), parseTraits("module-x86-x86_64-release.apk").abis)
+        assertFalse(parseTraits("dev.example.module-release.apk").debugName)
+        assertTrue(parseTraits("dev.example.module-debug.apk").debugName)
         assertEquals(
             setOf("arm64-v8a"),
             parseTraits("qdreader-QDReadHook-v3.5.0-2278-arm64.apk").abis,

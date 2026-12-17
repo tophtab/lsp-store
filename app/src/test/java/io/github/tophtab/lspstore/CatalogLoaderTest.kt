@@ -185,6 +185,20 @@ class CatalogLoaderTest {
         assertTrue(fixture.failures.isEmpty())
     }
 
+    @Test
+    fun waitForScanHoldsOnRefreshedUntilInstalledScanFinishes() = runTest {
+        val fixture = Fixture()
+        val scan = CompletableDeferred<List<InstalledModule>>()
+        fixture.installed.scan = { scan.await() }
+        val job = launch { fixture.load(hasIndex = true, forceRefresh = true, forceScan = true, waitForScan = true) }
+        runCurrent()
+        assertTrue(fixture.refreshed.isEmpty())
+        scan.complete(listOf(uiInstalled("mod.a")))
+        job.join()
+        assertEquals(listOf(uiInstalled("mod.a")), fixture.packages)
+        assertEquals(1, fixture.refreshed.size)
+    }
+
     private class Fixture {
         val modules = FakeModules()
         val installed = FakeInstalled()
@@ -195,11 +209,17 @@ class CatalogLoaderTest {
         var index = emptyList<Module>()
         var packages = emptyList<InstalledModule>()
 
-        suspend fun load(hasIndex: Boolean = false, forceRefresh: Boolean = false, forceScan: Boolean = false) {
+        suspend fun load(
+            hasIndex: Boolean = false,
+            forceRefresh: Boolean = false,
+            forceScan: Boolean = false,
+            waitForScan: Boolean = false,
+        ) {
             CatalogLoader(modules, installed).load(
                 hasIndex = hasIndex,
                 forceRefresh = forceRefresh,
                 forceScan = forceScan,
+                waitForScan = waitForScan,
                 onCache = { cached, scanned ->
                     cachePaints++
                     index = cached

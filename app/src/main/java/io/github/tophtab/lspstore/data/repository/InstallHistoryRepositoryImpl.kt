@@ -80,45 +80,37 @@ class InstallHistoryRepositoryImpl internal constructor(
         mutex.withLock { loadLocked() }
     }
 
-    private sealed interface LoadOutcome {
-        data class Success(val entries: List<InstallHistoryEntry>) : LoadOutcome
-        data object TransientError : LoadOutcome
-    }
-
     /** Caller must hold [mutex]. */
     private suspend fun loadLocked() {
         if (loaded) return
-        val outcome = withContext(Dispatchers.IO) {
+        val restored = withContext(Dispatchers.IO) {
             if (!file.exists()) {
-                LoadOutcome.Success(emptyList())
+                emptyList()
             } else {
                 try {
-                    val entries = json.decodeFromString(InstallHistoryStore.serializer(), file.readText())
+                    json.decodeFromString(InstallHistoryStore.serializer(), file.readText())
                         .entries
                         .take(maxEntries)
-                    LoadOutcome.Success(entries)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: SerializationException) {
-                    LoadOutcome.Success(emptyList())
+                    emptyList()
                 } catch (_: IllegalArgumentException) {
-                    LoadOutcome.Success(emptyList())
+                    emptyList()
                 } catch (_: IOException) {
-                    // Transient read error: do not mark loaded so record() cannot clobber disk history.
-                    LoadOutcome.TransientError
+                    // Transient read error: keep loaded = false so record() cannot clobber disk history.
+                    null
                 }
             }
+        } ?: return
+        val pending = _entries.value
+        _entries.value = if (pending.isEmpty()) {
+            restored
+        } else {
+            val existingIds = restored.mapTo(HashSet()) { it.id }
+            (pending.filter { it.id !in existingIds } + restored).take(maxEntries)
         }
-        if (outcome is LoadOutcome.Success) {
-            val pending = _entries.value
-            _entries.value = if (pending.isEmpty()) {
-                outcome.entries
-            } else {
-                val existingIds = outcome.entries.mapTo(HashSet()) { it.id }
-                (pending.filter { it.id !in existingIds } + outcome.entries).take(maxEntries)
-            }
-            loaded = true
-        }
+        loaded = true
     }
 
     /** Caller must hold [mutex]. */

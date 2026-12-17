@@ -1,7 +1,12 @@
 package io.github.tophtab.lspstore
 
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -11,6 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.InstallOutcome
+import io.github.tophtab.lspstore.data.install.InstallStage
+import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
@@ -487,5 +494,151 @@ class BatchInstallUseCaseTest {
         assertEquals(BatchInstallPhase.FAILED, recorder.phases["dev.example.repo"])
         assertEquals(1, result.failures.size)
         assertEquals("dev.example.repo", result.failures.single().packageName)
+    }
+
+    private fun preparerOf(block: suspend (UpdateInfo, (ReleaseAsset) -> Unit) -> PreparedInstall) =
+        object : ModuleInstallPreparer {
+            override suspend fun prepare(
+                info: UpdateInfo,
+                includePreReleases: Boolean,
+                state: ModuleVariantState,
+                onAssetResolved: (ReleaseAsset) -> Unit,
+                onProgress: (Long, Long) -> Unit,
+            ): PreparedInstall = block(info, onAssetResolved)
+        }
+
+    private fun installerOf(block: suspend (PreparedInstall.Ready) -> InstallOutcome) =
+        object : ModuleInstaller {
+            override suspend fun install(prepared: PreparedInstall.Ready): InstallOutcome = block(prepared)
+        }
+
+    @Test
+    fun workerSurvivesUnexpectedInstallerException() {
+        val installed = CopyOnWriteArrayList<String>()
+        val (result, recorder) = run(
+            targets = listOf(updateInfo("com.example.a"), updateInfo("com.example.b")),
+            installer = { prepared ->
+                if (prepared.info.module.packageName == "com.example.a") throw IOException("store boom")
+                installed += prepared.info.module.packageName
+                InstallOutcome.Completed
+            },
+        )
+        assertEquals(listOf("com.example.a"), result.failures.map { it.packageName })
+        assertEquals(BatchInstallPhase.FAILED, recorder.phases["com.example.a"])
+        assertEquals(BatchInstallPhase.COMPLETED, recorder.phases["com.example.b"])
+        assertEquals(listOf("com.example.b"), installed)
+    }
+
+    @Test
+    fun cancelAllAndEarlyStopReleaseQueuedDownloads() = runBlocking {
+        // Case 1: cancelAll abandons an already-queued download.
+        val aInstalling = CompletableDeferred<Unit>()
+        val bQueued = CompletableDeferred<Unit>()
+        val abandoned = CopyOnWriteArrayList<String>()
+        val useCase1 = BatchInstallUseCase(
+            prepareInstall = preparerOf { info, onAsset ->
+                val a = uiAsset("${info.module.packageName}.apk")
+                onAsset(a)
+                if (info.module.packageName == "com.example.b") {
+                    aInstalling.await()
+                    bQueued.complete(Unit)
+                }
+                PreparedInstall.Ready(info, File(a.name), a)
+            },
+            installPrepared = installerOf {
+                if (it.info.module.packageName == "com.example.a") {
+                    aInstalling.complete(Unit)
+                    awaitCancellation()
+                }
+                InstallOutcome.Completed
+            },
+            abandonDownload = { abandoned += it.name },
+            downloadSlots = DownloadSlots { 2 },
+        )
+        val control = useCase1.newControl()
+        val job1 = launch {
+            useCase1.run(listOf(updateInfo("com.example.a"), updateInfo("com.example.b")), control, { false }, emptyMap(), { true }, onItem = { _, _ -> })
+        }
+        bQueued.await()
+        delay(50)
+        control.cancelAll()
+        job1.cancelAndJoin()
+        assertTrue("com.example.b.apk" in abandoned)
+
+        // Case 2: isActive flipping false releases queued items and all registry claims.
+        val registry = InstallTaskRegistry()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        var active = true
+        abandoned.clear()
+        val useCase2 = BatchInstallUseCase(
+            prepareInstall = preparerOf { info, _ ->
+                val a = uiAsset("${info.module.packageName}.apk")
+                PreparedInstall.Ready(info, File(a.name), a)
+            },
+            installPrepared = installerOf {
+                if (it.info.module.packageName == "com.example.one") {
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                    active = false
+                }
+                InstallOutcome.Completed
+            },
+            abandonDownload = { abandoned += it.name },
+            downloadSlots = DownloadSlots { 2 },
+            registry = registry,
+        )
+        val job2 = launch {
+            useCase2.run(listOf(updateInfo("com.example.one"), updateInfo("com.example.two")), useCase2.newControl(), { false }, emptyMap(), { active }, onItem = { _, _ -> })
+        }
+        firstStarted.await()
+        delay(50)
+        releaseFirst.complete(Unit)
+        job2.join()
+        assertTrue("com.example.two.apk" in abandoned)
+        assertTrue(registry.runningPackages().isEmpty())
+    }
+
+    @Test
+    fun delegatedOutcomePreservesPendingTaskAndRenamedCancelWorks() = runBlocking {
+        val registry = InstallTaskRegistry()
+        val delegatedUseCase = BatchInstallUseCase(
+            prepareInstall = preparerOf { info, _ -> ready(info) },
+            installPrepared = installerOf {
+                registry.stage(requireNotNull(it.taskId), InstallStage.PENDING_CONFIRMATION)
+                InstallOutcome.DelegatedToSystem
+            },
+            abandonDownload = {},
+            downloadSlots = DownloadSlots { 1 },
+            registry = registry,
+        )
+        delegatedUseCase.run(listOf(updateInfo("com.example.delegated")), delegatedUseCase.newControl(), { false }, emptyMap(), { true }, onItem = { _, _ -> })
+        assertTrue(registry.isRunning("com.example.delegated"))
+        assertEquals(1, registry.pendingIds().size)
+
+        val started = CompletableDeferred<Unit>()
+        var phase = BatchInstallPhase.QUEUED
+        val cancelUseCase = BatchInstallUseCase(
+            prepareInstall = preparerOf { info, _ -> ready(info) },
+            installPrepared = installerOf {
+                started.complete(Unit)
+                delay(5_000)
+                InstallOutcome.Completed
+            },
+            abandonDownload = {},
+            downloadSlots = DownloadSlots { 1 },
+        )
+        val control = cancelUseCase.newControl()
+        val target = updateInfo("com.repo.pkg", installedPackage = "com.installed.variant")
+        val job = launch {
+            cancelUseCase.run(listOf(target), control, { false }, emptyMap(), { true }, onItem = { pkg, transform ->
+                if (pkg == "com.repo.pkg") phase = transform(BatchInstallState(phase)).phase
+            })
+        }
+        started.await()
+        control.cancel("com.installed.variant")
+        control.cancel("com.repo.pkg")
+        job.join()
+        assertEquals(BatchInstallPhase.CANCELLED, phase)
     }
 }

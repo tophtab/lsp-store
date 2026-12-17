@@ -16,7 +16,11 @@ import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncOutcome
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.TranslationProvider
+import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -24,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -600,5 +605,46 @@ class WebDavSyncTest {
         assertEquals(WebDavProblem.CREDENTIALS, result.error)
         assertEquals(0, harness.remote.reads)
         assertEquals("CREDENTIALS", harness.settings.state.lastError)
+    }
+
+    @Test
+    fun `use cloud normalizes remote settings and propagates cancellation`() = runBlocking {
+        val harness = Harness()
+        val rawSettings = SettingsBackup(
+            rootInstall = false,
+            backgroundCheck = true,
+            autoUpdateRoot = true,
+            maxConcurrentDownloads = 99,
+            downloadRetentionWeeks = 999,
+            checkIntervalHours = 0,
+            exploreCooldownDays = -5,
+            translation = TranslationSettings(
+                provider = TranslationProvider.LIBRE_TRANSLATE,
+                libreUrl = "  https://libre.example/  ",
+                libreKey = "  secret  ",
+            ),
+        )
+        harness.remote.backup = WebDavBackup(library = LibraryBackup(), settings = rawSettings)
+        harness.settings.state = harness.settings.state.copy(conflictPending = true)
+
+        val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
+        val expected = rawSettings.normalized()
+        assertEquals(WebDavSyncOutcome.DOWNLOADED, result.outcome)
+        assertEquals(expected, harness.settings.settingsBackup)
+        assertEquals(expected, harness.effects)
+        assertEquals(UpdateMode.NOTIFY, harness.settings.settingsBackup.updateMode)
+
+        harness.settings.state = harness.settings.state.copy(conflictPending = true)
+        val cancelling = WebDavSyncCoordinator(
+            settings = harness.settings.repository,
+            library = harness.library.repository,
+            credentials = harness.credentials,
+            clientFactory = { harness.remote },
+            applyRestoredSettings = { _, _ -> throw CancellationException("cancelled") },
+        )
+        assertThrows(CancellationException::class.java) {
+            runBlocking { cancelling.resolveConflict(WebDavConflictChoice.USE_CLOUD) }
+        }
+        Unit
     }
 }

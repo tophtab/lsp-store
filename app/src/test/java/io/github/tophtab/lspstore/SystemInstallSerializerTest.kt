@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -45,5 +47,23 @@ class SystemInstallSerializerTest {
                 while (!serializer.isHeldBy("com.example.b")) delay(10)
             }
         }
+    }
+
+    @Test
+    fun timeoutCasDoesNotClobberFreshHolder() = runBlocking {
+        val serializer = SystemInstallSerializer()
+        serializer.awaitFreeAndMarkPending("pkg.a", timeoutMs = 1_000L, taskId = "t1")
+        val waiter = async(Dispatchers.Default) {
+            serializer.awaitFreeAndMarkPending("pkg.c", timeoutMs = 50L, taskId = "t3")
+        }
+        delay(20)
+        serializer.markCompleted("pkg.a", taskId = "t1")
+        serializer.awaitFreeAndMarkPending("pkg.b", timeoutMs = 1_000L, taskId = "t2")
+        delay(80)
+        serializer.markCompleted("pkg.b", taskId = "t2")
+        waiter.await()
+        assertTrue(serializer.isHeldBy("pkg.c"))
+        serializer.markCompleted("pkg.c", taskId = "t3")
+        assertFalse(serializer.isHeldBy("pkg.c"))
     }
 }

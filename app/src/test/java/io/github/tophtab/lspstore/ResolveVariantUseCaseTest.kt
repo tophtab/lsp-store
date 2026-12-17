@@ -447,6 +447,30 @@ class ResolveVariantUseCaseTest {
         assertEquals("module.apk", (result.decision as VariantDecision.Pick).asset.name)
     }
 
+    @Test
+    fun probesUncachedAssetsBeyondCachePrefixEvenWithSeededAbiSignature() = runBlocking {
+        val names = listOf("a.apk", "b.apk", "c.apk", "d.apk", "e.apk", "f.apk")
+        val cached = names.take(5).associateWith { ApkMeta(packageName = "com.other", hasXposedDeclaration = true) }
+        val fetched = mutableListOf<String>()
+        val probe = object : ApkProbe {
+            override suspend fun cached(asset: ReleaseAsset): ApkMeta? = cached[asset.name]
+            override suspend fun fetch(asset: ReleaseAsset): ApkMeta {
+                fetched += asset.name
+                return ApkMeta(packageName = "com.installed.mod", hasXposedDeclaration = true)
+            }
+        }
+        val state = ModuleVariantState(
+            status = ModuleVariantState.Status.TRUSTED,
+            signature = VariantSignature(abi = "arm64-v8a"),
+        )
+        val result = ResolveVariantUseCase(probe, maxProbes = 5).resolve(
+            releaseOf(*names.toTypedArray()), state, device, "com.repo.mod",
+            installed = InstalledVariantHint("com.installed.mod"),
+        )
+        assertEquals(listOf("f.apk"), fetched)
+        assertEquals("f.apk", (result.decision as VariantDecision.Pick).asset.name)
+    }
+
     private class FakeProbe(private val metas: Map<String, ApkMeta>) : ApkProbe {
         var calls = 0
             private set
