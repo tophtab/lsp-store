@@ -174,7 +174,7 @@ class WebDavSyncTest {
             onRead()
             readProblem?.let { throw WebDavException(it) }
             val current = backup ?: return WebDavRead.Missing
-            return WebDavRead.Found(current, WebDavBackup.encode(current), etag)
+            return WebDavRead.Found(current, etag)
         }
 
         override suspend fun create(body: String) {

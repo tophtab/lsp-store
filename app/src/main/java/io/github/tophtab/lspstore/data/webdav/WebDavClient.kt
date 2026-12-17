@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore.data.webdav
 
 import io.github.tophtab.lspstore.data.backup.LibraryBackupException
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -18,7 +19,6 @@ import io.ktor.http.contentType
 import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.security.MessageDigest
 import kotlin.coroutines.cancellation.CancellationException
 import okhttp3.Credentials
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -36,9 +36,6 @@ data class WebDavEndpoint(
     val username: String,
     val password: String,
 ) {
-    val collectionUrl: String get() = "$baseUrl$COLLECTION/"
-    val fileUrl: String get() = "$baseUrl$COLLECTION/$FILE_NAME"
-
     companion object {
         const val COLLECTION = "LSP-Store"
         const val FILE_NAME = "lsp-store-backup.json"
@@ -75,7 +72,6 @@ sealed interface WebDavRead {
 
     data class Found(
         val backup: WebDavBackup,
-        val rawBody: String,
         /** Missing when the server cannot guard replacements; such a file is never overwritten. */
         val etag: String?,
     ) : WebDavRead
@@ -137,11 +133,6 @@ class WebDavException(
     cause: Throwable? = null,
 ) : Exception(problem.name, cause)
 
-internal fun sha256Hex(text: String): String =
-    MessageDigest.getInstance("SHA-256")
-        .digest(text.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
-
 /**
  * Ktor/OkHttp implementation of [WebDavClient].
  *
@@ -184,7 +175,6 @@ class KtorWebDavClient(
                 }
                 WebDavRead.Found(
                     backup = backup,
-                    rawBody = body,
                     etag = response.headers[HttpHeaders.ETag]?.trim()?.takeIf { it.isNotEmpty() },
                 )
             }

@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore.data.repository
 import android.content.Context
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,8 +13,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 interface InstallHistoryRepository {
     /** Recorded install/update entries, newest first. */
@@ -57,7 +61,9 @@ class InstallHistoryRepositoryImpl internal constructor(
             loadLocked()
             val updated = (listOf(entry) + _entries.value).take(maxEntries)
             _entries.value = updated
-            writeLocked(updated)
+            if (loaded) {
+                writeLocked(updated)
+            }
         }
     }
 
@@ -65,7 +71,7 @@ class InstallHistoryRepositoryImpl internal constructor(
         mutex.withLock {
             loaded = true
             _entries.value = emptyList()
-            withContext(Dispatchers.IO) { runCatching { file.delete() } }
+            withContext(Dispatchers.IO) { runCatchingCancellable { file.delete() } }
         }
     }
 
@@ -74,25 +80,51 @@ class InstallHistoryRepositoryImpl internal constructor(
         mutex.withLock { loadLocked() }
     }
 
+    private sealed interface LoadOutcome {
+        data class Success(val entries: List<InstallHistoryEntry>) : LoadOutcome
+        data object TransientError : LoadOutcome
+    }
+
     /** Caller must hold [mutex]. */
     private suspend fun loadLocked() {
         if (loaded) return
-        val restored = withContext(Dispatchers.IO) {
-            runCatching {
-                if (!file.exists()) return@runCatching emptyList()
-                json.decodeFromString(InstallHistoryStore.serializer(), file.readText())
-                    .entries
-                    .take(maxEntries)
-            }.getOrDefault(emptyList())
+        val outcome = withContext(Dispatchers.IO) {
+            if (!file.exists()) {
+                LoadOutcome.Success(emptyList())
+            } else {
+                try {
+                    val entries = json.decodeFromString(InstallHistoryStore.serializer(), file.readText())
+                        .entries
+                        .take(maxEntries)
+                    LoadOutcome.Success(entries)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: SerializationException) {
+                    LoadOutcome.Success(emptyList())
+                } catch (_: IllegalArgumentException) {
+                    LoadOutcome.Success(emptyList())
+                } catch (_: IOException) {
+                    // Transient read error: do not mark loaded so record() cannot clobber disk history.
+                    LoadOutcome.TransientError
+                }
+            }
         }
-        _entries.value = restored
-        loaded = true
+        if (outcome is LoadOutcome.Success) {
+            val pending = _entries.value
+            _entries.value = if (pending.isEmpty()) {
+                outcome.entries
+            } else {
+                val existingIds = outcome.entries.mapTo(HashSet()) { it.id }
+                (pending.filter { it.id !in existingIds } + outcome.entries).take(maxEntries)
+            }
+            loaded = true
+        }
     }
 
     /** Caller must hold [mutex]. */
     private suspend fun writeLocked(entries: List<InstallHistoryEntry>) {
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val payload = json.encodeToString(
                     InstallHistoryStore.serializer(),
                     InstallHistoryStore(entries = entries),

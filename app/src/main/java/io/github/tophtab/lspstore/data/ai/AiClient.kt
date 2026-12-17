@@ -2,9 +2,9 @@ package io.github.tophtab.lspstore.data.ai
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.tophtab.lspstore.data.remote.createAiHttpClient
+import io.github.tophtab.lspstore.data.remote.createStorageJson
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -14,21 +14,42 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 
 /**
  * Where the AI settings live: a plain SharedPreferences file, edited from the
  * AI settings page. The key never leaves the device except to the configured
  * endpoint.
  */
-class AiConfigStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val _config = MutableStateFlow(readConfig())
+class AiConfigStore(
+    context: Context,
+    scope: CoroutineScope? = null,
+) {
+    private val appContext = context.applicationContext
+    private val prefs by lazy {
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
+    @Volatile private var dirty = false
+    private val _config = MutableStateFlow(DEFAULT_CONFIG)
     val configFlow: StateFlow<Config> = _config.asStateFlow()
+
+    init {
+        scope?.launch(Dispatchers.IO) {
+            val stored = readConfig()
+            synchronized(this@AiConfigStore) {
+                if (!dirty) _config.value = stored
+            }
+        }
+    }
 
     data class Config(val baseUrl: String, val model: String, val key: String) {
         val ready: Boolean get() = key.isNotBlank()
@@ -41,7 +62,12 @@ class AiConfigStore(context: Context) {
         key = prefs.getString(KEY_KEY, null).orEmpty().trim(),
     )
 
-    fun load(): Config = readConfig().also { _config.value = it }
+    fun load(): Config = readConfig().also {
+        synchronized(this) {
+            dirty = true
+            _config.value = it
+        }
+    }
 
     fun save(config: Config) {
         val normalized = Config(
@@ -54,7 +80,10 @@ class AiConfigStore(context: Context) {
             putString(KEY_MODEL, normalized.model)
             putString(KEY_KEY, normalized.key)
         }
-        _config.value = normalized
+        synchronized(this) {
+            dirty = true
+            _config.value = normalized
+        }
     }
 
     companion object {
@@ -64,6 +93,7 @@ class AiConfigStore(context: Context) {
         const val KEY_BASE = "ds_base"
         const val DEFAULT_BASE = "https://api.deepseek.com"
         const val DEFAULT_MODEL = "deepseek-chat"
+        private val DEFAULT_CONFIG = Config(baseUrl = DEFAULT_BASE, model = DEFAULT_MODEL, key = "")
     }
 }
 
@@ -88,21 +118,23 @@ private data class ChatResponse(val choices: List<Choice> = emptyList()) {
 }
 
 /** OpenAI-compatible chat completions (DeepSeek by default; any compatible host works). */
-class AiClient(private val store: AiConfigStore) {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
-    private val client = HttpClient(OkHttp) {
-        expectSuccess = false
-        install(HttpTimeout) {
-            connectTimeoutMillis = 15_000
-            requestTimeoutMillis = 120_000
-            socketTimeoutMillis = 120_000
-        }
-    }
-
-    val configured: Boolean get() = store.load().ready
+class AiClient internal constructor(
+    private val loadConfig: suspend () -> AiConfigStore.Config,
+    private val client: HttpClient,
+    private val json: Json = createStorageJson(),
+) {
+    constructor(
+        store: AiConfigStore,
+        baseOkHttpClient: OkHttpClient? = null,
+        json: Json = createStorageJson(),
+    ) : this(
+        loadConfig = { withContext(Dispatchers.IO) { store.load() } },
+        client = createAiHttpClient(baseOkHttpClient),
+        json = json,
+    )
 
     suspend fun chat(system: String, user: String, maxTokens: Int = 1200): String {
-        val config = store.load()
+        val config = loadConfig()
         if (!config.ready) throw AiException(NOT_CONFIGURED)
         val body = json.encodeToString(
             ChatRequest.serializer(),
@@ -113,24 +145,24 @@ class AiClient(private val store: AiConfigStore) {
             ),
         )
         val url = config.baseUrl.trimEnd('/').let { if (it.endsWith("/chat/completions")) it else "$it/chat/completions" }
-        val response = try {
-            client.post(url) {
+        val (status, text) = try {
+            val response = client.post(url) {
                 header(HttpHeaders.Authorization, "Bearer ${config.key}")
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+            response.status to response.bodyAsText()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (e: Exception) {
             throw AiException("连不上 AI 服务：${e.message ?: e.javaClass.simpleName}")
         }
-        val text = response.bodyAsText()
-        if (!response.status.isSuccess()) {
-            val hint = when (response.status.value) {
+        if (!status.isSuccess()) {
+            val hint = when (status.value) {
                 401 -> "Key 无效或已过期"
                 402 -> "账户余额不足"
                 429 -> "请求太频繁，稍后再试"
-                else -> "HTTP ${response.status.value}"
+                else -> "HTTP ${status.value}"
             }
             throw AiException("AI 服务出错（$hint）：${text.take(160)}")
         }

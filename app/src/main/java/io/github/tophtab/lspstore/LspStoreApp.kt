@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
@@ -12,15 +13,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 import io.github.tophtab.lspstore.data.device.LauncherIcon
 import io.github.tophtab.lspstore.data.device.PackageIconFetcher
 import io.github.tophtab.lspstore.data.device.PackageIconKeyer
-import io.github.tophtab.lspstore.data.install.PackageEventReceiver
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
+import io.github.tophtab.lspstore.data.install.PackageEventReceiver
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
 
@@ -66,7 +67,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
                 add(PackageIconKeyer())
             }
             .okHttpClient {
-                OkHttpClient.Builder()
+                container.sharedOkHttpClient.newBuilder()
                     .addInterceptor { chain ->
                         chain.proceed(
                             chain.request().newBuilder()
@@ -85,7 +86,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
     /** P1 vendor OS / LSPosed API; async so startup never waits on getprop. */
     private fun refreshDeviceProfile() {
         appScope.launch {
-            runCatching { container.deviceProfileProvider.refresh() }
+            runCatchingCancellable { container.deviceProfileProvider.refresh() }
         }
     }
 
@@ -93,7 +94,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
         appScope.launch {
             // Records delegated installs that landed while the process was dead
             // (system installer, package broadcast missed in the background).
-            runCatching { container.reconcilePendingInstalls() }
+            runCatchingCancellable { container.reconcilePendingInstalls() }
         }
     }
 
@@ -103,10 +104,10 @@ class LspStoreApp : Application(), ImageLoaderFactory {
      * once (idempotent) and also performs the v1 asset-name migration.
      */
     private fun seedVariantStates() {
-        val prefs = getSharedPreferences(VARIANT_PREFS, MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_VARIANT_SEED_DONE, false)) return
         appScope.launch {
-            runCatching {
+            runCatchingCancellable {
+                val prefs = getSharedPreferences(VARIANT_PREFS, MODE_PRIVATE)
+                if (prefs.getBoolean(KEY_VARIANT_SEED_DONE, false)) return@runCatchingCancellable
                 container.libraryRepository.migratePreferredVariants()
                 val installed = container.installedRepository.getInstalledModules()
                 val states = container.libraryRepository.variantStates.first()
@@ -124,7 +125,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
                         ),
                     )
                 }
-                prefs.edit().putBoolean(KEY_VARIANT_SEED_DONE, true).apply()
+                prefs.edit { putBoolean(KEY_VARIANT_SEED_DONE, true) }
             }
         }
     }
@@ -134,12 +135,12 @@ class LspStoreApp : Application(), ImageLoaderFactory {
      * verdicts left behind after the earlier API-only cleanup (#65, #69).
      */
     private fun dropNotApplicableVerdicts() {
-        val prefs = getSharedPreferences(VARIANT_PREFS, MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_VERDICT_CLEANUP_DONE, false)) return
         appScope.launch {
-            runCatching {
+            runCatchingCancellable {
+                val prefs = getSharedPreferences(VARIANT_PREFS, MODE_PRIVATE)
+                if (prefs.getBoolean(KEY_VERDICT_CLEANUP_DONE, false)) return@runCatchingCancellable
                 container.libraryRepository.dropNotApplicableVerdicts()
-                prefs.edit().putBoolean(KEY_VERDICT_CLEANUP_DONE, true).apply()
+                prefs.edit { putBoolean(KEY_VERDICT_CLEANUP_DONE, true) }
             }
         }
     }
@@ -151,7 +152,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
      */
     private fun applyLauncherIcon() {
         appScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val hidden = container.settingsRepository.hideLauncherIcon.first()
                 LauncherIcon.setHidden(this@LspStoreApp, hidden)
             }
@@ -161,8 +162,10 @@ class LspStoreApp : Application(), ImageLoaderFactory {
     private fun applyMirror() {
         appScope.launch {
             try {
-                container.settingsRepository.preferredMirror.collect { host ->
-                    container.mirrorState.preferred = host
+                runCatchingCancellable {
+                    container.settingsRepository.preferredMirror.collect { host ->
+                        container.mirrorState.preferred = host
+                    }
                 }
             } finally {
                 // Ensure waiters never block forever if collection fails.
@@ -178,23 +181,27 @@ class LspStoreApp : Application(), ImageLoaderFactory {
      */
     private fun syncUpdateSchedule() {
         appScope.launch {
-            val mode = container.settingsRepository.updateMode.first()
-            UpdateScheduler.sync(
-                context = this@LspStoreApp,
-                mode = mode,
-                intervalHours = container.settingsRepository.checkIntervalHours.first(),
-                wifiOnly = container.settingsRepository.wifiOnly.first(),
-                reset = false,
-            )
+            runCatchingCancellable {
+                val mode = container.settingsRepository.updateMode.first()
+                UpdateScheduler.sync(
+                    context = this@LspStoreApp,
+                    mode = mode,
+                    intervalHours = container.settingsRepository.checkIntervalHours.first(),
+                    wifiOnly = container.settingsRepository.wifiOnly.first(),
+                    reset = false,
+                )
+            }
         }
     }
 
     /** Reconcile existing downloads at startup and restore the daily cleanup. */
     private fun syncDownloadCleanup() {
         appScope.launch {
-            val weeks = container.settingsRepository.downloadRetentionWeeks.first()
-            DownloadCleanupScheduler.sync(this@LspStoreApp, weeks)
-            container.cleanupExpiredDownloads()
+            runCatchingCancellable {
+                val weeks = container.settingsRepository.downloadRetentionWeeks.first()
+                DownloadCleanupScheduler.sync(this@LspStoreApp, weeks)
+                container.cleanupExpiredDownloads()
+            }
         }
     }
 
@@ -206,7 +213,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
      */
     private fun syncWebDavSchedule() {
         appScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val settings = container.settingsRepository.webDavSettings.first()
                 val enabled = settings.autoSync && settings.isConfigured
                 WebDavSyncScheduler.sync(
@@ -219,7 +226,6 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             }
         }
     }
-
 
     private companion object {
         const val BROWSER_UA =

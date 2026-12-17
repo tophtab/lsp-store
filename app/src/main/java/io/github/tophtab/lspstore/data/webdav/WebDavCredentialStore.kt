@@ -56,6 +56,7 @@ class AndroidWebDavCredentialStore : WebDavCredentialStore {
         }
     }
 
+    @Synchronized
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         val existing = runCatching {

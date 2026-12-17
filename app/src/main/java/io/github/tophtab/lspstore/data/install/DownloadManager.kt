@@ -55,8 +55,9 @@ data class DownloadTask(
 class DownloadManager(
     private val context: Context,
     private val exporter: ApkExportStore,
+    baseOkHttpClient: OkHttpClient? = null,
 ) {
-    private val client = OkHttpClient.Builder()
+    private val client = (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .build()
