@@ -213,4 +213,23 @@ class ResolveHistoryChangelogsTest {
             resolveInstallHistoryAction(10, "1.0", "10-1.0", 10, "1.0", "10-1.0"),
         )
     }
+
+    @Test
+    fun excludesNewerReleasesSharingSameVersionCode() {
+        val d = detail(
+            stable = listOf(
+                release(10, "1.0.2", day = 3),
+                release(10, "1.0.1", day = 2),
+                release(9, "0.9.0", day = 1),
+            ),
+        )
+        val entry = historyEntry(
+            previousVersionCode = 9L,
+            previousVersionName = "0.9.0-unlisted",
+            versionCode = 10L,
+            versionName = "1.0.1",
+            releaseTag = "10-1.0.1",
+        )
+        assertEquals(listOf("10-1.0.1"), resolveHistoryChangelogs(entry, d).map { it.tagName })
+    }
 }

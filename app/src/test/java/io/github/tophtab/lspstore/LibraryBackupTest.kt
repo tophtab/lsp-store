@@ -155,4 +155,22 @@ class LibraryBackupTest {
         assertEquals("local-1", merged.recentlyViewed.first())
         assertEquals("local-1", merged.searchHistory.first())
     }
+
+    @Test
+    fun `portable sanitizes delimiters deduplicates and caps lists`() {
+        val portable = LibraryBackup(
+            favourites = listOf("com.a\ncom.b", " com.a ", "", "com.c"),
+            recentlyViewed = (1..40).map { "com.recent.$it" },
+            searchHistory = (1..25).map { "query-$it" },
+            ignoredUpdates = listOf("com.dup", "com.dup", "com.ok"),
+            links = mapOf("bad=key" to "com.repo", "com.inst" to "com.repo", "" to "com.empty"),
+        ).portable()
+
+        assertEquals(listOf("com.a", "com.b", "com.c"), portable.favourites)
+        assertEquals(LibraryBackup.RECENT_LIMIT, portable.recentlyViewed.size)
+        assertEquals(LibraryBackup.SEARCH_HISTORY_LIMIT, portable.searchHistory.size)
+        assertEquals(listOf("com.dup", "com.ok"), portable.ignoredUpdates)
+        assertEquals(mapOf("com.inst" to "com.repo"), portable.links)
+        assertEquals(portable, portable.portable())
+    }
 }

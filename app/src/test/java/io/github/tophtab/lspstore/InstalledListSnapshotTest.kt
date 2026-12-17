@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore
 import io.github.tophtab.lspstore.domain.model.*
 import io.github.tophtab.lspstore.domain.usecase.*
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -141,6 +142,27 @@ class InstalledListSnapshotTest {
         assertEquals(1, results.size)
         assertTrue(results.single().updates.isEmpty())
         assertEquals(setOf("module"), results.single().ignoredUpdates)
+    }
+
+    @Test
+    fun dropsStaleNonXposedConfirmedInstall() {
+        val ordinary = uiInstalled("com.ordinary.app", code = 20, xposed = false, updatedAt = 2_000L)
+        val stale = ConfirmedInstallRecord(
+            target = ResolvedInstallTarget("10-1.0", ModuleVersion.parse("10-1.0"), null, uiAsset("a.apk"), VariantSignature()),
+            packageName = "com.ordinary.app", versionCode = 10L, versionName = "1.0", lastUpdateTime = 1_000L,
+        )
+        val catalog = InstalledCatalog.build(
+            repository = RepositoryIndex.build(listOf(uiModule("com.repo.mod"))),
+            copies = InstalledCopies.build(listOf(ordinary), emptyMap()),
+            variantStates = mapOf(
+                "com.repo.mod" to ModuleVariantState(
+                    status = ModuleVariantState.Status.TRUSTED,
+                    signature = VariantSignature(packageName = "com.ordinary.app"),
+                    confirmedInstall = stale,
+                ),
+            ),
+        )
+        assertTrue(catalog.modules.isEmpty())
     }
 
     private class CountingList<T>(private val entries: List<T>) : AbstractList<T>() {

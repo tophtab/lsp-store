@@ -36,6 +36,8 @@ class ContentLanguageTest {
             "en",
             ContentLanguage.detect("This module lets you use the installer and it will work for that app."),
         )
+        assertEquals("en", ContentLanguage.detect("THE module FOR you WITH install"))
+        assertEquals(null, ContentLanguage.detect("the the the the the"))
         assertEquals(null, ContentLanguage.detect("Battery icon"))
     }
 

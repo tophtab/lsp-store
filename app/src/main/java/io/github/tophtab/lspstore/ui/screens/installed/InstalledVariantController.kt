@@ -42,8 +42,8 @@ internal class InstalledVariantController(
     private val text: InstalledVariantText,
 ) {
     private var pickerJob: Job? = null
+    private var selectJob: Job? = null
     private var pickerGeneration = 0L
-    private var selectingGeneration: Long? = null
 
     fun openVariantPicker(repoPackageName: String, caller: UpdateInfo? = null) {
         if (readState().variantPicker != null) return
@@ -100,46 +100,41 @@ internal class InstalledVariantController(
 
     fun selectVariant(assetName: String?) {
         val picker = readState().variantPicker ?: return
-        if (picker.isLoading || picker.error != null) return
+        if (picker.isLoading || picker.error != null || selectJob?.isActive == true) return
         val generation = pickerGeneration
-        if (selectingGeneration == generation) return
-        selectingGeneration = generation
         val asset = picker.candidates.firstOrNull { it.asset.name == assetName }?.asset
-        scope.launch {
-            try {
-                if (asset == null) clearPreference(picker.repoPackageName)
-                else savePreference(picker.repoPackageName, VariantSignature.ofAsset(asset.name))
-                currentCoroutineContext().ensureActive()
-                if (generation != pickerGeneration) return@launch
-                updateState {
-                    if (generation != pickerGeneration) return@updateState it
-                    it.copy(variantPicker = null, message = text.saved(asset == null))
-                }
-                val caller = picker.caller
-                if (asset != null && caller != null && generation == pickerGeneration) {
-                    startInstall(
-                        ModuleInstallRequest(
-                            repoPackageName = picker.repoPackageName,
-                            title = caller.module.title,
-                            asset = asset,
-                            target = picker.release?.let { ResolvedInstallTarget.of(it, asset, explicit = true) },
-                            installedPackage = caller.installed.packageName,
-                            versionCode = caller.latest.versionCode,
-                            versionName = caller.latest.versionName,
-                        ),
-                    )
-                }
-            } finally {
-                if (selectingGeneration == generation) selectingGeneration = null
+        selectJob = scope.launch {
+            if (asset == null) clearPreference(picker.repoPackageName)
+            else savePreference(picker.repoPackageName, VariantSignature.ofAsset(asset.name))
+            currentCoroutineContext().ensureActive()
+            if (generation != pickerGeneration) return@launch
+            updateState {
+                if (generation != pickerGeneration) return@updateState it
+                it.copy(variantPicker = null, message = text.saved(asset == null))
+            }
+            val caller = picker.caller
+            if (asset != null && caller != null && generation == pickerGeneration) {
+                startInstall(
+                    ModuleInstallRequest(
+                        repoPackageName = picker.repoPackageName,
+                        title = caller.module.title,
+                        asset = asset,
+                        target = picker.release?.let { ResolvedInstallTarget.of(it, asset, explicit = true) },
+                        installedPackage = caller.installed.packageName,
+                        versionCode = caller.latest.versionCode,
+                        versionName = caller.latest.versionName,
+                    ),
+                )
             }
         }
     }
 
     fun dismissVariantPicker() {
         pickerGeneration++
-        selectingGeneration = null
         pickerJob?.cancel()
         pickerJob = null
+        selectJob?.cancel()
+        selectJob = null
         updateState { it.copy(variantPicker = null) }
     }
 

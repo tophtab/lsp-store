@@ -199,6 +199,19 @@ class InstalledUpdateControllerTest {
         runCurrent()
     }
 
+    @Test
+    fun batchThrowingStillResetsRunningState() = runTest {
+        val fixture = Fixture(this, listOf(uiUpdate("a"), uiUpdate("b")))
+        fixture.prepare = { throw IllegalStateException("preparer boom") }
+        runCatching {
+            fixture.controller.updateAll()
+            advanceUntilIdle()
+        }
+        assertFalse(fixture.state.value.batchRunning)
+        assertEquals(0, fixture.state.value.batchTotal)
+        assertTrue(fixture.state.value.rowStates.isEmpty())
+    }
+
     private class Fixture(scope: TestScope, updates: List<UpdateInfo> = listOf(uiUpdate())) {
         val state = MutableStateFlow(InstalledUiState(isLoading = false, updates = updates))
         val registry = InstallTaskRegistry()

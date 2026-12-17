@@ -224,6 +224,38 @@ class DetailTranslationControllerTest {
         assertEquals("translated:$english", fixture.state.value.translatedNotes["new tag"])
     }
 
+    @Test
+    fun reloadingWhileManualTranslationIsActiveBumpsRequest() = runTest {
+        val fixture = Fixture(this, uiDetail(uiModule(summary = "hello world")))
+        fixture.controller.toggleTranslation()
+        runCurrent()
+        val before = fixture.state.value.translateRequest
+        fixture.controller.cancel()
+        fixture.state.update {
+            it.copy(translatedSummary = null, detail = uiDetail(uiModule(summary = "updated summary")))
+        }
+        fixture.controller.onDetailLoaded()
+        runCurrent()
+        assertTrue(fixture.state.value.showTranslation)
+        assertEquals(before + 1, fixture.state.value.translateRequest)
+        assertEquals("translated:updated summary", fixture.state.value.translatedSummary)
+    }
+
+    @Test
+    fun failureSettlingAfterTranslationClosedIsSuppressed() = runTest {
+        val fixture = Fixture(this, uiDetail(uiModule(summary = "summary")))
+        val pending = CompletableDeferred<Result<String>>()
+        fixture.translate = { pending.await() }
+        fixture.controller.toggleTranslation()
+        runCurrent()
+        fixture.state.update { it.copy(showTranslation = false) }
+        pending.complete(Result.failure(IOException("network down")))
+        runCurrent()
+        assertFalse(fixture.state.value.showTranslation)
+        assertNull(fixture.state.value.message)
+        assertEquals(0, fixture.failureMessages)
+    }
+
     private class Fixture(
         scope: TestScope,
         detail: ModuleDetail = uiDetail(uiModule(summary = "summary")),
