@@ -4,9 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -302,6 +302,25 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
 
     RequestNotificationPermissionOnDownload()
 
+    val toastContext = LocalContext.current
+    val installFinishedText = stringResource(R.string.detail_install_finished)
+    LaunchedEffect(container) {
+        container.moduleInstallCoordinator.messages.collect { message ->
+            Toast.makeText(toastContext, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(container) {
+        container.installer.installedPackages.collect {
+            if (!container.batchInstallRunning.value) {
+                Toast.makeText(
+                    toastContext,
+                    installFinishedText,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
     // Ask the Material adaptive library which container the window calls for,
     // then choose explicitly. The rail is our own composable so the destinations
     // can be spread evenly down the full height; the suite's rail only supports
@@ -586,7 +605,7 @@ private fun AppNavHost(
             route = Routes.AUTHOR,
             arguments = listOf(navArgument(Routes.AUTHOR_ARG) { type = NavType.StringType }),
         ) { entry ->
-            val author = Uri.decode(entry.arguments?.getString(Routes.AUTHOR_ARG).orEmpty())
+            val author = entry.arguments?.getString(Routes.AUTHOR_ARG).orEmpty()
             AuthorScreen(
                 author = author,
                 onBack = { navController.popBackStack() },

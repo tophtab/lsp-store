@@ -288,9 +288,10 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
                 message = appContext.getString(R.string.explore_reset_done),
             )
         }
-        viewModelScope.launch { exploreRepository.clearSeen() }
         if (initialized) {
-            rebuildFrozenSnapshot(resetScrollToTop = true)
+            rebuildFrozenSnapshot(resetScrollToTop = true, clearSeenAtomically = true)
+        } else {
+            viewModelScope.launch { exploreRepository.clearSeen() }
         }
     }
 
@@ -408,6 +409,7 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
     private fun rebuildFrozenSnapshot(
         resetScrollToTop: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
+        clearSeenAtomically: Boolean = false,
     ) {
         sessionOpenedPackages.clear()
         val fresh = ExploreDeck.buildFresh(
@@ -429,11 +431,19 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         lastSavedRecentAnchor = null
         lastSavedStarredAnchor = null
         viewModelScope.launch {
-            exploreRepository.saveSnapshot(
-                packages = packages,
-                recentAnchorPackage = null,
-                starredAnchorPackage = null,
-            )
+            if (clearSeenAtomically) {
+                exploreRepository.resetSeenAndSaveSnapshot(
+                    packages = packages,
+                    recentAnchorPackage = null,
+                    starredAnchorPackage = null,
+                )
+            } else {
+                exploreRepository.saveSnapshot(
+                    packages = packages,
+                    recentAnchorPackage = null,
+                    starredAnchorPackage = null,
+                )
+            }
         }
         _state.update { current ->
             current.copy(

@@ -158,7 +158,11 @@ fun SettingsScreen(
                 DownloadsAndInstallSettingsGroup(
                     state = state,
                     onPickLocation = {
-                        downloadLocationPicker.launch(state.downloadLocation.takeIf { it.isNotBlank() }?.toUri())
+                        runCatching {
+                            downloadLocationPicker.launch(state.downloadLocation.takeIf { it.isNotBlank() }?.toUri())
+                        }.onFailure {
+                            viewModel.showMessage(R.string.settings_download_location_failed)
+                        }
                     },
                     onResetLocation = viewModel::resetDownloadLocation,
                     onMaxDownloadsChange = viewModel::setMaxConcurrentDownloads,
@@ -193,8 +197,17 @@ fun SettingsScreen(
                     state = state,
                     onClearDownloads = viewModel::clearDownloadedApks,
                     onClearIndexCache = viewModel::clearIndexCache,
-                    onExport = { backupExport.launch(viewModel.backupFileName()) },
-                    onImport = { backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    onExport = {
+                        runCatching { backupExport.launch(viewModel.backupFileName()) }
+                            .onFailure { viewModel.showMessage(R.string.backup_export_failed) }
+                    },
+                    onImport = {
+                        runCatching {
+                            backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                        }.onFailure {
+                            viewModel.showMessage(R.string.backup_import_failed)
+                        }
+                    },
                     onOpenWebDav = onOpenWebDav,
                 )
                 AdvancedSettingsGroup(

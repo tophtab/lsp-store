@@ -128,17 +128,18 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
         val id = entry.id
         changelogJobs.remove(id)?.cancel()
         _state.update { it.copy(changelogs = it.changelogs + (id to HistoryChangelogState.Loading)) }
-        changelogJobs[id] = viewModelScope.launch {
+        var launchedJob: Job? = null
+        launchedJob = viewModelScope.launch {
             runCatching {
                 val detail = moduleRepository.getDetail(entry.repoPackageName)
                 resolveHistoryChangelogs(entry, detail)
             }.onSuccess { releases ->
-                changelogJobs.remove(id)
+                if (changelogJobs[id] === launchedJob) changelogJobs.remove(id)
                 _state.update { current ->
                     current.copy(changelogs = current.changelogs + (id to HistoryChangelogState.Loaded(releases)))
                 }
             }.onFailure { error ->
-                changelogJobs.remove(id)
+                if (changelogJobs[id] === launchedJob) changelogJobs.remove(id)
                 if (error is CancellationException) return@onFailure
                 val message = error.toUserMessage(container.appContext, R.string.detail_load_failed)
                 _state.update { current ->
@@ -146,6 +147,7 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
                 }
             }
         }
+        changelogJobs[id] = launchedJob
     }
 
     companion object {

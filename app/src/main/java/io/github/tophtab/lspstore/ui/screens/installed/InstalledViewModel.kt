@@ -98,7 +98,10 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
     private val updateController = InstalledUpdateController(
         scope = viewModelScope,
         readState = { _state.value },
-        updateState = { transform -> _state.update(transform) },
+        updateState = { transform ->
+            _state.update(transform)
+            container.batchInstallRunning.value = _state.value.batchRunning
+        },
         batchInstall = container.batchInstallUseCase,
         registry = container.installTaskRegistry,
         getDetail = moduleRepository::getDetail,
@@ -179,20 +182,10 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
             // Delegated installs (InstallerX, system installer, ...) finish in
             // another app. The completion signal (package broadcast, or the resume
             // reconcile) already recorded the variant outcome and cleared the
-            // pending state; here we only refresh what is on screen.
+            // pending state; here we only refresh what is on screen. The toast
+            // itself is emitted once at the root in MainContent.
             installer.installedPackages.collect { _ ->
                 reloadInstalled()
-                _state.update {
-                    it.copy(
-                        // During a batch these arrive once per module; the batch
-                        // owns the status UI, so don't spam the snackbar.
-                        message = if (!it.batchRunning) {
-                            container.appContext.getString(R.string.detail_install_finished)
-                        } else {
-                            it.message
-                        },
-                    )
-                }
             }
         }
         viewModelScope.launch {
@@ -207,13 +200,6 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
             // second update while they are active).
             coordinator.runs.collect { runs ->
                 updateController.onRunsChanged(runs)
-            }
-        }
-        viewModelScope.launch {
-            // Single updates started from this screen ride the same coordinator
-            // chain as module pages, so their outcome text lands here too.
-            coordinator.messages.collect { message ->
-                _state.update { it.copy(message = message) }
             }
         }
         viewModelScope.launch {
@@ -490,6 +476,11 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
                 },
             )
         }
+    }
+
+    override fun onCleared() {
+        container.batchInstallRunning.value = false
+        super.onCleared()
     }
 
     companion object {

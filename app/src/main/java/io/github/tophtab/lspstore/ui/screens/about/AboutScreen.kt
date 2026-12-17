@@ -127,7 +127,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
 
                 KomiSurface(
                     contentPadding = PaddingValues(18.dp),
-                    onClick = { uriHandler.openUri("https://github.com/tophtab/lsp-store") },
+                    onClick = { runCatching { uriHandler.openUri("https://github.com/tophtab/lsp-store") } },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(

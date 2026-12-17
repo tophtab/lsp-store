@@ -124,7 +124,6 @@ class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel()
     }
 
     private fun rebuild() {
-        if (index.isEmpty() && skipped.isEmpty() && ignored.isEmpty()) return
         val byPackage = index.associateBy { it.packageName }
 
         val builders = LinkedHashMap<String, ItemBuilder>()

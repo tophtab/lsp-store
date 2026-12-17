@@ -149,4 +149,52 @@ class ReadmeStructureTest {
         assertEquals("body", (parsed[0] as ReadmeBlock.Text).annotated.text)
         assertEquals("<script>sample</script>", (parsed[1] as ReadmeBlock.Code).text)
     }
+
+    @Test
+    fun defaultCodeRendererPreservesMultilineIndentationAndHandlesMalformedCodeTag() {
+        val multilineHtml = """
+            <pre><code><span class="pl-k">fun</span> greet() {
+                println(&quot;hello &lt;world&gt; &amp; friends&quot;)
+            }</code></pre>
+        """.trimIndent()
+        val parsed = parseReadme(
+            scanReadmeStructure(multilineHtml),
+            baseUrl = null,
+            links = null,
+            dark = false,
+            annotate = { AnnotatedString(decodeHtmlEntities(it.replace(Regex("<[^>]*>"), "")).trim()) },
+        )
+        val code = parsed.single() as ReadmeBlock.Code
+        assertEquals(
+            "fun greet() {\n    println(\"hello <world> & friends\")\n}",
+            code.text,
+        )
+
+        val malformed = "<pre><code</code></pre>"
+        val malformedParsed = parseReadme(
+            scanReadmeStructure(malformed),
+            baseUrl = null,
+            links = null,
+            dark = false,
+            annotate = { AnnotatedString(it) },
+        )
+        assertTrue(malformedParsed.isNotEmpty())
+    }
+
+    @Test
+    fun tableWithRowHeaderCellsKeepsAllDataRows() {
+        val html = """
+            <table>
+              <tr><th>Key</th><th>Value</th></tr>
+              <tr><th>Row 1</th><td>Alpha</td></tr>
+              <tr><th>Row 2</th><td>Beta</td></tr>
+            </table>
+        """.trimIndent()
+        val table = blocks(html).single() as ReadmeBlock.Table
+        assertNotNull(table.header)
+        assertEquals(listOf("Key", "Value"), table.header!!.cells.map { it.annotated.text })
+        assertEquals(2, table.rows.size)
+        assertEquals(listOf("Row 1", "Alpha"), table.rows[0].cells.map { it.annotated.text })
+        assertEquals(listOf("Row 2", "Beta"), table.rows[1].cells.map { it.annotated.text })
+    }
 }

@@ -117,6 +117,9 @@ class AppContainer(context: Context) {
     /** Live count of available updates reported by InstalledViewModel for nav badges. */
     val availableUpdateCount: MutableStateFlow<Int> = MutableStateFlow(0)
 
+    /** True while InstalledViewModel is running a foreground batch update. */
+    val batchInstallRunning: MutableStateFlow<Boolean> = MutableStateFlow(false)
+
     /**
      * Latest "max concurrent downloads" value, mirrored so [DownloadSlots] can
      * read it without suspending at every acquire.
