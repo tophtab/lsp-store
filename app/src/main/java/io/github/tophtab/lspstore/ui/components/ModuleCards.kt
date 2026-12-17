@@ -311,7 +311,7 @@ fun ModuleCard(
                 1f,
                 tween(IGNORE_HOLD_ANIMATION_MILLIS, easing = LinearEasing),
             )
-        } else {
+        } else if (holdProgress.value > 0f) {
             holdProgress.animateTo(0f, tween(IGNORE_CANCEL_MILLIS))
         }
     }
@@ -423,7 +423,7 @@ fun ModuleCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         KomiStarValue(module.stars)
-                        formatRelativeTime(module.lastPublishedAt).takeIf { it.isNotBlank() }?.let { relative ->
+                        rememberRelativeTime(module.lastPublishedAt).takeIf { it.isNotBlank() }?.let { relative ->
                             KomiStat(
                                 icon = Icons.Outlined.Schedule,
                                 value = stringResource(R.string.module_updated_relative, relative),

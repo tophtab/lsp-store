@@ -72,6 +72,79 @@ fun appearanceCapabilities(
 }
 
 @Composable
+internal fun AppearanceSettingsRows(
+    themeMode: ThemeMode,
+    themePalette: ThemePalette,
+    amoled: Boolean,
+    dynamicColor: Boolean,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onPaletteChange: (ThemePalette) -> Unit,
+    onAmoledChange: (Boolean) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+    showStarryDescription: Boolean,
+    endsGroup: Boolean,
+) {
+    val caps = appearanceCapabilities(
+        palette = themePalette,
+        themeMode = themeMode,
+        dynamicColor = dynamicColor,
+    )
+    val starryOverrideHint = stringResource(R.string.settings_appearance_starry_active)
+
+    KomiSettingsRow(
+        title = stringResource(R.string.settings_theme),
+        subtitle = if (!caps.themeModeEnabled) starryOverrideHint else null,
+        enabled = caps.themeModeEnabled,
+        trailing = {
+            KomiCompactSegmented(
+                segments = ThemeModeOrder.map { KomiSegment(stringResource(it.labelRes())) },
+                selectedIndex = ThemeModeOrder.indexOf(themeMode),
+                onSelect = { onThemeModeChange(ThemeModeOrder[it]) },
+                enabled = caps.themeModeEnabled,
+            )
+        },
+    )
+    KomiSettingsRow(
+        title = stringResource(R.string.settings_palette),
+        subtitle = when {
+            dynamicColor && caps.dynamicColorVisible -> stringResource(R.string.settings_dynamic)
+            caps.starryActive && showStarryDescription ->
+                stringResource(R.string.settings_starry_theme) + " · " +
+                    stringResource(R.string.settings_starry_theme_desc)
+            caps.starryActive -> stringResource(R.string.settings_starry_theme)
+            else -> stringResource(themePalette.labelRes())
+        },
+        trailing = {
+            PaletteSwatchPicker(
+                selected = if (dynamicColor && caps.dynamicColorVisible) null else themePalette,
+                onSelect = onPaletteChange,
+            )
+        },
+    )
+    KomiSettingsSwitchRow(
+        title = stringResource(R.string.settings_amoled),
+        subtitle = when {
+            caps.starryActive -> starryOverrideHint
+            themeMode == ThemeMode.LIGHT -> stringResource(R.string.settings_amoled_light_hint)
+            else -> stringResource(R.string.settings_amoled_desc)
+        },
+        checked = amoled,
+        onCheckedChange = onAmoledChange,
+        enabled = caps.amoledEnabled,
+        last = endsGroup && !caps.dynamicColorVisible,
+    )
+    if (caps.dynamicColorVisible) {
+        KomiSettingsSwitchRow(
+            title = stringResource(R.string.settings_dynamic),
+            subtitle = stringResource(R.string.settings_dynamic_desc),
+            checked = dynamicColor,
+            onCheckedChange = onDynamicColorChange,
+            last = endsGroup,
+        )
+    }
+}
+
+@Composable
 internal fun AppearanceSettingsGroup(
     state: SettingsUiState,
     onThemeModeChange: (ThemeMode) -> Unit,
@@ -80,62 +153,20 @@ internal fun AppearanceSettingsGroup(
     onDynamicColorChange: (Boolean) -> Unit,
     onHideIconChange: (Boolean) -> Unit,
 ) {
-    val caps = appearanceCapabilities(
-        palette = state.themePalette,
-        themeMode = state.themeMode,
-        dynamicColor = state.dynamicColor,
-    )
-    val starryOverrideHint = stringResource(R.string.settings_appearance_starry_active)
-
     KomiSettingsSectionHead(stringResource(R.string.settings_appearance))
     KomiSettingsGroup {
-        KomiSettingsRow(
-            title = stringResource(R.string.settings_theme),
-            subtitle = if (!caps.themeModeEnabled) starryOverrideHint else null,
-            enabled = caps.themeModeEnabled,
-            trailing = {
-                KomiCompactSegmented(
-                    segments = ThemeModeOrder.map { KomiSegment(stringResource(it.labelRes())) },
-                    selectedIndex = ThemeModeOrder.indexOf(state.themeMode),
-                    onSelect = { onThemeModeChange(ThemeModeOrder[it]) },
-                    enabled = caps.themeModeEnabled,
-                )
-            },
+        AppearanceSettingsRows(
+            themeMode = state.themeMode,
+            themePalette = state.themePalette,
+            amoled = state.amoled,
+            dynamicColor = state.dynamicColor,
+            onThemeModeChange = onThemeModeChange,
+            onPaletteChange = onPaletteChange,
+            onAmoledChange = onAmoledChange,
+            onDynamicColorChange = onDynamicColorChange,
+            showStarryDescription = true,
+            endsGroup = false,
         )
-        KomiSettingsRow(
-            title = stringResource(R.string.settings_palette),
-            subtitle = when {
-                state.dynamicColor && caps.dynamicColorVisible -> stringResource(R.string.settings_dynamic)
-                caps.starryActive -> stringResource(R.string.settings_starry_theme) + " · " +
-                    stringResource(R.string.settings_starry_theme_desc)
-                else -> stringResource(state.themePalette.labelRes())
-            },
-            trailing = {
-                PaletteSwatchPicker(
-                    selected = if (state.dynamicColor && caps.dynamicColorVisible) null else state.themePalette,
-                    onSelect = onPaletteChange,
-                )
-            },
-        )
-        KomiSettingsSwitchRow(
-            title = stringResource(R.string.settings_amoled),
-            subtitle = when {
-                caps.starryActive -> starryOverrideHint
-                state.themeMode == ThemeMode.LIGHT -> stringResource(R.string.settings_amoled_light_hint)
-                else -> stringResource(R.string.settings_amoled_desc)
-            },
-            checked = state.amoled,
-            onCheckedChange = onAmoledChange,
-            enabled = caps.amoledEnabled,
-        )
-        if (caps.dynamicColorVisible) {
-            KomiSettingsSwitchRow(
-                title = stringResource(R.string.settings_dynamic),
-                subtitle = stringResource(R.string.settings_dynamic_desc),
-                checked = state.dynamicColor,
-                onCheckedChange = onDynamicColorChange,
-            )
-        }
         KomiSettingsSwitchRow(
             title = stringResource(R.string.settings_hide_icon),
             subtitle = stringResource(R.string.settings_hide_icon_desc),

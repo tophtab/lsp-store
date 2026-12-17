@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.Release
-import io.github.tophtab.lspstore.ui.components.formatRelativeTime
+import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -157,7 +157,7 @@ internal fun WhatsNewCard(
                     modifier = Modifier.weight(1f),
                 )
                 KomiText(
-                    text = formatRelativeTime(release.publishedAt),
+                    text = rememberRelativeTime(release.publishedAt),
                     role = KomiTextRole.Label,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

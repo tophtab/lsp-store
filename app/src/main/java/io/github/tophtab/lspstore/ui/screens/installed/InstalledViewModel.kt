@@ -11,6 +11,7 @@ import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.ui.CatalogLoader
@@ -140,7 +141,7 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
                 ?: installedCopies.value.forRepo(repoPackage, preferences.value.variantStates[repoPackage]?.activePackage)
         },
         resolveVariant = container.resolveVariantUseCase,
-        device = container.deviceProfile,
+        device = { container.deviceProfile },
         clearPreference = libraryRepository::clearVariantState,
         savePreference = libraryRepository::setExplicitPreference,
         startInstall = coordinator::start,
@@ -254,7 +255,7 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         // land here while PackageManager is still settling, so a failed scan
         // must not escape into viewModelScope: that would crash the app over a
         // refresh the list performs on its own. Keep the current list instead.
-        val modules = runCatching {
+        val modules = runCatchingCancellable {
             installedRepository.getInstalledModules(force = true)
         }.getOrNull() ?: return
         container.prunePendingInstalls(modules)

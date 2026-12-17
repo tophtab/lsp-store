@@ -15,7 +15,7 @@ internal sealed interface ReadmeBlock {
     data class Code(val text: String, override val path: String = "") : ReadmeBlock
     data class Bullet(val annotated: AnnotatedString, override val path: String = "", val depth: Int = 0) : ReadmeBlock
     data class Ordered(val number: Int, val annotated: AnnotatedString, override val path: String = "", val depth: Int = 0) : ReadmeBlock
-    data class Quote(val annotated: AnnotatedString, override val path: String = "") : ReadmeBlock
+    data class Quote(val blocks: List<ReadmeBlock>, override val path: String = "") : ReadmeBlock
     data class Image(val url: String, override val path: String = "") : ReadmeBlock
     data class Badges(val urls: List<String>, override val path: String = "") : ReadmeBlock
     data class Table(val header: ReadmeTableRow?, val rows: List<ReadmeTableRow>, override val path: String = "") : ReadmeBlock
@@ -103,8 +103,8 @@ internal fun parseReadme(
                 }
                 node.tag == "blockquote" -> {
                     flush()
-                    val value = annotate(inline(node.children))
-                    if (value.text.isNotBlank()) output += ReadmeBlock.Quote(value, node.path)
+                    val quoted = blocks(node.children, listDepth)
+                    if (quoted.isNotEmpty()) output += ReadmeBlock.Quote(quoted, node.path)
                 }
                 node.tag == "table" -> { flush(); output += table(node) }
                 node.tag == "details" -> {
@@ -151,6 +151,8 @@ private fun inlineReadmeHtml(node: ReadmeHtmlNode, baseUrl: String?, dark: Boole
     return node.openingHtml + inner + node.closingHtml
 }
 
+private val HTTP_SCHEMES = setOf("http", "https")
+
 internal fun resolveReadmeLink(href: String, baseUrl: String?): String? {
     val value = decodeHtmlEntities(href).trim()
     if (value.startsWith("mailto:", ignoreCase = true)) return value
@@ -158,7 +160,7 @@ internal fun resolveReadmeLink(href: String, baseUrl: String?): String? {
     val resolved = if (uri.isAbsolute) uri else baseUrl?.takeIf { it.isNotBlank() }?.let {
         runCatching { java.net.URI(it.trimEnd('/') + "/").resolve(uri) }.getOrNull()
     } ?: return null
-    return resolved.toString().takeIf { resolved.scheme in setOf("http", "https") }
+    return resolved.toString().takeIf { resolved.scheme?.lowercase() in HTTP_SCHEMES }
 }
 
 internal fun plainCodeText(code: String): String =
@@ -236,25 +238,34 @@ internal fun AnnotatedString.withInlineCodeBackground(color: Color): AnnotatedSt
 
 internal fun resolveReadmeUrl(src: String, baseUrl: String?, dark: Boolean): String? {
     val trimmed = decodeHtmlEntities(src).trim()
-    if (trimmed.isEmpty() || trimmed.startsWith("data:")) return null
+    if (trimmed.isEmpty() || trimmed.startsWith("data:", ignoreCase = true)) return null
     // GitHub's theme-aware images use #gh-dark-mode-only / #gh-light-mode-only.
     val fragment = trimmed.substringAfter('#', "").lowercase()
     if (fragment.contains("gh-dark-mode-only") && !dark) return null
     if (fragment.contains("gh-light-mode-only") && dark) return null
-    val absolute = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-        trimmed
+    val parsed = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
+    val resolved = if (parsed.isAbsolute) {
+        parsed
     } else {
         val base = baseUrl?.takeIf { it.isNotBlank() } ?: return null
-        runCatching {
-            java.net.URI(base.trimEnd('/') + "/").resolve(trimmed).toString()
-        }.getOrNull() ?: return null
+        runCatching { java.net.URI(base.trimEnd('/') + "/").resolve(parsed) }.getOrNull() ?: return null
     }
+    val scheme = resolved.scheme?.lowercase() ?: return null
+    if (scheme !in HTTP_SCHEMES) return null
+    val host = resolved.host?.lowercase()
+    val path = resolved.rawPath.orEmpty()
     // GitHub blob links are HTML pages; raw.githubusercontent serves the image.
-    return if (absolute.contains("github.com") && absolute.contains("/blob/")) {
-        absolute.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/")
-    } else {
-        absolute
+    if ((host == "github.com" || host == "www.github.com") && "/blob/" in path) {
+        val blobIndex = path.indexOf("/blob/")
+        val rawPath = path.substring(0, blobIndex) + "/" + path.substring(blobIndex + "/blob/".length)
+        return buildString {
+            append(scheme).append("://raw.githubusercontent.com").append(rawPath)
+            resolved.rawQuery?.let { append('?').append(it) }
+            resolved.rawFragment?.let { append('#').append(it) }
+        }
     }
+    val raw = resolved.toString()
+    return if (resolved.scheme != scheme) scheme + raw.substring(scheme.length) else raw
 }
 
 /** Image src attributes arrive HTML-escaped, e.g. `?sign=..&amp;t=..`. */

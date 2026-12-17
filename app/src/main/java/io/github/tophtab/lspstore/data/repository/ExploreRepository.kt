@@ -7,10 +7,17 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.tophtab.lspstore.domain.model.ExploreDeck
 import io.github.tophtab.lspstore.domain.model.ExploreSnapshot
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private val Context.exploreDataStore by preferencesDataStore(name = "explore")
+
+/** Combined Explore persistence snapshot emitted atomically when backed by DataStore. */
+data class ExploreState(
+    val seenAt: Map<String, Long> = emptyMap(),
+    val snapshot: ExploreSnapshot = ExploreSnapshot(),
+)
 
 /**
  * Local-only Explore state: viewed timestamps, frozen list snapshot and reading
@@ -25,6 +32,10 @@ interface ExploreRepository {
 
     /** Frozen snapshot order and saved scroll anchors per shelf. */
     val snapshot: Flow<ExploreSnapshot>
+
+    /** Combined stream so resetting seen history + snapshot emits once rather than racing. */
+    val state: Flow<ExploreState>
+        get() = combine(seenAt, snapshot, ::ExploreState).distinctUntilChanged()
 
     suspend fun markSeen(packageName: String, nowMillis: Long = System.currentTimeMillis())
 
@@ -63,6 +74,19 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
                 packages = decodeSnapshotPackages(prefs[Keys.SNAPSHOT_PACKAGES]),
                 recentAnchorPackage = prefs[Keys.RECENT_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
                 starredAnchorPackage = prefs[Keys.STARRED_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        }
+        .distinctUntilChanged()
+
+    override val state: Flow<ExploreState> = context.exploreDataStore.data
+        .map { prefs ->
+            ExploreState(
+                seenAt = decodeSeenAt(prefs[Keys.SEEN_AT]),
+                snapshot = ExploreSnapshot(
+                    packages = decodeSnapshotPackages(prefs[Keys.SNAPSHOT_PACKAGES]),
+                    recentAnchorPackage = prefs[Keys.RECENT_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
+                    starredAnchorPackage = prefs[Keys.STARRED_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
+                ),
             )
         }
         .distinctUntilChanged()

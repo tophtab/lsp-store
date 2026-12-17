@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.ai.AiException
 import io.github.tophtab.lspstore.data.ai.ModuleAiService
 import io.github.tophtab.lspstore.data.install.ModuleInstallRequest
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
@@ -22,7 +23,7 @@ import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
-import io.github.tophtab.lspstore.domain.model.expectedPackage
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.ui.reportUninstallOutcome
@@ -87,7 +88,7 @@ class ModuleDetailViewModel(
         updateState = { transform -> _state.update(transform) },
         repoPackageName = packageName,
         resolveVariant = container.resolveVariantUseCase,
-        device = container.deviceProfile,
+        device = { container.deviceProfile },
         variantState = { stateForModule(variantStates, _state.value.installed) },
     )
 
@@ -226,7 +227,7 @@ class ModuleDetailViewModel(
                     translatedNotes = emptyMap(),
                 )
             }
-            runCatching {
+            runCatchingCancellable {
                 val detail = moduleRepository.getDetail(packageName)
                 val installed = findInstalled()
                 detail to installed
@@ -261,9 +262,6 @@ class ModuleDetailViewModel(
                 updatePendingState()
                 translationController.onDetailLoaded()
             }.onFailure { error ->
-                // A cancelled load was replaced by the one that cancelled it;
-                // writing its error would flash a failure over fresher data.
-                if (error is CancellationException) return@onFailure
                 _state.update {
                     it.copy(
                         isLoading = false,
@@ -401,41 +399,40 @@ class ModuleDetailViewModel(
     fun translateNotes(tagName: String, text: String, manual: Boolean = false) =
         translationController.translateNotes(tagName, text, manual)
 
-    fun runAiExplain() {
-        val detail = _state.value.detail ?: return
-        if (_state.value.aiExplain.loading) return
-        val force = _state.value.aiExplain.text != null
-        viewModelScope.launch {
-            _state.update { it.copy(aiExplain = it.aiExplain.copy(loading = true, error = null)) }
-            try {
-                val result = container.moduleAi.explain(detail, force = force)
-                _state.update { it.copy(aiExplain = AiSlotState(text = result, loading = false)) }
-            } catch (c: CancellationException) {
-                throw c
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(aiExplain = it.aiExplain.copy(loading = false, error = e.message ?: e.javaClass.simpleName))
-                }
-            }
-        }
-    }
+    fun runAiExplain() = runAiAction(
+        readSlot = { it.aiExplain },
+        updateSlot = { slot -> copy(aiExplain = slot) },
+        action = { detail, force -> container.moduleAi.explain(detail, force = force) },
+    )
 
-    fun runAiAnalyze() {
-        val detail = _state.value.detail ?: return
-        if (_state.value.aiAnalyze.loading) return
-        val force = _state.value.aiAnalyze.text != null
+    fun runAiAnalyze() = runAiAction(
+        readSlot = { it.aiAnalyze },
+        updateSlot = { slot -> copy(aiAnalyze = slot) },
+        action = { detail, force -> container.moduleAi.analyze(detail, force = force) },
+    )
+
+    private fun runAiAction(
+        readSlot: (ModuleDetailUiState) -> AiSlotState,
+        updateSlot: ModuleDetailUiState.(AiSlotState) -> ModuleDetailUiState,
+        action: suspend (ModuleDetail, Boolean) -> String,
+    ) {
+        val current = _state.value
+        val detail = current.detail ?: return
+        val slot = readSlot(current)
+        if (slot.loading) return
+        val force = slot.text != null
+        // Mark loading synchronously so a rapid double-tap cannot launch a duplicate request.
+        _state.update { it.updateSlot(readSlot(it).copy(loading = true, error = null)) }
         viewModelScope.launch {
-            _state.update { it.copy(aiAnalyze = it.aiAnalyze.copy(loading = true, error = null)) }
-            try {
-                val result = container.moduleAi.analyze(detail, force = force)
-                _state.update { it.copy(aiAnalyze = AiSlotState(text = result, loading = false)) }
-            } catch (c: CancellationException) {
-                throw c
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(aiAnalyze = it.aiAnalyze.copy(loading = false, error = e.message ?: e.javaClass.simpleName))
+            runCatchingCancellable { action(detail, force) }
+                .onSuccess { result ->
+                    _state.update { it.updateSlot(AiSlotState(text = result, loading = false)) }
                 }
-            }
+                .onFailure { error ->
+                    val friendly = (error as? AiException)?.message?.takeIf { it.isNotBlank() }
+                        ?: error.toUserMessage(container.appContext, R.string.ai_test_failed)
+                    _state.update { it.updateSlot(readSlot(it).copy(loading = false, error = friendly)) }
+                }
         }
     }
 

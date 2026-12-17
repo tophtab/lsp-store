@@ -18,6 +18,7 @@ import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.repoPackagesOf
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 
 data class HomeUiState(
     val isLoading: Boolean = true,
@@ -121,15 +122,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun onSearchQueryChange(query: String) {
         if (query == _state.value.searchQuery) return
+        val results = shelves.search(query)
         _state.update {
             it.copy(
                 searchQuery = query,
                 // Clearing the field reveals the ordinary shelves again; only a
                 // new search owes the result list a reset.
                 searchTick = if (query.isNotBlank()) it.searchTick + 1 else it.searchTick,
+                searchResults = results,
             )
         }
-        _state.update { it.copy(searchResults = shelves.search(query)) }
     }
 
     fun clearSearch() {
@@ -150,7 +152,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private suspend fun reloadInstalled() {
-        runCatching { installedRepository.getInstalledModules(force = true) }
+        runCatchingCancellable { installedRepository.getInstalledModules(force = true) }
             .onSuccess { modules ->
                 installed = modules
                 rebuildInstalledBadges()
