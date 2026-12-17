@@ -26,6 +26,7 @@ import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 
 class TranslationRepository(
     private val client: HttpClient,
@@ -44,11 +45,18 @@ class TranslationRepository(
         }
 
         val target = translationTarget(settings.provider)
-        val cacheKey = "${settings.provider.name}|$target|$text"
+        val cacheKey = "${providerCacheId(settings)}|$target|$text"
         synchronized(cache) { cache[cacheKey] }?.let { return Result.success(it) }
 
-        return runCatching { translateWith(settings, text, target) }
-            .onSuccess { result -> synchronized(cache) { cache[cacheKey] = result } }
+        return try {
+            val result = translateWith(settings, text, target)
+            synchronized(cache) { cache[cacheKey] = result }
+            Result.success(result)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
     }
 
     /**
@@ -64,22 +72,34 @@ class TranslationRepository(
         }
 
         val target = translationTarget(settings.provider)
-        val cacheKey = "html|${settings.provider.name}|$target|$html"
+        val cacheKey = "html|${providerCacheId(settings)}|$target|$html"
         synchronized(cache) { cache[cacheKey] }?.let { return Result.success(it) }
 
-        return runCatching {
+        return try {
             val protected = HtmlTranslation.protect(html)
             val translated = buildString {
                 HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
-                    .forEachIndexed { index, chunk ->
-                        if (index > 0) append(' ')
+                    .forEach { chunk ->
                         append(translateWith(settings, chunk, target))
                     }
             }
-            HtmlTranslation.restore(translated, protected.tokens)
+            val result = HtmlTranslation.restore(translated, protected.tokens)
                 ?: error("Translation lost markup")
-        }.onSuccess { result -> synchronized(cache) { cache[cacheKey] = result } }
+            synchronized(cache) { cache[cacheKey] = result }
+            Result.success(result)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
     }
+
+    private fun providerCacheId(settings: TranslationSettings): String =
+        if (settings.provider == TranslationProvider.LIBRE_TRANSLATE) {
+            "${settings.provider.name}:${settings.libreUrl.ifBlank { DEFAULT_LIBRE_URL }.trimEnd('/')}"
+        } else {
+            settings.provider.name
+        }
 
     private suspend fun translateWith(
         settings: TranslationSettings,

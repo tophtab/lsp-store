@@ -37,6 +37,7 @@ import java.lang.reflect.Proxy
  */
 class WebDavSyncTest {
 
+    @Suppress("UNCHECKED_CAST")
     private fun <T> proxy(type: Class<T>, call: (String, Array<out Any?>) -> Any?): T =
         Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
             call(method.name, args ?: emptyArray())
@@ -425,8 +426,11 @@ class WebDavSyncTest {
     fun `a local edit during the guarded download stops with a conflict`() = runBlocking {
         val harness = Harness()
         harness.commonBaseline()
+        harness.settings.settingsBackup = SettingsBackup(themeMode = ThemeMode.DARK)
+        harness.commonBaseline()
         harness.remote.backup = harness.localBackup().copy(
             library = LibraryBackup(favourites = listOf("com.example.remote")),
+            settings = SettingsBackup(themeMode = ThemeMode.LIGHT),
         )
         harness.remote.onRead = {
             harness.library.current = LibraryBackup(favourites = listOf("com.example.local-edit"))
@@ -437,6 +441,10 @@ class WebDavSyncTest {
         assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
         assertTrue(harness.settings.state.conflictPending)
         assertEquals(listOf("com.example.local-edit"), harness.library.current.favourites)
+        // Remote settings that landed before the library check failed must be rolled back
+        // so the device never ends up in a half-cloud, half-local split state.
+        assertEquals(ThemeMode.DARK, harness.settings.settingsBackup.themeMode)
+        assertNull(harness.effects)
     }
 
     @Test

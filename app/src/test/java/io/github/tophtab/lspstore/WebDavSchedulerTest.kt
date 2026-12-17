@@ -1,7 +1,9 @@
 package io.github.tophtab.lspstore
 
+import androidx.work.NetworkType
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,5 +36,19 @@ class WebDavSchedulerTest {
         assertEquals(WebDavSettings.MIN_INTERVAL_HOURS, WebDavSyncScheduler.MIN_INTERVAL_HOURS)
         assertEquals(WebDavSettings.MAX_INTERVAL_HOURS, WebDavSyncScheduler.MAX_INTERVAL_HOURS)
         assertEquals(6, WebDavSettings.DEFAULT_INTERVAL_HOURS)
+    }
+
+    @Test
+    fun periodicRequestWaitsFullIntervalBeforeFirstRun() {
+        val request = WebDavSyncScheduler.buildWorkRequest(intervalHours = 6)
+        val expectedMillis = TimeUnit.HOURS.toMillis(6)
+        assertEquals(expectedMillis, request.workSpec.intervalDuration)
+        assertEquals(expectedMillis, request.workSpec.initialDelay)
+        assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
+
+        val clamped = WebDavSyncScheduler.buildWorkRequest(intervalHours = 999)
+        val maxMillis = TimeUnit.HOURS.toMillis(WebDavSyncScheduler.MAX_INTERVAL_HOURS.toLong())
+        assertEquals(maxMillis, clamped.workSpec.intervalDuration)
+        assertEquals(maxMillis, clamped.workSpec.initialDelay)
     }
 }

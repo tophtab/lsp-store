@@ -35,9 +35,20 @@ data class LibraryBackup(
     val variantStates: Map<String, ModuleVariantState> = emptyMap(),
 ) {
 
-    fun portable(): LibraryBackup = copy(variantStates = variantStates.mapValues { (_, state) ->
-        state.migrated().copy(confirmedInstall = null, signature = null)
-    })
+    fun portable(): LibraryBackup = copy(
+        favourites = sanitizeLines(favourites),
+        recentlyViewed = sanitizeLines(recentlyViewed).take(RECENT_LIMIT),
+        skippedUpdates = sanitizeMap(skippedUpdates, ':'),
+        ignoredUpdates = sanitizeLines(ignoredUpdates),
+        ignoredModules = sanitizeLines(ignoredModules),
+        ignoredKeywords = sanitizeLines(ignoredKeywords),
+        preReleaseModules = sanitizeLines(preReleaseModules),
+        searchHistory = sanitizeLines(searchHistory).take(SEARCH_HISTORY_LIMIT),
+        links = sanitizeMap(links, '='),
+        variantStates = variantStates.mapValues { (_, state) ->
+            state.migrated().copy(confirmedInstall = null, signature = null)
+        },
+    )
 
     /**
      * Merges [incoming] under this snapshot. Lists become a union with the local
@@ -116,6 +127,19 @@ data class LibraryBackup(
             }
             return merged
         }
+
+        private fun sanitizeLines(values: List<String>): List<String> =
+            values.flatMap { it.split('\n') }
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+
+        private fun sanitizeMap(values: Map<String, String>, delimiter: Char): Map<String, String> =
+            values.entries.mapNotNull { (key, value) ->
+                if (key.isEmpty() || '\n' in key || delimiter in key || '\n' in value) return@mapNotNull null
+                if (delimiter == ':' && value.isBlank()) return@mapNotNull null
+                key to value
+            }.toMap()
     }
 }
 

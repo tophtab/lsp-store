@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore.data.remote
 
+import kotlinx.coroutines.CompletableDeferred
+
 /**
  * The module repository is not one server with backups; it is three endpoint
  * shapes, and each one is served by a different set of hosts:
@@ -46,9 +48,19 @@ val MIRRORS: List<Mirror> = listOf(
 )
 
 /** Preferred mirror host; blank means the built-in order. */
-class MirrorState {
+class MirrorState(initiallyLoaded: Boolean = true) {
+    private val ready = CompletableDeferred<Unit>().apply { if (initiallyLoaded) complete(Unit) }
+
     @Volatile
     var preferred: String = ""
+        set(value) {
+            field = value
+            ready.complete(Unit)
+        }
+
+    suspend fun awaitLoaded() {
+        ready.await()
+    }
 
     /**
      * Hosts serving [endpoint], with the preferred host first when it serves that

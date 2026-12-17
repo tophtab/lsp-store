@@ -80,6 +80,7 @@ data class WebDavBackup(
                 backup.copy(
                     exportedAt = 0L,
                     library = backup.library.portable().copy(exportedAt = 0L),
+                    settings = backup.settings.normalized(),
                 ),
             ),
         )
@@ -90,7 +91,7 @@ data class WebDavBackup(
 
         /** Canonical hash of one settings payload, used to guard a download. */
         fun settingsHash(backup: SettingsBackup): String =
-            sha256(json.encodeToString(SettingsBackup.serializer(), backup))
+            sha256(json.encodeToString(SettingsBackup.serializer(), backup.normalized()))
 
         private fun sha256(text: String): String =
             MessageDigest.getInstance("SHA-256")
@@ -134,4 +135,27 @@ data class SettingsBackup(
      */
     val updateMode: UpdateMode
         get() = UpdateMode.fromStored(rootInstall, backgroundCheck, autoUpdateRoot)
+
+    /** Matches the normalization performed when persisting to DataStore. */
+    fun normalized(): SettingsBackup {
+        val mode = updateMode
+        return copy(
+            translation = translation.copy(
+                deeplKey = translation.deeplKey.trim(),
+                libreUrl = translation.libreUrl.trim(),
+                libreKey = translation.libreKey.trim(),
+                microsoftKey = translation.microsoftKey.trim(),
+                microsoftRegion = translation.microsoftRegion.trim(),
+            ),
+            maxConcurrentDownloads = maxConcurrentDownloads.coerceIn(1, DownloadSlots.MAX_LIMIT),
+            downloadRetentionWeeks = DownloadRetention.normalize(downloadRetentionWeeks),
+            backgroundCheck = mode.backgroundCheck,
+            checkIntervalHours = checkIntervalHours.coerceIn(
+                UpdateScheduler.MIN_INTERVAL_HOURS,
+                UpdateScheduler.MAX_INTERVAL_HOURS,
+            ),
+            autoUpdateRoot = mode.autoUpdateRoot,
+            exploreCooldownDays = ExploreCooldown.normalize(exploreCooldownDays),
+        )
+    }
 }

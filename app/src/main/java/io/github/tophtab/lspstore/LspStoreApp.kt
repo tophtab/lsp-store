@@ -159,9 +159,14 @@ class LspStoreApp : Application(), ImageLoaderFactory {
     }
 
     private fun applyMirror() {
-        CoroutineScope(Dispatchers.IO).launch {
-            container.settingsRepository.preferredMirror.collect { host ->
-                container.mirrorState.preferred = host
+        appScope.launch {
+            try {
+                container.settingsRepository.preferredMirror.collect { host ->
+                    container.mirrorState.preferred = host
+                }
+            } finally {
+                // Ensure waiters never block forever if collection fails.
+                container.mirrorState.preferred = container.mirrorState.preferred
             }
         }
     }
