@@ -180,11 +180,6 @@ class ModuleDetailViewModel(
             coordinator.runs.collect { runs -> updateRunState(runs[packageName]) }
         }
         viewModelScope.launch {
-            coordinator.messages.collect { message ->
-                _state.update { it.copy(message = message) }
-            }
-        }
-        viewModelScope.launch {
             // Delegated installs finish in another app; the package broadcast is
             // the completion signal (komi's PackageEventReceiver equivalent).
             installer.installedPackages.collect { installedPackage ->
@@ -205,7 +200,6 @@ class ModuleDetailViewModel(
                     it.copy(
                         installed = installed,
                         channel = if (channelChosen) it.channel else defaultChannel(it.detail, tracked),
-                        message = container.appContext.getString(R.string.detail_install_finished),
                     )
                 }
                 updatePendingState()

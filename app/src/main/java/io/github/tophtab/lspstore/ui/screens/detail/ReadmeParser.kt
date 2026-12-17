@@ -1,6 +1,5 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
-import android.text.Html
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkInteractionListener
@@ -41,7 +40,7 @@ internal fun parseReadme(
     links: ReadmeLinks?,
     dark: Boolean,
     annotate: (String) -> AnnotatedString = { htmlToAnnotated(it, links) },
-    plain: (String) -> String = ::plainText,
+    plain: (String) -> String = ::plainCodeText,
 ): List<ReadmeBlock> {
     fun inline(nodes: List<ReadmeHtmlNode>): String = nodes.joinToString("") { node ->
         inlineReadmeHtml(node, baseUrl, dark)
@@ -54,10 +53,11 @@ internal fun parseReadme(
                 }
                 ReadmeTableCell(annotate(inline(cell.children)), image, cell.tag == "th")
             }
-            ReadmeTableRow(cells, cells.any { it.isHeader }, row.path)
+            val isHeaderRow = cells.isNotEmpty() && cells.all { it.isHeader }
+            ReadmeTableRow(cells, isHeaderRow, row.path)
         }.toList()
         val header = rows.firstOrNull { it.isHeader }
-        return ReadmeBlock.Table(header, if (header == null) rows else rows.filterNot { it.isHeader }, node.path)
+        return ReadmeBlock.Table(header, if (header == null) rows else rows.filterNot { it === header }, node.path)
     }
     fun blocks(nodes: List<ReadmeHtmlNode>, listDepth: Int = 0): List<ReadmeBlock> {
         val output = mutableListOf<ReadmeBlock>()
@@ -93,12 +93,7 @@ internal fun parseReadme(
                 }
                 node.tag == "pre" -> {
                     flush()
-                    val code = node.innerHtml.trim().let { inner ->
-                        if (inner.startsWith("<code", ignoreCase = true) && inner.endsWith("</code>", ignoreCase = true)) {
-                            inner.substring(inner.indexOf('>') + 1, inner.length - 7)
-                        } else inner
-                    }
-                    val value = plain(code.replace("<", "&lt;").replace(">", "&gt;"))
+                    val value = plain(extractPreCode(node.innerHtml))
                     if (value.isNotBlank()) output += ReadmeBlock.Code(value, node.path)
                 }
                 node.tag in setOf("h1", "h2", "h3", "h4", "h5", "h6") -> {
@@ -166,8 +161,25 @@ internal fun resolveReadmeLink(href: String, baseUrl: String?): String? {
     return resolved.toString().takeIf { resolved.scheme in setOf("http", "https") }
 }
 
-internal fun plainText(html: String): String =
-    runCatching { Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString() }.getOrDefault("").trim()
+internal fun plainCodeText(code: String): String =
+    decodeHtmlEntities(code).trim('\r', '\n')
+
+/** Extracts code text from `<pre>` while preserving newlines, indentation, and literal tags. */
+internal fun extractPreCode(rawInnerHtml: String): String {
+    val trimmed = rawInnerHtml.trim()
+    val unwrapped = if (trimmed.startsWith("<code", ignoreCase = true) && trimmed.endsWith("</code>", ignoreCase = true)) {
+        val openEnd = trimmed.indexOf('>')
+        val closeStart = trimmed.length - 7
+        if (openEnd in 5..closeStart) trimmed.substring(openEnd + 1, closeStart) else trimmed
+    } else {
+        trimmed
+    }
+    // Strip syntax-highlighting wrapper spans GitHub emits around highlighted code
+    // while keeping literal tags like `<details>` untouched.
+    return HIGHLIGHT_SPAN_TAG.replace(unwrapped, "")
+}
+
+private val HIGHLIGHT_SPAN_TAG = Regex("</?span(?:\\s+[^>]*)?>", RegexOption.IGNORE_CASE)
 
 /** Runs of consecutive badge images share a row. */
 internal fun groupBadges(blocks: List<ReadmeBlock>): List<ReadmeBlock> {

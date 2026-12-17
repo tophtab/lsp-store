@@ -21,7 +21,7 @@ object Routes {
     const val DETAIL_ARG = "packageName"
     const val DETAIL = "module/{$DETAIL_ARG}"
 
-    fun detail(packageName: String): String = "module/$packageName"
+    fun detail(packageName: String): String = "module/${android.net.Uri.encode(packageName)}"
 
     fun author(name: String): String = "author/${android.net.Uri.encode(name)}"
 }
