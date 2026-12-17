@@ -54,7 +54,7 @@ fun installAction(target: ResolvedInstallTarget?, installed: InstalledModule?, s
         else -> {
             val record = state?.confirmedInstall?.takeIf { it.matches(installed) }
             val version = target.releaseVersion
-            val published = target.publishedAt?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+            val published = parseInstantOrNull(target.publishedAt)?.toEpochMilli()
             val update = if (record != null && version != null) {
                 UpdateChecker.isUpdateAvailable(version, installed, target.publishedAt, record)
             } else published != null && installed.lastUpdateTime > 0 && published > installed.lastUpdateTime
@@ -67,6 +67,14 @@ fun installAction(target: ResolvedInstallTarget?, installed: InstalledModule?, s
     return when {
         selected > reference -> InstallAction.UPDATE
         selected < reference -> InstallAction.DOWNGRADE
-        else -> InstallAction.REINSTALL
+        else -> {
+            val update = UpdateChecker.isUpdateAvailable(
+                latest = target.releaseVersion,
+                installed = installed,
+                publishedRaw = target.publishedAt,
+                confirmed = record,
+            )
+            if (update) InstallAction.UPDATE else InstallAction.REINSTALL
+        }
     }
 }

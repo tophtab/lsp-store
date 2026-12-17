@@ -3,13 +3,14 @@ package io.github.tophtab.lspstore.domain.usecase
 import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
 import io.github.tophtab.lspstore.domain.model.InstalledCatalog
 import io.github.tophtab.lspstore.domain.model.InstalledCopies
-import java.time.Instant
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.RepositoryIndex
 import io.github.tophtab.lspstore.domain.model.SkippedVersion
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.domain.model.normalizeVersionName
+import io.github.tophtab.lspstore.domain.model.parseInstantOrNull
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 
@@ -86,8 +87,8 @@ object UpdateChecker {
     ): Boolean {
         if (confirmed?.matches(installed) == true) {
             val source = confirmed.target
-            val published = publishedRaw?.let { runCatching { Instant.parse(it) }.getOrNull() }
-            val previous = source.publishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            val published = parseInstantOrNull(publishedRaw)
+            val previous = parseInstantOrNull(source.publishedAt)
             if (latest.raw == source.releaseTag) {
                 return published != null && previous != null && published > previous
             }
@@ -100,11 +101,10 @@ object UpdateChecker {
         if (latest.versionCode != installed.versionCode) {
             return latest.versionCode > installed.versionCode
         }
-        val sameName = installed.versionName.orEmpty().replace(' ', '_') ==
-            latest.versionName.replace(' ', '_')
+        val sameName = normalizeVersionName(installed.versionName) ==
+            normalizeVersionName(latest.versionName)
         if (sameName || installed.lastUpdateTime <= 0L) return false
-        val published = publishedRaw
-            ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val published = parseInstantOrNull(publishedRaw)
             ?.toEpochMilli()
             ?: return false
         return published > installed.lastUpdateTime

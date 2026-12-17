@@ -63,13 +63,16 @@ internal class AndroidInstalledPackageSource(private val context: Context) : Ins
             pm.getPackageInfo(pkg.packageName, PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS)
         }.getOrNull()
         val meta = extras?.applicationInfo?.metaData
-        val legacy = meta != null && (meta.containsKey("xposedmodule") || meta.containsKey("xposedminversion"))
+        val legacy = meta != null && (
+            meta.containsKey(ModuleMarker.META_XPOSED_MODULE) ||
+                meta.containsKey(ModuleMarker.META_XPOSED_MIN_VERSION)
+            )
         val provider = extras?.providers?.any {
-            it.name == "io.github.libxposed.service.XposedProvider"
+            it.name == ModuleMarker.XPOSED_PROVIDER
         } == true
         val marker = if (legacy || provider) false else ModuleMarker.readModernModule(app.sourceDir, app.splitSourceDirs)
         val label = runCatching { pm.getApplicationLabel(app).toString() }
-        val description = runCatching { meta?.getString("xposeddescription") }
+        val description = runCatching { meta?.getString(ModuleMarker.META_XPOSED_DESCRIPTION) }
         val module = ScannedPackage(
             packageName = pkg.packageName,
             label = label.getOrDefault(pkg.packageName),

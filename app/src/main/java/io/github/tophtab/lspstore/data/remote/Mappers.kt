@@ -11,10 +11,7 @@ import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
-import java.time.Instant
-
-private fun parseInstant(raw: String?): Instant? =
-    raw?.let { runCatching { Instant.parse(it) }.getOrNull() }
+import io.github.tophtab.lspstore.domain.model.parseInstantOrNull
 
 /**
  * Converts the single-file `/modules.json` payload into the same list DTO used by
@@ -56,7 +53,7 @@ fun ModuleListItemDto.toModule(): Module = Module(
     url = url,
     homepageUrl = homepageUrl?.takeIf { it.isNotBlank() },
     sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
-    updatedAt = parseInstant(updatedAt),
+    updatedAt = parseInstantOrNull(updatedAt),
     stars = stargazerCount,
     contributor = firstContributor,
     contributorAvatarUrl = firstContributorAvatarUrl,
@@ -75,7 +72,7 @@ fun OnlineModuleDto.toModule(): Module = Module(
     url = url,
     homepageUrl = homepageUrl?.takeIf { it.isNotBlank() },
     sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
-    updatedAt = parseInstant(updatedAt),
+    updatedAt = parseInstantOrNull(updatedAt),
     stars = stargazerCount,
     contributor = collaborators.firstContributor(),
     contributorAvatarUrl = collaborators.firstContributorAvatarUrl(),
@@ -108,7 +105,7 @@ fun ReleaseDto.toRelease(): Release = Release(
     name = name?.takeIf { it.isNotBlank() },
     url = url,
     isPrerelease = isPrerelease,
-    publishedAt = parseInstant(publishedAt ?: createdAt),
+    publishedAt = parseInstantOrNull(publishedAt ?: createdAt),
     descriptionHtml = descriptionHtml ?: description,
     version = ModuleVersion.parse(tagName),
     assets = releaseAssets.map { it.toAsset() },

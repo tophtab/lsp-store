@@ -251,7 +251,6 @@
     <string name="variant_incompatible_abi">%1$s فقط (غير متوافق)</string>
     <string name="variant_incompatible_api">يتطلب LSPosed API %1$d</string>
     <string name="variant_remembered">تم تذكّر المتغير</string>
-    <string name="variant_not_module">ليس وحدة Xposed</string>
     <plurals name="installed_finished_skipped">
         <item quantity="zero">%1$d وحدات تحتاج إلى اختيار إصدار APK</item>
         <item quantity="one">%1$d وحدة تحتاج إلى اختيار إصدار APK</item>

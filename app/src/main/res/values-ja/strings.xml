@@ -236,7 +236,6 @@
     <string name="variant_incompatible_abi">%1$s のみ（非対応）</string>
     <string name="variant_incompatible_api">LSPosed API %1$d が必要です</string>
     <string name="variant_remembered">バリアントを記憶しました</string>
-    <string name="variant_not_module">Xposed モジュールではありません</string>
     <plurals name="installed_finished_skipped">
         <item quantity="other">%1$d 件のモジュールでバリアントの選択が必要です</item>
     </plurals>

@@ -19,12 +19,12 @@ class AssetSelectionTest {
         contentType = null,
     )
 
-    private fun candidate(name: String, blocked: Reason? = null) = ScoredAsset(
+    private fun candidate(name: String, warning: Reason? = null) = ScoredAsset(
         asset = asset(name),
         traits = parseTraits(name),
         score = 0,
         recommended = false,
-        blocked = blocked,
+        warning = warning,
     )
 
     @Test
@@ -47,9 +47,9 @@ class AssetSelectionTest {
     }
 
     @Test
-    fun legacyBlockedMetadataCannotOverrideManualPick() {
-        val blocked = Reason(Reason.Kind.PACKAGE_MISMATCH)
-        val candidates = listOf(candidate("a.apk", blocked), candidate("b.apk"))
+    fun warningMetadataCannotOverrideManualPick() {
+        val warning = Reason(Reason.Kind.PACKAGE_MISMATCH)
+        val candidates = listOf(candidate("a.apk", warning), candidate("b.apk"))
 
         assertEquals(
             "a.apk",
@@ -58,9 +58,9 @@ class AssetSelectionTest {
     }
 
     @Test
-    fun legacyBlockedMetadataCannotDisableDefault() {
-        val blocked = Reason(Reason.Kind.PACKAGE_MISMATCH)
-        val candidates = listOf(candidate("a.apk", blocked), candidate("b.apk"))
+    fun warningMetadataCannotDisableDefault() {
+        val warning = Reason(Reason.Kind.PACKAGE_MISMATCH)
+        val candidates = listOf(candidate("a.apk", warning), candidate("b.apk"))
 
         assertEquals("a.apk", selectInstallAsset(candidates, default = asset("a.apk"), userPickedName = "")?.name)
     }

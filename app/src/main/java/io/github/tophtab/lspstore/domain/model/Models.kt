@@ -40,14 +40,6 @@ data class ModuleVersion(
     val versionName: String,
     val raw: String,
 ) {
-    /** LSPosed's upgradability rule: higher code wins, or same code with a different name. */
-    fun isNewerThan(installedCode: Long, installedName: String?): Boolean {
-        if (versionCode > installedCode) return true
-        if (versionCode != installedCode) return false
-        val normalizedInstalled = installedName.orEmpty().replace(' ', '_')
-        return versionName.replace(' ', '_') != normalizedInstalled
-    }
-
     companion object {
         fun parse(raw: String?): ModuleVersion? {
             if (raw.isNullOrBlank()) return null
@@ -159,14 +151,15 @@ data class Module(
      * more than a month newer than its last release). It is deliberately not a
      * fallback: a module without a release has no publication time to show.
      */
-    val lastPublishedAt: Instant?
-        get() = listOfNotNull(
+    val lastPublishedAt: Instant? by lazy(LazyThreadSafetyMode.NONE) {
+        listOfNotNull(
             latestReleaseTime.takeIf { latestRelease != null },
             latestBetaReleaseTime.takeIf { latestBetaRelease != null },
             latestSnapshotReleaseTime.takeIf { latestSnapshotRelease != null },
         )
-            .mapNotNull { raw -> runCatching { Instant.parse(raw) }.getOrNull() }
+            .mapNotNull(::parseInstantOrNull)
             .maxOrNull()
+    }
 
     /**
      * Latest version to offer, optionally following the pre-release stream.
@@ -178,16 +171,15 @@ data class Module(
      * "track this module's pre-release updates" has to mean in practice.
      */
     fun latestFor(includePreReleases: Boolean): ModuleVersion? =
-        chosenStream(includePreReleases).first
+        latestFor(if (includePreReleases) ReleaseChannel.PRE_RELEASE else ReleaseChannel.STABLE)
 
     /** Publication time of the tag that [latestFor] returns. */
     fun latestTimeFor(includePreReleases: Boolean): String? =
-        chosenStream(includePreReleases).second
+        latestTimeFor(if (includePreReleases) ReleaseChannel.PRE_RELEASE else ReleaseChannel.STABLE)
 
     /**
-     * Newest version across the streams [channel] offers. Same rule as
-     * [chosenStream]: a higher versionCode wins, and equal codes fall back to the
-     * stream that was published last.
+     * Newest version across the streams [channel] offers: a higher versionCode
+     * wins, and equal codes fall back to the stream that was published last.
      */
     fun latestFor(channel: ReleaseChannel): ModuleVersion? = newestOf(channel)?.first
 
@@ -199,6 +191,7 @@ data class Module(
             .filter { it.first != null }
             .maxWithOrNull(
                 compareBy<Pair<ModuleVersion?, String?>> { it.first!!.versionCode }
+                    .thenBy { parseInstantOrNull(it.second) ?: Instant.MIN }
                     .thenBy { it.second.orEmpty() },
             )
 
@@ -216,27 +209,6 @@ data class Module(
                 latestSnapshotRelease to latestSnapshotReleaseTime,
             )
         }
-
-    /**
-     * The version and publication time to compare against the installed copy.
-     * A higher versionCode wins; on identical codes the stream that was
-     * published last wins, which is how an author re-uploading a tag under the
-     * same code still shows up as an update.
-     */
-    private fun chosenStream(includePreReleases: Boolean): Pair<ModuleVersion?, String?> {
-        val stable = latestRelease
-        if (!includePreReleases) return stable to latestReleaseTime
-        val beta = latestBetaRelease ?: return stable to latestReleaseTime
-        val betaTime = latestBetaReleaseTime ?: latestReleaseTime
-        if (stable == null) return beta to betaTime
-        return when {
-            beta.versionCode > stable.versionCode -> beta to betaTime
-            beta.versionCode < stable.versionCode -> stable to latestReleaseTime
-            // ISO-8601 timestamps with the same zone sort correctly as strings.
-            betaTime.orEmpty() > latestReleaseTime.orEmpty() -> beta to betaTime
-            else -> stable to latestReleaseTime
-        }
-    }
 }
 
 data class ModuleDetail(
@@ -285,10 +257,15 @@ data class ModuleDetail(
         val candidates = releasesFor(channel)
         val requested = candidates.firstOrNull { it.matchesVersion(version) }
         return requested?.takeIf { it.apkAssets.isNotEmpty() }
-            ?: candidates.firstOrNull {
-                (it.version?.versionCode ?: Long.MIN_VALUE) > version.versionCode &&
-                    it.apkAssets.isNotEmpty()
-            }
+            ?: candidates
+                .filter {
+                    (it.version?.versionCode ?: Long.MIN_VALUE) > version.versionCode &&
+                        it.apkAssets.isNotEmpty()
+                }
+                .maxWithOrNull(
+                    compareBy<Release> { it.version!!.versionCode }
+                        .thenBy { it.publishedAt ?: Instant.MIN },
+                )
             ?: requested
     }
 }
@@ -319,8 +296,8 @@ data class Release(
     fun matchesVersion(version: ModuleVersion): Boolean {
         val releaseVersion = this.version ?: return false
         return releaseVersion.versionCode == version.versionCode &&
-            releaseVersion.versionName.replace(' ', '_') ==
-            version.versionName.replace(' ', '_')
+            normalizeVersionName(releaseVersion.versionName) ==
+            normalizeVersionName(version.versionName)
     }
 }
 

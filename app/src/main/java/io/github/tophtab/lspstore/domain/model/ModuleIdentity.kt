@@ -7,6 +7,11 @@ package io.github.tophtab.lspstore.domain.model
 fun expectedPackage(installedPackage: String?, repoPackage: String): String =
     installedPackage?.takeIf { it.isNotBlank() } ?: repoPackage
 
+internal val INSTALLED_COPY_ORDER: Comparator<InstalledModule> =
+    compareBy<InstalledModule> { it.versionCode }
+        .thenBy { it.lastUpdateTime }
+        .thenBy { it.packageName }
+
 /** Follow the user's confirmed package, or the newest known copy for legacy data. */
 fun installedCopyForRepo(
     repoPackage: String,
@@ -18,10 +23,7 @@ fun installedCopyForRepo(
         it.packageName == repoPackage || links[it.packageName] == repoPackage
     }
     return candidates.firstOrNull { it.packageName == preferredPackage }
-        ?: candidates.maxWithOrNull(
-            compareBy<InstalledModule> { it.versionCode }
-                .thenBy { it.lastUpdateTime }.thenBy { it.packageName },
-        )
+        ?: candidates.maxWithOrNull(INSTALLED_COPY_ORDER)
 }
 
 /**

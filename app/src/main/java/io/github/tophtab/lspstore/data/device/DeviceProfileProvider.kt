@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore.data.device
 
 import android.content.Context
 import android.os.Build
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,21 +46,35 @@ class DeviceProfileProvider(private val context: Context) {
         abis = Build.SUPPORTED_ABIS.toList(),
     )
 
-    private suspend fun readProperties(): Map<String, String> = withTimeoutOrNull(1_500) {
-        withContext(Dispatchers.IO) {
-            val process = runCatching { ProcessBuilder("getprop").start() }.getOrNull()
-                ?: return@withContext emptyMap()
-            try {
-                val text = process.inputStream.bufferedReader().use { it.readText() }
-                process.waitFor()
-                parseGetprop(text)
-            } catch (_: Throwable) {
-                emptyMap()
-            } finally {
-                process.destroy()
+    private suspend fun readProperties(): Map<String, String> {
+        val reflected = buildMap {
+            for (key in VENDOR_PROP_KEYS) {
+                val value = readSystemProperty(key)
+                if (value.isNotEmpty()) put(key, value)
             }
         }
-    } ?: emptyMap()
+        if (reflected.isNotEmpty()) return reflected
+        return withTimeoutOrNull(1_500) {
+            withContext(Dispatchers.IO) {
+                val process = runCatching { ProcessBuilder("getprop").start() }.getOrNull()
+                    ?: return@withContext emptyMap()
+                try {
+                    val text = process.inputStream.bufferedReader().use { it.readText() }
+                    process.waitFor()
+                    parseGetprop(text)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    emptyMap()
+                } finally {
+                    runCatching { process.inputStream.close() }
+                    runCatching { process.errorStream.close() }
+                    runCatching { process.outputStream.close() }
+                    process.destroyForcibly()
+                }
+            }
+        } ?: emptyMap()
+    }
 
     private fun readLsposedApi(context: Context): Int? = MANAGER_PACKAGES
         .mapNotNull { (packageName, toApi) -> managerVersionName(context, packageName)?.let(toApi) }
@@ -81,12 +96,34 @@ class DeviceProfileProvider(private val context: Context) {
             "org.matrix.vector.manager" to ::vectorApiFor,
             "org.lsposed.manager" to ::lsposedApiFor,
         )
+
+        val VENDOR_PROP_KEYS = listOf(
+            "ro.mi.os.version.name",
+            "ro.miui.ui.version.name",
+            "ro.build.version.oneui",
+            "ro.build.version.oplusrom",
+            "ro.vivo.os.version",
+        )
     }
 }
 
+private val systemPropertiesGetMethod by lazy {
+    runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+    }.getOrNull()
+}
+
+internal fun readSystemProperty(key: String): String =
+    runCatching { systemPropertiesGetMethod?.invoke(null, key) as? String }.getOrNull().orEmpty()
+
+private val GETPROP_LINE = Regex("^\\[(.+?)]:\\s\\[(.*)]$", RegexOption.MULTILINE)
+private val INCREMENTAL_HYPEROS = Regex("(^|[^A-Za-z0-9])OS(\\d+)")
+private val MAJOR_MINOR = Regex("(\\d+)\\.(\\d+)")
+private val FIRST_INT = Regex("\\d+")
+
 /** `[ro.mi.os.version.name]: [OS3.0]` → map. */
 fun parseGetprop(raw: String): Map<String, String> = buildMap {
-    Regex("^\\[(.+?)]:\\s\\[(.*)]$", RegexOption.MULTILINE).findAll(raw).forEach { match ->
+    GETPROP_LINE.findAll(raw).forEach { match ->
         put(match.groupValues[1], match.groupValues[2])
     }
 }
@@ -108,7 +145,7 @@ fun parseVendorOs(props: Map<String, String>, incremental: String?): VendorOs? {
         firstInt(value)?.let { return VendorOs(VendorOs.Family.ORIGINOS, it) }
     }
     incremental?.let { value ->
-        Regex("(^|[^A-Za-z0-9])OS(\\d+)").find(value)?.groupValues?.get(2)?.toIntOrNull()?.let {
+        INCREMENTAL_HYPEROS.find(value)?.groupValues?.get(2)?.toIntOrNull()?.let {
             return VendorOs(VendorOs.Family.HYPEROS, it)
         }
     }
@@ -144,14 +181,14 @@ fun vectorApiFor(versionName: String?): Int? {
 
 private fun parseMajorMinor(versionName: String?): Pair<Int, Int>? {
     if (versionName.isNullOrBlank()) return null
-    val match = Regex("(\\d+)\\.(\\d+)").find(versionName) ?: return null
+    val match = MAJOR_MINOR.find(versionName) ?: return null
     val major = match.groupValues[1].toIntOrNull() ?: return null
     val minor = match.groupValues[2].toIntOrNull() ?: return null
     return major to minor
 }
 
 private fun firstInt(value: String): Int? =
-    Regex("\\d+").find(value)?.value?.toIntOrNull()
+    FIRST_INT.find(value)?.value?.toIntOrNull()
 
 /** One UI reports build numbers such as 80000 (8.0) / 60100 (6.1). */
 private fun parseOneUi(value: String): Int? {

@@ -239,7 +239,11 @@ class BatchInstallUseCase(
                 // APK over, then take the next finished download.
                 val installWorker = launch {
                     for (prepared in installQueue) {
-                        if (!isActive()) break
+                        if (!isActive()) {
+                            prepared.taskId?.let(registry::release)
+                            abandonDownload(prepared.asset)
+                            break
+                        }
                         // Rows, the control map and the UI are all keyed by the
                         // repository package (the download side attaches with the
                         // same key). Keying the install half by the *installed*
@@ -273,7 +277,9 @@ class BatchInstallUseCase(
                             installJob.await()
                         } catch (cancellation: CancellationException) {
                             currentCoroutineContext().ensureActive()
-                            if (!control.isCancelled(packageName)) throw cancellation
+                            val itemCancelled = control.isCancelled(packageName) ||
+                                control.isCancelled(prepared.info.installed.packageName)
+                            if (!itemCancelled) throw cancellation
                             markCancelled(packageName)
                             prepared.taskId?.let(registry::release)
                             abandonDownload(prepared.asset)
@@ -377,7 +383,6 @@ class BatchInstallUseCase(
                                     markCancelled(packageName)
                                     return@withSlot
                                 }
-                                preparedNormally = true
                                 when (prepared) {
                                     is PreparedInstall.Ready -> {
                                         onItem(packageName) {
@@ -388,10 +393,13 @@ class BatchInstallUseCase(
                                         }
                                         registry.stage(taskId, InstallStage.WAITING_TO_INSTALL)
                                         installQueue.send(prepared.copy(taskId = taskId))
+                                        preparedNormally = true
                                     }
 
                                     is PreparedInstall.Failed -> {
                                         registry.release(taskId)
+                                        asset?.let(abandonDownload)
+                                        preparedNormally = true
                                         if (control.isCancelled(packageName)) {
                                             markCancelled(packageName)
                                         } else {
@@ -409,6 +417,7 @@ class BatchInstallUseCase(
 
                                     is PreparedInstall.NeedsVariant -> {
                                         registry.release(taskId)
+                                        preparedNormally = true
                                         onItem(packageName) { it.copy(phase = BatchInstallPhase.SKIPPED) }
                                     }
                                 }
@@ -451,7 +460,10 @@ class BatchInstallUseCase(
             }
         } finally {
             installQueue.cancel()
-            claims.values.filterNot { it in handedOff }.forEach(registry::release)
+            val pendingIds = registry.pendingIds()
+            claims.values
+                .filterNot { it in handedOff || it in pendingIds }
+                .forEach(registry::release)
         }
         return Result(
             failures = synchronized(failures) { failures.toList() },

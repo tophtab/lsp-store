@@ -15,7 +15,6 @@ import io.github.tophtab.lspstore.domain.model.expectedPackage
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.usecase.UpdateChecker
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
-import io.github.tophtab.lspstore.domain.variant.Reason
 
 class VersionLogicTest {
 
@@ -38,10 +37,18 @@ class VersionLogicTest {
     @Test
     fun followsLsposedUpgradeRules() {
         val version = ModuleVersion.parse("4019-3.4.3")!!
-        assertTrue(version.isNewerThan(4018, "3.4.2"))
-        assertFalse(version.isNewerThan(4019, "3.4.3"))
-        assertTrue(version.isNewerThan(4019, "3.4.2"))
-        assertFalse(version.isNewerThan(4020, "3.4.3"))
+        val releaseTime = "2026-04-02T00:00:00Z"
+        val olderInstalled = InstalledModule("a.b", 4018, "3.4.2", "T", true, null)
+        val sameVersion = InstalledModule("a.b", 4019, "3.4.3", "T", true, null)
+        val sameCodeOlderName = InstalledModule(
+            "a.b", 4019, "3.4.2", "T", true, null,
+            lastUpdateTime = Instant.parse("2026-04-01T00:00:00Z").toEpochMilli(),
+        )
+        val newerInstalled = InstalledModule("a.b", 4020, "3.4.3", "T", true, null)
+        assertTrue(UpdateChecker.isUpdateAvailable(version, olderInstalled, releaseTime))
+        assertFalse(UpdateChecker.isUpdateAvailable(version, sameVersion, releaseTime))
+        assertTrue(UpdateChecker.isUpdateAvailable(version, sameCodeOlderName, releaseTime))
+        assertFalse(UpdateChecker.isUpdateAvailable(version, newerInstalled, releaseTime))
     }
 
     @Test
@@ -410,7 +417,7 @@ class VersionLogicTest {
         // existed: the module is re-checked instead of hidden forever (#65, #69).
         val verdict = ModuleVariantState(
             status = ModuleVariantState.Status.NOT_APPLICABLE,
-            reason = Reason(Reason.Kind.API_TOO_NEW, listOf("102")).storageKey(),
+            reason = "API_TOO_NEW\u001f102",
             updatedAt = Instant.parse("2026-11-04T09:50:31Z").toEpochMilli(),
         )
 
@@ -429,7 +436,7 @@ class VersionLogicTest {
         val installed = InstalledModule("a.b", 10, "1.0", "T", true, null)
         val verdict = ModuleVariantState(
             status = ModuleVariantState.Status.NOT_APPLICABLE,
-            reason = Reason(Reason.Kind.MIN_SDK_TOO_HIGH, listOf("35", "33")).storageKey(),
+            reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33",
             updatedAt = Instant.parse("2026-11-10T09:50:31Z").toEpochMilli(),
         )
         // Without a publish time the verdict cannot be dated; re-checking is
@@ -453,7 +460,7 @@ class VersionLogicTest {
         // reason to prevent the user retrying an upgrade.
         val verdict = ModuleVariantState(
             status = ModuleVariantState.Status.NOT_APPLICABLE,
-            reason = Reason(Reason.Kind.MIN_SDK_TOO_HIGH, listOf("35", "33")).storageKey(),
+            reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33",
             updatedAt = Instant.parse("2026-11-10T09:50:31Z").toEpochMilli(),
         )
 

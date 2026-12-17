@@ -61,18 +61,20 @@ class ApkExportStore(
 
     /** Bytes occupied by the APKs this app exported and that still exist. */
     suspend fun exportedBytes(): Long = withContext(Dispatchers.IO) {
-        val tree = treeUri()
-        runCatching {
-            if (tree != null) {
-                treeEntries(tree)
-                    .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
-                    .sumOf { it.size }
-            } else {
-                mediaStoreEntries()
-                    .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
-                    .sumOf { it.size }
-            }
-        }.getOrDefault(0L)
+        mutationMutex.withLock {
+            val tree = treeUri()
+            runCatching {
+                if (tree != null) {
+                    treeEntries(tree)
+                        .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
+                        .sumOf { it.size }
+                } else {
+                    mediaStoreEntries()
+                        .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
+                        .sumOf { it.size }
+                }
+            }.getOrDefault(0L)
+        }
     }
 
     /** Deletes every APK this app exported; other files in the folder stay. */
@@ -88,14 +90,13 @@ class ApkExportStore(
     }
 
     /** Applies the current policy to existing exports, including older app versions. */
-    suspend fun deleteExpired() = withContext(Dispatchers.IO) {
+    suspend fun deleteExpired(nowMillis: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
         mutationMutex.withLock {
             // Read after waiting for any writer, so a queued cleanup uses the
             // latest setting rather than the policy from before the wait.
             val weeks = DownloadRetention.normalize(retentionWeeks())
             if (weeks == DownloadRetention.FOREVER) return@withLock
-            val now = System.currentTimeMillis()
-            deleteMatchingLocked { shouldDeleteExportedApk(it.name, it.storedAtMillis, weeks, now) }
+            deleteMatchingLocked { shouldDeleteExportedApk(it.name, it.storedAtMillis, weeks, nowMillis) }
         }
     }
 
@@ -184,7 +185,7 @@ class ApkExportStore(
     }
 
     private fun exportToTree(tree: Uri, source: File, displayName: String): Boolean {
-        if (treeEntries(tree).any { it.name == displayName }) return true
+        if (existsInTree(tree, displayName)) return true
         val document = DocumentsContract.createDocument(
             resolver,
             DocumentsContract.buildDocumentUriUsingTree(
@@ -209,12 +210,33 @@ class ApkExportStore(
         }
     }
 
+    private fun existsInTree(tree: Uri, displayName: String): Boolean = runCatching {
+        resolver.query(
+            DocumentsContract.buildChildDocumentsUriUsingTree(
+                tree,
+                DocumentsContract.getTreeDocumentId(tree),
+            ),
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            if (nameColumn < 0) return@use false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameColumn) == displayName) return@use true
+            }
+            false
+        } ?: false
+    }.getOrDefault(false)
+
     private fun existsInMediaStore(displayName: String): Boolean = runCatching {
         resolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.MediaColumns._ID),
             "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND " +
-                "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
+                "${MediaStore.MediaColumns.IS_PENDING}=0",
             arrayOf("$RELATIVE_DIR/", displayName),
             null,
         )?.use { it.moveToFirst() } ?: false

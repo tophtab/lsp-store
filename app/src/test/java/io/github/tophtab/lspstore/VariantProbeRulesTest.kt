@@ -115,7 +115,12 @@ class VariantProbeRulesTest {
             status = ModuleVariantState.Status.TRUSTED,
             signature = VariantSignature(os = "hyperos2"),
         )
-        val decision = resolver.resolveForUpdate(state, release, probes)
+        val decision = resolver.resolve(
+            release,
+            signature = state.recommendationSignature,
+            probes = probes,
+            allowProbes = true,
+        )
         assertTrue(decision is VariantDecision.Pick)
         assertEquals(
             "OS2_HyperCeiler-2.10.166-20260402-release.apk",
@@ -155,7 +160,7 @@ class VariantProbeRulesTest {
             expectedPackage = "com.example.module",
         ).first { it.asset.name == "Module_Client.apk" }
 
-        assertNull("the archive identifies itself as the module", candidate.blocked)
+        assertNull("the archive identifies itself as the module", candidate.warning)
     }
 
     @Test
@@ -173,7 +178,6 @@ class VariantProbeRulesTest {
             probes = probes,
             expectedPackage = "com.example",
         ).single()
-        assertNull(candidate.blocked)
         assertEquals(Reason.Kind.MIN_SDK_TOO_HIGH, candidate.warning?.kind)
         assertEquals(listOf("37", "36"), candidate.warning?.args)
     }
@@ -197,7 +201,7 @@ class VariantProbeRulesTest {
             probes = probes,
             expectedPackage = "com.example.module",
         ).first { it.asset.name == "companion.apk" }
-        assertNull(folded.blocked)
+        assertEquals(Reason.Kind.PACKAGE_MISMATCH, folded.warning?.kind)
     }
 
     @Test
@@ -212,12 +216,12 @@ class VariantProbeRulesTest {
             expectedPackage = "com.example.module",
         )
         assertTrue("renamed modules may only be a warning", decision is VariantDecision.Pick)
-        val blocked = resolver.candidates(
+        val candidates = resolver.candidates(
             release,
             probes = probes,
             expectedPackage = "com.example.module",
-        ).filter { it.blocked != null }
-        assertTrue(blocked.isEmpty())
+        )
+        assertEquals(2, candidates.size)
     }
 
     @Test

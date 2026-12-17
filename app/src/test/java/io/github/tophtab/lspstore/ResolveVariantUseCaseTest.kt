@@ -338,7 +338,6 @@ class ResolveVariantUseCaseTest {
             setOf("Module_Client.apk", "Module_Provider.apk"),
             VariantResolver(device)
                 .candidates(release, probes = resolution.probes, expectedPackage = "com.example.module")
-                .filter { it.blocked == null }
                 .map { it.asset.name }
                 .toSet(),
         )
@@ -375,9 +374,9 @@ class ResolveVariantUseCaseTest {
             release, ModuleVariantState(), device, expectedPackage = "com.example.module",
         )
         assertTrue(resolution.decision is VariantDecision.Pick)
-        assertTrue(
-            VariantResolver(device).candidates(release, expectedPackage = "com.example.module")
-                .all { it.blocked == null },
+        assertEquals(
+            2,
+            VariantResolver(device).candidates(release, expectedPackage = "com.example.module").size,
         )
     }
 
@@ -392,10 +391,11 @@ class ResolveVariantUseCaseTest {
             ),
         ).resolve(release, ModuleVariantState(), device, expectedPackage = "com.example.module")
         assertTrue(resolution.decision is VariantDecision.Pick)
-        assertTrue(
+        assertEquals(
+            2,
             VariantResolver(device).candidates(
                 release, probes = resolution.probes, expectedPackage = "com.example.module",
-            ).all { it.blocked == null },
+            ).size,
         )
     }
 

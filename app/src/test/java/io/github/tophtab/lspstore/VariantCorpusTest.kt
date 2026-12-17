@@ -8,7 +8,6 @@ import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.domain.variant.VariantResolver
 import io.github.tophtab.lspstore.domain.variant.parseTraits
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,7 +21,7 @@ class VariantCorpusTest {
         var checkedTies = 0
         everyRelease().forEach { (pkg, release) ->
             val decision = resolver.resolve(release)
-            val eligible = resolver.candidates(release).filter { it.blocked == null }
+            val eligible = resolver.candidates(release)
             when (decision) {
                 is VariantDecision.Pick -> {
                     assertTrue(
@@ -133,7 +132,6 @@ class VariantCorpusTest {
                 "FiveGSwitcher-2.0.4_14-tile.apk",
             ),
             resolver.candidates(latestRelease("com.qingyu.mi5g"))
-                .filter { it.blocked == null }
                 .map { it.asset.name }
                 .toSet(),
         )
@@ -146,7 +144,6 @@ class VariantCorpusTest {
         assertTrue(decision is VariantDecision.Pick)
         assertEquals("MiCTS_2.6.apk", (decision as VariantDecision.Pick).asset.name)
         val folded = resolver.candidates(release).first { it.asset.name == "VISTrigger_2.6.apk" }
-        assertNull(folded.blocked)
         assertEquals(Reason.Kind.BUNDLED_APP, folded.warning?.kind)
     }
 }

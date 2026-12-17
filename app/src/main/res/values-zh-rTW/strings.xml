@@ -250,7 +250,6 @@
     <string name="variant_incompatible_abi">僅 %1$s，不相容此裝置</string>
     <string name="variant_incompatible_api">需要 LSPosed API %1$d</string>
     <string name="variant_remembered">已記住此變體</string>
-    <string name="variant_not_module">不是 Xposed 模組</string>
     <plurals name="installed_finished_skipped">
         <item quantity="other">%1$d 個模組需要選變體</item>
     </plurals>

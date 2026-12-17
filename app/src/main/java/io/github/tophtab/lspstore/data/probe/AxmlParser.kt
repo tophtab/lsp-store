@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore.data.probe
 
+import io.github.tophtab.lspstore.data.device.ModuleMarker
+
 /** Values the variant resolver needs from a compiled `AndroidManifest.xml`. */
 internal data class ManifestFacts(
     val packageName: String? = null,
@@ -23,7 +25,7 @@ internal object AxmlParser {
     private const val STRING_POOL = 0x0001
     private const val START_ELEMENT = 0x0102
     private const val RESOURCE_MAP = 0x0180
-    private const val XPOSED_PROVIDER = "io.github.libxposed.service.XposedProvider"
+    private const val XPOSED_PROVIDER = ModuleMarker.XPOSED_PROVIDER
 
     private const val TYPE_STRING = 0x03
     private const val TYPE_INT_DEC = 0x10
@@ -46,14 +48,16 @@ internal object AxmlParser {
         var hasProvider = false
 
         var position = headerSize
-        while (position + 8 <= bytes.size) {
+        while (position >= 0 && position + 8 <= bytes.size) {
             val chunkType = bytes.le16(position)
-            val chunkSize = bytes.le32(position + 4).toInt()
-            if (chunkSize < 8 || position + chunkSize > bytes.size) break
+            val chunkSizeLong = bytes.le32(position + 4)
+            if (chunkSizeLong < 8L || chunkSizeLong > (bytes.size - position).toLong()) break
+            val chunkSize = chunkSizeLong.toInt()
             when (chunkType) {
-                STRING_POOL -> strings = readStringPool(bytes, position)
+                STRING_POOL -> strings = readStringPool(bytes, position, chunkSize)
                 START_ELEMENT -> {
                     val pool = strings ?: return null
+                    if (chunkSize < 36) return null
                     val element = pool.getOrNull(bytes.le32(position + 20).toInt()).orEmpty()
                     val attributeStart = bytes.le16(position + 24)
                     val attributeSize = bytes.le16(position + 26).takeIf { it >= 20 } ?: 20
@@ -130,45 +134,59 @@ internal object AxmlParser {
         else -> null
     }
 
-    private fun readStringPool(bytes: ByteArray, start: Int): List<String> {
+    private fun readStringPool(bytes: ByteArray, start: Int, chunkSize: Int): List<String> {
+        val chunkEnd = start + chunkSize
+        if (chunkSize < 28 || chunkEnd > bytes.size) return emptyList()
         val headerSize = bytes.le16(start + 2)
-        val count = bytes.le32(start + 8).toInt()
+        val countLong = bytes.le32(start + 8)
         val flags = bytes.le32(start + 16).toInt()
-        val stringsStart = bytes.le32(start + 20).toInt()
+        val stringsStartLong = bytes.le32(start + 20)
+        if (headerSize < 28 || headerSize > chunkSize) return emptyList()
+        if (countLong < 0L || countLong > (chunkSize - headerSize) / 4L) return emptyList()
+        if (stringsStartLong < headerSize.toLong() || stringsStartLong > chunkSize.toLong()) return emptyList()
+        val count = countLong.toInt()
         val offsetsBase = start + headerSize
-        val dataBase = start + stringsStart
+        val dataBase = start + stringsStartLong.toInt()
         val utf8 = flags and 0x100 != 0
         val strings = ArrayList<String>(count.coerceAtMost(4096))
         for (index in 0 until count) {
-            val offset = bytes.le32(offsetsBase + index * 4).toInt()
-            val value = readString(bytes, dataBase + offset, utf8)
+            val offsetLong = bytes.le32(offsetsBase + index * 4)
+            if (offsetLong < 0L || offsetLong > (chunkEnd - dataBase).toLong()) return strings
+            val value = readString(bytes, dataBase + offsetLong.toInt(), chunkEnd, utf8)
             if (value == null) return strings
             strings += value
         }
         return strings
     }
 
-    private fun readString(bytes: ByteArray, position: Int, utf8: Boolean): String? {
+    private fun readString(bytes: ByteArray, position: Int, limit: Int, utf8: Boolean): String? {
         var cursor = position
+        if (cursor < 0 || cursor >= limit) return null
         if (utf8) {
             var length = bytes[cursor++].toInt() and 0xFF
             if (length and 0x80 != 0) {
+                if (cursor >= limit) return null
                 length = ((length and 0x7F) shl 8) or (bytes[cursor++].toInt() and 0xFF)
             }
+            if (cursor >= limit) return null
             var byteLength = bytes[cursor++].toInt() and 0xFF
             if (byteLength and 0x80 != 0) {
+                if (cursor >= limit) return null
                 byteLength = ((byteLength and 0x7F) shl 8) or (bytes[cursor++].toInt() and 0xFF)
             }
-            if (cursor + byteLength > bytes.size) return null
+            if (byteLength < 0 || byteLength > limit - cursor) return null
             return String(bytes, cursor, byteLength, Charsets.UTF_8)
         }
+        if (cursor + 2 > limit) return null
         var length = bytes.le16(cursor)
         cursor += 2
         if (length and 0x8000 != 0) {
+            if (cursor + 2 > limit) return null
             length = ((length and 0x7FFF) shl 16) or bytes.le16(cursor)
             cursor += 2
         }
-        if (cursor + length * 2 > bytes.size) return null
-        return String(bytes, cursor, length * 2, Charsets.UTF_16LE)
+        val byteLength = length.toLong() * 2L
+        if (length < 0 || byteLength > (limit - cursor).toLong()) return null
+        return String(bytes, cursor, byteLength.toInt(), Charsets.UTF_16LE)
     }
 }

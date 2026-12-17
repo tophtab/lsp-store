@@ -31,14 +31,6 @@ internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTi
     }
 
     @Synchronized
-    fun pause(key: String): DownloadTask? {
-        val entry = entries[key]?.takeIf { it.latest.status == DownloadStatus.RUNNING } ?: return null
-        entry.latest = entry.latest.copy(status = DownloadStatus.PAUSED)
-        publish(entry)
-        return entry.latest
-    }
-
-    @Synchronized
     fun cancel(key: String): DownloadTask? {
         val entry = entries[key]?.takeIf { it.latest.status != DownloadStatus.COMPLETED } ?: return null
         entry.latest = entry.latest.copy(status = DownloadStatus.CANCELLED)
@@ -67,13 +59,6 @@ internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTi
     fun remove(key: String) {
         entries.remove(key)
         state.value = state.value - key
-    }
-
-    @Synchronized
-    fun clearFinished() {
-        val finished = entries.filterValues { it.latest.status.isTerminal }.keys
-        entries.keys.removeAll(finished)
-        state.value = state.value - finished
     }
 
     @Synchronized

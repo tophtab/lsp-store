@@ -212,8 +212,13 @@ private fun writeResponse(
         }
 
         RandomAccessFile(target, "rw").use { file ->
-            if (!appending) file.setLength(0)
-            file.seek(if (appending) resumeFrom else 0L)
+            if (appending) {
+                file.setLength(resumeFrom)
+                file.seek(resumeFrom)
+            } else {
+                file.setLength(0)
+                file.seek(0L)
+            }
             var downloaded = if (appending) resumeFrom else 0L
             onProgress(downloaded, total)
             transferContext.ensureActive()
@@ -223,7 +228,8 @@ private fun writeResponse(
                 while (true) {
                     transferContext.ensureActive()
                     val read = input.read(buffer)
-                    if (read <= 0) break
+                    if (read < 0) break
+                    if (read == 0) continue
                     transferContext.ensureActive()
                     file.write(buffer, 0, read)
                     downloaded += read

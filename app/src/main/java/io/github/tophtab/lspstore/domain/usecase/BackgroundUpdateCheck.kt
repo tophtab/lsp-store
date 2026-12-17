@@ -97,6 +97,7 @@ class BackgroundUpdateCheck(
         val variantStates = libraryRepository.variantStates.first()
         val pending = pendingRepository.pending.first()
 
+        val pendingKeys = pending.keys + pending.values.mapNotNull { it.repoPackageName }
         val updates = UpdateChecker.findUpdates(
             installed = installed,
             index = index,
@@ -105,7 +106,7 @@ class BackgroundUpdateCheck(
             links = links,
             ignored = ignored,
             variantStates = variantStates,
-        ).filterNot { it.installed.packageName in pending.keys }
+        ).filterNot { it.installed.packageName in pendingKeys || it.module.packageName in pendingKeys }
 
         if (updates.isEmpty()) {
             settingsRepository.setNotifiedUpdateSignature("")
@@ -122,7 +123,7 @@ class BackgroundUpdateCheck(
             // No silent path without root: fail this attempt instead of
             // falling back to a plain notification or an interactive install.
             if (!installer.isRootAvailable()) return BackgroundUpdateOutcome.RootUnavailable
-            return autoUpdate(updates, pending.keys, preReleases, variantStates)
+            return autoUpdate(updates, pendingKeys, preReleases, variantStates)
         }
         return notify(updates)
     }
@@ -171,16 +172,16 @@ class BackgroundUpdateCheck(
                     info.installed.packageName == selfPackage
             },
             onItem = { packageName, transform ->
-                val next = transform(
-                    BatchInstallState(phase = phases[packageName] ?: BatchInstallPhase.QUEUED),
-                )
-                phases[packageName] = next.phase
+                phases.compute(packageName) { _, previous ->
+                    transform(
+                        BatchInstallState(phase = previous ?: BatchInstallPhase.QUEUED),
+                    ).phase
+                }
             },
         )
 
         val installedOk = phases.count { it.value == BatchInstallPhase.COMPLETED }
         val failed = result.failures.size
-        val skipped = phases.count { it.value == BatchInstallPhase.SKIPPED }
         notifier.notifyAutoUpdateResult(installedOk, failed)
 
         // A skipped target needs a variant choice, so it was deliberately not

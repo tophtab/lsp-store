@@ -36,7 +36,7 @@ class VariantResolutionTest {
         assertEquals("app-release-lite.apk", resolution.candidates.first().asset.name)
         assertTrue(resolution.candidates.first().recommended)
         assertEquals(1, resolution.candidates.count { it.recommended })
-        assertTrue(resolution.candidates.all { it.blocked == null })
+        assertEquals(2, resolution.candidates.size)
         assertEquals((resolution.decision as VariantDecision.Pick).asset, resolution.candidates.first().asset)
     }
 

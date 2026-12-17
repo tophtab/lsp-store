@@ -37,7 +37,7 @@ class ModuleMarkerTest {
         val base = tempApk("META-INF/androidx.core_core.version")
         val split = tempApk("META-INF/xposed/java_init.list")
         try {
-            assertTrue(ModuleMarker.isModernModule(base.absolutePath, arrayOf(split.absolutePath)))
+            assertTrue(ModuleMarker.readModernModule(base.absolutePath, arrayOf(split.absolutePath)) == true)
         } finally {
             base.delete()
             split.delete()
@@ -48,7 +48,7 @@ class ModuleMarkerTest {
     fun unrelatedArchiveIsNotAModule() {
         val apk = tempApk("META-INF/androidx.core_core.version")
         try {
-            assertFalse(ModuleMarker.isModernModule(apk.absolutePath, null))
+            assertFalse(ModuleMarker.readModernModule(apk.absolutePath, null) == true)
         } finally {
             apk.delete()
         }
@@ -56,9 +56,9 @@ class ModuleMarkerTest {
 
     @Test
     fun missingOrBlankPathIsNotAModule() {
-        assertFalse(ModuleMarker.isModernModule(null, null))
-        assertFalse(ModuleMarker.isModernModule("  ", emptyArray()))
-        assertFalse(ModuleMarker.isModernModule("/does/not/exist.apk", arrayOf("/also/missing.apk")))
+        assertNull(ModuleMarker.readModernModule(null, null))
+        assertNull(ModuleMarker.readModernModule("  ", emptyArray()))
+        assertNull(ModuleMarker.readModernModule("/does/not/exist.apk", arrayOf("/also/missing.apk")))
     }
 
     @Test
@@ -74,7 +74,7 @@ class ModuleMarkerTest {
 
     private fun assertMarkers(apk: File) {
         try {
-            assertTrue(ModuleMarker.isModernModule(apk.absolutePath, null))
+            assertTrue(ModuleMarker.readModernModule(apk.absolutePath, null) == true)
         } finally {
             apk.delete()
         }
