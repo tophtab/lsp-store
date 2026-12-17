@@ -85,6 +85,7 @@ import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ModuleIgnoreGestureHost
 import io.github.tophtab.lspstore.ui.design.KomiNavIcon
@@ -127,26 +128,43 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as LspStoreApp).container
-        // Keep the splash up until the stored theme has been read. Drawing the
-        // first frame before that used the XML window background, which only
-        // follows the system night mode and flashes white when the app itself
-        // is set to dark.
-        var themeReady = false
+        // Keep the splash up until the stored theme and onboarding state have been read.
+        // Passing the snapshot as initial values avoids drawing a first frame with defaults
+        // (e.g. flashing light when the app itself is set to dark).
+        var initialState by mutableStateOf(InitialAppState())
+        var themeReady by mutableStateOf(false)
         splashScreen.setKeepOnScreenCondition { !themeReady }
         lifecycleScope.launch {
-            // A failed read must not leave the splash on screen forever; fall
-            // back to the Compose defaults.
-            runCatching { container.settingsRepository.onboardingComplete.first() }
-            themeReady = true
+            try {
+                // A failed read must not leave the splash on screen forever; fall
+                // back to the Compose defaults.
+                runCatchingCancellable {
+                    val repo = container.settingsRepository
+                    initialState = InitialAppState(
+                        mode = repo.themeMode.first(),
+                        palette = repo.themePalette.first(),
+                        amoled = repo.amoled.first(),
+                        dynamicColor = repo.dynamicColor.first(),
+                        onboardingComplete = repo.onboardingComplete.first(),
+                    )
+                }
+            } finally {
+                themeReady = true
+            }
         }
         if (savedInstanceState == null && consumeOpenInstalled(intent)) {
             openInstalledRequests.value++
         }
         setContent {
-            AppTheme(container) {
-                CompositionLocalProvider(LocalAppContainer provides container) {
-                    ModuleIgnoreGestureHost {
-                        AppRoot(openInstalled = openInstalledRequests)
+            if (themeReady) {
+                AppTheme(container, initialState) {
+                    CompositionLocalProvider(LocalAppContainer provides container) {
+                        ModuleIgnoreGestureHost {
+                            AppRoot(
+                                openInstalled = openInstalledRequests,
+                                initialOnboardingComplete = initialState.onboardingComplete,
+                            )
+                        }
                     }
                 }
             }
@@ -189,16 +207,28 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class InitialAppState(
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val palette: ThemePalette = ThemePalette.TEAL,
+    val amoled: Boolean = true,
+    val dynamicColor: Boolean = false,
+    val onboardingComplete: Boolean? = null,
+)
+
 @Composable
-private fun AppTheme(container: AppContainer, content: @Composable () -> Unit) {
+private fun AppTheme(
+    container: AppContainer,
+    initial: InitialAppState,
+    content: @Composable () -> Unit,
+) {
     val mode by container.settingsRepository.themeMode
-        .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+        .collectAsStateWithLifecycle(initialValue = initial.mode)
     val palette by container.settingsRepository.themePalette
-        .collectAsStateWithLifecycle(initialValue = ThemePalette.TEAL)
+        .collectAsStateWithLifecycle(initialValue = initial.palette)
     val amoled by container.settingsRepository.amoled
-        .collectAsStateWithLifecycle(initialValue = true)
+        .collectAsStateWithLifecycle(initialValue = initial.amoled)
     val dynamicColor by container.settingsRepository.dynamicColor
-        .collectAsStateWithLifecycle(initialValue = false)
+        .collectAsStateWithLifecycle(initialValue = initial.dynamicColor)
     val dynamicActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val starry = !dynamicActive && palette == ThemePalette.STARRY
     // The starry palette is dark on its own: while active, the app is dark.
@@ -262,10 +292,13 @@ private fun topLevelNavItems(exploreMode: ExploreMode): List<KomiNavItem> =
     topLevelRoutes(exploreMode).mapNotNull(navItemByRoute::get)
 
 @Composable
-private fun AppRoot(openInstalled: StateFlow<Int>) {
+private fun AppRoot(
+    openInstalled: StateFlow<Int>,
+    initialOnboardingComplete: Boolean?,
+) {
     val container = LocalAppContainer.current
     val onboardingComplete by container.settingsRepository.onboardingComplete
-        .collectAsStateWithLifecycle<Boolean?>(initialValue = null)
+        .collectAsStateWithLifecycle<Boolean?>(initialValue = initialOnboardingComplete)
     when (onboardingComplete) {
         null -> Box(Modifier.fillMaxSize())
         false -> OnboardingScreen()
@@ -334,12 +367,14 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
 
     val selectedRootRoute = selectedTopLevelRoute(currentRoute, lastRootRoute, rootRoutes)
 
-    fun onNavigate(route: String) {
+    fun onNavigate(route: String, allowReselect: Boolean = true) {
         if (currentRoute == route) {
-            // Re-selecting the current tab scrolls back to the top (and
-            // refreshes on Home/Installed).
-            reselectRoute = route
-            reselectTick++
+            if (allowReselect) {
+                // Re-selecting the current tab scrolls back to the top (and
+                // refreshes on Home/Installed).
+                reselectRoute = route
+                reselectTick++
+            }
         } else {
             reselectRoute = null
             // A tab switch saves the whole stack above the start destination
@@ -360,12 +395,15 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
         }
     }
 
-    // An update notification opens the Installed tab. The signal is consumed
-    // once per tap, and `onNavigate` already pops detail pages and handles a
-    // tab that is already selected.
+    // An update notification opens the Installed tab. Consume each tap once
+    // without triggering a tab reselect if Installed is already active.
     val installedRequests by openInstalled.collectAsStateWithLifecycle()
+    var handledInstalledRequests by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(installedRequests) {
-        if (installedRequests > 0) onNavigate(Routes.INSTALLED)
+        if (installedRequests > handledInstalledRequests) {
+            handledInstalledRequests = installedRequests
+            onNavigate(Routes.INSTALLED, allowReselect = false)
+        }
     }
 
     val updateCount by container.availableUpdateCount.collectAsStateWithLifecycle()

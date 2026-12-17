@@ -16,6 +16,7 @@ import kotlinx.serialization.json.Json
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.LibraryRestoreMode
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.data.remote.createStorageJson
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.SkippedVersion
@@ -66,7 +67,6 @@ interface LibraryRepository {
     suspend fun clearIgnoredUpdates()
     suspend fun linkModule(installedPackage: String, repoPackage: String)
     suspend fun unlinkModule(installedPackage: String)
-    suspend fun setVariantState(packageName: String, state: ModuleVariantState)
     suspend fun clearVariantState(packageName: String)
     suspend fun setExplicitPreference(packageName: String, signature: VariantSignature)
 
@@ -110,7 +110,10 @@ interface LibraryRepository {
     suspend fun restoreIfUnchanged(backup: LibraryBackup, expectedHash: String): Boolean
 }
 
-class LibraryRepositoryImpl(private val context: Context) : LibraryRepository {
+class LibraryRepositoryImpl(
+    private val context: Context,
+    private val json: Json = createStorageJson(),
+) : LibraryRepository {
 
     private object Keys {
         val FAVOURITES = stringPreferencesKey("favourites")
@@ -124,12 +127,6 @@ class LibraryRepositoryImpl(private val context: Context) : LibraryRepository {
         val LINKS = stringPreferencesKey("manual_links")
         val PREFERRED_VARIANTS = stringPreferencesKey("preferred_variants")
         val VARIANT_STATE = stringPreferencesKey("variant_state")
-    }
-
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-        encodeDefaults = true
     }
 
     private val variantStatesSerializer =
@@ -266,18 +263,6 @@ class LibraryRepositoryImpl(private val context: Context) : LibraryRepository {
             val current = decodeLinks(prefs[Keys.LINKS]).toMutableMap()
             current.remove(installedPackage)
             prefs[Keys.LINKS] = encodeLinks(current)
-        }
-    }
-
-    /**
-     * Writes the full local state; preference and confirmation changes use their
-     * dedicated atomic edits so they cannot overwrite each other.
-     */
-    override suspend fun setVariantState(packageName: String, state: ModuleVariantState) {
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
-            current[packageName] = state
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(current)
         }
     }
 

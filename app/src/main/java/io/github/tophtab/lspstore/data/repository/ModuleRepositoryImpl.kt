@@ -20,6 +20,7 @@ import io.github.tophtab.lspstore.data.remote.toModule
 import io.github.tophtab.lspstore.data.remote.toModuleListItem
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -92,10 +93,13 @@ class ModuleRepositoryImpl internal constructor(
             completedSince(ticket, source)?.let { return@withLock it }
             val now = clock()
             val current = cacheState
-            current.modules?.let { if (!force && now - current.savedAt < TTL_MILLIS) return@withLock it }
+            val sourceMatches = current.refreshedSource == null || current.refreshedSource == source
+            current.modules?.let {
+                if (!force && sourceMatches && now - current.savedAt < TTL_MILLIS) return@withLock it
+            }
 
             var stale: List<Module>? = if (!force) current.modules else null
-            if (!force) {
+            if (!force && current.modules == null) {
                 getCachedIndex()?.let { modules ->
                     if (now - cacheState.savedAt < TTL_MILLIS) return@withLock modules
                     stale = modules
@@ -138,8 +142,8 @@ class ModuleRepositoryImpl internal constructor(
 
     override suspend fun clearCache() = cacheMutex.withLock {
         val current = cacheState
-        cacheState = CacheState(epoch = current.epoch + 1, revision = current.revision, completed = current.completed)
-        withContext(Dispatchers.IO) { runCatching { cacheFile.delete() } }
+        cacheState = CacheState(epoch = current.epoch + 1, revision = current.revision)
+        withContext(Dispatchers.IO) { runCatchingCancellable { cacheFile.delete() } }
         Unit
     }
 
@@ -248,8 +252,8 @@ class ModuleRepositoryImpl internal constructor(
     }
 
     private suspend fun readCache(): Pair<List<ModuleListItemDto>, Long>? = withContext(Dispatchers.IO) {
-        runCatching {
-            if (!cacheFile.exists()) return@runCatching null
+        runCatchingCancellable {
+            if (!cacheFile.exists()) return@runCatchingCancellable null
             val cache = json.decodeFromString(IndexCache.serializer(), cacheFile.readText())
             cache.modules to cache.savedAt
         }.getOrNull()
@@ -257,7 +261,7 @@ class ModuleRepositoryImpl internal constructor(
 
     private suspend fun writeCache(modules: List<ModuleListItemDto>, savedAt: Long) =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val cache = IndexCache(savedAt = savedAt, modules = modules)
                 writeCacheAtomically(cacheFile, json.encodeToString(IndexCache.serializer(), cache))
             }

@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore.data.remote
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -9,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.headers
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 
 fun createJson(): Json = Json {
     ignoreUnknownKeys = true
@@ -17,7 +19,32 @@ fun createJson(): Json = Json {
     coerceInputValues = true
 }
 
-fun createHttpClient(json: Json): HttpClient = HttpClient(OkHttp) {
+/** Shared compact JSON configuration for local storage and OpenAI-compatible payloads. */
+fun createStorageJson(): Json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    explicitNulls = false
+}
+
+/** Single shared base client so all Ktor engines, downloads and Coil reuse one pool and dispatcher. */
+fun createSharedOkHttpClient(): OkHttpClient = OkHttpClient.Builder().build()
+
+/**
+ * Reuses [base]'s connection pool and dispatcher while letting Ktor's own
+ * redirect plugin decide whether redirects are followed (critical for WebDAV,
+ * which disables redirects so Basic credentials cannot leak across hosts).
+ */
+internal fun OkHttpConfig.useSharedPool(base: OkHttpClient?) {
+    if (base != null) {
+        preconfigured = base.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+}
+
+fun createHttpClient(json: Json, baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
+    engine { useSharedPool(baseOkHttpClient) }
     expectSuccess = true
 
     install(ContentNegotiation) {
@@ -43,13 +70,17 @@ fun createHttpClient(json: Json): HttpClient = HttpClient(OkHttp) {
  * User-Agent. komi gives translation its own client for the same reason, so the
  * public Google endpoint sees a plain form request.
  */
-fun createTranslationHttpClient(): HttpClient = HttpClient(OkHttp) {
+fun createTranslationHttpClient(
+    json: Json = createJson(),
+    baseOkHttpClient: OkHttpClient? = null,
+): HttpClient = HttpClient(OkHttp) {
+    engine { useSharedPool(baseOkHttpClient) }
     expectSuccess = true
 
     // The other providers still decode JSON through ContentNegotiation; Google
     // reads its own body as text so the form request stays untouched.
     install(ContentNegotiation) {
-        json(createJson())
+        json(json)
     }
 
     install(HttpTimeout) {
@@ -60,7 +91,8 @@ fun createTranslationHttpClient(): HttpClient = HttpClient(OkHttp) {
 }
 
 /** Ranged APK probing: never throws on 4xx/5xx, short timeouts, no JSON. */
-fun createProbeHttpClient(): HttpClient = HttpClient(OkHttp) {
+fun createProbeHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
+    engine { useSharedPool(baseOkHttpClient) }
     expectSuccess = false
 
     install(HttpTimeout) {
@@ -84,7 +116,8 @@ fun createProbeHttpClient(): HttpClient = HttpClient(OkHttp) {
  * remote file yet") rather than an exception and no accept header confuses a
  * WebDAV server.
  */
-fun createWebDavHttpClient(): HttpClient = HttpClient(OkHttp) {
+fun createWebDavHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
+    engine { useSharedPool(baseOkHttpClient) }
     expectSuccess = false
     // Requests attach Basic Authorization manually; never forward credentials
     // automatically across redirects (cross-host or HTTPS downgrade).
@@ -94,6 +127,18 @@ fun createWebDavHttpClient(): HttpClient = HttpClient(OkHttp) {
         connectTimeoutMillis = 15_000
         requestTimeoutMillis = 30_000
         socketTimeoutMillis = 30_000
+    }
+}
+
+/** OpenAI-compatible AI transport: long read budget for streaming-free completions. */
+fun createAiHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
+    engine { useSharedPool(baseOkHttpClient) }
+    expectSuccess = false
+
+    install(HttpTimeout) {
+        connectTimeoutMillis = 15_000
+        requestTimeoutMillis = 120_000
+        socketTimeoutMillis = 120_000
     }
 }
 

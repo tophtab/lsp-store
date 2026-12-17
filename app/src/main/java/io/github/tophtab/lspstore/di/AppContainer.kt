@@ -1,18 +1,19 @@
 package io.github.tophtab.lspstore.di
 
-import io.github.tophtab.lspstore.domain.usecase.DEFAULT_PENDING_MAX_AGE_MS
-import io.github.tophtab.lspstore.data.install.InstallConfirmation
-import io.github.tophtab.lspstore.data.install.InstallExecution
-import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import io.github.tophtab.lspstore.data.ai.AiClient
+import io.github.tophtab.lspstore.data.ai.AiConfigStore
+import io.github.tophtab.lspstore.data.ai.ModuleAiService
 import io.github.tophtab.lspstore.data.backup.LibraryBackupStore
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.device.AutostartReminder
@@ -20,10 +21,13 @@ import io.github.tophtab.lspstore.data.device.DeviceProfileProvider
 import io.github.tophtab.lspstore.data.device.LauncherIcon
 import io.github.tophtab.lspstore.data.install.ApkExportStore
 import io.github.tophtab.lspstore.data.install.ApkInstaller
-import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
+import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.install.InstallConfirmation
+import io.github.tophtab.lspstore.data.install.InstallExecution
+import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
 import io.github.tophtab.lspstore.data.install.ModuleInstallCoordinator
 import io.github.tophtab.lspstore.data.install.SystemInstallSerializer
 import io.github.tophtab.lspstore.data.install.UninstallOutcome
@@ -36,6 +40,8 @@ import io.github.tophtab.lspstore.data.remote.MirrorTester
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.remote.createProbeHttpClient
+import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
+import io.github.tophtab.lspstore.data.remote.createStorageJson
 import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
 import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
 import io.github.tophtab.lspstore.data.repository.ExploreRepository
@@ -58,60 +64,56 @@ import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
 import io.github.tophtab.lspstore.data.webdav.KtorWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
-import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck
-import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
-import io.github.tophtab.lspstore.domain.usecase.InstallPreparedApkUseCase
-import io.github.tophtab.lspstore.domain.usecase.PendingSettlement
-import io.github.tophtab.lspstore.domain.usecase.PrepareModuleInstallUseCase
-import io.github.tophtab.lspstore.domain.usecase.ResolveVariantUseCase
-import io.github.tophtab.lspstore.domain.usecase.pendingInstallLanded
-import io.github.tophtab.lspstore.domain.usecase.checkPendingInstalls
-import io.github.tophtab.lspstore.domain.usecase.settlePendingInstall
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck
+import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
+import io.github.tophtab.lspstore.domain.usecase.DEFAULT_PENDING_MAX_AGE_MS
+import io.github.tophtab.lspstore.domain.usecase.InstallPreparedApkUseCase
+import io.github.tophtab.lspstore.domain.usecase.PendingSettlement
+import io.github.tophtab.lspstore.domain.usecase.PrepareModuleInstallUseCase
+import io.github.tophtab.lspstore.domain.usecase.ResolveVariantUseCase
+import io.github.tophtab.lspstore.domain.usecase.checkPendingInstalls
+import io.github.tophtab.lspstore.domain.usecase.pendingInstallLanded
+import io.github.tophtab.lspstore.domain.usecase.settlePendingInstall
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
-import kotlin.coroutines.cancellation.CancellationException
 
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
-    val json: Json = createJson()
+    private val json: Json = createJson()
+    private val storageJson: Json = createStorageJson()
+
+    /** Single shared connection pool and dispatcher reused across all HTTP clients and Coil. */
+    internal val sharedOkHttpClient: OkHttpClient = createSharedOkHttpClient()
+
     val mirrorState: MirrorState = MirrorState(initiallyLoaded = false)
-    val httpClient: HttpClient = createHttpClient(json)
+    private val httpClient: HttpClient = createHttpClient(json, sharedOkHttpClient)
 
     /** P1: SDK + ABI immediately, vendor OS / LSPosed API after the startup refresh. */
-    val deviceProfileProvider: DeviceProfileProvider = DeviceProfileProvider(context)
+    val deviceProfileProvider: DeviceProfileProvider = DeviceProfileProvider(appContext)
     val deviceProfileFlow = deviceProfileProvider.profile
 
     /** Vendor ROMs with their own autostart switch; AOSP/Pixel needs no reminder. */
-    val autostartReminder: AutostartReminder = AutostartReminder()
+    val autostartReminder: AutostartReminder by lazy { AutostartReminder() }
     val deviceProfile: DeviceProfile
         get() = deviceProfileProvider.profile.value
 
     /** P2: ranged probes with cache; failures degrade to the file-name layer. */
-    private val probeHttpClient: HttpClient = createProbeHttpClient()
-    val variantProbe: ApkProbe = RangeProbe(probeHttpClient, context.cacheDir, json)
-    val resolveVariantUseCase: ResolveVariantUseCase = ResolveVariantUseCase(variantProbe)
+    private val probeHttpClient: HttpClient by lazy { createProbeHttpClient(sharedOkHttpClient) }
+    private val variantProbe: ApkProbe by lazy { RangeProbe(probeHttpClient, appContext.cacheDir, json) }
+    val resolveVariantUseCase: ResolveVariantUseCase by lazy { ResolveVariantUseCase(variantProbe) }
 
     val moduleRepository: ModuleRepository =
-        ModuleRepositoryImpl(context, LsposedRepoApi(httpClient, mirrorState), json)
-    val installedRepository: InstalledModulesRepository = InstalledModulesRepositoryImpl(context, json)
-    val aiConfig: io.github.tophtab.lspstore.data.ai.AiConfigStore =
-        io.github.tophtab.lspstore.data.ai.AiConfigStore(context)
-    val aiClient: io.github.tophtab.lspstore.data.ai.AiClient =
-        io.github.tophtab.lspstore.data.ai.AiClient(aiConfig)
-    val moduleAi: io.github.tophtab.lspstore.data.ai.ModuleAiService =
-        io.github.tophtab.lspstore.data.ai.ModuleAiService(
-            context,
-            aiClient,
-            installedRepository,
-        ) { deviceProfileProvider.profile.value }
-    val settingsRepository: SettingsRepository = SettingsRepositoryImpl(context)
+        ModuleRepositoryImpl(appContext, LsposedRepoApi(httpClient, mirrorState), json)
+    val installedRepository: InstalledModulesRepository = InstalledModulesRepositoryImpl(appContext, json)
+    val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
 
     /** Live count of available updates reported by InstalledViewModel for nav badges. */
     val availableUpdateCount: MutableStateFlow<Int> = MutableStateFlow(0)
@@ -126,14 +128,14 @@ class AppContainer(context: Context) {
     private val _maxConcurrentDownloads = MutableStateFlow(DownloadSlots.DEFAULT_LIMIT)
 
     /** One gate for batch updates and module page installs. */
-    val downloadSlots: DownloadSlots = DownloadSlots { _maxConcurrentDownloads.value }
+    private val downloadSlots: DownloadSlots = DownloadSlots { _maxConcurrentDownloads.value }
 
-    val libraryRepository: LibraryRepository = LibraryRepositoryImpl(context)
+    val libraryRepository: LibraryRepository = LibraryRepositoryImpl(appContext, storageJson)
     val installHistoryRepository: InstallHistoryRepository = InstallHistoryRepositoryImpl(appContext, json)
-    val exploreRepository: ExploreRepository = ExploreRepositoryImpl(context)
-    val libraryBackupStore: LibraryBackupStore = LibraryBackupStore(appContext)
+    val exploreRepository: ExploreRepository = ExploreRepositoryImpl(appContext)
+    val libraryBackupStore: LibraryBackupStore by lazy { LibraryBackupStore(appContext) }
     val pendingInstallRepository: PendingInstallRepository =
-        PendingInstallRepositoryImpl(context)
+        PendingInstallRepositoryImpl(appContext, storageJson)
     val apkExportStore: ApkExportStore = ApkExportStore(
         appContext,
         location = { settingsRepository.downloadLocation.first() },
@@ -141,27 +143,29 @@ class AppContainer(context: Context) {
     )
 
     /** WebDAV keeps its own client: no JSON negotiation, caller-driven statuses. */
-    private val webDavHttpClient: HttpClient = createWebDavHttpClient()
-    private val webDavCredentialStore = AndroidWebDavCredentialStore()
+    private val webDavHttpClient: HttpClient by lazy { createWebDavHttpClient(sharedOkHttpClient) }
+    private val webDavCredentialStore by lazy { AndroidWebDavCredentialStore() }
 
     /**
      * Manual, launch, worker, configuration and conflict-resolution triggers all
      * go through this one coordinator; its mutex serializes them.
      */
-    val webDavSyncCoordinator: WebDavSyncCoordinator = WebDavSyncCoordinator(
-        settings = settingsRepository,
-        library = libraryRepository,
-        credentials = webDavCredentialStore,
-        clientFactory = { endpoint -> KtorWebDavClient(endpoint, webDavHttpClient) },
-        applyRestoredSettings = ::applyRestoredSettings,
-    )
+    val webDavSyncCoordinator: WebDavSyncCoordinator by lazy {
+        WebDavSyncCoordinator(
+            settings = settingsRepository,
+            library = libraryRepository,
+            credentials = webDavCredentialStore,
+            clientFactory = { endpoint -> KtorWebDavClient(endpoint, webDavHttpClient) },
+            applyRestoredSettings = ::applyRestoredSettings,
+        )
+    }
 
     /**
      * Non-DataStore side effects of a downloaded settings payload. The
      * preference flows already update theme, mirror and the settings screen.
      */
     private suspend fun applyRestoredSettings(previous: SettingsBackup, backup: SettingsBackup) {
-        runCatching { LauncherIcon.setHidden(appContext, backup.hideLauncherIcon) }
+        runCatchingCancellable { LauncherIcon.setHidden(appContext, backup.hideLauncherIcon) }
         UpdateScheduler.sync(
             context = appContext,
             mode = backup.updateMode,
@@ -180,9 +184,9 @@ class AppContainer(context: Context) {
         cleanupExpiredDownloads()
     }
 
-    val downloadManager: DownloadManager = DownloadManager(context, apkExportStore)
-    val installer: ApkInstaller = ApkInstaller(context, downloadManager)
-    val systemInstallSerializer: SystemInstallSerializer = SystemInstallSerializer()
+    val downloadManager: DownloadManager = DownloadManager(appContext, apkExportStore, sharedOkHttpClient)
+    val installer: ApkInstaller = ApkInstaller(appContext, downloadManager)
+    private val systemInstallSerializer: SystemInstallSerializer = SystemInstallSerializer()
 
     /**
      * Application-lifetime scope for installs started from a module page. It is
@@ -191,22 +195,27 @@ class AppContainer(context: Context) {
      */
     private val installScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    val aiConfig: AiConfigStore by lazy { AiConfigStore(appContext, installScope) }
+    val aiClient: AiClient by lazy { AiClient(aiConfig, sharedOkHttpClient, storageJson) }
+    val moduleAi: ModuleAiService by lazy {
+        ModuleAiService(
+            appContext,
+            aiClient,
+            installedRepository,
+        ) { deviceProfileProvider.profile.value }
+    }
+
+    private suspend fun readInstalledOrNull(packageName: String): InstalledModule? =
+        runCatchingCancellable { installedRepository.getInstalledModule(packageName) }.getOrNull()
+
     val installTaskRegistry = InstallTaskRegistry(initiallyReady = false)
-    val installConfirmation = InstallConfirmation(
+    private val installConfirmation = InstallConfirmation(
         libraryRepository, pendingInstallRepository, installTaskRegistry, systemInstallSerializer,
         history = installHistoryRepository,
         onSettled = ::onInstallSettled,
-        readInstalled = { packageName ->
-            try {
-                installedRepository.getInstalledModule(packageName)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                null
-            }
-        },
+        readInstalled = ::readInstalledOrNull,
     )
-    val installExecution = InstallExecution(
+    private val installExecution = InstallExecution(
         installer, settingsRepository, libraryRepository, pendingInstallRepository,
         systemInstallSerializer, installTaskRegistry, installConfirmation,
         history = installHistoryRepository,
@@ -214,16 +223,18 @@ class AppContainer(context: Context) {
 
     init {
         installScope.launch(Dispatchers.IO) {
-            val restored = runCatching { pendingInstallRepository.pending.first().values }
+            val restored = runCatchingCancellable { pendingInstallRepository.pending.first().values }
                 .getOrDefault(emptyList())
             installTaskRegistry.restore(restored)
         }
         // Mirror the setting once at startup and whenever it changes. The gate
         // itself is a plain lambda read, so no download waits on DataStore.
         installScope.launch {
-            settingsRepository.maxConcurrentDownloads.collect { value ->
-                _maxConcurrentDownloads.value = value
-            }
+            settingsRepository.maxConcurrentDownloads
+                .catch { /* Keep last known limit if DataStore throws IOException. */ }
+                .collect { value ->
+                    _maxConcurrentDownloads.value = value
+                }
         }
     }
 
@@ -237,66 +248,71 @@ class AppContainer(context: Context) {
         registry = installTaskRegistry,
         execution = installExecution,
         history = installHistoryRepository,
-        readInstalled = { packageName ->
-            try {
-                installedRepository.getInstalledModule(packageName)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                null
-            }
-        },
+        readInstalled = ::readInstalledOrNull,
         onDownloadReleased = ::scheduleZeroRetentionCleanup,
     )
 
-    private val translationHttpClient: HttpClient = createTranslationHttpClient()
-    val translationRepository: TranslationRepository =
+    private val translationHttpClient: HttpClient by lazy {
+        createTranslationHttpClient(json, sharedOkHttpClient)
+    }
+    val translationRepository: TranslationRepository by lazy {
         TranslationRepository(translationHttpClient, settingsRepository)
-    val mirrorTester: MirrorTester = MirrorTester(httpClient)
+    }
+    val mirrorTester: MirrorTester by lazy { MirrorTester(httpClient) }
 
     /** Resolves the release asset for a device and downloads it (no install). */
-    val prepareModuleInstallUseCase: PrepareModuleInstallUseCase = PrepareModuleInstallUseCase(
-        moduleRepository = moduleRepository,
-        libraryRepository = libraryRepository,
-        downloadManager = downloadManager,
-        resolveVariant = resolveVariantUseCase,
-        deviceProfile = { deviceProfile },
-        context = appContext,
-    )
+    private val prepareModuleInstallUseCase: PrepareModuleInstallUseCase by lazy {
+        PrepareModuleInstallUseCase(
+            moduleRepository = moduleRepository,
+            libraryRepository = libraryRepository,
+            downloadManager = downloadManager,
+            resolveVariant = resolveVariantUseCase,
+            deviceProfile = { deviceProfile },
+            context = appContext,
+        )
+    }
 
     /** Global install slot + outcome bookkeeping for one downloaded APK. */
-    val installPreparedApkUseCase = InstallPreparedApkUseCase(installExecution, source = InstallSource.BATCH)
+    private val installPreparedApkUseCase by lazy {
+        InstallPreparedApkUseCase(installExecution, source = InstallSource.BATCH)
+    }
 
     /** "Update all": concurrent downloads, serialized installs. */
-    val batchInstallUseCase: BatchInstallUseCase = BatchInstallUseCase(
-        prepareInstall = prepareModuleInstallUseCase,
-        installPrepared = installPreparedApkUseCase,
-        abandonDownload = ::abandonDownload,
-        downloadSlots = downloadSlots,
-        registry = installTaskRegistry,
-        onPrepareFailure = { info, detail ->
-            recordUpdatePrepareFailure(InstallSource.BATCH, info, detail)
-        },
-    )
+    val batchInstallUseCase: BatchInstallUseCase by lazy {
+        BatchInstallUseCase(
+            prepareInstall = prepareModuleInstallUseCase,
+            installPrepared = installPreparedApkUseCase,
+            abandonDownload = ::abandonDownload,
+            downloadSlots = downloadSlots,
+            registry = installTaskRegistry,
+            onPrepareFailure = { info, detail ->
+                recordUpdatePrepareFailure(InstallSource.BATCH, info, detail)
+            },
+        )
+    }
 
     /** Background twin: same bookkeeping, never opens an installer UI. */
-    private val silentInstallPreparedApkUseCase = InstallPreparedApkUseCase(
-        installExecution,
-        allowUi = false,
-        source = InstallSource.AUTO,
-    )
+    private val silentInstallPreparedApkUseCase by lazy {
+        InstallPreparedApkUseCase(
+            installExecution,
+            allowUi = false,
+            source = InstallSource.AUTO,
+        )
+    }
 
     /** "Update all" for the background check: a non-root install just fails. */
-    private val backgroundBatchInstallUseCase: BatchInstallUseCase = BatchInstallUseCase(
-        prepareInstall = prepareModuleInstallUseCase,
-        installPrepared = silentInstallPreparedApkUseCase,
-        abandonDownload = ::abandonDownload,
-        downloadSlots = downloadSlots,
-        registry = installTaskRegistry,
-        onPrepareFailure = { info, detail ->
-            recordUpdatePrepareFailure(InstallSource.AUTO, info, detail)
-        },
-    )
+    private val backgroundBatchInstallUseCase: BatchInstallUseCase by lazy {
+        BatchInstallUseCase(
+            prepareInstall = prepareModuleInstallUseCase,
+            installPrepared = silentInstallPreparedApkUseCase,
+            abandonDownload = ::abandonDownload,
+            downloadSlots = downloadSlots,
+            registry = installTaskRegistry,
+            onPrepareFailure = { info, detail ->
+                recordUpdatePrepareFailure(InstallSource.AUTO, info, detail)
+            },
+        )
+    }
 
     suspend fun recordUpdatePrepareFailure(
         source: InstallSource,
@@ -321,22 +337,24 @@ class AppContainer(context: Context) {
         )
     }
 
-    val updateNotifier = UpdateNotifier(appContext)
+    val updateNotifier by lazy { UpdateNotifier(appContext) }
 
     /** One periodic cycle: refresh, find updates, install silently or notify. */
-    val backgroundUpdateCheck: BackgroundUpdateCheck = BackgroundUpdateCheck(
-        moduleRepository = moduleRepository,
-        installedRepository = installedRepository,
-        libraryRepository = libraryRepository,
-        pendingRepository = pendingInstallRepository,
-        settingsRepository = settingsRepository,
-        installer = installer,
-        batchInstall = backgroundBatchInstallUseCase,
-        coordinator = moduleInstallCoordinator,
-        notifier = updateNotifier,
-        selfPackage = appContext.packageName,
-        prunePending = { installed -> prunePendingInstalls(installed) },
-    )
+    val backgroundUpdateCheck: BackgroundUpdateCheck by lazy {
+        BackgroundUpdateCheck(
+            moduleRepository = moduleRepository,
+            installedRepository = installedRepository,
+            libraryRepository = libraryRepository,
+            pendingRepository = pendingInstallRepository,
+            settingsRepository = settingsRepository,
+            installer = installer,
+            batchInstall = backgroundBatchInstallUseCase,
+            coordinator = moduleInstallCoordinator,
+            notifier = updateNotifier,
+            selfPackage = appContext.packageName,
+            prunePending = { installed -> prunePendingInstalls(installed) },
+        )
+    }
 
     /**
      * Finishes one delegated install: records the variant outcome, releases the
@@ -392,7 +410,7 @@ class AppContainer(context: Context) {
             pending.target?.asset?.let(::assetCacheKey),
         ).distinct()
         keys.forEach { key ->
-            runCatching { cleanupZeroRetentionDownload(key) }
+            runCatchingCancellable { cleanupZeroRetentionDownload(key) }
         }
     }
 
@@ -409,7 +427,7 @@ class AppContainer(context: Context) {
     private fun scheduleZeroRetentionCleanup(key: String) {
         if (!isAssetCacheKey(key)) return
         installScope.launch {
-            runCatching { cleanupZeroRetentionDownload(key) }
+            runCatchingCancellable { cleanupZeroRetentionDownload(key) }
         }
     }
 
@@ -435,7 +453,7 @@ class AppContainer(context: Context) {
      * unrelated package must not release the install slot.
      */
     suspend fun onPackageEvent(packageName: String, removed: Boolean) {
-        val pending = runCatching { pendingInstallRepository.pending.first()[packageName] }
+        val pending = runCatchingCancellable { pendingInstallRepository.pending.first()[packageName] }
             .getOrNull()
         if (removed) {
             if (pending != null) cancelPendingInstall(packageName, pending)
