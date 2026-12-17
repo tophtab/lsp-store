@@ -168,6 +168,7 @@ private fun WebDavConnectionFields(
         KomiTextField(
             value = state.webDavServerUrl,
             onValueChange = onServerUrlChange,
+            enabled = !state.webDavRunning,
             label = stringResource(R.string.settings_webdav_server),
             placeholder = stringResource(R.string.settings_webdav_server_hint),
             keyboardOptions = KeyboardOptions(
@@ -179,12 +180,14 @@ private fun WebDavConnectionFields(
         KomiTextField(
             value = state.webDavUsername,
             onValueChange = onUsernameChange,
+            enabled = !state.webDavRunning,
             label = stringResource(R.string.settings_webdav_username),
             modifier = Modifier.fillMaxWidth(),
         )
         KomiTextField(
             value = state.webDavPassword,
             onValueChange = onPasswordChange,
+            enabled = !state.webDavRunning,
             label = stringResource(R.string.settings_webdav_password),
             // A saved ciphertext stays until a new password is typed.
             placeholder = if (state.webDavPasswordSaved) {

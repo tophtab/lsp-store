@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -241,12 +242,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setThemePalette(palette: ThemePalette) {
-        settingsWriter.save(settingsRepository.themePalette, palette) {
-            settingsRepository.setThemePalette(palette)
-            if (_state.value.dynamicColor) {
-                settingsRepository.setDynamicColor(false)
-            }
-        }
+        settingsWriter.save(settingsRepository.themePalette, palette, settingsRepository::setThemePalette)
+        settingsWriter.save(settingsRepository.dynamicColor, false, settingsRepository::setDynamicColor)
     }
 
     fun updateWebDavServerUrl(value: String) {
@@ -274,31 +271,37 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         if (current.webDavRunning) return
         _state.update { it.copy(webDavRunning = true) }
         viewModelScope.launch {
-            val problem = container.webDavSyncCoordinator.configure(
-                serverUrl = current.webDavServerUrl,
-                username = current.webDavUsername,
-                password = current.webDavPassword,
-            )
-            if (problem == null) {
-                webDavEdited = false
-                val configured = current.webDavServerUrl.isNotBlank() &&
-                    current.webDavUsername.isNotBlank() &&
-                    (current.webDavPassword.isNotBlank() || current.webDavPasswordSaved)
-                _state.update {
-                    it.copy(
-                        webDavRunning = false,
-                        webDavPassword = "",
-                        message = appContext.getString(R.string.settings_webdav_saved),
-                    )
+            try {
+                val problem = container.webDavSyncCoordinator.configure(
+                    serverUrl = current.webDavServerUrl,
+                    username = current.webDavUsername,
+                    password = current.webDavPassword,
+                )
+                if (problem == null) {
+                    webDavEdited = false
+                    val configured = current.webDavServerUrl.isNotBlank() &&
+                        current.webDavUsername.isNotBlank() &&
+                        (current.webDavPassword.isNotBlank() || current.webDavPasswordSaved)
+                    _state.update {
+                        it.copy(
+                            webDavPassword = "",
+                            message = appContext.getString(R.string.settings_webdav_saved),
+                        )
+                    }
+                    syncWebDavSchedule(reset = true, configured = configured)
+                } else {
+                    _state.update {
+                        it.copy(message = appContext.getString(problem.messageRes()))
+                    }
                 }
-                syncWebDavSchedule(reset = true, configured = configured)
-            } else {
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
                 _state.update {
-                    it.copy(
-                        webDavRunning = false,
-                        message = appContext.getString(problem.messageRes()),
-                    )
+                    it.copy(message = appContext.getString(WebDavProblem.SERVER.messageRes()))
                 }
+            } finally {
+                _state.update { it.copy(webDavRunning = false) }
             }
         }
     }
@@ -330,12 +333,19 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         if (current.webDavRunning || !current.webDavConfigured || current.webDavDirty) return
         _state.update { it.copy(webDavRunning = true) }
         viewModelScope.launch {
-            val result = container.webDavSyncCoordinator.sync()
-            _state.update {
-                it.copy(
-                    webDavRunning = false,
-                    message = appContext.getString(result.messageRes()),
-                )
+            try {
+                val result = container.webDavSyncCoordinator.sync()
+                _state.update {
+                    it.copy(message = appContext.getString(result.messageRes()))
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(message = appContext.getString(WebDavProblem.SERVER.messageRes()))
+                }
+            } finally {
+                _state.update { it.copy(webDavRunning = false) }
             }
         }
     }
@@ -344,12 +354,19 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         if (_state.value.webDavRunning) return
         _state.update { it.copy(webDavRunning = true) }
         viewModelScope.launch {
-            val result = container.webDavSyncCoordinator.resolveConflict(choice)
-            _state.update {
-                it.copy(
-                    webDavRunning = false,
-                    message = appContext.getString(result.messageRes()),
-                )
+            try {
+                val result = container.webDavSyncCoordinator.resolveConflict(choice)
+                _state.update {
+                    it.copy(message = appContext.getString(result.messageRes()))
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(message = appContext.getString(WebDavProblem.SERVER.messageRes()))
+                }
+            } finally {
+                _state.update { it.copy(webDavRunning = false) }
             }
         }
     }
@@ -432,10 +449,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setUpdateMode(mode: UpdateMode) {
-        val current = _state.value.updateMode
-        if (mode == current) return
         settingsWriter.save(settingsRepository.updateMode, mode) {
-            if (mode == UpdateMode.AUTO_ROOT && !_state.value.rootInstall) {
+            val previous = settingsRepository.updateMode.first()
+            if (mode == UpdateMode.AUTO_ROOT && !settingsRepository.rootInstall.first()) {
                 _state.update {
                     it.copy(message = appContext.getString(R.string.settings_auto_update_needs_root))
                 }
@@ -445,7 +461,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             // Leaving off starts the cycle and entering off cancels it.
             // Switching between the two enabled modes only changes what the
             // worker does, so the running cycle keeps its next run.
-            if (current == UpdateMode.OFF || mode == UpdateMode.OFF) {
+            if (previous == UpdateMode.OFF || mode == UpdateMode.OFF) {
                 syncUpdateSchedule(mode = mode)
             }
             // Autostart is a vendor switch (MIUI/HyperOS, vivo, OPPO, …) with
@@ -637,6 +653,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 GRANT_FLAGS,
             )
         }
+    }
+
+    fun showMessage(@androidx.annotation.StringRes messageRes: Int) {
+        _state.update { it.copy(message = appContext.getString(messageRes)) }
     }
 
     fun clearMessage() {

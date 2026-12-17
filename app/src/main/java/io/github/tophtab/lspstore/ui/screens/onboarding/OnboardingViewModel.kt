@@ -84,7 +84,7 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun skip() {
-        if (_state.value.isLast) finish() else next()
+        finish()
     }
 
     private fun finish() {

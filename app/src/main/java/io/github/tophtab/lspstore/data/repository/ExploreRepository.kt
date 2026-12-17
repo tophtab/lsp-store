@@ -37,6 +37,12 @@ interface ExploreRepository {
     suspend fun saveAnchor(tabIndex: Int, packageName: String?)
 
     suspend fun clearSeen()
+
+    suspend fun resetSeenAndSaveSnapshot(
+        packages: List<String>,
+        recentAnchorPackage: String? = null,
+        starredAnchorPackage: String? = null,
+    )
 }
 
 class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
@@ -96,6 +102,19 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
             prefs[Keys.SNAPSHOT_PACKAGES] = ""
             prefs[Keys.RECENT_ANCHOR_PACKAGE] = ""
             prefs[Keys.STARRED_ANCHOR_PACKAGE] = ""
+        }
+    }
+
+    override suspend fun resetSeenAndSaveSnapshot(
+        packages: List<String>,
+        recentAnchorPackage: String?,
+        starredAnchorPackage: String?,
+    ) {
+        context.exploreDataStore.edit { prefs ->
+            prefs[Keys.SEEN_AT] = ""
+            prefs[Keys.SNAPSHOT_PACKAGES] = encodeSnapshotPackages(packages)
+            prefs[Keys.RECENT_ANCHOR_PACKAGE] = recentAnchorPackage?.trim().orEmpty()
+            prefs[Keys.STARRED_ANCHOR_PACKAGE] = starredAnchorPackage?.trim().orEmpty()
         }
     }
 
