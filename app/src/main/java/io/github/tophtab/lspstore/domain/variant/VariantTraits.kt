@@ -26,15 +26,7 @@ data class VariantTraits(
     val edition: Set<String> = emptySet(),
     /** toast / panel / tile / all / adblock / simple / sign */
     val flavors: Set<String> = emptySet(),
-    /** Package name found in the file name, e.g. `com.google.android.apps.translate`. */
-    val targetApp: String? = null,
 ) {
-    val vendorFamily: VendorOs.Family?
-        get() = vendor?.first
-
-    val vendorMajor: Int?
-        get() = vendor?.second
-
     /**
      * Stable token used inside [VariantSignature.os].
      * Vendor OS wins over the Android version: `A16_OneUI8.x` is One UI 8.
@@ -45,13 +37,14 @@ data class VariantTraits(
 }
 
 private val SEPARATOR = Regex("[\\s_.,+()\\[\\]]+")
+private val ABI_SEPARATOR = Regex("[\\s.,+()\\[\\]]")
 private val DASHES = Regex("-+")
 
 private val ABI_ARM64 = Regex("(^|[^a-z0-9])(arm64|aarch64|armv8)")
 private val ABI_ARM32 = Regex("(^|[^a-z0-9])(armeabi|armv7|v7a|arm32)")
 private val ABI_ARM_WORD = Regex("(^|[^a-z0-9])arm([^a-z0-9]|$)")
 private val ABI_X86_64 = Regex("(^|[^a-z0-9])(x86[_-]?64|x64)([^a-z0-9]|$)")
-private val ABI_X86 = Regex("(^|[^a-z0-9])x86([^a-z0-9]|$)")
+private val ABI_X86 = Regex("(^|[^a-z0-9])x86(?![_-]?64)([^a-z0-9]|$)")
 private val UNIVERSAL_TOKEN = Regex("(^|[^a-z0-9])(universal|all[_-]?abi|allabi|armall|noarch|uni)([^a-z0-9]|$)")
 private val DEBUG_TOKEN = Regex("(^|[^a-z0-9])(debug|dev)([^a-z0-9]|$)")
 private val LEGACY_TOKEN = Regex("(^|[^a-z0-9])legacy")
@@ -82,7 +75,7 @@ private val FLAVOR_WORDS = setOf(
 fun parseTraits(assetName: String): VariantTraits {
     val raw = assetName.lowercase()
     // Keep '_' while looking for x86_64, then normalise everything to dashes.
-    val abiSource = raw.replace(Regex("[\\s.,+()\\[\\]]"), "-").replace(DASHES, "-")
+    val abiSource = raw.replace(ABI_SEPARATOR, "-").replace(DASHES, "-")
     val name = raw.replace(SEPARATOR, "-").replace(DASHES, "-")
     val tokens = name.split('-').filter { it.isNotEmpty() }
 
@@ -92,12 +85,18 @@ fun parseTraits(assetName: String): VariantTraits {
         abis += "armeabi-v7a"
     }
     if (ABI_X86_64.containsMatchIn(abiSource)) abis += "x86_64"
-    else if (ABI_X86.containsMatchIn(abiSource)) abis += "x86"
+    if (ABI_X86.containsMatchIn(abiSource)) abis += "x86"
 
-    val targetApp = TARGET_APP.find(raw)?.groupValues?.get(1)?.removeSuffix(".apk")
-    // `dev.foo.bar.apk` is a package name, not a dev build.
-    val debugName = DEBUG_TOKEN.containsMatchIn(name) &&
-        !(targetApp != null && targetApp.startsWith("dev."))
+    val targetAppMatch = TARGET_APP.find(raw)
+    val targetApp = targetAppMatch?.groupValues?.get(1)?.removeSuffix(".apk")
+    // `dev.foo.bar.apk` is a package name, not a dev build, but `dev.foo.bar-debug.apk`
+    // is still a debug build: strip only the `dev.*` package segment before checking.
+    val debugSource = if (targetAppMatch != null && targetApp?.startsWith("dev.") == true) {
+        raw.removeRange(targetAppMatch.range).replace(SEPARATOR, "-").replace(DASHES, "-")
+    } else {
+        name
+    }
+    val debugName = DEBUG_TOKEN.containsMatchIn(debugSource)
 
     val nonNative = name.contains("nonnative") || name.contains("non-native")
     val edition = buildSet {
@@ -112,7 +111,7 @@ fun parseTraits(assetName: String): VariantTraits {
 
     return VariantTraits(
         abis = abis,
-        universal = UNIVERSAL_TOKEN.containsMatchIn(name) || tokens.contains("uni"),
+        universal = UNIVERSAL_TOKEN.containsMatchIn(name),
         debugName = debugName,
         libxposedApi = LIBXPOSED_API.find(name)?.groupValues?.get(2)?.toIntOrNull(),
         legacyWord = LEGACY_TOKEN.containsMatchIn(name),
@@ -123,7 +122,6 @@ fun parseTraits(assetName: String): VariantTraits {
         minSdkToken = MINSDK_TOKEN.find(name)?.groupValues?.get(1)?.toIntOrNull(),
         edition = edition,
         flavors = tokens.filterTo(linkedSetOf()) { it in FLAVOR_WORDS },
-        targetApp = targetApp,
     )
 }
 

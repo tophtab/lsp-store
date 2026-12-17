@@ -15,7 +15,6 @@ import io.github.tophtab.lspstore.domain.variant.Reason
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.domain.variant.VariantResolver
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
-import io.github.tophtab.lspstore.domain.variant.onEvaluatedNoCandidate
 import io.github.tophtab.lspstore.domain.variant.onInstallFailed
 import io.github.tophtab.lspstore.domain.variant.onInstallSucceeded
 import io.github.tophtab.lspstore.domain.variant.onUserPicked
@@ -70,7 +69,7 @@ class VariantStateMachineTest {
     fun aFailureAfterALegacyVerdictClearsIt() {
         val verdict = ModuleVariantState(
             status = ModuleVariantState.Status.NOT_APPLICABLE,
-            reason = Reason(Reason.Kind.MIN_SDK_TOO_HIGH, listOf("35", "33")).storageKey(),
+            reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33",
             updatedAt = 5L,
         )
         val retried = verdict.onInstallFailed(now = 10L)
@@ -102,7 +101,7 @@ class VariantStateMachineTest {
         val legacy = Reason.Kind.entries.associate { kind ->
             kind.name to ModuleVariantState(
                 status = ModuleVariantState.Status.NOT_APPLICABLE,
-                reason = Reason(kind).storageKey(),
+                reason = kind.name,
                 updatedAt = 6L,
             )
         }
@@ -110,18 +109,6 @@ class VariantStateMachineTest {
 
         assertEquals(setOf("trusted"), cleaned.keys)
         assertEquals(trusted, cleaned["trusted"])
-    }
-
-    @Test
-    fun noCandidateKeepsTheModuleRetryableWithoutAVerdict() {
-        val reason = Reason(
-            Reason.Kind.MIN_SDK_TOO_HIGH,
-            listOf("35", "33"),
-        )
-        val state = ModuleVariantState().onEvaluatedNoCandidate(reason)
-        assertEquals(ModuleVariantState.Status.SUSPECT, state.status)
-        assertNull(state.reason)
-        assertEquals(1, state.failures)
     }
 
     @Test
@@ -163,13 +150,13 @@ class VariantStateMachineTest {
             signature = VariantSignature.ofAsset("OS2_module.apk"),
         )
         val decision = VariantResolver(DeviceProfile(36, listOf("arm64-v8a")))
-            .resolveForUpdate(trusted, release, probes)
+            .resolve(release, signature = trusted.recommendationSignature, probes = probes, allowProbes = true)
         assertTrue(decision is VariantDecision.Pick)
         assertEquals("OS2_module.apk", (decision as VariantDecision.Pick).asset.name)
 
         // UNKNOWN does consult probes (the P2 hook is live).
         VariantResolver(DeviceProfile(36, listOf("arm64-v8a")))
-            .resolveForUpdate(ModuleVariantState(), release, probes)
+            .resolve(release, signature = ModuleVariantState().recommendationSignature, probes = probes, allowProbes = true)
         assertTrue("untrusted path should probe", probes.reads > 0)
     }
 

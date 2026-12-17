@@ -34,16 +34,13 @@ class InstalledCopies private constructor(
         } ?: newestByRepo[repoPackage]
 
     companion object {
-        private val copyOrder = compareBy<InstalledModule> { it.versionCode }
-            .thenBy { it.lastUpdateTime }.thenBy { it.packageName }
-
         fun build(installed: List<InstalledModule>, links: Map<String, String>): InstalledCopies {
             val modules = ArrayList<InstalledModule>(installed.size)
             val byPackage = mutableMapOf<String, InstalledModule>()
             val newest = mutableMapOf<String, InstalledModule>()
             fun add(repo: String, module: InstalledModule) {
                 val previous = newest[repo]
-                if (previous == null || copyOrder.compare(module, previous) > 0) newest[repo] = module
+                if (previous == null || INSTALLED_COPY_ORDER.compare(module, previous) > 0) newest[repo] = module
             }
             installed.forEach { module ->
                 modules += module
@@ -72,7 +69,14 @@ class InstalledCatalog private constructor(
             copies: InstalledCopies,
             variantStates: Map<String, ModuleVariantState> = emptyMap(),
         ): InstalledCatalog {
-            val chosenPackages = variantStates.values.mapNotNull { it.activePackage }.toSet()
+            val chosenPackages = variantStates.values.mapNotNull { state ->
+                val confirmed = state.confirmedInstall
+                if (confirmed != null) {
+                    confirmed.packageName.takeIf { confirmed.matches(copies.byPackage[it]) }
+                } else {
+                    state.signature?.packageName
+                }
+            }.toSet()
             val statesByRepo = mutableMapOf<String, ModuleVariantState>()
             variantStates.forEach { (key, state) ->
                 val repo = repoModuleFor(key, repository.byPackage, copies.links)?.packageName ?: return@forEach

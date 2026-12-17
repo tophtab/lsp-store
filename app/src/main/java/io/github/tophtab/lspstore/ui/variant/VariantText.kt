@@ -33,8 +33,6 @@ fun Context.variantReasonText(reason: Reason): String = when (reason.kind) {
 
     Reason.Kind.REMEMBERED -> getString(R.string.variant_remembered)
     Reason.Kind.BUNDLED_APP -> getString(R.string.variant_bundled_app)
-    // Retained for old persisted reasons; debug builds need no reminder.
-    Reason.Kind.DEBUG_BUILD -> ""
 
     Reason.Kind.MIN_SDK_TOO_HIGH -> {
         val requiredSdk = reason.args.getOrNull(0)?.toIntOrNull() ?: 0
@@ -64,7 +62,6 @@ fun Context.variantReasonText(reason: Reason): String = when (reason.kind) {
         reason.args.getOrNull(1).orEmpty(),
     )
 
-    Reason.Kind.NOT_A_MODULE -> getString(R.string.variant_not_module)
     Reason.Kind.NO_APK -> getString(R.string.detail_no_apk)
 }
 

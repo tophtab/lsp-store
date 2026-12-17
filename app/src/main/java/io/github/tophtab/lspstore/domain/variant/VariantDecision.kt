@@ -15,19 +15,11 @@ data class Reason(
         MATCHES_DEVICE,
         REMEMBERED,
         BUNDLED_APP,
-        DEBUG_BUILD,
         MIN_SDK_TOO_HIGH,
         ABI_INCOMPATIBLE,
         API_TOO_NEW,
         PACKAGE_MISMATCH,
-        NOT_A_MODULE,
         NO_APK,
-    }
-
-    fun storageKey(): String = (listOf(kind.name) + args).joinToString(SEPARATOR)
-
-    companion object {
-        private const val SEPARATOR = "\u001f"
     }
 }
 
@@ -36,8 +28,6 @@ data class ScoredAsset(
     val traits: VariantTraits,
     val score: Int,
     val recommended: Boolean,
-    /** Legacy field. Current resolution and pickers never block an APK. */
-    val blocked: Reason?,
     /**
      * Non-null when the APK asks for a newer libxposed API than the detected
      * framework. Advisory only: the loaders do not refuse on it, so the

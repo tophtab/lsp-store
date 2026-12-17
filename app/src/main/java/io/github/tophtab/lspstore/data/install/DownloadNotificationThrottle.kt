@@ -6,11 +6,25 @@ internal class DownloadNotificationThrottle(private val clock: () -> Long = { Sy
     private var publishedAt = 0L
 
     fun shouldPublish(tasks: List<DownloadTask>): Boolean {
-        val currentPhases = tasks.associate { it.key to it.status }
+        val previous = phases
         val now = clock()
-        if (currentPhases == phases && now - publishedAt < 1000L) return false
-        phases = currentPhases
+        if (previous != null && matchesPhases(previous, tasks) && now - publishedAt < 1000L) {
+            return false
+        }
+        val next = HashMap<String, DownloadStatus>(tasks.size)
+        for (task in tasks) {
+            next[task.key] = task.status
+        }
+        phases = next
         publishedAt = now
+        return true
+    }
+
+    private fun matchesPhases(previous: Map<String, DownloadStatus>, tasks: List<DownloadTask>): Boolean {
+        if (previous.size != tasks.size) return false
+        for (task in tasks) {
+            if (previous[task.key] != task.status) return false
+        }
         return true
     }
 }

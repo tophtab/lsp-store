@@ -83,7 +83,12 @@ class HttpRangeSource(private val client: HttpClient) : ByteRangeSource {
                 offset += read
             }
             // Unknown/chunked lengths must reach EOF. Read at most one extra byte.
-            if (channel.readAvailable(ByteArray(1), 0, 1) >= 0) return null
+            val extra = ByteArray(1)
+            while (true) {
+                val trailing = channel.readAvailable(extra, 0, 1)
+                if (trailing < 0) break
+                if (trailing > 0) return null
+            }
             return bytes
         } finally {
             channel.cancel(null)
@@ -164,7 +169,7 @@ class RangeProbe(
         if (end.directorySize <= 0L || end.directorySize > MAX_DIRECTORY_BYTES) {
             return fullProbe(url, size)
         }
-        if (end.directoryOffset + end.directorySize > size) return null
+        if (end.directoryOffset < 0L || end.directoryOffset > size - end.directorySize) return null
         val directory = source.read(
             url,
             end.directoryOffset,
@@ -180,10 +185,16 @@ class RangeProbe(
             if (entry.compressedSize <= 0L || entry.compressedSize > MAX_ENTRY_BYTES) {
                 return@buildMeta null
             }
+            if (entry.localHeaderOffset < 0L || entry.localHeaderOffset > size - 30L) {
+                return@buildMeta null
+            }
             val header = source.read(url, entry.localHeaderOffset, entry.localHeaderOffset + 29)
                 ?: return@buildMeta null
             val dataOffset = ZipDirectory.dataOffset(header) ?: return@buildMeta null
             val start = entry.localHeaderOffset + dataOffset
+            if (start < entry.localHeaderOffset || start > size - entry.compressedSize) {
+                return@buildMeta null
+            }
             val data = source.read(url, start, start + entry.compressedSize - 1)
                 ?: return@buildMeta null
             traffic += header.size + data.size
@@ -197,9 +208,15 @@ class RangeProbe(
         val bytes = source.read(url, 0, size - 1) ?: return null
         if (bytes.size.toLong() != size) return null
         val end = ZipDirectory.findEndRecord(bytes) ?: return null
+        val limit = bytes.size.toLong()
+        if (end.directoryOffset < 0L ||
+            end.directorySize < 0L ||
+            end.directoryOffset > limit - end.directorySize
+        ) {
+            return null
+        }
         val start = end.directoryOffset.toInt()
         val finish = (end.directoryOffset + end.directorySize).toInt()
-        if (start < 0 || finish > bytes.size || start > finish) return null
         val entries = ZipDirectory.parseDirectory(bytes.copyOfRange(start, finish), end.entryCount)
         if (entries.isEmpty()) return null
         return buildMeta(entries) { entry -> extractLocal(bytes, entry) }
@@ -209,16 +226,32 @@ class RangeProbe(
         entries: List<ZipEntry>,
         readEntry: suspend (ZipEntry) -> ByteArray?,
     ): ApkMeta? {
-        val manifestEntry = entries.firstOrNull { it.name == ANDROID_MANIFEST } ?: return null
-        if (manifestEntry.uncompressedSize > MAX_ENTRY_BYTES ||
-            manifestEntry.compressedSize > MAX_ENTRY_BYTES
+        var manifestEntry: ZipEntry? = null
+        var propEntry: ZipEntry? = null
+        var scopeEntry: ZipEntry? = null
+        var hasModernMarker = false
+        var hasLegacyInit = false
+        for (entry in entries) {
+            when (entry.name) {
+                ANDROID_MANIFEST -> if (manifestEntry == null) manifestEntry = entry
+                ModuleMarker.MODULE_PROP -> {
+                    if (propEntry == null) propEntry = entry
+                    hasModernMarker = true
+                }
+                ModuleMarker.SCOPE_LIST -> if (scopeEntry == null) scopeEntry = entry
+                ModuleMarker.LEGACY_INIT -> hasLegacyInit = true
+                in ModuleMarker.MODERN_MARKERS -> hasModernMarker = true
+            }
+        }
+        val manifest = manifestEntry ?: return null
+        if (manifest.uncompressedSize > MAX_ENTRY_BYTES ||
+            manifest.compressedSize > MAX_ENTRY_BYTES
         ) {
             return null
         }
-        val manifestBytes = readEntry(manifestEntry) ?: return null
+        val manifestBytes = readEntry(manifest) ?: return null
         val facts = AxmlParser.parse(manifestBytes) ?: return null
 
-        val propEntry = entries.firstOrNull { it.name == MODULE_PROP }
         val moduleProp = if (propEntry != null &&
             propEntry.uncompressedSize <= MAX_PROP_BYTES &&
             propEntry.compressedSize <= MAX_PROP_BYTES
@@ -228,7 +261,6 @@ class RangeProbe(
         } else {
             emptyMap()
         }
-        val scopeEntry = entries.firstOrNull { it.name == SCOPE_LIST }
         val scope = if (scopeEntry != null &&
             scopeEntry.uncompressedSize in 1..MAX_PROP_BYTES &&
             scopeEntry.compressedSize in 1..MAX_PROP_BYTES
@@ -244,8 +276,8 @@ class RangeProbe(
             emptyList()
         }
 
-        val legacyDeclaration = facts.metaData.containsKey("xposedmodule") ||
-            facts.metaData.containsKey("xposedminversion")
+        val legacyDeclaration = facts.metaData.containsKey(ModuleMarker.META_XPOSED_MODULE) ||
+            facts.metaData.containsKey(ModuleMarker.META_XPOSED_MIN_VERSION)
         return ApkMeta(
             packageName = facts.packageName,
             versionCode = facts.versionCode,
@@ -256,21 +288,28 @@ class RangeProbe(
             abis = ZipDirectory.abisOf(entries),
             universal = false,
             hasXposedDeclaration = legacyDeclaration || facts.hasLibXposedProvider ||
-                entries.any { it.name in ModuleMarker.MODERN_MARKERS || it.name == LEGACY_INIT },
+                hasModernMarker || hasLegacyInit,
             minApiVersion = moduleProp["minApiVersion"]?.toIntOrNull(),
             targetApiVersion = moduleProp["targetApiVersion"]?.toIntOrNull(),
-            hasLegacyInit = entries.any { it.name == LEGACY_INIT },
+            hasLegacyInit = hasLegacyInit,
             scope = scope,
         )
     }
 
     private fun extractLocal(bytes: ByteArray, entry: ZipEntry): ByteArray? {
+        val limit = bytes.size.toLong()
+        if (entry.localHeaderOffset < 0L || entry.localHeaderOffset > limit - 30L) return null
         val offset = entry.localHeaderOffset.toInt()
-        if (offset < 0 || offset + 30 > bytes.size) return null
         val dataOffset = ZipDirectory.dataOffset(bytes.copyOfRange(offset, offset + 30)) ?: return null
-        val start = offset + dataOffset.toInt()
-        val end = (start + entry.compressedSize).toInt()
-        if (start < 0 || end > bytes.size || end < start) return null
+        val startLong = entry.localHeaderOffset + dataOffset
+        if (entry.compressedSize < 0L ||
+            startLong < entry.localHeaderOffset ||
+            startLong > limit - entry.compressedSize
+        ) {
+            return null
+        }
+        val start = startLong.toInt()
+        val end = (startLong + entry.compressedSize).toInt()
         return decompress(entry, bytes.copyOfRange(start, end))
     }
 
@@ -300,10 +339,12 @@ class RangeProbe(
         }
     }
 
+    private val persistMutex = Mutex()
+
     private suspend fun cacheGet(key: String): ApkMeta? = mutex.withLock { loadCache()[key] }
 
     private suspend fun cachePut(key: String, meta: ApkMeta) {
-        mutex.withLock {
+        val snapshot = mutex.withLock {
             failures.remove(key)
             val map = loadCache()
             map[key] = meta
@@ -312,8 +353,9 @@ class RangeProbe(
                 iterator.next()
                 iterator.remove()
             }
-            persist(map)
+            map.toMap()
         }
+        persist(snapshot)
     }
 
     private suspend fun loadCache(): LinkedHashMap<String, ApkMeta> {
@@ -335,14 +377,17 @@ class RangeProbe(
         return map
     }
 
-    private suspend fun persist(map: Map<String, ApkMeta>) {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                cacheFile.parentFile?.mkdirs()
-                writeCacheAtomically(
-                    cacheFile,
-                    json.encodeToString(ProbeCache.serializer(), ProbeCache(map.toMap())),
-                )
+    private suspend fun persist(snapshot: Map<String, ApkMeta>) {
+        persistMutex.withLock {
+            val latest = mutex.withLock { cache?.toMap() } ?: snapshot
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    cacheFile.parentFile?.mkdirs()
+                    writeCacheAtomically(
+                        cacheFile,
+                        json.encodeToString(ProbeCache.serializer(), ProbeCache(latest)),
+                    )
+                }
             }
         }
     }
@@ -366,9 +411,6 @@ class RangeProbe(
     private companion object {
         const val CACHE_FILE = "variant-cache.json"
         const val ANDROID_MANIFEST = "AndroidManifest.xml"
-        const val MODULE_PROP = "META-INF/xposed/module.prop"
-        const val SCOPE_LIST = "META-INF/xposed/scope.list"
-        const val LEGACY_INIT = "assets/xposed_init"
         const val TAIL_BYTES = 70_000L
         const val MAX_TRAFFIC = 1_500_000L
         const val MAX_FULL_BYTES = 8L * 1024 * 1024

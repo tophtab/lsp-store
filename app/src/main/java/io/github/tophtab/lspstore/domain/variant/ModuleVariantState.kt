@@ -98,13 +98,6 @@ fun ModuleVariantState.onUserPicked(
     updatedAt = now,
 )
 
-/** No candidate on this attempt: keep it retryable without hiding updates. */
-@Suppress("UNUSED_PARAMETER") // Reason is displayed by callers, never persisted as a gate.
-fun ModuleVariantState.onEvaluatedNoCandidate(
-    reason: Reason,
-    now: Long = System.currentTimeMillis(),
-): ModuleVariantState = onInstallFailed(now)
-
 /**
  * Drops legacy NOT_APPLICABLE verdicts of every kind. A device change, an APK
  * added to the same tag or a failed probe can invalidate any of them.

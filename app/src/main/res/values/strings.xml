@@ -324,7 +324,6 @@
     <string name="variant_incompatible_abi">Only %1$s (incompatible)</string>
     <string name="variant_incompatible_api">Requires LSPosed API %1$d</string>
     <string name="variant_remembered">Variant remembered</string>
-    <string name="variant_not_module">Not an Xposed module</string>
     <plurals name="installed_finished_skipped">
         <item quantity="one">%1$d module needs a variant</item>
         <item quantity="other">%1$d modules need a variant</item>

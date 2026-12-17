@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,12 +17,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-enum class DownloadStatus { RUNNING, PAUSED, COMPLETED, FAILED, CANCELLED }
+enum class DownloadStatus { RUNNING, COMPLETED, FAILED, CANCELLED }
 
 /**
  * True once the transfer reached an outcome. Waiting code must treat these as the
@@ -86,15 +87,11 @@ class DownloadManager(
         val exporting = exports[key]
         exporting?.cancel()
         exporting?.join()
-        val removed = synchronized(this@DownloadManager) {
-            if (tasks.value[key]?.status?.isTerminal == false) {
-                false
-            } else {
-                invalidateCachedDownload(workingDir, key)
-                taskStore.remove(key)
-                true
-            }
-        }
+        val removed = deleteKeyFilesOffLock(
+            key = key,
+            canDeleteLocked = { !isKeyBusyLocked(key) },
+            onScheduledLocked = { taskStore.remove(key) },
+        )
         if (removed) {
             exporter.delete(key)
             notifyStorageChanged()
@@ -116,15 +113,11 @@ class DownloadManager(
         }
         exports[key]?.join()
         val pending = pendingKeys()
-        val removed = synchronized(this@DownloadManager) {
-            if (key in pending || key in activeKeys() || isKeyBusyLocked(key)) {
-                false
-            } else {
-                invalidateCachedDownload(workingDir, key)
-                taskStore.remove(key)
-                true
-            }
-        }
+        val removed = deleteKeyFilesOffLock(
+            key = key,
+            canDeleteLocked = { key !in pending && key !in activeKeys() && !isKeyBusyLocked(key) },
+            onScheduledLocked = { taskStore.remove(key) },
+        )
         if (removed) notifyStorageChanged()
     }
 
@@ -139,23 +132,33 @@ class DownloadManager(
         activeKeys: () -> Set<String> = { emptySet() },
         nowMillis: Long = System.currentTimeMillis(),
     ) = withContext(Dispatchers.IO) {
-        exporter.deleteExpired()
-        if (DownloadRetention.normalize(retentionWeeks()) != DownloadRetention.FOREVER) {
+        exporter.deleteExpired(nowMillis)
+        val weeks = DownloadRetention.normalize(retentionWeeks())
+        if (weeks != DownloadRetention.FOREVER) {
             exports.values.toList().forEach { it.join() }
             jobs.entries.toList().forEach { (key, job) ->
                 if (tasks.value[key]?.status?.isTerminal != false) job.join()
             }
-            val weeks = DownloadRetention.normalize(retentionWeeks())
-            if (weeks != DownloadRetention.FOREVER) {
-                val pending = pendingKeys()
-                synchronized(this@DownloadManager) {
-                    val protected = pending + activeKeys() + busyKeysLocked()
-                    val removedKeys = pruneWorkingDownloads(workingDir, weeks, nowMillis, protected)
-                    removedKeys.forEach { key ->
-                        if (tasks.value[key]?.status?.isTerminal != false) {
-                            taskStore.remove(key)
-                        }
-                    }
+            val pending = pendingKeys()
+            val files = workingDir.listFiles().orEmpty()
+            for (file in files) {
+                if (!file.isFile) continue
+                if (!DownloadRetention.isExpired(file.lastModified(), weeks, nowMillis)) continue
+                val key = workingApkKey(file.name)
+                if (key == null) {
+                    runCatching { file.delete() }
+                } else {
+                    deleteKeyFilesOffLock(
+                        key = key,
+                        canDeleteLocked = {
+                            key !in pending && key !in activeKeys() && !isKeyBusyLocked(key)
+                        },
+                        onScheduledLocked = {
+                            if (tasks.value[key]?.status?.isTerminal != false) {
+                                taskStore.remove(key)
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -200,13 +203,12 @@ class DownloadManager(
         if (file != null) {
             scope.launch {
                 running?.join()
-                val deleted = synchronized(this@DownloadManager) {
-                    if (tasks.value[key]?.status == DownloadStatus.CANCELLED && !isKeyBusyLocked(key)) {
-                        runCatching { file.delete() }.getOrDefault(false)
-                    } else {
-                        false
-                    }
-                }
+                val deleted = deleteKeyFilesOffLock(
+                    key = key,
+                    canDeleteLocked = {
+                        tasks.value[key]?.status == DownloadStatus.CANCELLED && !isKeyBusyLocked(key)
+                    },
+                )
                 if (deleted) notifyStorageChanged()
             }
         }
@@ -275,14 +277,20 @@ class DownloadManager(
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 previousJob?.join()
-                val urls = listOfNotNull(asset.downloadUrl.takeIf { it.isNotBlank() }, asset.fallbackUrl)
-                    .distinct()
+                val urls = listOfNotNull(
+                    asset.downloadUrl.takeIf { it.isNotBlank() },
+                    asset.fallbackUrl?.takeIf { it.isNotBlank() },
+                ).distinct()
                 var lastError: Throwable? = null
-                for (url in urls) {
+                for ((index, url) in urls.withIndex()) {
+                    if (index > 0) {
+                        // Discard partial bytes from a different mirror/origin
+                        // before trying the fallback so slices are never mixed.
+                        runCatching { target.delete() }
+                    }
                     try {
-                        // Continue from whatever an earlier attempt or mirror
-                        // wrote, so a retry and a mid-stream fallback both cost
-                        // only the bytes that were in flight.
+                        // Continue from whatever an earlier attempt on this URL
+                        // wrote, so a retry costs only the bytes in flight.
                         val offset = if (target.exists()) target.length() else 0L
                         val serverSize = fetchResumable(
                             client = client,
@@ -341,7 +349,7 @@ class DownloadManager(
         val safeName = asset.name
             .substringAfterLast('/')
             .substringAfterLast('\\')
-            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .replace(SAFE_FILE_CHARS, "_")
             .take(80)
             .ifBlank { "module.apk" }
         return File(dir, "$key-$safeName")
@@ -374,12 +382,10 @@ class DownloadManager(
      * APKs in the download folder. The Settings entry clears both.
      */
     suspend fun downloadedBytes(): Long = withContext(Dispatchers.IO) {
-        val dir = workingDir
-        val working = if (dir.exists()) {
-            dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-        } else {
-            0L
-        }
+        val working = workingDir.listFiles()
+            ?.filter { it.isFile }
+            ?.sumOf { it.length() }
+            ?: 0L
         working + exporter.exportedBytes()
     }
 
@@ -415,16 +421,63 @@ class DownloadManager(
             val activeKeys = busyKeysLocked()
             if (activeKeys.isEmpty()) {
                 taskStore.clear()
-                runCatching { workingDir.deleteRecursively() }
             } else {
-                tasks.value.keys.filterNot { it in activeKeys }.forEach { key ->
-                    invalidateCachedDownload(workingDir, key)
-                    taskStore.remove(key)
-                }
+                tasks.value.keys.filterNot { it in activeKeys }.forEach { taskStore.remove(it) }
+            }
+        }
+        val files = workingDir.listFiles().orEmpty()
+        for (file in files) {
+            val key = if (file.isFile) workingApkKey(file.name) else null
+            if (key == null) {
+                runCatching { file.deleteRecursively() }
+            } else {
+                deleteKeyFilesOffLock(
+                    key = key,
+                    canDeleteLocked = { !isKeyBusyLocked(key) },
+                    onScheduledLocked = { taskStore.remove(key) },
+                )
             }
         }
         exporter.deleteAll()
         notifyStorageChanged()
+    }
+
+    /**
+     * Performs working-file deletion on [Dispatchers.IO] without holding
+     * `synchronized(this)` across disk I/O, while blocking any concurrent
+     * `start(asset)` for the same [key] until deletion finishes via [jobs].
+     */
+    private suspend fun deleteKeyFilesOffLock(
+        key: String,
+        canDeleteLocked: () -> Boolean,
+        onScheduledLocked: () -> Unit = {},
+    ): Boolean {
+        val cleanupJob = scope.launch(start = CoroutineStart.LAZY) {
+            withContext(NonCancellable) {
+                try {
+                    invalidateCachedDownload(workingDir, key)
+                } finally {
+                    val self = coroutineContext[Job]
+                    if (self != null) jobs.remove(key, self) else jobs.remove(key)
+                }
+            }
+        }
+        val scheduled = synchronized(this@DownloadManager) {
+            if (!canDeleteLocked()) {
+                false
+            } else {
+                jobs[key] = cleanupJob
+                onScheduledLocked()
+                true
+            }
+        }
+        if (!scheduled) {
+            cleanupJob.cancel()
+            return false
+        }
+        cleanupJob.start()
+        cleanupJob.join()
+        return true
     }
 
     private fun isKeyBusyLocked(key: String): Boolean =
@@ -445,6 +498,8 @@ class DownloadManager(
     }
 }
 
+private val SAFE_FILE_CHARS = Regex("[^A-Za-z0-9._-]")
+
 /**
  * Cache key for an asset. The file name alone is not unique: many modules ship
  * assets called app-release.apk, and one module can reuse a name across releases.
@@ -460,10 +515,7 @@ internal fun assetCacheKey(asset: ReleaseAsset): String {
         append('|')
         append(asset.size)
     }
-    return MessageDigest.getInstance("SHA-256")
-        .digest(identity.toByteArray(Charsets.UTF_8))
-        .take(8)
-        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    return sha256Hex(identity, byteCount = 8)
 }
 
 private val ASSET_CACHE_KEY = Regex("[0-9a-f]{16}")

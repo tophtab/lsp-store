@@ -31,10 +31,6 @@ class InstallTaskRegistry(initiallyReady: Boolean = true) {
         ready.complete(Unit)
     }
 
-    suspend fun awaitReady() {
-        ready.await()
-    }
-
     suspend fun claim(repo: String, installedPackage: String? = null): String? {
         ready.await()
         return claimReady(repo, installedPackage)
@@ -81,7 +77,7 @@ class InstallTaskRegistry(initiallyReady: Boolean = true) {
     @Synchronized
     fun cancel(repo: String) {
         val run = state.value[repo] ?: return
-        if (run.stage in setOf(InstallStage.QUEUED, InstallStage.PREPARING, InstallStage.DOWNLOADING, InstallStage.WAITING_TO_INSTALL)) cancellations[run.taskId]?.invoke()
+        if (run.stage in CANCELLABLE_STAGES) cancellations[run.taskId]?.invoke()
     }
 
     fun pendingIds(): Set<String> = state.value.values.filter { it.stage == InstallStage.PENDING_CONFIRMATION }.map { it.taskId }.toSet()
@@ -91,6 +87,13 @@ class InstallTaskRegistry(initiallyReady: Boolean = true) {
     fun runningPackages(): Set<String> = state.value.keys
 
     companion object {
+        private val CANCELLABLE_STAGES = setOf(
+            InstallStage.QUEUED,
+            InstallStage.PREPARING,
+            InstallStage.DOWNLOADING,
+            InstallStage.WAITING_TO_INSTALL,
+        )
+
         fun legacyId(pending: PendingInstall): String = "legacy:${pending.packageName}:${pending.createdAt}"
         fun idOf(pending: PendingInstall): String = pending.taskId ?: legacyId(pending)
     }

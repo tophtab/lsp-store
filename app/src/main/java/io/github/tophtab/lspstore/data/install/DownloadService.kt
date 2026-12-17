@@ -37,6 +37,7 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var manager: DownloadManager
     private var observing = false
+    private var lastStartId = -1
     private val notificationThrottle = DownloadNotificationThrottle()
 
     override fun onCreate() {
@@ -47,10 +48,12 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (intent?.action == ACTION_CANCEL_ALL) {
             manager.cancelAllActive()
             if (!observing || activeTasks().isEmpty()) {
-                stopSelf(startId)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelfResult(startId)
             }
             return START_NOT_STICKY
         }
@@ -62,7 +65,7 @@ class DownloadService : Service() {
         startForegroundCompat(buildNotification(initial))
         if (initial.isEmpty()) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
         notificationThrottle.shouldPublish(initial)
@@ -74,7 +77,8 @@ class DownloadService : Service() {
                     val active = tasks.values.filter { !it.status.isTerminal }
                     if (active.isEmpty()) {
                         Log.d(TAG, "all downloads finished, stopping")
-                        stopSelf()
+                        ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        stopSelfResult(lastStartId)
                         return@collect
                     }
                     if (notificationThrottle.shouldPublish(active)) {
@@ -125,15 +129,19 @@ class DownloadService : Service() {
             Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL_ALL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val progressMax = if (total > 0L) PROGRESS_SCALE else 0
+        val progressCurrent = if (total > 0L) {
+            ((downloaded.coerceIn(0L, total).toDouble() / total.toDouble()) * PROGRESS_SCALE)
+                .toInt()
+                .coerceIn(0, PROGRESS_SCALE)
+        } else {
+            0
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(resources.getQuantityString(R.plurals.download_notification_title, count, count))
             .setContentText(text)
-            .setProgress(
-                if (total > 0) total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 0,
-                if (total > 0) downloaded.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 0,
-                total <= 0,
-            )
+            .setProgress(progressMax, progressCurrent, total <= 0L)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -160,6 +168,7 @@ class DownloadService : Service() {
         private const val TAG = "DownloadService"
         const val CHANNEL_ID = "downloads"
         private const val NOTIFICATION_ID = 2002
+        private const val PROGRESS_SCALE = 1000
         const val ACTION_CANCEL_ALL = "io.github.tophtab.lspstore.action.CANCEL_ALL_DOWNLOADS"
 
         fun start(context: Context) {

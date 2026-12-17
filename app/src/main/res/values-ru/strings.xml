@@ -245,7 +245,6 @@
     <string name="variant_incompatible_abi">Только %1$s (несовместимо)</string>
     <string name="variant_incompatible_api">Требуется API LSPosed %1$d</string>
     <string name="variant_remembered">Вариант запомнен</string>
-    <string name="variant_not_module">Это не модуль Xposed</string>
     <plurals name="installed_finished_skipped">
         <item quantity="one">%1$d модуль требует выбора варианта</item>
         <item quantity="few">%1$d модуля требуют выбора варианта</item>

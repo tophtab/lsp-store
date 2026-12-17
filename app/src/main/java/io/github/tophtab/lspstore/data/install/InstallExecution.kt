@@ -10,7 +10,7 @@ import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
-import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -63,7 +63,7 @@ class InstallExecution(
                     val previous = confirmation.installed(actual)
                     previousInstalled = previous
                     val prevTag = if (history != null && previous != null) {
-                        runCatching {
+                        runCatchingCancellable {
                             library.variantStates.first()[repo]
                                 ?.confirmedInstall
                                 ?.takeIf { it.matches(previous) }
@@ -125,18 +125,10 @@ class InstallExecution(
                         val targetCode = identity?.versionCode ?: versionCode
                         val targetName = identity?.versionName?.takeIf { it.isNotBlank() } ?: versionName
                         history.record(
-                            InstallHistoryEntry(
+                            InstallHistoryEntry.create(
                                 repoPackageName = repo,
                                 packageName = actual,
                                 title = title.ifBlank { repo },
-                                action = resolveInstallHistoryAction(
-                                    previousVersionCode = previousInstalled?.versionCode,
-                                    previousVersionName = previousInstalled?.versionName,
-                                    previousReleaseTag = previousReleaseTag,
-                                    targetVersionCode = targetCode,
-                                    targetVersionName = targetName,
-                                    targetReleaseTag = resolved?.releaseTag,
-                                ),
                                 source = source,
                                 succeeded = false,
                                 previousVersionCode = previousInstalled?.versionCode,
@@ -147,7 +139,7 @@ class InstallExecution(
                                 releaseTag = resolved?.releaseTag,
                                 assetName = asset.name,
                                 timestamp = clock(),
-                                errorMessage = outcome.message.takeIf { it.isNotBlank() },
+                                errorMessage = outcome.message,
                             ),
                         )
                     }
