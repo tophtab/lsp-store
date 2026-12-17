@@ -4,19 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.ui.SingleLoadRunner
 import io.github.tophtab.lspstore.ui.toUserMessage
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.SkippedVersion
 import io.github.tophtab.lspstore.domain.model.repoModuleFor
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * One row in the "Ignored updates" screen. A row is either a module whose update
@@ -52,7 +51,7 @@ class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel()
     private var ignored: Set<String> = emptySet()
     private var links: Map<String, String> = emptyMap()
     private var preReleases: Set<String> = emptySet()
-    private var loadJob: Job? = null
+    private val loader = SingleLoadRunner(viewModelScope)
 
     init {
         viewModelScope.launch {
@@ -95,22 +94,23 @@ class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel()
     fun refresh() = load()
 
     private fun load() {
-        // A second refresh replaces the first one instead of racing it.
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            _state.update { it.copy(isLoading = index.isEmpty(), error = null) }
-            runCatching { moduleRepository.getIndex(force = false) }
-                .onSuccess { modules ->
-                    index = modules
-                    _state.update { it.copy(isLoading = false) }
-                    rebuild()
+        loader.launch(
+            onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
+            load = { moduleRepository.getIndex(force = false) },
+            onSuccess = { modules ->
+                index = modules
+                _state.update { it.copy(isLoading = false) }
+                rebuild()
+            },
+            onFailure = { error ->
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = error.toUserMessage(container.appContext, R.string.library_load_failed),
+                    )
                 }
-                .onFailure { error ->
-                    // A cancelled load was replaced by the one that cancelled it.
-                    if (error is CancellationException) return@onFailure
-                    _state.update { it.copy(isLoading = false, error = error.toUserMessage(container.appContext, R.string.library_load_failed)) }
-                }
-        }
+            },
+        )
     }
 
     private class ItemBuilder(

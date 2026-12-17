@@ -11,10 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -93,28 +97,41 @@ fun StarryBackdrop(modifier: Modifier = Modifier) {
             alignment = BiasAlignment(0.42f, 0f),
             modifier = Modifier.fillMaxSize().blur(9.dp),
         )
-        // #tint: rgba(4,4,12,.62) → rgba(6,4,16,.72); a little lighter than the panel so it is not too dark.
+        // #tint: rgba(4,4,12,.62) → rgba(6,4,16,.72) plus cached nebula glows so
+        // gradient shaders are allocated only when the viewport size changes.
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0x8C04040C), Color(0xA6060410))),
-            ),
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val tintBrush = Brush.verticalGradient(
+                        listOf(Color(0x8C04040C), Color(0xA6060410)),
+                    )
+                    val glows = listOf(
+                        Triple(Offset(size.width * 0.78f, size.height * 0.18f), size.maxDimension * 0.38f, Nebula1.copy(alpha = 0.42f * 0.6f)),
+                        Triple(Offset(size.width * 0.18f, size.height * 0.82f), size.maxDimension * 0.34f, Nebula2.copy(alpha = 0.38f * 0.6f)),
+                        Triple(Offset(size.width * 0.58f, size.height * 0.58f), size.maxDimension * 0.22f, Nebula3.copy(alpha = 0.22f * 0.6f)),
+                    ).map { (center, radius, color) ->
+                        val brush = if (radius > 0f) {
+                            Brush.radialGradient(
+                                listOf(color, Color.Transparent),
+                                center = center,
+                                radius = radius,
+                            )
+                        } else {
+                            null
+                        }
+                        Triple(center, radius, brush)
+                    }
+                    onDrawBehind {
+                        drawRect(brush = tintBrush)
+                        glows.forEach { (center, radius, brush) ->
+                            if (brush != null) {
+                                drawCircle(brush = brush, radius = radius, center = center)
+                            }
+                        }
+                    }
+                },
         )
-        Canvas(Modifier.fillMaxSize()) {
-            fun glow(cx: Float, cy: Float, rx: Float, color: Color, alpha: Float) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(color.copy(alpha = alpha), Color.Transparent),
-                        center = Offset(size.width * cx, size.height * cy),
-                        radius = size.maxDimension * rx,
-                    ),
-                    radius = size.maxDimension * rx,
-                    center = Offset(size.width * cx, size.height * cy),
-                )
-            }
-            glow(0.78f, 0.18f, 0.38f, Nebula1, 0.42f * 0.6f)
-            glow(0.18f, 0.82f, 0.34f, Nebula2, 0.38f * 0.6f)
-            glow(0.58f, 0.58f, 0.22f, Nebula3, 0.22f * 0.6f)
-        }
         Meteors()
     }
 }
@@ -122,11 +139,11 @@ fun StarryBackdrop(modifier: Modifier = Modifier) {
 @Composable
 private fun Meteors() {
     val progress = remember { Animatable(1f) }
-    val seed = remember { Animatable(0f) }
+    var seed by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(6_000L + Random.nextLong(9_000L))
-            seed.snapTo(Random.nextFloat())
+            seed = Random.nextFloat()
             progress.snapTo(0f)
             progress.animateTo(1f, tween(durationMillis = 1_400, easing = LinearEasing))
         }
@@ -134,7 +151,7 @@ private fun Meteors() {
     Canvas(Modifier.fillMaxSize()) {
         val l = progress.value
         if (l >= 1f) return@Canvas
-        val s = seed.value
+        val s = seed
         val startX = size.width * (0.35f + 0.6f * s)
         val startY = size.height * (0.05f + 0.3f * ((s * 7.3f) % 1f))
         val v = 9f

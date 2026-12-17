@@ -8,14 +8,15 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.Release
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.usecase.resolveHistoryChangelogs
 import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface HistoryChangelogState {
     data object Loading : HistoryChangelogState
@@ -128,26 +129,28 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
         val id = entry.id
         changelogJobs.remove(id)?.cancel()
         _state.update { it.copy(changelogs = it.changelogs + (id to HistoryChangelogState.Loading)) }
-        var launchedJob: Job? = null
-        launchedJob = viewModelScope.launch {
-            runCatching {
-                val detail = moduleRepository.getDetail(entry.repoPackageName)
-                resolveHistoryChangelogs(entry, detail)
-            }.onSuccess { releases ->
-                if (changelogJobs[id] === launchedJob) changelogJobs.remove(id)
+        lateinit var launchedJob: Job
+        launchedJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val releases = runCatchingCancellable {
+                    val detail = moduleRepository.getDetail(entry.repoPackageName)
+                    resolveHistoryChangelogs(entry, detail)
+                }.getOrElse { error ->
+                    val message = error.toUserMessage(container.appContext, R.string.detail_load_failed)
+                    _state.update { current ->
+                        current.copy(changelogs = current.changelogs + (id to HistoryChangelogState.Error(message)))
+                    }
+                    return@launch
+                }
                 _state.update { current ->
                     current.copy(changelogs = current.changelogs + (id to HistoryChangelogState.Loaded(releases)))
                 }
-            }.onFailure { error ->
+            } finally {
                 if (changelogJobs[id] === launchedJob) changelogJobs.remove(id)
-                if (error is CancellationException) return@onFailure
-                val message = error.toUserMessage(container.appContext, R.string.detail_load_failed)
-                _state.update { current ->
-                    current.copy(changelogs = current.changelogs + (id to HistoryChangelogState.Error(message)))
-                }
             }
         }
         changelogJobs[id] = launchedJob
+        launchedJob.start()
     }
 
     companion object {

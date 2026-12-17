@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
-import io.github.tophtab.lspstore.ui.components.formatRelativeTime
+import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
 import io.github.tophtab.lspstore.ui.design.KomiInfoChip
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
@@ -132,7 +132,7 @@ internal fun DetailHero(
                     KomiText(
                         text = stringResource(
                             R.string.module_updated_relative,
-                            formatRelativeTime(updated),
+                            rememberRelativeTime(updated),
                         ),
                         role = KomiTextRole.Label,
                         fontSize = 12.5.sp,

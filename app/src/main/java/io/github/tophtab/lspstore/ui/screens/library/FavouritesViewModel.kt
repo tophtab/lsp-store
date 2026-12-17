@@ -4,20 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.ui.SingleLoadRunner
 import io.github.tophtab.lspstore.ui.toUserMessage
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.installedCopyForRepo
 import io.github.tophtab.lspstore.domain.model.repoModuleFor
-import kotlin.coroutines.cancellation.CancellationException
 
 data class FavouritesUiState(
     val isLoading: Boolean = true,
@@ -41,7 +40,7 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
     private var installedRaw: List<InstalledModule> = emptyList()
     private var links: Map<String, String> = emptyMap()
     private var hidden: HiddenModules = HiddenModules()
-    private var loadJob: Job? = null
+    private val loader = SingleLoadRunner(viewModelScope)
 
     init {
         viewModelScope.launch {
@@ -72,29 +71,31 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
     fun refresh() = load()
 
     private fun load() {
-        // A pull-to-refresh while the previous load is still running replaces
-        // it: both would write the index and the installed set.
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            _state.update { it.copy(isLoading = index.isEmpty(), error = null) }
-            runCatching {
+        loader.launch(
+            onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
+            load = {
                 val modules = moduleRepository.getIndex(force = false)
                 val installed = installedRepository.getInstalledModules()
                     .filter { it.isXposedModule }
                 modules to installed
-            }.onSuccess { (modules, installed) ->
+            },
+            onSuccess = { (modules, installed) ->
                 index = modules
                 byPackage = modules.associateBy { it.packageName }
                 installedRaw = installed
                 _state.update { it.copy(isLoading = false) }
                 refreshInstalledBadges()
                 rebuild()
-            }.onFailure { error ->
-                // A cancelled load was replaced by the one that cancelled it.
-                if (error is CancellationException) return@onFailure
-                _state.update { it.copy(isLoading = false, error = error.toUserMessage(container.appContext, R.string.library_load_failed)) }
-            }
-        }
+            },
+            onFailure = { error ->
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = error.toUserMessage(container.appContext, R.string.library_load_failed),
+                    )
+                }
+            },
+        )
     }
 
     private fun rebuild() {

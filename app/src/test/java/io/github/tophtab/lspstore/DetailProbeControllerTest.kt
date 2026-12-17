@@ -95,5 +95,5 @@ class DetailProbeControllerTest {
 
     private fun controller(scope: TestScope, state: MutableStateFlow<ModuleDetailUiState>, probe: ApkProbe) =
         DetailProbeController(scope, { state.value }, { state.update(it) }, "module",
-            ResolveVariantUseCase(probe), DeviceProfile(36, listOf("arm64-v8a")), { ModuleVariantState() })
+            ResolveVariantUseCase(probe), { DeviceProfile(36, listOf("arm64-v8a")) }, { ModuleVariantState() })
 }

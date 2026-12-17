@@ -183,41 +183,56 @@ internal class InstalledUpdateController(
             )
         }
         batchJob = scope.launch(start = CoroutineStart.LAZY) {
-            val result = batchInstall.run(
-                targets = targets,
-                control = control,
-                includePreReleases = { info ->
-                    readState().preReleases.tracksPreReleases(
-                        installedPackage = info.installed.packageName,
-                        repoPackage = info.module.packageName,
-                    )
-                },
-                variantStates = readState().variantStates,
-                isActive = { isCurrentBatch(generation) },
-                installLast = { info ->
-                    info.module.packageName == selfPackage ||
-                        info.installed.packageName == selfPackage
-                },
-                onItem = { packageName, transform ->
-                    applyItem(generation, packageName, transform)
-                },
-            )
-            reloadInstalled()
-            if (!isCurrentBatch(generation)) return@launch
-            val items = readState().rowStates.values
-            val message = text.completion(result, items)
-            updateState {
-                it.copy(
-                    message = message,
-                    batchRunning = false,
-                    batchTotal = 0,
-                    rowStates = lingeringStates(it.rowStates),
+            var finishedNormally = false
+            try {
+                val result = batchInstall.run(
+                    targets = targets,
+                    control = control,
+                    includePreReleases = { info ->
+                        readState().preReleases.tracksPreReleases(
+                            installedPackage = info.installed.packageName,
+                            repoPackage = info.module.packageName,
+                        )
+                    },
+                    variantStates = readState().variantStates,
+                    isActive = { isCurrentBatch(generation) },
+                    installLast = { info ->
+                        info.module.packageName == selfPackage ||
+                            info.installed.packageName == selfPackage
+                    },
+                    onItem = { packageName, transform ->
+                        applyItem(generation, packageName, transform)
+                    },
                 )
-            }
-            maybeClearRowStates()
-            if (isCurrentBatch(generation)) {
-                batchControl = null
-                batchJob = null
+                reloadInstalled()
+                if (!isCurrentBatch(generation)) return@launch
+                val items = readState().rowStates.values
+                val message = text.completion(result, items)
+                finishedNormally = true
+                updateState {
+                    it.copy(
+                        message = message,
+                        batchRunning = false,
+                        batchTotal = 0,
+                        rowStates = lingeringStates(it.rowStates),
+                    )
+                }
+                maybeClearRowStates()
+            } finally {
+                if (isCurrentBatch(generation)) {
+                    if (!finishedNormally) {
+                        updateState {
+                            it.copy(
+                                batchRunning = false,
+                                batchTotal = 0,
+                                rowStates = lingeringStates(it.rowStates),
+                            )
+                        }
+                        maybeClearRowStates()
+                    }
+                    batchControl = null
+                    batchJob = null
+                }
             }
         }
         batchJob?.start()

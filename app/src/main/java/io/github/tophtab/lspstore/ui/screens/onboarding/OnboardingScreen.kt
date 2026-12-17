@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Apps
@@ -58,20 +60,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
-import io.github.tophtab.lspstore.ui.design.KomiCompactSegmented
-import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
-import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
 import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.labelRes
-import io.github.tophtab.lspstore.ui.screens.settings.PaletteSwatchPicker
-import io.github.tophtab.lspstore.ui.screens.settings.appearanceCapabilities
+import io.github.tophtab.lspstore.ui.screens.settings.AppearanceSettingsRows
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -139,7 +135,9 @@ private fun StepIndicator(total: Int, currentIndex: Int) {
 @Composable
 private fun WelcomeStep() {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -176,14 +174,12 @@ private fun WelcomeStep() {
 
 @Composable
 private fun AppearanceStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
-    val caps = appearanceCapabilities(
-        palette = state.themePalette,
-        themeMode = state.themeMode,
-        dynamicColor = state.dynamicColor,
-    )
-    val starryOverrideHint = stringResource(R.string.settings_appearance_starry_active)
-    val themeModes = listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SYSTEM)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         KomiText(
             text = stringResource(R.string.onboarding_appearance_title),
             role = KomiTextRole.Display,
@@ -195,61 +191,30 @@ private fun AppearanceStep(state: OnboardingUiState, viewModel: OnboardingViewMo
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         KomiSettingsGroup {
-            KomiSettingsRow(
-                title = stringResource(R.string.settings_theme),
-                subtitle = if (!caps.themeModeEnabled) starryOverrideHint else null,
-                enabled = caps.themeModeEnabled,
-                trailing = {
-                    KomiCompactSegmented(
-                        segments = themeModes.map { KomiSegment(stringResource(it.labelRes())) },
-                        selectedIndex = themeModes.indexOf(state.themeMode),
-                        onSelect = { viewModel.setThemeMode(themeModes[it]) },
-                        enabled = caps.themeModeEnabled,
-                    )
-                },
+            AppearanceSettingsRows(
+                themeMode = state.themeMode,
+                themePalette = state.themePalette,
+                amoled = state.amoled,
+                dynamicColor = state.dynamicColor,
+                onThemeModeChange = viewModel::setThemeMode,
+                onPaletteChange = viewModel::setThemePalette,
+                onAmoledChange = viewModel::setAmoled,
+                onDynamicColorChange = viewModel::setDynamicColor,
+                showStarryDescription = false,
+                endsGroup = true,
             )
-            KomiSettingsRow(
-                title = stringResource(R.string.settings_palette),
-                subtitle = when {
-                    state.dynamicColor && caps.dynamicColorVisible -> stringResource(R.string.settings_dynamic)
-                    caps.starryActive -> stringResource(R.string.settings_starry_theme)
-                    else -> stringResource(state.themePalette.labelRes())
-                },
-                trailing = {
-                    PaletteSwatchPicker(
-                        selected = if (state.dynamicColor && caps.dynamicColorVisible) null else state.themePalette,
-                        onSelect = viewModel::setThemePalette,
-                    )
-                },
-            )
-            KomiSettingsSwitchRow(
-                title = stringResource(R.string.settings_amoled),
-                subtitle = when {
-                    caps.starryActive -> starryOverrideHint
-                    state.themeMode == ThemeMode.LIGHT -> stringResource(R.string.settings_amoled_light_hint)
-                    else -> stringResource(R.string.settings_amoled_desc)
-                },
-                checked = state.amoled,
-                onCheckedChange = viewModel::setAmoled,
-                enabled = caps.amoledEnabled,
-                last = !caps.dynamicColorVisible,
-            )
-            if (caps.dynamicColorVisible) {
-                KomiSettingsSwitchRow(
-                    title = stringResource(R.string.settings_dynamic),
-                    subtitle = stringResource(R.string.settings_dynamic_desc),
-                    checked = state.dynamicColor,
-                    onCheckedChange = viewModel::setDynamicColor,
-                    last = true,
-                )
-            }
         }
     }
 }
 
 @Composable
 private fun PermissionsStep(permissions: OnboardingPermissions) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         KomiText(
             text = stringResource(R.string.onboarding_permissions_title),
             role = KomiTextRole.Display,

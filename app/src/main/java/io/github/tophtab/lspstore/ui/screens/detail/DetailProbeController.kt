@@ -20,7 +20,7 @@ internal class DetailProbeController(
     private val updateState: ((ModuleDetailUiState) -> ModuleDetailUiState) -> Unit,
     private val repoPackageName: String,
     private val resolveVariant: ResolveVariantUseCase,
-    private val device: DeviceProfile,
+    private val device: () -> DeviceProfile,
     private val variantState: () -> ModuleVariantState,
 ) {
     private var probeJob: Job? = null
@@ -50,7 +50,7 @@ internal class DetailProbeController(
             val resolution = resolveVariant.resolve(
                 release = release,
                 state = state,
-                device = device,
+                device = device(),
                 expectedPackage = expectedPackage(installed?.packageName, repoPackageName),
                 forceProbe = forceProbe,
                 installed = installed?.let(InstalledVariantHint::of),

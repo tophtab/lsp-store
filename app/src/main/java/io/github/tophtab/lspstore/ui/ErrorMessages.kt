@@ -17,7 +17,7 @@ private const val TAG = "LspStoreError"
  * that is not a recognised transport error so callers can fall back to their
  * own screen-specific string instead of leaking a raw exception message.
  */
-fun Throwable.localizedNetworkMessage(context: Context): String? = when (this) {
+private fun Throwable.localizedNetworkMessage(context: Context): String? = when (this) {
     is UnknownHostException -> context.getString(R.string.error_network)
     is SocketTimeoutException -> context.getString(R.string.error_timeout)
     is HttpRequestTimeoutException -> context.getString(R.string.error_timeout)

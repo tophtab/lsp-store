@@ -18,6 +18,7 @@ import io.github.tophtab.lspstore.BuildConfig
 import io.github.tophtab.lspstore.versionLabel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 
 data class DiagnosticsUiState(
     val appVersion: String = "",
@@ -89,13 +90,13 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
             val theme = settings.themeMode.first()
             val root = settings.rootInstall.first()
             val translation = settings.translationSettings.first()
-            val installed = runCatching { container.installedRepository.getInstalledModules() }
+            val installed = runCatchingCancellable { container.installedRepository.getInstalledModules() }
                 .getOrDefault(emptyList())
                 .count { it.isXposedModule }
-            val repo = runCatching { container.moduleRepository.getIndex(force = false).size }
+            val repo = runCatchingCancellable { container.moduleRepository.getIndex(force = false).size }
                 .getOrDefault(0)
 
-            val downloadsSize = runCatching {
+            val downloadsSize = runCatchingCancellable {
                 container.installer.downloadsSizeBytes()
             }.getOrDefault(0L)
             _state.update {

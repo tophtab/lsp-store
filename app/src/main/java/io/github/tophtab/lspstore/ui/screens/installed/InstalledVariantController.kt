@@ -35,7 +35,7 @@ internal class InstalledVariantController(
     private val titleFor: (String) -> String,
     private val installedFor: (String) -> InstalledModule?,
     private val resolveVariant: ResolveVariantUseCase,
-    private val device: DeviceProfile,
+    private val device: () -> DeviceProfile,
     private val clearPreference: suspend (String) -> Unit,
     private val savePreference: suspend (String, VariantSignature) -> Unit,
     private val startInstall: (ModuleInstallRequest) -> Unit,
@@ -43,6 +43,7 @@ internal class InstalledVariantController(
 ) {
     private var pickerJob: Job? = null
     private var pickerGeneration = 0L
+    private var selectingGeneration: Long? = null
 
     fun openVariantPicker(repoPackageName: String, caller: UpdateInfo? = null) {
         if (readState().variantPicker != null) return
@@ -65,12 +66,13 @@ internal class InstalledVariantController(
                 val state = (states[repoPackageName] ?: states[installed?.packageName] ?: ModuleVariantState()).forInstalled(installed)
                 val installedHint = installed?.let(InstalledVariantHint::of)
                 val expectedPackage = expectedPackage(installed?.packageName, repoPackageName)
-                val initial = resolveVariant.initial(release, state, device, expectedPackage, installedHint)
+                val currentDevice = device()
+                val initial = resolveVariant.initial(release, state, currentDevice, expectedPackage, installedHint)
                 updatePicker(generation, repoPackageName) {
                     it.copy(candidates = initial.candidates, release = release)
                 }
                 val resolution = resolveVariant.resolve(
-                    release, state, device, expectedPackage,
+                    release, state, currentDevice, expectedPackage,
                     forceProbe = true, installed = installedHint,
                 )
                 currentCoroutineContext().ensureActive()
@@ -100,34 +102,42 @@ internal class InstalledVariantController(
         val picker = readState().variantPicker ?: return
         if (picker.isLoading || picker.error != null) return
         val generation = pickerGeneration
+        if (selectingGeneration == generation) return
+        selectingGeneration = generation
         val asset = picker.candidates.firstOrNull { it.asset.name == assetName }?.asset
         scope.launch {
-            if (asset == null) clearPreference(picker.repoPackageName)
-            else savePreference(picker.repoPackageName, VariantSignature.ofAsset(asset.name))
-            currentCoroutineContext().ensureActive()
-            updateState {
-                if (generation != pickerGeneration) return@updateState it
-                it.copy(variantPicker = null, message = text.saved(asset == null))
-            }
-            val caller = picker.caller
-            if (asset != null && caller != null) {
-                startInstall(
-                    ModuleInstallRequest(
-                        repoPackageName = picker.repoPackageName,
-                        title = caller.module.title,
-                        asset = asset,
-                        target = picker.release?.let { ResolvedInstallTarget.of(it, asset, explicit = true) },
-                        installedPackage = caller.installed.packageName,
-                        versionCode = caller.latest.versionCode,
-                        versionName = caller.latest.versionName,
-                    ),
-                )
+            try {
+                if (asset == null) clearPreference(picker.repoPackageName)
+                else savePreference(picker.repoPackageName, VariantSignature.ofAsset(asset.name))
+                currentCoroutineContext().ensureActive()
+                if (generation != pickerGeneration) return@launch
+                updateState {
+                    if (generation != pickerGeneration) return@updateState it
+                    it.copy(variantPicker = null, message = text.saved(asset == null))
+                }
+                val caller = picker.caller
+                if (asset != null && caller != null && generation == pickerGeneration) {
+                    startInstall(
+                        ModuleInstallRequest(
+                            repoPackageName = picker.repoPackageName,
+                            title = caller.module.title,
+                            asset = asset,
+                            target = picker.release?.let { ResolvedInstallTarget.of(it, asset, explicit = true) },
+                            installedPackage = caller.installed.packageName,
+                            versionCode = caller.latest.versionCode,
+                            versionName = caller.latest.versionName,
+                        ),
+                    )
+                }
+            } finally {
+                if (selectingGeneration == generation) selectingGeneration = null
             }
         }
     }
 
     fun dismissVariantPicker() {
         pickerGeneration++
+        selectingGeneration = null
         pickerJob?.cancel()
         pickerJob = null
         updateState { it.copy(variantPicker = null) }

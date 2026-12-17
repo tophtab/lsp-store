@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Release
-import io.github.tophtab.lspstore.ui.components.formatRelativeTime
+import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
 import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiFilterChip
 import io.github.tophtab.lspstore.ui.design.KomiText
@@ -176,7 +176,7 @@ internal fun VersionRow(
                 )
             }
             KomiText(
-                text = formatRelativeTime(release.publishedAt),
+                text = rememberRelativeTime(release.publishedAt),
                 role = KomiTextRole.Label,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,

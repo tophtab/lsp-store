@@ -4,18 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.Job
+import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
+import io.github.tophtab.lspstore.data.repository.LibraryRepository
+import io.github.tophtab.lspstore.data.repository.ModuleRepository
+import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.repoPackagesOf
+import io.github.tophtab.lspstore.ui.SingleLoadRunner
+import io.github.tophtab.lspstore.ui.toUserMessage
+import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.di.AppContainer
-import io.github.tophtab.lspstore.ui.toUserMessage
-import io.github.tophtab.lspstore.domain.model.HiddenModules
-import io.github.tophtab.lspstore.domain.model.Module
-import java.time.Instant
-import kotlin.coroutines.cancellation.CancellationException
 
 data class AuthorUiState(
     val isLoading: Boolean = true,
@@ -25,27 +29,42 @@ data class AuthorUiState(
     val installedPackages: Set<String> = emptySet(),
 )
 
-class AuthorViewModel(
-    private val container: AppContainer,
+class AuthorViewModel internal constructor(
+    private val moduleRepository: ModuleRepository,
+    private val installedRepository: InstalledModulesRepository,
+    private val libraryRepository: LibraryRepository,
     private val author: String,
+    private val errorMessage: (Throwable) -> String,
 ) : ViewModel() {
 
-    private val moduleRepository = container.moduleRepository
-    private val installedRepository = container.installedRepository
-    private val libraryRepository = container.libraryRepository
+    constructor(container: AppContainer, author: String) : this(
+        moduleRepository = container.moduleRepository,
+        installedRepository = container.installedRepository,
+        libraryRepository = container.libraryRepository,
+        author = author,
+        errorMessage = { it.toUserMessage(container.appContext, R.string.author_load_failed) },
+    )
 
     private val _state = MutableStateFlow(AuthorUiState(author = author))
     val state = _state.asStateFlow()
 
     private var index: List<Module> = emptyList()
-    private var installedPackages: Set<String> = emptySet()
+    private var byPackage: Map<String, Module> = emptyMap()
+    private var installedRaw: List<InstalledModule> = emptyList()
+    private var links: Map<String, String> = emptyMap()
     private var hidden: HiddenModules = HiddenModules()
-    private var loadJob: Job? = null
+    private val loader = SingleLoadRunner(viewModelScope)
 
     init {
         viewModelScope.launch {
             libraryRepository.hiddenModules.collect { value ->
                 hidden = value
+                applyIndex()
+            }
+        }
+        viewModelScope.launch {
+            libraryRepository.links.collect { value ->
+                links = value
                 applyIndex()
             }
         }
@@ -64,31 +83,22 @@ class AuthorViewModel(
     }
 
     private fun load() {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            _state.update { it.copy(isLoading = index.isEmpty(), error = null) }
-            runCatching {
-                val modules = moduleRepository.getIndex(force = false)
-                val installed = installedRepository.getInstalledModules()
-                    .filter { it.isXposedModule }
-                    .map { it.packageName }
-                    .toSet()
-                modules to installed
-            }.onSuccess { (modules, installed) ->
+        loader.launch(
+            onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
+            load = {
+                moduleRepository.getIndex(force = false) to installedRepository.getInstalledModules()
+            },
+            onSuccess = { (modules, installed) ->
                 index = modules
-                installedPackages = installed
+                byPackage = modules.associateBy { it.packageName }
+                installedRaw = installed
                 _state.update { it.copy(isLoading = false) }
                 applyIndex()
-            }.onFailure { error ->
-                if (error is CancellationException) return@onFailure
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        error = error.toUserMessage(container.appContext, R.string.author_load_failed),
-                    )
-                }
-            }
-        }
+            },
+            onFailure = { error ->
+                _state.update { it.copy(isLoading = false, error = errorMessage(error)) }
+            },
+        )
     }
 
     /** The author's shelf, minus modules the user chose to ignore. */
@@ -97,6 +107,7 @@ class AuthorViewModel(
             .filter { it.contributor.equals(author, ignoreCase = true) }
             .filterNot(hidden::hides)
             .sortedByDescending { it.lastPublishedAt ?: Instant.EPOCH }
+        val installedPackages = repoPackagesOf(installedRaw, byPackage, links)
         _state.update {
             it.copy(modules = mine, installedPackages = installedPackages)
         }
