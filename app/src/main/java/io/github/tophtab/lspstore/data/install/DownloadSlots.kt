@@ -1,8 +1,6 @@
 package io.github.tophtab.lspstore.data.install
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * The single place that decides how many APK transfers may run at once.
@@ -15,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
 class DownloadSlots(
     private val limit: () -> Int,
 ) {
-    private val mutex = Mutex()
+    private val lock = Any()
     private var active = 0
     private val waiters = mutableListOf<CompletableDeferred<Unit>>()
 
@@ -24,18 +22,18 @@ class DownloadSlots(
 
     suspend fun <T> withSlot(block: suspend () -> T): T {
         val turn = CompletableDeferred<Unit>()
-        mutex.withLock {
+        synchronized(lock) {
             waiters += turn
-            admit()
+            admitLocked()
         }
         try {
             turn.await()
             return block()
         } finally {
-            mutex.withLock {
+            synchronized(lock) {
                 if (turn.isCompleted) {
                     active--
-                    admit()
+                    admitLocked()
                 } else {
                     // Cancelled while still queued: leave the queue without
                     // holding a slot.
@@ -45,8 +43,8 @@ class DownloadSlots(
         }
     }
 
-    /** Hands free slots to the longest-waiting transfers. Caller holds [mutex]. */
-    private fun admit() {
+    /** Hands free slots to the longest-waiting transfers. Caller holds [lock]. */
+    private fun admitLocked() {
         while (active < currentLimit && waiters.isNotEmpty()) {
             active++
             waiters.removeAt(0).complete(Unit)

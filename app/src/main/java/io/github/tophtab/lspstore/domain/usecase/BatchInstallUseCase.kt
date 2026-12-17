@@ -141,7 +141,7 @@ class BatchInstallControl(
     }
 
     fun cancelAll() {
-        jobs.keys.toList().forEach(::cancel)
+        (jobs.keys + assets.keys).forEach(::cancel)
     }
 
     fun isCancelled(packageName: String): Boolean = packageName in cancelled
@@ -226,7 +226,13 @@ class BatchInstallUseCase(
             onItem(packageName) { it.copy(phase = BatchInstallPhase.CANCELLED) }
         val claims = ConcurrentHashMap<String, String>()
         val handedOff = ConcurrentHashMap.newKeySet<String>()
-        val installQueue = Channel<PreparedInstall.Ready>(Channel.UNLIMITED)
+        val installQueue = Channel<PreparedInstall.Ready>(
+            capacity = Channel.UNLIMITED,
+            onUndeliveredElement = { prepared ->
+                prepared.taskId?.let(registry::release)
+                abandonDownload(prepared.asset)
+            },
+        )
         try {
             supervisorScope {
                 // Single consumer: wait for the global install slot, hand the
@@ -253,7 +259,15 @@ class BatchInstallUseCase(
                         }
                         prepared.taskId?.let { registry.stage(it, InstallStage.WAITING_TO_INSTALL) }
                         onItem(packageName) { it.copy(phase = BatchInstallPhase.INSTALLING) }
-                        val installJob = async(start = CoroutineStart.LAZY) { installPrepared.install(prepared) }
+                        val installJob = async(start = CoroutineStart.LAZY) {
+                            try {
+                                installPrepared.install(prepared)
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (error: Throwable) {
+                                InstallOutcome.Failure(error.message.orEmpty())
+                            }
+                        }
                         control.attach(packageName, installJob)
                         val outcome = try {
                             installJob.await()

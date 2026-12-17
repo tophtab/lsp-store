@@ -46,7 +46,7 @@ class UpdateNotifier(private val context: Context) {
         } else {
             updates.take(4).joinToString(", ") { it.module.title }
         }
-        return post(build(title, text))
+        return post(NOTIFICATION_ID_UPDATES, build(title, text))
     }
 
     /**
@@ -65,6 +65,7 @@ class UpdateNotifier(private val context: Context) {
             succeededText
         }
         return post(
+            NOTIFICATION_ID_AUTO_UPDATE,
             build(
                 title = context.getString(R.string.updates_auto_title),
                 text = text,
@@ -82,6 +83,7 @@ class UpdateNotifier(private val context: Context) {
         if (!canPost()) return false
         ensureChannels()
         return post(
+            NOTIFICATION_ID_AUTO_UPDATE,
             build(
                 title = context.getString(R.string.updates_auto_failed_title),
                 text = context.getString(R.string.updates_auto_root_unavailable),
@@ -123,8 +125,8 @@ class UpdateNotifier(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun post(notification: android.app.Notification): Boolean = runCatching {
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+    private fun post(notificationId: Int, notification: android.app.Notification): Boolean = runCatching {
+        NotificationManagerCompat.from(context).notify(notificationId, notification)
     }.isSuccess
 
     private fun canPost(): Boolean {
@@ -168,6 +170,7 @@ class UpdateNotifier(private val context: Context) {
         const val CHANNEL_ID = "module_updates"
         const val AUTO_UPDATE_CHANNEL_ID = "module_auto_updates"
         const val EXTRA_OPEN_INSTALLED = "io.github.tophtab.lspstore.extra.OPEN_INSTALLED"
-        private const val NOTIFICATION_ID = 2001
+        private const val NOTIFICATION_ID_UPDATES = 2001
+        private const val NOTIFICATION_ID_AUTO_UPDATE = 2003
     }
 }

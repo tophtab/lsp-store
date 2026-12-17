@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore.data.cache
 
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -11,7 +12,11 @@ internal fun writeCacheAtomically(
     file: File,
     text: String,
     replace: (Path, Path) -> Unit = { from, to ->
-        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        try {
+            Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING)
+        }
     },
 ) {
     val target = file.absoluteFile.toPath()

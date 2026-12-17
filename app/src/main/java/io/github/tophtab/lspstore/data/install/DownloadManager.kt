@@ -190,12 +190,26 @@ class DownloadManager(
         // A finished transfer is shared by whoever asked for it; cancelling one
         // consumer must not delete an APK another install chain is about to use.
         if (task.status == DownloadStatus.COMPLETED) return
-        jobs[key]?.cancel()
+        val running = jobs[key]
+        running?.cancel()
         taskStore.cancel(key)
-        // The working copy is ours; a cancelled transfer should not leave it
-        // behind. A later attempt simply starts from zero.
-        runCatching { task.file?.delete() }
-        notifyStorageChanged()
+        // Wait for the writer coroutine to close its file handle before deleting
+        // the working copy; if a fresh transfer starts for the same key first,
+        // leave the new transfer's file untouched.
+        val file = task.file
+        if (file != null) {
+            scope.launch {
+                running?.join()
+                val deleted = synchronized(this@DownloadManager) {
+                    if (tasks.value[key]?.status == DownloadStatus.CANCELLED && !isKeyBusyLocked(key)) {
+                        runCatching { file.delete() }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                }
+                if (deleted) notifyStorageChanged()
+            }
+        }
     }
 
     suspend fun downloadBlocking(
@@ -207,28 +221,24 @@ class DownloadManager(
     }
 
     private suspend fun await(key: String, onProgress: (Long, Long) -> Unit): File {
-        val progressJob = scope.launch {
-            tasks.map { it[key] }.distinctUntilChanged().collect { task ->
-                task?.let { onProgress(it.downloaded, it.total) }
+        // Waiting for a terminal status is not enough: a cleared task
+        // (Settings > clear downloaded APKs calls clearAll) disappears from
+        // the map for good, and waiting for an outcome that can never arrive
+        // would park the install chain forever. A missing task therefore ends
+        // the wait as a cancellation. Forwarding progress inline on the same
+        // collector guarantees no late callback can fire after await() exits.
+        val task = tasks
+            .map { it[key] }
+            .distinctUntilChanged()
+            .first { current ->
+                if (current != null) onProgress(current.downloaded, current.total)
+                current == null || current.status.isTerminal
             }
-        }
-        try {
-            // Waiting for a terminal status is not enough: a cleared task
-            // (Settings > clear downloaded APKs calls clearAll) disappears from
-            // the map for good, and waiting for an outcome that can never arrive
-            // would park the install chain forever. A missing task therefore ends
-            // the wait as a cancellation.
-            val task = tasks.map { it[key] }
-                .first { it == null || it.status.isTerminal }
-            if (task == null) throw IOException("Download cancelled")
-            onProgress(task.downloaded, task.total)
-            return when (task.status) {
-                DownloadStatus.COMPLETED -> task.file ?: throw IOException("missing file")
-                DownloadStatus.CANCELLED -> throw IOException("Download cancelled")
-                else -> throw IOException(task.error ?: "Download failed")
-            }
-        } finally {
-            progressJob.cancel()
+        if (task == null) throw IOException("Download cancelled")
+        return when (task.status) {
+            DownloadStatus.COMPLETED -> task.file ?: throw IOException("missing file")
+            DownloadStatus.CANCELLED -> throw IOException("Download cancelled")
+            else -> throw IOException(task.error ?: "Download failed")
         }
     }
 
@@ -237,11 +247,11 @@ class DownloadManager(
         // restart right after a cancel must not open a second writer on it.
         val previousJob = jobs[key]
         val target = targetFile(key, asset)
-        val existingBytes = if (target.exists()) target.length() else 0L
+        val existingBytes = if (previousJob == null && target.exists()) target.length() else 0L
         // A file that already covers the asset is a finished transfer whose
         // completion could not be recorded (process death right after the last
         // write). There is nothing left to ask the network for.
-        val complete = asset.size > 0L && existingBytes == asset.size
+        val complete = previousJob == null && asset.size > 0L && existingBytes == asset.size
 
         val attempt = taskStore.begin(
             DownloadTask(
@@ -289,8 +299,12 @@ class DownloadManager(
                         // can be stale after an asset is re-uploaded under the same URL.
                         val expectedSize = if (serverSize > 0) serverSize else asset.size
                         if (expectedSize > 0 && target.length() != expectedSize) {
+                            // Do not let a fallback URL resume onto a mismatched or
+                            // truncated payload from the previous URL.
+                            val actualLength = target.length()
+                            runCatching { target.delete() }
                             throw IOException(
-                                "Downloaded size ${target.length()} does not match $expectedSize",
+                                "Downloaded size $actualLength does not match $expectedSize",
                             )
                         }
                         if (!taskStore.complete(attempt, target)) return@launch
@@ -387,18 +401,28 @@ class DownloadManager(
      * so none of them can publish a file after the cleanup query ran.
      */
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        val runningDownloads = jobs.values.toList()
-        runningDownloads.forEach { it.cancel() }
+        val runningDownloads = jobs.entries.toList()
+        runningDownloads.forEach { (_, job) -> job.cancel() }
         // Socket cancellation wakes blocked reads; joining also waits for their
         // file handles to close before files and exported copies are removed.
-        runningDownloads.forEach { it.join() }
-        jobs.clear()
-        val runningExports = exports.values.toList()
-        runningExports.forEach { it.cancel() }
-        runningExports.forEach { it.join() }
-        exports.clear()
-        taskStore.clear()
-        runCatching { workingDir.deleteRecursively() }
+        runningDownloads.forEach { (_, job) -> job.join() }
+        val runningExports = exports.entries.toList()
+        runningExports.forEach { (_, job) -> job.cancel() }
+        runningExports.forEach { (_, job) -> job.join() }
+        synchronized(this@DownloadManager) {
+            runningDownloads.forEach { (key, job) -> jobs.remove(key, job) }
+            runningExports.forEach { (key, job) -> exports.remove(key, job) }
+            val activeKeys = busyKeysLocked()
+            if (activeKeys.isEmpty()) {
+                taskStore.clear()
+                runCatching { workingDir.deleteRecursively() }
+            } else {
+                tasks.value.keys.filterNot { it in activeKeys }.forEach { key ->
+                    invalidateCachedDownload(workingDir, key)
+                    taskStore.remove(key)
+                }
+            }
+        }
         exporter.deleteAll()
         notifyStorageChanged()
     }
