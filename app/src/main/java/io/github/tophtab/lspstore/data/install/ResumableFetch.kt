@@ -248,13 +248,23 @@ internal fun resumeOffset(partialLength: Long, expectedSize: Long): Long = when 
 
 /** Start byte of a `Content-Range: bytes 100-999/1000` header, or null. */
 internal fun contentRangeStart(header: String?): Long? {
-    val raw = header?.trim()?.removePrefix("bytes")?.trim().orEmpty()
+    val raw = stripBytesPrefix(header)
     if (raw.isEmpty()) return null
     return raw.substringBefore('/').trim().substringBefore('-').trim().toLongOrNull()
 }
 
 /** Total of a `Content-Range: bytes 100-999/1000` header, or null. */
 internal fun contentRangeTotal(header: String?): Long? {
-    val raw = header?.trim()?.removePrefix("bytes")?.trim().orEmpty()
+    val raw = stripBytesPrefix(header)
     return raw.substringAfter('/', "").trim().toLongOrNull()
+}
+
+private fun stripBytesPrefix(header: String?): String {
+    val trimmed = header?.trim().orEmpty()
+    val withoutUnit = if (trimmed.startsWith("bytes", ignoreCase = true)) {
+        trimmed.drop(5)
+    } else {
+        trimmed
+    }
+    return withoutUnit.trim()
 }

@@ -209,8 +209,10 @@ class AppContainer(context: Context) {
     )
 
     init {
-        installScope.launch {
-            installTaskRegistry.restore(pendingInstallRepository.pending.first().values)
+        installScope.launch(Dispatchers.IO) {
+            val restored = runCatching { pendingInstallRepository.pending.first().values }
+                .getOrDefault(emptyList())
+            installTaskRegistry.restore(restored)
         }
         // Mirror the setting once at startup and whenever it changes. The gate
         // itself is a plain lambda read, so no download waits on DataStore.

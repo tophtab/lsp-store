@@ -88,7 +88,9 @@ object UpdateChecker {
             val source = confirmed.target
             val published = publishedRaw?.let { runCatching { Instant.parse(it) }.getOrNull() }
             val previous = source.publishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-            if (latest.raw == source.releaseTag && published != null && previous != null) return published > previous
+            if (latest.raw == source.releaseTag) {
+                return published != null && previous != null && published > previous
+            }
             val version = source.releaseVersion
             if (version != null) {
                 if (latest.versionCode != version.versionCode) return latest.versionCode > version.versionCode

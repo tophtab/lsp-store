@@ -14,16 +14,25 @@ class InstallTaskRegistry(initiallyReady: Boolean = true) {
     val runs = state.asStateFlow()
     private val aliases = mutableMapOf<String, Set<String>>()
     private val cancellations = mutableMapOf<String, () -> Unit>()
+    private var restored = initiallyReady
+    private val releasedBeforeRestore = mutableSetOf<String>()
 
     @Synchronized
     fun restore(pending: Collection<PendingInstall>) {
         pending.forEach { entry ->
             val repo = entry.repoPackageName ?: entry.packageName
             val id = entry.taskId ?: legacyId(entry)
+            if (id in releasedBeforeRestore) return@forEach
             state.value = state.value + (repo to ModuleInstallRun(entry.target?.asset, taskId = id, stage = InstallStage.PENDING_CONFIRMATION))
             aliases[id] = setOf(repo, entry.packageName)
         }
+        restored = true
+        releasedBeforeRestore.clear()
         ready.complete(Unit)
+    }
+
+    suspend fun awaitReady() {
+        ready.await()
     }
 
     suspend fun claim(repo: String, installedPackage: String? = null): String? {
@@ -60,6 +69,7 @@ class InstallTaskRegistry(initiallyReady: Boolean = true) {
 
     @Synchronized
     fun release(id: String) {
+        if (!restored) releasedBeforeRestore += id
         state.value = state.value.filterValues { it.taskId != id }
         aliases.remove(id)
         cancellations.remove(id)

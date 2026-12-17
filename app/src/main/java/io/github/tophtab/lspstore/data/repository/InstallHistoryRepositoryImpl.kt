@@ -43,6 +43,7 @@ class InstallHistoryRepositoryImpl internal constructor(
     )
 
     private val mutex = Mutex()
+    @Volatile
     private var loaded = false
     private val _entries = MutableStateFlow<List<InstallHistoryEntry>>(emptyList())
 

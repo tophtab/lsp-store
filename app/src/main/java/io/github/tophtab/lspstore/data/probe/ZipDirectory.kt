@@ -27,12 +27,15 @@ internal object ZipDirectory {
         var position = tail.size - EOCD_MIN_SIZE
         while (position >= 0) {
             if (tail.le32(position) == EOCD_SIGNATURE) {
-                val entries = tail.le16(position + 10)
-                val size = tail.le32(position + 12)
-                val offset = tail.le32(position + 16)
-                // zip64 markers are unsupported on purpose.
-                if (entries == 0xFFFF || size == 0xFFFFFFFFL || offset == 0xFFFFFFFFL) return null
-                return ZipEndRecord(entries, offset, size)
+                val commentLength = tail.le16(position + 20)
+                if (position + EOCD_MIN_SIZE + commentLength == tail.size) {
+                    val entries = tail.le16(position + 10)
+                    val size = tail.le32(position + 12)
+                    val offset = tail.le32(position + 16)
+                    // zip64 markers are unsupported on purpose.
+                    if (entries == 0xFFFF || size == 0xFFFFFFFFL || offset == 0xFFFFFFFFL) return null
+                    return ZipEndRecord(entries, offset, size)
+                }
             }
             position--
         }
