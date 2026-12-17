@@ -1,6 +1,7 @@
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -69,27 +70,18 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
         .decodedField(Keys.SEEN_AT, ::decodeSeenAt)
 
     override val snapshot: Flow<ExploreSnapshot> = context.exploreDataStore.data
-        .map { prefs ->
-            ExploreSnapshot(
-                packages = decodeSnapshotPackages(prefs[Keys.SNAPSHOT_PACKAGES]),
-                recentAnchorPackage = prefs[Keys.RECENT_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
-                starredAnchorPackage = prefs[Keys.STARRED_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
-            )
-        }
+        .map(::decodeSnapshot)
         .distinctUntilChanged()
 
     override val state: Flow<ExploreState> = context.exploreDataStore.data
-        .map { prefs ->
-            ExploreState(
-                seenAt = decodeSeenAt(prefs[Keys.SEEN_AT]),
-                snapshot = ExploreSnapshot(
-                    packages = decodeSnapshotPackages(prefs[Keys.SNAPSHOT_PACKAGES]),
-                    recentAnchorPackage = prefs[Keys.RECENT_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
-                    starredAnchorPackage = prefs[Keys.STARRED_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
-                ),
-            )
-        }
+        .map { prefs -> ExploreState(decodeSeenAt(prefs[Keys.SEEN_AT]), decodeSnapshot(prefs)) }
         .distinctUntilChanged()
+
+    private fun decodeSnapshot(prefs: Preferences) = ExploreSnapshot(
+        packages = decodeSnapshotPackages(prefs[Keys.SNAPSHOT_PACKAGES]),
+        recentAnchorPackage = prefs[Keys.RECENT_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
+        starredAnchorPackage = prefs[Keys.STARRED_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
+    )
 
     override suspend fun markSeen(packageName: String, nowMillis: Long) {
         if (packageName.isBlank()) return

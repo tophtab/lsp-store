@@ -174,4 +174,12 @@ class PendingInstallSettlementTest {
             ),
         )
     }
+
+    @Test
+    fun pendingInstallLandedToleratesWholeSecondTimestampTruncation() {
+        val entry = pending(versionCode = 10L, createdAt = 10_950L).copy(previousLastUpdateTime = 5_000L)
+        assertTrue(pendingInstallLanded(entry, 10L, 10_000L, "1.1"))
+        assertFalse(pendingInstallLanded(entry, 10L, 9_999L, "1.1"))
+        assertFalse(pendingInstallLanded(entry.copy(previousLastUpdateTime = 10_000L), 10L, 10_000L, "1.1"))
+    }
 }

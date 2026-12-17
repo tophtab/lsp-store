@@ -38,7 +38,7 @@ class AiConfigStore(
     private val prefs by lazy {
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
-    @Volatile private var dirty = false
+    private var dirty = false
     private val _config = MutableStateFlow(DEFAULT_CONFIG)
     val configFlow: StateFlow<Config> = _config.asStateFlow()
 

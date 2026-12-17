@@ -5,9 +5,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
-import io.github.tophtab.lspstore.data.repository.LibraryRepository
-import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.InstalledModule
@@ -29,21 +26,14 @@ data class AuthorUiState(
     val installedPackages: Set<String> = emptySet(),
 )
 
-class AuthorViewModel internal constructor(
-    private val moduleRepository: ModuleRepository,
-    private val installedRepository: InstalledModulesRepository,
-    private val libraryRepository: LibraryRepository,
+class AuthorViewModel(
+    private val container: AppContainer,
     private val author: String,
-    private val errorMessage: (Throwable) -> String,
 ) : ViewModel() {
 
-    constructor(container: AppContainer, author: String) : this(
-        moduleRepository = container.moduleRepository,
-        installedRepository = container.installedRepository,
-        libraryRepository = container.libraryRepository,
-        author = author,
-        errorMessage = { it.toUserMessage(container.appContext, R.string.author_load_failed) },
-    )
+    private val moduleRepository = container.moduleRepository
+    private val installedRepository = container.installedRepository
+    private val libraryRepository = container.libraryRepository
 
     private val _state = MutableStateFlow(AuthorUiState(author = author))
     val state = _state.asStateFlow()
@@ -96,7 +86,12 @@ class AuthorViewModel internal constructor(
                 applyIndex()
             },
             onFailure = { error ->
-                _state.update { it.copy(isLoading = false, error = errorMessage(error)) }
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = error.toUserMessage(container.appContext, R.string.author_load_failed),
+                    )
+                }
             },
         )
     }

@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.github.tophtab.lspstore.data.probe.AxmlParser
 import io.github.tophtab.lspstore.data.probe.ByteRangeSource
 import io.github.tophtab.lspstore.data.probe.RangeProbe
 import io.github.tophtab.lspstore.data.probe.ZipDirectory
@@ -205,6 +206,55 @@ class RangeProbeTest {
             assertTrue(meta.hasXposedDeclaration)
             assertEquals(102, meta.targetApiVersion)
         } finally { directory.deleteRecursively() }
+    }
+
+    @Test
+    fun zipDirectoryIgnoresFakeEocdSignatureInsideZipComment() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zip.write(byteArrayOf(1, 2, 3, 4))
+            zip.closeEntry()
+            zip.setComment("padding")
+        }
+        val valid = out.toByteArray()
+        val realOffset = valid.size - 22 - "padding".length
+        val fakeEocd = byteArrayOf(0x50, 0x4b, 0x05, 0x06) + ByteArray(20)
+        val mutated = valid + fakeEocd
+        val commentLen = "padding".length + fakeEocd.size
+        mutated[realOffset + 20] = (commentLen and 0xFF).toByte()
+        mutated[realOffset + 21] = ((commentLen ushr 8) and 0xFF).toByte()
+        assertEquals(1, ZipDirectory.findEndRecord(mutated)?.entryCount)
+    }
+
+    @Test
+    fun fallsBackToFallbackUrlWhenPrimaryFails() = runBlocking {
+        val apk = apkBytes(ManifestFixture().bytes())
+        val requested = mutableListOf<String>()
+        val source = ByteRangeSource { url, start, end ->
+            requested += url
+            if ("primary" in url) null else apk.copyOfRange(start.toInt(), end.toInt() + 1)
+        }
+        val dir = Files.createTempDirectory("fallback-probe").toFile()
+        try {
+            val meta = RangeProbe(source, File(dir, "cache.json"), json).fetch(
+                asset(apk, "https://primary.invalid/app.apk").copy(fallbackUrl = "https://fallback.invalid/app.apk"),
+            )
+            assertNotNull(meta)
+            assertTrue(requested.any { "primary" in it } && requested.any { "fallback" in it })
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
+    fun axmlParserRejectsMalformedStringPoolBounds() {
+        val bytes = byteArrayOf(
+            0x03, 0x00, 0x08, 0x00, 0x24, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x00, 0x00,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x7F,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0xFF.toByte(), 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        )
+        assertNull(AxmlParser.parse(bytes))
     }
 
     private class FakeRangeSource(

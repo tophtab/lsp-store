@@ -30,3 +30,17 @@ Follow `docs/release-process.md`: the version bump, `release-notes/<version>.md`
 and `CHANGELOG.md` section go in a `release/<version>` pull request; merge it, wait
 for the `build` artifact on the merge commit, then tag `v<version>` and push the
 tag.
+
+## Code and test discipline
+
+- **Keep code compact and avoid defensive boilerplate.** Only add synchronization,
+  generation flags, or guards for real concurrency/lifecycle bugs. Do not split
+  classes into dual constructors or add extra indirection layers solely for unit
+  testing, and avoid wrapping small screens or local logic in full
+  `ViewModel`/`UiState`/`sealed interface` scaffolding when direct state suffices.
+- **Merge tests into existing suites and keep them concise.** Add regression cases
+  to the relevant module's existing `*Test.kt` and reuse `UiTestFixtures.kt` and
+  in-file fixtures rather than creating per-PR grab-bag `*FixesTest.kt` files.
+  Keep each test focused on one invariant without duplicating large HTTP server
+  or reflection-proxy harnesses.
+

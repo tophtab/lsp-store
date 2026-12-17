@@ -183,7 +183,7 @@ internal class InstalledUpdateController(
             )
         }
         batchJob = scope.launch(start = CoroutineStart.LAZY) {
-            var finishedNormally = false
+            var completionMessage: String? = null
             try {
                 val result = batchInstall.run(
                     targets = targets,
@@ -205,31 +205,20 @@ internal class InstalledUpdateController(
                     },
                 )
                 reloadInstalled()
-                if (!isCurrentBatch(generation)) return@launch
-                val items = readState().rowStates.values
-                val message = text.completion(result, items)
-                finishedNormally = true
-                updateState {
-                    it.copy(
-                        message = message,
-                        batchRunning = false,
-                        batchTotal = 0,
-                        rowStates = lingeringStates(it.rowStates),
-                    )
+                if (isCurrentBatch(generation)) {
+                    completionMessage = text.completion(result, readState().rowStates.values)
                 }
-                maybeClearRowStates()
             } finally {
                 if (isCurrentBatch(generation)) {
-                    if (!finishedNormally) {
-                        updateState {
-                            it.copy(
-                                batchRunning = false,
-                                batchTotal = 0,
-                                rowStates = lingeringStates(it.rowStates),
-                            )
-                        }
-                        maybeClearRowStates()
+                    updateState {
+                        it.copy(
+                            message = completionMessage ?: it.message,
+                            batchRunning = false,
+                            batchTotal = 0,
+                            rowStates = lingeringStates(it.rowStates),
+                        )
                     }
+                    maybeClearRowStates()
                     batchControl = null
                     batchJob = null
                 }

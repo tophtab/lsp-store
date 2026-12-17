@@ -426,6 +426,7 @@ class ResumableFetchTest {
     @Test
     fun contentRangeTotalParsesHeaders() {
         assertEquals(1000L, contentRangeTotal("bytes 100-999/1000"))
+        assertEquals(200L, contentRangeTotal("BYTES 100-199/200"))
         assertEquals(1L, contentRangeTotal("bytes 0-0/1"))
         // Unsatisfiable ranges still carry the real total.
         assertEquals(1000L, contentRangeTotal("bytes */1000"))
@@ -436,6 +437,7 @@ class ResumableFetchTest {
     @Test
     fun contentRangeStartParsesHeaders() {
         assertEquals(100L, contentRangeStart("bytes 100-999/1000"))
+        assertEquals(100L, contentRangeStart("Bytes 100-199/200"))
         assertEquals(0L, contentRangeStart("bytes 0-0/1"))
         assertNull(contentRangeStart("bytes */1000"))
         assertNull(contentRangeStart(null))

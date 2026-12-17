@@ -86,4 +86,15 @@ class InstallHistoryRepositoryTest {
         repo.record(entry(7))
         assertEquals(listOf("id-7"), repo.entries.first().map { it.id })
     }
+
+    @Test
+    fun transientIoErrorDoesNotClobberDisk() = runTest {
+        val dirInsteadOfFile = tempFolder.newFolder("history_as_dir")
+        val repo = InstallHistoryRepositoryImpl(dirInsteadOfFile, json)
+        assertTrue(repo.entries.first().isEmpty())
+
+        repo.record(entry(1))
+        assertEquals(listOf("id-1"), repo.entries.first().map { it.id })
+        assertTrue(dirInsteadOfFile.isDirectory)
+    }
 }

@@ -129,6 +129,11 @@ class IndexRefreshTest {
             assertFalse(fixture.repository.hasFetchedIndexThisSession())
             assertEquals(3, fixture.repository.refreshIndexIfNeeded(force = false).size)
             assertEquals(7, fixture.requests.size)
+
+            // Within TTL, switching mirrors must invalidate the memory cache on getIndex(force = false).
+            fixture.mirror.preferred = "https://backup.modules.lsposed.org/"
+            assertEquals(listOf("backup"), fixture.repository.getIndex(force = false).map { it.packageName })
+            assertEquals(8, fixture.requests.size)
         }
     }
 

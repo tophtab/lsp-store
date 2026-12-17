@@ -56,4 +56,30 @@ class ImmediateSettingsWriterTest {
         advanceUntilIdle()
         assertTrue(slow.value)
     }
+
+    @Test
+    fun sharedLockKeySerializesDifferentFlows() = runTest {
+        val writer = ImmediateSettingsWriter(this)
+        val first = MutableStateFlow(false)
+        val second = MutableStateFlow(0)
+        val events = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val key = Any()
+        writer.save(first, true, lockKey = key) {
+            events += "first-start"
+            gate.await()
+            first.value = it
+            events += "first-end"
+        }
+        writer.save(second, 1, lockKey = key) {
+            events += "second-start"
+            second.value = it
+            events += "second-end"
+        }
+        runCurrent()
+        assertEquals(listOf("first-start"), events)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("first-start", "first-end", "second-start", "second-end"), events)
+    }
 }

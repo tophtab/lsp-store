@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
 import io.github.tophtab.lspstore.data.webdav.KtorWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavClient
@@ -14,10 +15,15 @@ import io.github.tophtab.lspstore.data.webdav.WebDavProblem
 import io.github.tophtab.lspstore.data.webdav.WebDavRead
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import okhttp3.Credentials
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -25,6 +31,7 @@ import org.junit.Before
 import org.junit.Test
 import java.net.InetSocketAddress
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Transport behaviour against a real HTTP server: fixed paths, Basic auth,
@@ -290,6 +297,34 @@ class WebDavClientTest {
             WebDavEndpoint.fingerprint("https://host/dav/", "user"),
             WebDavEndpoint.fingerprint("https://host/dav/", "user"),
         )
+    }
+
+    @Test
+    fun `create accepts 204 No Content on MKCOL and shared-pool client blocks redirects`() = runBlocking {
+        handler = { exchange, _ ->
+            exchange.respond(if (exchange.requestMethod == "MKCOL") 204 else 201)
+        }
+        client().create("{}")
+
+        val targetHit = AtomicBoolean(false)
+        val target = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex -> targetHit.set(true); ex.respond(200) }
+            start()
+        }
+        handler = { exchange, _ ->
+            exchange.respond(302, headers = mapOf("Location" to "http://127.0.0.1:${target.address.port}/steal"))
+        }
+        val pooled = createWebDavHttpClient(createSharedOkHttpClient())
+        try {
+            val response = pooled.get("http://127.0.0.1:${server.address.port}/dav/") {
+                header(HttpHeaders.Authorization, "Basic dXNlcjpwYXNz")
+            }
+            assertEquals(HttpStatusCode.Found, response.status)
+            assertFalse(targetHit.get())
+        } finally {
+            pooled.close()
+            target.stop(0)
+        }
     }
 
     private fun HttpExchange.respond(

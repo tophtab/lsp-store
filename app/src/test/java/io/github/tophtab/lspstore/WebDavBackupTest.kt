@@ -201,4 +201,35 @@ class WebDavBackupTest {
         assertEquals(ExploreMode.OFF, restored.settings.exploreMode)
         assertEquals(7, restored.settings.exploreCooldownDays)
     }
+
+    @Test
+    fun `settings normalization clamps out-of-range fields and stabilizes hashes`() {
+        val raw = SettingsBackup(
+            rootInstall = false,
+            maxConcurrentDownloads = 99,
+            downloadRetentionWeeks = 999,
+            backgroundCheck = true,
+            autoUpdateRoot = true,
+            checkIntervalHours = 0,
+            exploreCooldownDays = -5,
+            translation = TranslationSettings(
+                provider = TranslationProvider.LIBRE_TRANSLATE,
+                libreUrl = "  https://libre.example/  ",
+                libreKey = "  secret  ",
+            ),
+        )
+        val normalized = raw.normalized()
+        assertEquals(5, normalized.maxConcurrentDownloads)
+        assertEquals(-1, normalized.downloadRetentionWeeks)
+        assertEquals(UpdateMode.NOTIFY, normalized.updateMode)
+        assertEquals(1, normalized.checkIntervalHours)
+        assertEquals(1, normalized.exploreCooldownDays)
+        assertEquals("https://libre.example/", normalized.translation.libreUrl)
+        assertEquals("secret", normalized.translation.libreKey)
+        assertEquals(WebDavBackup.settingsHash(raw), WebDavBackup.settingsHash(normalized))
+        assertEquals(
+            WebDavBackup.contentHash(WebDavBackup(library = LibraryBackup(), settings = raw)),
+            WebDavBackup.contentHash(WebDavBackup(library = LibraryBackup(), settings = normalized)),
+        )
+    }
 }

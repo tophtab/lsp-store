@@ -174,4 +174,16 @@ class BackgroundUpdatePlanTest {
         assertTrue(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 1, now = started + 53 * minute))
         assertFalse(BackgroundUpdatePlan.isWithinCooldown(started, intervalHours = 1, now = started + 54 * minute))
     }
+
+    @Test
+    fun autoUpdateExcludesPendingRenamedVariantByRepoPackage() {
+        val target = update("com.repo.renamed", "com.installed.renamed", code = 2L)
+        assertTrue(
+            BackgroundUpdatePlan.autoUpdateTargets(
+                updates = listOf(target),
+                pendingPackages = setOf("com.repo.renamed"),
+                runningPackages = emptySet(),
+            ).isEmpty(),
+        )
+    }
 }
