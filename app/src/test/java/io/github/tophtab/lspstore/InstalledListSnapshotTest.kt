@@ -165,6 +165,33 @@ class InstalledListSnapshotTest {
         assertTrue(catalog.modules.isEmpty())
     }
 
+    @Test
+    fun sortedByLabelAndRepoLinkHelpers() {
+        val sorted = listOf(
+            uiInstalled("p.zeta", label = "zeta"),
+            uiInstalled("p.alpha", label = "Alpha"),
+            uiInstalled("p.b", label = "same"),
+            uiInstalled("p.a", label = "Same"),
+        ).sortedByLabel()
+        assertEquals(listOf("p.alpha", "p.a", "p.b", "p.zeta"), sorted.map { it.packageName })
+
+        val byPkg = listOf(uiModule("dev.example.direct"), uiModule("dev.example.repo")).associateBy { it.packageName }
+        val links = mapOf("dev.example.renamed" to "dev.example.repo", "dev.example.gone" to "dev.example.removed")
+        assertEquals("dev.example.direct", repoModuleFor("dev.example.direct", byPkg, emptyMap())?.packageName)
+        assertEquals("dev.example.repo", repoModuleFor("dev.example.renamed", byPkg, links)?.packageName)
+        assertNull(repoModuleFor("com.other.app", byPkg, emptyMap()))
+        assertNull(repoModuleFor("dev.example.gone", byPkg, links))
+
+        val installed = listOf(
+            uiInstalled("dev.example.direct"),
+            uiInstalled("dev.example.renamed"),
+            uiInstalled("dev.example.gone"),
+            uiInstalled("dev.example.repo", xposed = false),
+            uiInstalled("com.other.app"),
+        )
+        assertEquals(setOf("dev.example.direct", "dev.example.repo"), repoPackagesOf(installed, byPkg, links))
+    }
+
     private class CountingList<T>(private val entries: List<T>) : AbstractList<T>() {
         var reads = 0
         override val size get() = entries.size

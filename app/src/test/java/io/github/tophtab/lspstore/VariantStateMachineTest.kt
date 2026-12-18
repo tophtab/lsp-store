@@ -2,12 +2,12 @@ package io.github.tophtab.lspstore
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import io.github.tophtab.lspstore.domain.model.ModuleVersion
-import io.github.tophtab.lspstore.domain.model.Release
-import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
@@ -18,6 +18,7 @@ import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import io.github.tophtab.lspstore.domain.variant.onInstallFailed
 import io.github.tophtab.lspstore.domain.variant.onInstallSucceeded
 import io.github.tophtab.lspstore.domain.variant.onUserPicked
+import io.github.tophtab.lspstore.domain.variant.parseTraits
 import io.github.tophtab.lspstore.domain.variant.withoutNotApplicableVerdicts
 
 class VariantStateMachineTest {
@@ -125,25 +126,10 @@ class VariantStateMachineTest {
 
     @Test
     fun rememberedVariantSurvivesMissingCachedProbes() {
-        val release = Release(
-            tagName = "1-1.0",
-            name = null,
-            url = null,
-            isPrerelease = false,
-            publishedAt = null,
-            descriptionHtml = null,
-            version = ModuleVersion.parse("1-1.0"),
-            assets = listOf(
-                asset("OS3_module.apk"),
-                asset("OS2_module.apk"),
-            ),
-        )
+        val release = VariantFixtures.releaseOf("OS3_module.apk", "OS2_module.apk")
         val probes = object : Map<String, ApkMeta> by emptyMap() {
             var reads = 0
-            override fun get(key: String): ApkMeta? {
-                reads++
-                return null
-            }
+            override fun get(key: String): ApkMeta? { reads++; return null }
         }
         val trusted = ModuleVariantState(
             status = ModuleVariantState.Status.TRUSTED,
@@ -154,18 +140,50 @@ class VariantStateMachineTest {
         assertTrue(decision is VariantDecision.Pick)
         assertEquals("OS2_module.apk", (decision as VariantDecision.Pick).asset.name)
 
-        // UNKNOWN does consult probes (the P2 hook is live).
         VariantResolver(DeviceProfile(36, listOf("arm64-v8a")))
             .resolve(release, signature = ModuleVariantState().recommendationSignature, probes = probes, allowProbes = true)
         assertTrue("untrusted path should probe", probes.reads > 0)
     }
 
-    private fun asset(name: String) = ReleaseAsset(
-        name = name,
-        downloadUrl = "https://example.invalid/$name",
-        fallbackUrl = null,
-        size = 1024,
-        downloadCount = 0,
-        contentType = null,
-    )
+    @Test
+    fun explicitPreferenceMigrationVerdictCleaningAndAssetFamilyMatching() {
+        val target = uiTarget("4571-2.10", uiAsset("OS2_module.apk"), apkPackage = "com.example.module", apkCode = 4559, apkName = "2.10")
+        val record = ConfirmedInstallRecord(target, "com.example.module", 4559, "2.10", 1_000L)
+        val picked = VariantSignature.ofAsset("OS3_module.apk")
+        val state = ModuleVariantState(confirmedInstall = record, preferenceMigrated = true).onUserPicked(picked)
+        assertEquals(picked, state.onInstallFailed().explicitPreference)
+        val ok = state.onInstallSucceeded(target.signature)
+        assertEquals(picked, ok.explicitPreference)
+        assertEquals(picked, ok.recommendationSignature)
+        val auto = ok.copy(explicitPreference = null)
+        assertEquals(record, auto.confirmedInstall)
+        assertEquals(record.target.signature, auto.recommendationSignature)
+        assertNull(ModuleVariantState(preferenceMigrated = true).onInstallSucceeded(target.signature).explicitPreference)
+
+        val cleaned = mapOf("repo" to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, signature = target.signature))
+            .withoutNotApplicableVerdicts().getValue("repo")
+        assertEquals(target.signature, cleaned.explicitPreference)
+        assertFalse(cleaned.isNotApplicable)
+        assertNull(cleaned.reason)
+
+        val legacy = ModuleVariantState(signature = VariantSignature.ofAsset("OS2_module.apk", "pkg"))
+        val migrated = legacy.migrated()
+        assertEquals(legacy.signature, migrated.explicitPreference)
+        assertNull(migrated.signature?.assetFamily)
+        assertNull(migrated.copy(explicitPreference = null).migrated().explicitPreference)
+        val seed = ModuleVariantState(signature = VariantSignature(abi = "arm64-v8a", packageName = "pkg")).migrated()
+        assertNull(seed.explicitPreference)
+        assertEquals("arm64-v8a", seed.signature?.abi)
+
+        // Asset family matching across versions.
+        val trigger = VariantSignature.ofAsset("VISTrigger_2.6.apk")
+        assertTrue(trigger.matches("VISTrigger_2.7.apk", parseTraits("VISTrigger_2.7.apk")))
+        assertFalse(trigger.matches("MiCTS_2.7.apk", parseTraits("MiCTS_2.7.apk")))
+        val api = VariantSignature.ofAsset("module-api-100-x86_64-v1.0.apk")
+        assertTrue(api.matches("module-api-100-x86_64-v2.0.apk", parseTraits("module-api-100-x86_64-v2.0.apk")))
+        assertFalse(api.matches("module-api-102-x86_64-v2.0.apk", parseTraits("module-api-102-x86_64-v2.0.apk")))
+        assertEquals("module-beta", VariantSignature.familyOf("module-v1.0-beta1.apk"))
+        assertEquals("module-beta", VariantSignature.familyOf("module-v2.0-beta2.apk"))
+        assertNotEquals(VariantSignature.familyOf("module-v2.0.apk"), VariantSignature.familyOf("module-v2.0-beta2.apk"))
+    }
 }

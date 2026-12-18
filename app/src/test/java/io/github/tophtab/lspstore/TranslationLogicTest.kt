@@ -1,0 +1,133 @@
+package io.github.tophtab.lspstore
+
+import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
+import io.github.tophtab.lspstore.data.repository.SettingsRepository
+import io.github.tophtab.lspstore.data.translation.ContentLanguage
+import io.github.tophtab.lspstore.data.translation.TranslationRepository
+import io.github.tophtab.lspstore.data.translation.translationLanguage
+import io.github.tophtab.lspstore.data.translation.translationTarget
+import io.github.tophtab.lspstore.domain.model.TranslationProvider
+import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
+
+class TranslationLogicTest {
+
+    @Test
+    fun `content language detects scripts english stopwords html and translation necessity`() {
+        assertEquals("zh", ContentLanguage.detect("把状态栏的电池图标换成圆形，并支持颜色自定义。"))
+        assertEquals("ja", ContentLanguage.detect("これはテストです。モジュールの説明をここに書きます。"))
+        assertEquals("ko", ContentLanguage.detect("이 모듈은 상태 표시줄의 아이콘을 변경합니다."))
+        assertEquals("ru", ContentLanguage.detect("Этот модуль изменяет значки в строке состояния."))
+        assertEquals("ar", ContentLanguage.detect("هذا الوحدة تغير أيقونات شريط الحالة."))
+        assertEquals("zh", ContentLanguage.detect("日本語説明のテスト"))
+
+        assertEquals("en", ContentLanguage.detect("This module lets you use the installer and it will work for that app."))
+        assertEquals("en", ContentLanguage.detect("THE module FOR you WITH install"))
+        assertNull(ContentLanguage.detect("the the the the the"))
+        assertNull(ContentLanguage.detect("Battery icon"))
+        assertNull(ContentLanguage.detect("中" + "a".repeat(99)))
+        assertNull(ContentLanguage.detect("中".repeat(15) + "a".repeat(85)))
+
+        assertEquals("zh", ContentLanguage.detect(ContentLanguage.fromHtml("<p>这是一个中文说明</p><img src=\"p.png\" alt=\"p\">")))
+        assertTrue(ContentLanguage.isLanguage("把状态栏的电池图标换成圆形。", "zh"))
+        assertFalse(ContentLanguage.isLanguage("把状态栏的电池图标换成圆形。", "en"))
+        assertFalse(ContentLanguage.isLanguage("Battery icon", "en"))
+
+        assertFalse(ContentLanguage.needsTranslation("zh", "把状态栏的电池图标换成圆形。", ContentLanguage.fromHtml("<p>支持 Android 12 和更高版本。</p>"), null))
+        assertTrue(ContentLanguage.needsTranslation("zh", "把状态栏的电池图标换成圆形。", ContentLanguage.fromHtml("<p>This module replaces the battery icon and will work for that app.</p>")))
+        assertTrue(ContentLanguage.needsTranslation("en", "Battery icon"))
+    }
+
+    @Test
+    fun `translation language and provider target spellings follow locale`() {
+        val simplified = Locale.forLanguageTag("zh-CN")
+        val traditional = Locale.forLanguageTag("zh-TW")
+        val und = Locale.forLanguageTag("und")
+
+        assertEquals("zh", translationLanguage(traditional))
+        assertEquals("en", translationLanguage(Locale.US))
+        assertEquals("en", translationLanguage(und))
+
+        assertEquals("ZH-HANS", translationTarget(TranslationProvider.DEEPL, simplified))
+        assertEquals("ZH-HANT", translationTarget(TranslationProvider.DEEPL, traditional))
+        assertEquals("zh-CN", translationTarget(TranslationProvider.GOOGLE, simplified))
+        assertEquals("zh-TW", translationTarget(TranslationProvider.GOOGLE, traditional))
+        assertEquals("zh-Hans", translationTarget(TranslationProvider.MICROSOFT, simplified))
+        assertEquals("zh-Hant", translationTarget(TranslationProvider.MICROSOFT, traditional))
+        assertEquals("zh", translationTarget(TranslationProvider.LIBRE_TRANSLATE, traditional))
+
+        assertEquals("EN-US", translationTarget(TranslationProvider.DEEPL, Locale.US))
+        assertEquals("EN-GB", translationTarget(TranslationProvider.DEEPL, Locale.UK))
+        assertEquals("PT-BR", translationTarget(TranslationProvider.DEEPL, Locale.forLanguageTag("pt-BR")))
+        assertEquals("PT-PT", translationTarget(TranslationProvider.DEEPL, Locale.forLanguageTag("pt-PT")))
+        assertEquals("NB", translationTarget(TranslationProvider.DEEPL, Locale.forLanguageTag("nb-NO")))
+        assertEquals("EN-US", translationTarget(TranslationProvider.DEEPL, und))
+        assertEquals("en", translationTarget(TranslationProvider.GOOGLE, und))
+    }
+
+    @Test
+    fun `translation repository isolates libre url cache evicts by char budget and propagates cancellation`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val slowStarted = CountDownLatch(1)
+        val slowRelease = CountDownLatch(1)
+        LoopbackHttpServer { ex ->
+            val text = when (ex.requestURI.path) {
+                "/a/translate" -> "res-${calls.incrementAndGet().toString().padStart(6, '0')}"
+                "/b/translate" -> "alt-${calls.incrementAndGet().toString().padStart(6, '0')}"
+                else -> {
+                    slowStarted.countDown()
+                    slowRelease.await(5, TimeUnit.SECONDS)
+                    "slow"
+                }
+            }
+            ex.respondText(200, """{"translatedText":"$text"}""")
+        }.use { server ->
+            val settings = MutableStateFlow(TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/a")))
+            val settingsRepo = strictProxy(SettingsRepository::class.java) { name, _ ->
+                check(name == "getTranslationSettings") { "Unexpected $name" }
+                settings
+            }
+            createTranslationHttpClient().use { client ->
+                try {
+                    val repo = TranslationRepository(client, settingsRepo, maxCacheEntries = 100, maxCacheChars = 20)
+                    val one = repo.translate("one").getOrThrow()
+                    val two = repo.translate("two").getOrThrow()
+                    assertEquals(2, calls.get())
+                    assertEquals(one, repo.translate("one").getOrThrow())
+                    assertEquals(2, calls.get())
+                    repo.translate("three").getOrThrow() // evicts LRU ("two")
+                    assertEquals(one, repo.translate("one").getOrThrow())
+                    assertEquals(3, calls.get())
+                    assertNotEquals(two, repo.translate("two").getOrThrow())
+                    assertEquals(4, calls.get())
+
+                    settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/b"))
+                    assertTrue(repo.translate("one").getOrThrow().startsWith("alt-"))
+                    assertEquals(5, calls.get())
+
+                    settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/slow"))
+                    val deferred = async(Dispatchers.Default) { repo.translate("cancel me") }
+                    assertTrue(slowStarted.await(2, TimeUnit.SECONDS))
+                    deferred.cancel()
+                    assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
+                } finally {
+                    slowRelease.countDown()
+                }
+            }
+        }
+    }
+}

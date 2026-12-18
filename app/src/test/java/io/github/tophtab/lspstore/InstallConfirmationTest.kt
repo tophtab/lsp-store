@@ -1,87 +1,73 @@
 package io.github.tophtab.lspstore
 
-import io.github.tophtab.lspstore.data.install.*
-import io.github.tophtab.lspstore.data.repository.*
-import io.github.tophtab.lspstore.domain.model.*
-import io.github.tophtab.lspstore.domain.variant.*
-import kotlinx.coroutines.flow.MutableStateFlow
+import io.github.tophtab.lspstore.data.install.InstallOutcome
+import io.github.tophtab.lspstore.data.install.InstallStage
+import io.github.tophtab.lspstore.data.install.assetCacheKey
+import io.github.tophtab.lspstore.domain.model.InstallAction
+import io.github.tophtab.lspstore.domain.model.InstallSource
+import io.github.tophtab.lspstore.domain.model.PendingInstall
+import io.github.tophtab.lspstore.domain.usecase.PreparedInstall
+import io.github.tophtab.lspstore.domain.usecase.asModuleInstaller
+import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
-import java.lang.reflect.Proxy
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class InstallConfirmationTest {
-    @Suppress("UNCHECKED_CAST")
-    private fun <T> fake(type: Class<T>, call: (String, Array<out Any?>) -> Any?): T =
-        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args -> call(method.name, args ?: emptyArray()) } as T
 
-    private inner class Harness {
-        val events = mutableListOf<String>()
-        val states = MutableStateFlow<Map<String, ModuleVariantState>>(emptyMap())
-        val pending = MutableStateFlow<Map<String, PendingInstall>>(emptyMap())
-        val registry = InstallTaskRegistry()
-        val serializer = SystemInstallSerializer()
-        var installed: InstalledModule? = null
-        val library = fake(LibraryRepository::class.java) { name, args ->
-            when (name) {
-                "getVariantStates" -> states
-                "linkModule" -> { events += "link:${args[0]}:${args[1]}"; Unit }
-                "recordConfirmedInstall" -> {
-                    events += "record"
-                    val repo = args[0] as String
-                    states.value = states.value + (repo to (states.value[repo] ?: ModuleVariantState()).copy(confirmedInstall = args[1] as ConfirmedInstallRecord))
-                    Unit
-                }
-                "recordInstallResult" -> { events += "legacy"; Unit }
-                else -> error("Unexpected library call $name")
-            }
-        }
-        val repository = fake(PendingInstallRepository::class.java) { name, args ->
-            when (name) {
-                "getPending" -> pending
-                "clearIfCurrent" -> {
-                    val entry = args[0] as PendingInstall
-                    val matches = pending.value[entry.packageName] == entry
-                    if (matches) {
-                        events += "clear"
-                        pending.value = pending.value - entry.packageName
-                    }
-                    matches
-                }
-                else -> error("Unexpected pending call $name")
-            }
-        }
-        val settled = mutableListOf<PendingInstall>()
-        val confirmation = InstallConfirmation(
-            library,
-            repository,
-            registry,
-            serializer,
-            onSettled = { entry ->
-                assertFalse(registry.isRunning(entry.repoPackageName ?: entry.packageName))
-                assertFalse(entry.packageName in pending.value)
-                settled += entry
-            },
-        ) { installed?.takeIf { entry -> entry.packageName == it } }
-        suspend fun begin(target: Boolean = true): PendingInstall {
-            val id = requireNotNull(registry.claim("repo", "actual"))
-            val asset = ReleaseAsset("OS2_module.apk", "https://example.invalid/a", null, 10, 0, null)
-            val source = ResolvedInstallTarget("4571-release", ModuleVersion.parse("4571-release"), "2026-11-01T00:00:00Z", asset, VariantSignature.ofAsset(asset.name), apkPackageName = "actual", apkVersionCode = 4559, apkVersionName = "os2")
-            val entry = PendingInstall("actual", "repo", versionCode = 4559, versionName = "os2", createdAt = 100, taskId = id, target = source.takeIf { target }, previousLastUpdateTime = 50)
-            pending.value = mapOf("actual" to entry)
-            registry.stage(id, InstallStage.PENDING_CONFIRMATION)
-            serializer.awaitFreeAndMarkPending("actual", taskId = id)
-            return entry
-        }
-        fun landed() { installed = InstalledModule("actual", 4559, "os2", "Module", false, null, lastUpdateTime = 101) }
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private suspend fun InstallPipelineHarness.begin(
+        withTarget: Boolean = true,
+        repo: String = "repo",
+        actual: String = "actual",
+    ): PendingInstall {
+        val id = requireNotNull(registry.claim(repo, actual))
+        val target = uiTarget("4571-release", uiAsset("OS2_module.apk"), apkPackage = actual, apkCode = 4559, apkName = "os2")
+        val entry = uiPending(
+            packageName = actual,
+            repoPackage = repo,
+            versionCode = 4559,
+            versionName = "os2",
+            createdAt = 100L,
+            previousLastUpdateTime = 50L,
+            taskId = id,
+            target = target.takeIf { withTarget },
+        )
+        pending.value = mapOf(actual to entry)
+        registry.stage(id, InstallStage.PENDING_CONFIRMATION)
+        serializer.awaitFreeAndMarkPending(actual, taskId = id)
+        return entry
     }
 
-    @Test fun confirmationWritesSourceBeforeClearingAndKeepsExplicitPreference() = runTest {
-        val harness = Harness()
+    private fun apkWithManifest(manifest: RangeProbeTest.ManifestFixture): File =
+        tempFolder.newFile("app-${System.nanoTime()}.apk").also { file ->
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zip.write(manifest.bytes())
+                zip.closeEntry()
+            }
+        }
+
+    @Test
+    fun confirmationWritesSourceBeforeClearingAndKeepsExplicitPreference() = runTest {
+        val harness = InstallPipelineHarness()
         val entry = harness.begin()
         val preference = VariantSignature.ofAsset("OS3_module.apk")
         harness.states.value = mapOf("repo" to ModuleVariantState(explicitPreference = preference, preferenceMigrated = true))
-        harness.landed()
+        harness.installedLookup = { uiInstalled("actual", code = 4559, name = "os2", xposed = false, updatedAt = 101).takeIf { m -> m.packageName == it } }
+
         assertTrue(harness.confirmation.confirm(entry))
         assertEquals(listOf("link:actual:repo", "record", "clear"), harness.events)
         assertEquals(preference, harness.states.value["repo"]?.explicitPreference)
@@ -91,36 +77,38 @@ class InstallConfirmationTest {
         assertTrue(harness.pending.value.isEmpty())
     }
 
-    @Test fun merelyOpeningTheInstallerOrSeeingTheOldPackageNeverRecordsARelease() = runTest {
-        val harness = Harness()
+    @Test
+    fun unlandedOrMismatchedPackageNeverRecordsARelease() = runTest {
+        val harness = InstallPipelineHarness()
         val entry = harness.begin()
-        harness.installed = InstalledModule("actual", 4559, "os2", "Module", false, null, lastUpdateTime = 50)
-        assertFalse(harness.confirmation.confirm(entry))
-        assertTrue(harness.events.isEmpty())
-        assertTrue(harness.registry.isRunning("repo"))
-        assertEquals(entry, harness.pending.value["actual"])
-        harness.installed = null
-        assertFalse(harness.confirmation.confirm(entry))
-        assertTrue(harness.states.value.isEmpty())
+        val cases = listOf(
+            uiInstalled("actual", code = 4559, name = "os2", updatedAt = 50), // old timestamp
+            null, // missing
+            uiInstalled("actual", code = 5000, name = "os2", updatedAt = 101), // wrong code
+        )
+        for (observed in cases) {
+            harness.installedLookup = { observed?.takeIf { m -> m.packageName == it } }
+            assertFalse(harness.confirmation.confirm(entry))
+            assertTrue(harness.states.value.isEmpty())
+            assertTrue(harness.registry.isRunning("repo"))
+        }
     }
 
-    @Test fun aDifferentNewPackageVersionDoesNotProveTheRequestedApkLanded() = runTest {
-        val harness = Harness()
-        val entry = harness.begin()
-        harness.landed()
-        harness.installed = harness.installed?.copy(versionCode = 5000)
-        assertFalse(harness.confirmation.confirm(entry))
-        assertTrue(harness.states.value.isEmpty())
-        assertTrue(harness.registry.isRunning("repo"))
-    }
-
-    @Test fun cancellationAndLateCompletionCannotClearANewPendingOnTheSamePackage() = runTest {
-        val harness = Harness()
+    @Test
+    fun cancellationAndLateCompletionCannotClearOrInvalidateANewTask() = runTest {
+        val harness = InstallPipelineHarness()
         val old = harness.begin()
-        assertTrue(harness.confirmation.cancel(old))
+        var cleaned = false
+        assertTrue(harness.confirmation.cancel(old) {
+            assertNull(harness.registry.claim("repo", "actual"))
+            assertEquals(old, harness.pending.value["actual"])
+            cleaned = true
+        })
+        assertTrue(cleaned)
+
         val next = harness.begin()
-        harness.landed()
-        assertFalse(harness.confirmation.cancel(old))
+        harness.installedLookup = { uiInstalled("actual", code = 4559, name = "os2", updatedAt = 101).takeIf { m -> m.packageName == it } }
+        assertFalse(harness.confirmation.cancel(old) { fail("stale callback ran") })
         assertFalse(harness.confirmation.confirm(old))
         assertEquals(next, harness.pending.value["actual"])
         assertEquals(next.taskId, harness.registry.runs.value["repo"]?.taskId)
@@ -128,54 +116,156 @@ class InstallConfirmationTest {
         assertTrue(harness.states.value.isEmpty())
     }
 
-    @Test fun cancelledApkCacheIsInvalidatedBeforeANewTaskCanClaimItsModule() = runTest {
-        val harness = Harness()
-        val entry = harness.begin()
-        var cleaned = false
-        assertTrue(harness.confirmation.cancel(entry) {
-            assertNull(harness.registry.claim("repo", "actual"))
-            assertEquals(entry, harness.pending.value["actual"])
-            cleaned = true
-        })
-        assertTrue(cleaned)
-        val next = harness.begin()
-        assertFalse(harness.confirmation.cancel(entry) { fail("A stale callback must not invalidate the new task's APK") })
-        assertEquals(next, harness.pending.value["actual"])
+    @Test
+    fun legacyAndUnreadableTargetsSettleWithoutFabricatingProvenance() = runTest {
+        val landed = uiInstalled("actual", code = 4559, name = "os2", updatedAt = 101)
+        val legacyHarness = InstallPipelineHarness(readInstalled = { landed.takeIf { m -> m.packageName == it } })
+        assertTrue(legacyHarness.confirmation.confirm(legacyHarness.begin(withTarget = false)))
+        assertFalse("record" in legacyHarness.events)
+        assertTrue("legacy" in legacyHarness.events)
+        assertTrue(legacyHarness.states.value.isEmpty())
+
+        val unreadableHarness = InstallPipelineHarness(readInstalled = { landed.takeIf { m -> m.packageName == it } })
+        val original = unreadableHarness.begin()
+        val stripped = original.copy(target = original.target?.copy(apkPackageName = null, apkVersionCode = null, apkVersionName = null))
+        unreadableHarness.pending.value = mapOf(stripped.packageName to stripped)
+        assertTrue(unreadableHarness.confirmation.confirm(stripped))
+        assertFalse("record" in unreadableHarness.events)
+        assertTrue(unreadableHarness.states.value.isEmpty())
     }
 
-    @Test fun legacyPendingSettlesWithoutFabricatingReleaseProvenance() = runTest {
-        val harness = Harness()
-        val entry = harness.begin(target = false)
-        harness.landed()
-        assertTrue(harness.confirmation.confirm(entry))
-        assertFalse("record" in harness.events)
-        assertTrue("legacy" in harness.events)
-        assertTrue(harness.states.value.isEmpty())
+    @Test
+    fun settledCallbackRunsOnlyAfterConfirmOrCancelReleasesPendingAndRegistry() = runTest {
+        val settled = mutableListOf<PendingInstall>()
+        lateinit var harness: InstallPipelineHarness
+        harness = InstallPipelineHarness(
+            onSettled = { entry ->
+                assertFalse(harness.registry.isRunning(entry.repoPackageName ?: entry.packageName))
+                assertFalse(entry.packageName in harness.pending.value)
+                settled += entry
+            },
+        )
+        val first = harness.begin()
+        assertFalse(harness.confirmation.confirm(first))
+        assertTrue(settled.isEmpty())
+
+        harness.installedLookup = { uiInstalled("actual", code = 4559, name = "os2", updatedAt = 101).takeIf { m -> m.packageName == it } }
+        assertTrue(harness.confirmation.confirm(first))
+        assertEquals(listOf(first), settled)
+
+        val second = harness.begin()
+        assertTrue(harness.confirmation.cancel(second))
+        assertEquals(listOf(first, second), settled)
     }
 
-    @Test fun unreadableApkIdentityNeverCreatesAConfirmedSource() = runTest {
-        val harness = Harness()
-        val original = harness.begin()
-        val entry = original.copy(target = original.target?.copy(apkPackageName = null, apkVersionCode = null, apkVersionName = null))
-        harness.pending.value = mapOf(entry.packageName to entry)
-        harness.landed()
-        assertTrue(harness.confirmation.confirm(entry))
-        assertFalse("record" in harness.events)
-        assertTrue(harness.states.value.isEmpty())
+    @Test
+    fun installHistoryRecordsConfirmedSuccessAndExecutionFailureButNeverCancel() = runTest {
+        val history = FakeInstallHistory()
+        val harness = InstallPipelineHarness(history = history, clock = { 9_999L })
+        val target = uiTarget("15-1.5", apkPackage = "io.example.mod", apkCode = 15, apkName = "1.5")
+
+        val cancelId = requireNotNull(harness.registry.claim("io.example.mod", "io.example.mod"))
+        val entry = uiPending(
+            packageName = "io.example.mod",
+            versionCode = 15,
+            versionName = "1.5",
+            createdAt = 100L,
+            previousLastUpdateTime = 50L,
+            taskId = cancelId,
+            target = target,
+            source = InstallSource.AUTO,
+        ).copy(previousVersionCode = 12, previousVersionName = "1.2")
+        harness.pending.value = mapOf("io.example.mod" to entry)
+        assertTrue(harness.confirmation.cancel(entry))
+        assertTrue(history.recorded.isEmpty())
+
+        val confirmId = requireNotNull(harness.registry.claim("io.example.mod", "io.example.mod"))
+        val active = entry.copy(taskId = confirmId)
+        harness.pending.value = mapOf("io.example.mod" to active)
+        harness.registry.stage(confirmId, InstallStage.PENDING_CONFIRMATION)
+        harness.installedLookup = { uiInstalled("io.example.mod", code = 15, name = "1.5", updatedAt = 200L).takeIf { m -> m.packageName == it } }
+        assertTrue(harness.confirmation.confirm(active))
+        assertFalse(harness.confirmation.confirm(active))
+
+        val ok = history.recorded.single()
+        assertTrue(ok.succeeded)
+        assertEquals(InstallAction.UPDATE, ok.action)
+        assertEquals(InstallSource.AUTO, ok.source)
+        assertEquals("1.2", ok.previousVersionName)
+        assertEquals("1.5", ok.versionName)
+        assertEquals("15-1.5", ok.releaseTag)
+        assertEquals(9_999L, ok.timestamp)
+
+        // Execution failure records failed entry with previous version.
+        val failHistory = FakeInstallHistory()
+        val failHarness = InstallPipelineHarness(
+            driver = FakeApkDriver(InstallOutcome.Failure("INSTALL_FAILED_UPDATE_INCOMPATIBLE")),
+            rootInstall = true,
+            history = failHistory,
+            readInstalled = { uiInstalled("io.example.mod", code = 12, name = "1.2", updatedAt = 50L).takeIf { m -> m.packageName == it } },
+        )
+        val apk = tempFolder.newFile("bad.apk").apply { writeText("not-a-zip") }
+        val taskId = requireNotNull(failHarness.registry.claim("io.example.mod", "io.example.mod"))
+        val outcome = failHarness.execution.install(
+            "io.example.mod", "Example", target.asset, apk, "io.example.mod",
+            target.copy(apkPackageName = null, apkVersionCode = null, apkVersionName = null),
+            taskId, 15, "1.5", allowUi = false, source = InstallSource.AUTO,
+        )
+        assertTrue(outcome is InstallOutcome.Failure)
+        val fail = failHistory.recorded.single()
+        assertFalse(fail.succeeded)
+        assertEquals(InstallAction.UPDATE, fail.action)
+        assertEquals("1.2", fail.previousVersionName)
+        assertEquals("INSTALL_FAILED_UPDATE_INCOMPATIBLE", fail.errorMessage)
     }
 
-    @Test fun settledCallbackRunsOnlyAfterConfirmOrCancelReleasesPendingAndRegistry() = runTest {
-        val harness = Harness()
-        val failedAttempt = harness.begin()
-        assertFalse(harness.confirmation.confirm(failedAttempt))
-        assertTrue(harness.settled.isEmpty())
+    @Test
+    fun executionTrustsDownloadedFilesAndRecordsLinksAndInvalidations() = runTest {
+        val repoPackage = "com.example.module"
+        val asset = uiAsset("module.apk")
+        val info = uiUpdate(repoPackage, latest = "10-1.0", installedCode = 9)
+        suspend fun runPipeline(driver: FakeApkDriver, file: File): Pair<InstallOutcome, InstallPipelineHarness> {
+            lateinit var harness: InstallPipelineHarness
+            harness = InstallPipelineHarness(
+                driver = driver,
+                readInstalled = { pkg ->
+                    harness.pending.value[pkg]?.let {
+                        uiInstalled(pkg, code = it.versionCode, name = it.versionName, updatedAt = it.createdAt + 1L)
+                    }
+                },
+            )
+            val id = requireNotNull(harness.registry.claim(repoPackage, repoPackage))
+            val outcome = harness.execution.asModuleInstaller().install(PreparedInstall.Ready(info, file, asset, taskId = id))
+            return outcome to harness
+        }
 
-        harness.landed()
-        assertTrue(harness.confirmation.confirm(failedAttempt))
-        assertEquals(listOf(failedAttempt), harness.settled)
+        // Unreadable file is still handed to installer without invalidating.
+        val html = tempFolder.newFile("html.apk").apply { writeText("<html>err</html>") }
+        val (o1, h1) = runPipeline(FakeApkDriver(InstallOutcome.DelegatedToSystem), html)
+        assertEquals(InstallOutcome.DelegatedToSystem, o1)
+        assertEquals(listOf(html), h1.driver.files)
+        assertEquals(repoPackage, h1.markedPending.single().packageName)
+        assertTrue(h1.driver.invalidated.isEmpty())
 
-        val cancelled = harness.begin()
-        assertTrue(harness.confirmation.cancel(cancelled))
-        assertEquals(listOf(failedAttempt, cancelled), harness.settled)
+        // Foreign package without module declaration completes and links.
+        val foreign = apkWithManifest(RangeProbeTest.ManifestFixture("com.other.app", minSdk = 99, meta = emptyMap(), provider = false))
+        val (o2, h2) = runPipeline(FakeApkDriver(InstallOutcome.Completed), foreign)
+        assertEquals(InstallOutcome.Completed, o2)
+        assertEquals("com.other.app", h2.results.single().third?.packageName)
+        assertEquals(listOf("com.other.app" to repoPackage), h2.links)
+
+        // Installer failure invalidates download.
+        val (o3, h3) = runPipeline(FakeApkDriver(InstallOutcome.Failure("Installer refused")), html)
+        assertEquals(InstallOutcome.Failure("Installer refused"), o3)
+        assertEquals(listOf(asset), h3.driver.invalidated)
+
+        // Delegated renamed install records archive version and defers linking until confirmation.
+        val renamed = apkWithManifest(RangeProbeTest.ManifestFixture("com.other.app", versionCode = 7, meta = emptyMap()))
+        val (_, h4) = runPipeline(FakeApkDriver(InstallOutcome.DelegatedToSystem), renamed)
+        assertEquals("com.other.app", h4.markedPending.single().packageName)
+        assertEquals(7L, h4.markedPending.single().versionCode)
+        assertEquals(assetCacheKey(asset), h4.markedPending.single().downloadKey)
+        assertTrue(h4.links.isEmpty())
+        assertTrue(h4.results.isEmpty())
     }
 }

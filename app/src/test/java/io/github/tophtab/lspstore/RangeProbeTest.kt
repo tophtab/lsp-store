@@ -5,17 +5,27 @@ import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import io.github.tophtab.lspstore.data.probe.AxmlParser
 import io.github.tophtab.lspstore.data.probe.ByteRangeSource
+import io.github.tophtab.lspstore.data.probe.KeyedMutex
+import io.github.tophtab.lspstore.data.probe.ProbeFailureCache
 import io.github.tophtab.lspstore.data.probe.RangeProbe
 import io.github.tophtab.lspstore.data.probe.ZipDirectory
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
@@ -296,6 +306,41 @@ class RangeProbeTest {
             if (padding > 0) put("assets/padding.bin", ByteArray(padding) { 0x5A })
         }
         return out.toByteArray()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun keyedMutexAndFailureCacheEnforceBoundsAndCleanup() = runTest {
+        val locks = KeyedMutex<String>()
+        val release1 = CompletableDeferred<Unit>()
+        val release2 = CompletableDeferred<Unit>()
+        val entered2 = CompletableDeferred<Unit>()
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { locks.withLock("apk") { release1.await() } }
+        val cancelled = launch(start = CoroutineStart.UNDISPATCHED) { locks.withLock("apk") { fail("cancelled waiter entered") } }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { locks.withLock("apk") { entered2.complete(Unit); release2.await() } }
+        cancelled.cancelAndJoin()
+        assertEquals(1, locks.size)
+        release1.complete(Unit)
+        first.join()
+        entered2.await()
+        locks.withLock("other") { assertEquals(2, locks.size) }
+        release2.complete(Unit)
+        second.join()
+        assertEquals(0, locks.size)
+
+        val cache = ProbeFailureCache({ testScheduler.currentTime })
+        repeat(600) { cache.record("apk-$it") }
+        assertEquals(500, cache.size)
+        assertFalse(cache.contains("apk-0"))
+        assertTrue(cache.contains("apk-599"))
+        advanceTimeBy(600_000)
+        assertFalse(cache.contains("apk-599"))
+        assertEquals(0, cache.size)
+        cache.record("old")
+        advanceTimeBy(600_001)
+        cache.record("new")
+        assertEquals(1, cache.size)
+        assertFalse(cache.contains("old"))
     }
 
     /** Minimal AXML encoder for a manifest with the attributes the probe reads. */
