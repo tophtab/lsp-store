@@ -29,6 +29,7 @@ fun KomiSurface(
     content: @Composable () -> Unit,
 ) {
     val border = BorderStroke(0.5.dp, borderColor)
+    val body: @Composable () -> Unit = { Box(modifier = Modifier.padding(contentPadding)) { content() } }
     if (onClick != null) {
         Surface(
             onClick = onClick,
@@ -38,9 +39,8 @@ fun KomiSurface(
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = border,
             shadowElevation = elevation,
-        ) {
-            Box(modifier = Modifier.padding(contentPadding)) { content() }
-        }
+            content = body,
+        )
     } else {
         Surface(
             modifier = modifier,
@@ -49,9 +49,8 @@ fun KomiSurface(
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = border,
             shadowElevation = elevation,
-        ) {
-            Box(modifier = Modifier.padding(contentPadding)) { content() }
-        }
+            content = body,
+        )
     }
 }
 

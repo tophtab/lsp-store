@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -13,10 +11,9 @@ import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.ui.SingleLoadRunner
 import io.github.tophtab.lspstore.ui.toUserMessage
 import io.github.tophtab.lspstore.domain.model.HiddenModules
-import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.InstalledCopies
 import io.github.tophtab.lspstore.domain.model.InstalledModule
-import io.github.tophtab.lspstore.domain.model.installedCopyForRepo
-import io.github.tophtab.lspstore.domain.model.repoModuleFor
+import io.github.tophtab.lspstore.domain.model.Module
 
 data class FavouritesUiState(
     val isLoading: Boolean = true,
@@ -109,18 +106,8 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun refreshInstalledBadges() {
-        val resolved = installedRaw
-            .mapNotNull { installed ->
-                repoModuleFor(installed.packageName, byPackage, links)?.packageName?.let { it to installed }
-            }
-            .groupBy({ it.first }, { it.second })
-            .mapValues { (repo, copies) -> installedCopyForRepo(repo, copies, links)!! }
+        val copies = InstalledCopies.build(installedRaw, links)
+        val resolved = byPackage.keys.mapNotNull { repo -> copies.forRepo(repo)?.let { repo to it } }.toMap()
         _state.update { it.copy(installedCopies = resolved) }
-    }
-
-    companion object {
-        fun factory(container: AppContainer) = viewModelFactory {
-            initializer { FavouritesViewModel(container) }
-        }
     }
 }

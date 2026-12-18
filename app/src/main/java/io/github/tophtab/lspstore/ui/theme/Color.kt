@@ -92,11 +92,25 @@ val TealDarkScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2B353C),
 )
 
-val TealAmoledScheme = TealDarkScheme.copy(
+internal fun ColorScheme.toAmoled(
+    surfaceContainerLow: Color = Color(0xFF111214),
+    surfaceContainer: Color = Color(0xFF16171A),
+    surfaceContainerHigh: Color = Color(0xFF1E2024),
+    surfaceContainerHighest: Color = Color(0xFF27292F),
+    outlineVariant: Color = Color(0xFF202227),
+): ColorScheme = copy(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
     surfaceDim = Color(0xFF000000),
     surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = surfaceContainerLow,
+    surfaceContainer = surfaceContainer,
+    surfaceContainerHigh = surfaceContainerHigh,
+    surfaceContainerHighest = surfaceContainerHighest,
+    outlineVariant = outlineVariant,
+)
+
+val TealAmoledScheme = TealDarkScheme.toAmoled(
     surfaceContainerLow = Color(0xFF111518),
     surfaceContainer = Color(0xFF161B1F),
     surfaceContainerHigh = Color(0xFF1C2227),
@@ -187,11 +201,7 @@ val CobaltDarkScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2A3445),
 )
 
-val CobaltAmoledScheme = CobaltDarkScheme.copy(
-    background = Color(0xFF000000),
-    surface = Color(0xFF000000),
-    surfaceDim = Color(0xFF000000),
-    surfaceContainerLowest = Color(0xFF000000),
+val CobaltAmoledScheme = CobaltDarkScheme.toAmoled(
     surfaceContainerLow = Color(0xFF10141C),
     surfaceContainer = Color(0xFF151A24),
     surfaceContainerHigh = Color(0xFF1B2230),
@@ -282,17 +292,7 @@ val MonochromeDarkScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2E3037),
 )
 
-val MonochromeAmoledScheme = MonochromeDarkScheme.copy(
-    background = Color(0xFF000000),
-    surface = Color(0xFF000000),
-    surfaceDim = Color(0xFF000000),
-    surfaceContainerLowest = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF111214),
-    surfaceContainer = Color(0xFF16171A),
-    surfaceContainerHigh = Color(0xFF1E2024),
-    surfaceContainerHighest = Color(0xFF27292F),
-    outlineVariant = Color(0xFF202227),
-)
+val MonochromeAmoledScheme = MonochromeDarkScheme.toAmoled()
 
 fun paletteColorScheme(
     palette: ThemePalette,

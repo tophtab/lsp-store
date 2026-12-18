@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore.ui.screens.author
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.HiddenModules
@@ -105,12 +103,6 @@ class AuthorViewModel(
         val installedPackages = repoPackagesOf(installedRaw, byPackage, links)
         _state.update {
             it.copy(modules = mine, installedPackages = installedPackages)
-        }
-    }
-
-    companion object {
-        fun factory(container: AppContainer, author: String) = viewModelFactory {
-            initializer { AuthorViewModel(container, author) }
         }
     }
 }

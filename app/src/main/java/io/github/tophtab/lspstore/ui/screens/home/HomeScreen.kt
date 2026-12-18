@@ -10,9 +10,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.CatalogBrowseScaffold
 import io.github.tophtab.lspstore.ui.components.ModuleCardStatus
 import io.github.tophtab.lspstore.ui.components.rememberModuleListExitState
@@ -24,8 +23,7 @@ fun HomeScreen(
     onOpenIgnoredModules: () -> Unit,
     reselectTick: Int = 0,
 ) {
-    val container = LocalAppContainer.current
-    val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
+    val viewModel = appViewModel(::HomeViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyStaggeredGridState()
     val searchListState = rememberLazyStaggeredGridState()

@@ -3,8 +3,6 @@ package io.github.tophtab.lspstore.ui.screens.home
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -225,11 +223,5 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private fun rebuildInstalledBadges() {
         val installedPackages = repoPackagesOf(installed, byPackage, links)
         _state.update { it.copy(installedPackages = installedPackages) }
-    }
-
-    companion object {
-        fun factory(container: AppContainer) = viewModelFactory {
-            initializer { HomeViewModel(container) }
-        }
     }
 }

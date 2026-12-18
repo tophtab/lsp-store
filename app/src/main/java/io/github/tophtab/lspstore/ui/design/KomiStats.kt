@@ -27,6 +27,7 @@ fun KomiStat(
     value: String,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    iconTint: Color = tint,
 ) {
     Row(
         modifier = modifier,
@@ -37,7 +38,7 @@ fun KomiStat(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(15.dp),
-            tint = tint,
+            tint = iconTint,
         )
         KomiText(
             text = value,
@@ -64,26 +65,12 @@ fun KomiDiamond(modifier: Modifier = Modifier) {
 @Composable
 fun KomiStarValue(stars: Int, modifier: Modifier = Modifier) {
     if (stars <= 0) return
-    Row(
+    KomiStat(
+        icon = Icons.Filled.Star,
+        value = compactCount(stars),
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Icons.Filled.Star,
-            contentDescription = null,
-            modifier = Modifier.size(15.dp),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        KomiText(
-            text = compactCount(stars),
-            role = KomiTextRole.Body,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+        iconTint = MaterialTheme.colorScheme.primary,
+    )
 }
 
 fun compactCount(value: Int): String = when {

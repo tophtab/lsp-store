@@ -51,16 +51,6 @@ fun KomiFilterChip(
             selectedContainerColor = colors.primaryContainer,
             selectedLabelColor = colors.onPrimaryContainer,
         ),
-        label = { ChipLabel(label) },
-    )
-}
-
-@Composable
-private fun ChipLabel(text: String) {
-    KomiText(
-        text = text,
-        role = KomiTextRole.Label,
-        fontSize = 12.sp,
-        maxLines = 1,
+        label = { KomiText(text = label, role = KomiTextRole.Label, fontSize = 12.sp, maxLines = 1) },
     )
 }

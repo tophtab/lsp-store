@@ -1,18 +1,19 @@
 package io.github.tophtab.lspstore.ui.screens.settings
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,16 +30,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.UpdateMode
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
-import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
+import io.github.tophtab.lspstore.ui.hasNotificationPermission
 
 @Composable
 fun SettingsScreen(
@@ -48,53 +47,24 @@ fun SettingsScreen(
     onOpenAiSettings: () -> Unit,
     reselectTick: Int = 0,
 ) {
-    val container = LocalAppContainer.current
-    val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
+    val viewModel = appViewModel(::SettingsViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
     var translationExpanded by rememberSaveable { mutableStateOf(false) }
     var hideIconConfirm by rememberSaveable { mutableStateOf(false) }
     var customIntervalOpen by rememberSaveable { mutableStateOf(false) }
-    var customIntervalInput by rememberSaveable { mutableStateOf("") }
-    var customIntervalInvalid by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    // Resolved in composition: LocalContext.getString would keep a stale value
-    // across a configuration change (LocalContextGetResourceValueCall).
     val notificationsNeeded = stringResource(R.string.settings_notifications_needed)
 
-    // Turning the check on is useful with or without notifications; only the
-    // announcement depends on the permission, so a denial is reported and the
-    // setting stays on.
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (!granted) {
-            Toast.makeText(context, notificationsNeeded, Toast.LENGTH_SHORT).show()
-        }
+        if (!granted) Toast.makeText(context, notificationsNeeded, Toast.LENGTH_SHORT).show()
     }
     fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !context.hasNotificationPermission()) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-    }
-
-    fun openCustomInterval(initialHours: Int = state.checkIntervalHours) {
-        customIntervalInput = initialHours.toString()
-        customIntervalInvalid = false
-        customIntervalOpen = true
-    }
-
-    fun submitCustomInterval() {
-        val hours = UpdateScheduler.parseIntervalHours(customIntervalInput)
-        if (hours == null) {
-            customIntervalInvalid = true
-            return
-        }
-        customIntervalOpen = false
-        viewModel.setCheckIntervalHours(hours)
     }
 
     // Both directions go through the document picker: the user decides where a
@@ -122,7 +92,7 @@ fun SettingsScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = rootContentWindowInsets(),
+        contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
         // The scroll container spans the whole page so a drag in the empty
         // margin either side of the 640dp column still scrolls; only the
@@ -176,7 +146,7 @@ fun SettingsScreen(
                         viewModel.setUpdateMode(mode)
                     },
                     onIntervalChange = viewModel::setCheckIntervalHours,
-                    onCustomInterval = ::openCustomInterval,
+                    onCustomInterval = { customIntervalOpen = true },
                     onWifiOnlyChange = viewModel::setWifiOnly,
                 )
                 TranslationAndAiSettingsGroup(
@@ -220,13 +190,12 @@ fun SettingsScreen(
 
     if (customIntervalOpen) {
         CustomIntervalDialog(
-            input = customIntervalInput,
-            invalid = customIntervalInvalid,
-            onInputChange = { value ->
-                customIntervalInput = value.filter(Char::isDigit).take(3)
-                customIntervalInvalid = false
+            initialHours = state.checkIntervalHours,
+            parseHours = UpdateScheduler::parseIntervalHours,
+            onConfirm = { hours ->
+                customIntervalOpen = false
+                viewModel.setCheckIntervalHours(hours)
             },
-            onConfirm = ::submitCustomInterval,
             onDismiss = { customIntervalOpen = false },
         )
     }

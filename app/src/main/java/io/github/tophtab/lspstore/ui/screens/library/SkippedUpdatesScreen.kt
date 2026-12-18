@@ -16,9 +16,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -32,8 +31,7 @@ import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
 fun SkippedUpdatesScreen(onBack: () -> Unit) {
-    val container = LocalAppContainer.current
-    val viewModel: SkippedUpdatesViewModel = viewModel(factory = SkippedUpdatesViewModel.factory(container))
+    val viewModel = appViewModel(::SkippedUpdatesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(

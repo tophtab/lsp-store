@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.ui.components
 
+import android.text.Html
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -142,3 +143,8 @@ fun rememberRelativeTime(instant: Instant?): String {
         formatRelativeTime(instant)
     }
 }
+
+internal fun htmlToPlainText(raw: String?): String? = raw
+    ?.takeIf { it.isNotBlank() }
+    ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
+    ?.takeIf { it.isNotEmpty() }

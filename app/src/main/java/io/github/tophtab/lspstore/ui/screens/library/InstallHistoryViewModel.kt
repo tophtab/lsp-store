@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
@@ -59,17 +57,7 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
         val id = entry.id
         val current = _state.value
         if (id in current.expandedIds) {
-            if (current.changelogs[id] is HistoryChangelogState.Loading) {
-                changelogJobs.remove(id)?.cancel()
-                _state.update {
-                    it.copy(
-                        expandedIds = it.expandedIds - id,
-                        changelogs = it.changelogs - id,
-                    )
-                }
-            } else {
-                _state.update { it.copy(expandedIds = it.expandedIds - id) }
-            }
+            collapse(setOf(id))
             return
         }
 
@@ -85,26 +73,22 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
         loadChangelog(entry)
     }
 
-    /**
-     * Automatically collapses any expanded entries that have scrolled
-     * completely out of the viewport, while keeping already-loaded changelogs
-     * cached for instant re-expansion.
-     */
     fun collapseOffscreen(visibleIds: Set<String>) {
         if (visibleIds.isEmpty()) return
+        val toCollapse = _state.value.expandedIds.filterTo(HashSet()) { it !in visibleIds }
+        if (toCollapse.isNotEmpty()) collapse(toCollapse)
+    }
+
+    private fun collapse(ids: Set<String>) {
         val current = _state.value
-        val toCollapse = current.expandedIds.filter { it !in visibleIds }
-        if (toCollapse.isEmpty()) return
-        val dropLoading = mutableSetOf<String>()
-        toCollapse.forEach { id ->
-            if (current.changelogs[id] is HistoryChangelogState.Loading) {
-                changelogJobs.remove(id)?.cancel()
-                dropLoading += id
+        val dropLoading = ids.filterTo(HashSet()) { id ->
+            (current.changelogs[id] is HistoryChangelogState.Loading).also { loading ->
+                if (loading) changelogJobs.remove(id)?.cancel()
             }
         }
         _state.update { state ->
             state.copy(
-                expandedIds = state.expandedIds - toCollapse.toSet(),
+                expandedIds = state.expandedIds - ids,
                 changelogs = if (dropLoading.isEmpty()) state.changelogs else state.changelogs - dropLoading,
             )
         }
@@ -143,11 +127,5 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
             }
         }
         changelogJobs[id] = launchedJob
-    }
-
-    companion object {
-        fun factory(container: AppContainer) = viewModelFactory {
-            initializer { InstallHistoryViewModel(container) }
-        }
     }
 }

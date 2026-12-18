@@ -24,11 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.LibraryModuleHeading
 import io.github.tophtab.lspstore.ui.components.ModuleAvatar
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
@@ -44,8 +43,7 @@ fun FavouritesScreen(
     onBack: () -> Unit,
     onOpenModule: (String) -> Unit,
 ) {
-    val container = LocalAppContainer.current
-    val viewModel: FavouritesViewModel = viewModel(factory = FavouritesViewModel.factory(container))
+    val viewModel = appViewModel(::FavouritesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(

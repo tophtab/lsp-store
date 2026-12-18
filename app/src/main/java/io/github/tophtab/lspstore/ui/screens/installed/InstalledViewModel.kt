@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore.ui.screens.installed
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.di.AppContainer
@@ -482,11 +480,5 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
     override fun onCleared() {
         container.batchInstallRunning.value = false
         super.onCleared()
-    }
-
-    companion object {
-        fun factory(container: AppContainer) = viewModelFactory {
-            initializer { InstalledViewModel(container) }
-        }
     }
 }

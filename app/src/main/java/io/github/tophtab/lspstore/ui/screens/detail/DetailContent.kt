@@ -2,7 +2,6 @@
 
 package io.github.tophtab.lspstore.ui.screens.detail
 
-import android.text.Html
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +49,7 @@ import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.domain.variant.selectInstallAsset
 import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.components.htmlToPlainText
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.theme.LocalKomiType
@@ -145,12 +145,7 @@ internal fun DetailContent(
     var assetSheetVisible by rememberSaveable { mutableStateOf(false) }
     val currentRelease = selectedRelease
     var whatsNewExpanded by rememberSaveable(currentRelease?.tagName) { mutableStateOf(false) }
-    val notesHtml = currentRelease?.descriptionHtml?.takeIf { it.isNotBlank() }
-    val notesText = remember(notesHtml) {
-        notesHtml
-            ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
-            ?.takeIf { it.isNotEmpty() }
-    }
+    val notesText = remember(currentRelease?.descriptionHtml) { htmlToPlainText(currentRelease?.descriptionHtml) }
     val readme = if (state.showTranslation) state.translatedReadmeHtml ?: detail.readmeHtml else detail.readmeHtml
     val readmeBlocks = rememberReadmeBlocks(readme, detail.module.url, readmeDocument)
     val documentId = remember(readme, detail.module.url) { readmeDocumentId(readme, detail.module.url) }
