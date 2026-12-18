@@ -1,8 +1,15 @@
 package io.github.tophtab.lspstore.domain.model
 
+import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Like [runCatching], but never swallows coroutine [CancellationException].
@@ -40,4 +47,72 @@ fun sha256Hex(input: String, byteCount: Int = 32): String {
         chars[i * 2 + 1] = HEX_CHARS[value and 0x0F]
     }
     return String(chars)
+}
+
+/** Each caller supplies its existing label for an empty or unknown size. */
+internal fun formatByteSize(
+    bytes: Long,
+    emptyValue: String = "?",
+    locale: Locale = Locale.getDefault(),
+): String {
+    if (bytes <= 0) return emptyValue
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1) {
+        String.format(locale, "%.1f MB", mb)
+    } else {
+        String.format(locale, "%.0f KB", bytes / 1024.0)
+    }
+}
+
+/** Alphabetical order for installed rows without an update (case-insensitive, package tie-break). */
+fun List<InstalledModule>.sortedByLabel(): List<InstalledModule> = sortedWith(
+    Comparator { left, right ->
+        val byLabel = String.CASE_INSENSITIVE_ORDER.compare(left.label, right.label)
+        if (byLabel != 0) byLabel else left.packageName.compareTo(right.packageName)
+    },
+)
+
+internal data class ProcessResult(val exitCode: Int, val output: String)
+
+/**
+ * Runs [command] with merged stderr and a hard timeout, always destroying the
+ * child process and closing its streams. When [logDirectory] is provided, stdout
+ * is redirected to a temp file so verbose commands cannot deadlock on a full pipe.
+ */
+internal suspend fun runProcess(
+    command: List<String>,
+    timeoutMs: Long,
+    logDirectory: File? = null,
+): ProcessResult? = withContext(Dispatchers.IO) {
+    val log = logDirectory?.let { File.createTempFile("proc-", ".log", it) }
+    try {
+        val builder = ProcessBuilder(command).redirectErrorStream(true)
+        if (log != null) builder.redirectOutput(log)
+        val process = builder.start()
+        try {
+            if (log != null) {
+                val finished = runInterruptible { process.waitFor(timeoutMs, TimeUnit.MILLISECONDS) }
+                if (!finished) return@withContext null
+                val exit = process.exitValue()
+                ProcessResult(exit, if (exit == 0) "" else log.readText())
+            } else {
+                withTimeoutOrNull(timeoutMs) {
+                    val output = runInterruptible { process.inputStream.bufferedReader().use { it.readText() } }
+                    val exit = runInterruptible { process.waitFor() }
+                    ProcessResult(exit, output)
+                }
+            }
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            runCatching { process.inputStream.close() }
+            runCatching { process.errorStream.close() }
+            runCatching { process.outputStream.close() }
+        }
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    } finally {
+        log?.delete()
+    }
 }

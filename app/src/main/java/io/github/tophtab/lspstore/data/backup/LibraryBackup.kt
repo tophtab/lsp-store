@@ -1,8 +1,35 @@
 package io.github.tophtab.lspstore.data.backup
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+
+internal val BACKUP_JSON = Json {
+    prettyPrint = true
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+internal fun <T> decodeBackup(
+    serializer: KSerializer<T>,
+    text: String,
+    schemaVersion: (T) -> Int,
+    minVersion: Int,
+    maxVersion: Int,
+): T {
+    val backup = try {
+        BACKUP_JSON.decodeFromString(serializer, text)
+    } catch (error: Exception) {
+        throw LibraryBackupException(LibraryBackupException.Problem.MALFORMED, error)
+    }
+    val version = schemaVersion(backup)
+    when {
+        version > maxVersion -> throw LibraryBackupException(LibraryBackupException.Problem.UNSUPPORTED_VERSION)
+        version < minVersion -> throw LibraryBackupException(LibraryBackupException.Problem.MALFORMED)
+    }
+    return backup
+}
 
 /**
  * One JSON snapshot of the user library (everything in the `library` DataStore).
@@ -82,33 +109,11 @@ data class LibraryBackup(
         /** Search queries carried through backup files; the app does not record new ones. */
         const val SEARCH_HISTORY_LIMIT = 15
 
-        private val json = Json {
-            prettyPrint = true
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-        }
+        fun encode(backup: LibraryBackup): String = BACKUP_JSON.encodeToString(serializer(), backup)
 
-        fun encode(backup: LibraryBackup): String = json.encodeToString(serializer(), backup)
-
-        /**
-         * Parses [text] and checks the schema version. An unknown key is ignored,
-         * a missing or foreign schema version is rejected so a file from another
-         * app (or a future layout) never overwrites the library.
-         */
-        fun decode(text: String): LibraryBackup {
-            val backup = try {
-                json.decodeFromString(serializer(), text)
-            } catch (error: Exception) {
-                throw LibraryBackupException(LibraryBackupException.Problem.MALFORMED, error)
-            }
-            when {
-                backup.schemaVersion > SCHEMA_VERSION ->
-                    throw LibraryBackupException(LibraryBackupException.Problem.UNSUPPORTED_VERSION)
-                backup.schemaVersion < MIN_SCHEMA_VERSION ->
-                    throw LibraryBackupException(LibraryBackupException.Problem.MALFORMED)
-            }
-            return backup
-        }
+        fun decode(text: String): LibraryBackup = decodeBackup(
+            serializer(), text, LibraryBackup::schemaVersion, MIN_SCHEMA_VERSION, SCHEMA_VERSION,
+        )
 
         /**
          * Union of two ordered lists: every local entry keeps its place, then the

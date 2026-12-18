@@ -13,89 +13,64 @@ import io.ktor.http.Parameters
 import io.ktor.http.contentType
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.sha256Hex
 import java.util.Locale
-import kotlin.coroutines.cancellation.CancellationException
 
-class TranslationRepository internal constructor(
+class TranslationRepository(
     private val client: HttpClient,
     private val settingsRepository: SettingsRepository,
-    maxCacheEntries: Int,
-    maxCacheChars: Int,
+    maxCacheEntries: Int = MAX_CACHE_ENTRIES,
+    maxCacheChars: Int = MAX_CACHE_CHARS,
 ) {
-    constructor(
-        client: HttpClient,
-        settingsRepository: SettingsRepository,
-    ) : this(client, settingsRepository, MAX_CACHE_ENTRIES, MAX_CACHE_CHARS)
-
     private val cache = BoundedTextCache(maxEntries = maxCacheEntries, maxChars = maxCacheChars)
 
-    suspend fun translate(text: String): Result<String> {
-        if (text.isBlank()) return Result.success(text)
-        val settings = settingsRepository.translationSettings.first()
-        if (!settings.isConfigured) {
-            return Result.failure(IllegalStateException("Translation provider is not configured"))
-        }
-
-        val target = translationTarget(settings.provider)
-        val cacheKey = sha256Hex("text|${providerCacheId(settings)}|$target|$text")
-        cache.get(cacheKey)?.let { return Result.success(it) }
-
-        return try {
-            val result = translateWith(settings, text, target)
-            cache.put(cacheKey, result)
-            Result.success(result)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (t: Throwable) {
-            Result.failure(t)
-        }
-    }
+    suspend fun translate(text: String): Result<String> =
+        translateCached("text", text) { settings, target -> translateWith(settings, text, target) }
 
     /**
      * Translates rendered README HTML. Markup is replaced by tokens before the
      * request and put back afterwards, so headings, links, images and code
      * blocks survive the trip through a provider that only understands text.
      */
-    suspend fun translateHtml(html: String): Result<String> {
-        if (html.isBlank()) return Result.success(html)
+    suspend fun translateHtml(html: String): Result<String> =
+        translateCached("html", html) { settings, target ->
+            val protected = HtmlTranslation.protect(html)
+            val translated = buildString {
+                HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
+                    .forEach { chunk -> append(translateWith(settings, chunk, target)) }
+            }
+            HtmlTranslation.restore(translated, protected.tokens) ?: error("Translation lost markup")
+        }
+
+    private suspend inline fun translateCached(
+        kind: String,
+        input: String,
+        perform: (TranslationSettings, String) -> String,
+    ): Result<String> {
+        if (input.isBlank()) return Result.success(input)
         val settings = settingsRepository.translationSettings.first()
         if (!settings.isConfigured) {
             return Result.failure(IllegalStateException("Translation provider is not configured"))
         }
-
         val target = translationTarget(settings.provider)
-        val cacheKey = sha256Hex("html|${providerCacheId(settings)}|$target|$html")
+        val cacheKey = sha256Hex("$kind|${providerCacheId(settings)}|$target|$input")
         cache.get(cacheKey)?.let { return Result.success(it) }
-
-        return try {
-            val protected = HtmlTranslation.protect(html)
-            val translated = buildString {
-                HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
-                    .forEach { chunk ->
-                        append(translateWith(settings, chunk, target))
-                    }
-            }
-            val result = HtmlTranslation.restore(translated, protected.tokens)
-                ?: error("Translation lost markup")
-            cache.put(cacheKey, result)
-            Result.success(result)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (t: Throwable) {
-            Result.failure(t)
+        return runCatchingCancellable {
+            perform(settings, target).also { cache.put(cacheKey, it) }
         }
     }
 
@@ -222,16 +197,11 @@ class TranslationRepository internal constructor(
             ?: error("Empty translation")
     }
 
-    private fun JsonElement.arrayOrEmpty(): List<JsonElement> =
-        runCatching { jsonArray }.getOrNull().orEmpty()
+    private fun JsonElement.arrayOrEmpty(): List<JsonElement> = (this as? JsonArray).orEmpty()
 
-    private fun JsonElement.objectOrNull(): Map<String, JsonElement>? =
-        runCatching { jsonObject }.getOrNull()
+    private fun JsonElement.objectOrNull(): Map<String, JsonElement>? = this as? JsonObject
 
-    private fun JsonElement.stringOrNull(): String? =
-        runCatching { jsonPrimitive }.getOrNull()?.let { primitive ->
-            runCatching { primitive.content }.getOrNull()
-        }
+    private fun JsonElement.stringOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull
 
     private companion object {
         const val MAX_CACHE_ENTRIES = 256

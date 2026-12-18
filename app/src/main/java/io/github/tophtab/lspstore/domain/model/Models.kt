@@ -32,6 +32,12 @@ enum class ReleaseChannel {
 
     /** Every stream the repository exposes, including snapshots. */
     ALL,
+    ;
+
+    companion object {
+        fun forPreReleases(includePreReleases: Boolean): ReleaseChannel =
+            if (includePreReleases) PRE_RELEASE else STABLE
+    }
 }
 
 @Serializable
@@ -161,21 +167,11 @@ data class Module(
             .maxOrNull()
     }
 
-    /**
-     * Latest version to offer, optionally following the pre-release stream.
-     *
-     * Following pre-releases does **not** mean "beta wins": 24 of the 29 modules
-     * that publish pre-releases ship a beta whose versionCode is older than
-     * their stable, so taking the beta unconditionally would hide stable
-     * updates. Both streams are compared and the newer one wins, which is what
-     * "track this module's pre-release updates" has to mean in practice.
-     */
     fun latestFor(includePreReleases: Boolean): ModuleVersion? =
-        latestFor(if (includePreReleases) ReleaseChannel.PRE_RELEASE else ReleaseChannel.STABLE)
+        latestFor(ReleaseChannel.forPreReleases(includePreReleases))
 
-    /** Publication time of the tag that [latestFor] returns. */
     fun latestTimeFor(includePreReleases: Boolean): String? =
-        latestTimeFor(if (includePreReleases) ReleaseChannel.PRE_RELEASE else ReleaseChannel.STABLE)
+        latestTimeFor(ReleaseChannel.forPreReleases(includePreReleases))
 
     /**
      * Newest version across the streams [channel] offers: a higher versionCode
@@ -235,23 +231,14 @@ data class ModuleDetail(
             .sortedByDescending { it.publishedAt }
     }
 
-    fun latestReleaseFor(includePreReleases: Boolean): Release? = latestReleaseFor(
-        if (includePreReleases) ReleaseChannel.PRE_RELEASE else ReleaseChannel.STABLE,
-    )
+    fun latestReleaseFor(includePreReleases: Boolean): Release? =
+        latestReleaseFor(ReleaseChannel.forPreReleases(includePreReleases))
 
-    fun latestReleaseFor(channel: ReleaseChannel): Release? {
-        val target = module.latestFor(channel) ?: return null
-        return releaseForUpdate(target, channel)
-    }
+    fun latestReleaseFor(channel: ReleaseChannel): Release? =
+        module.latestFor(channel)?.let { releaseForUpdate(it, channel) }
 
-    /**
-     * Prefer the version the update check selected. If its APK is no longer
-     * available, a higher versionCode in the same release channel can satisfy
-     * the update. A stale mirror must never substitute an older APK.
-     */
-    fun releaseForUpdate(version: ModuleVersion, includePreReleases: Boolean): Release? {
-        return releaseForUpdate(version, if (includePreReleases) ReleaseChannel.PRE_RELEASE else ReleaseChannel.STABLE)
-    }
+    fun releaseForUpdate(version: ModuleVersion, includePreReleases: Boolean): Release? =
+        releaseForUpdate(version, ReleaseChannel.forPreReleases(includePreReleases))
 
     fun releaseForUpdate(version: ModuleVersion, channel: ReleaseChannel): Release? {
         val candidates = releasesFor(channel)

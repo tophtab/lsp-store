@@ -323,8 +323,7 @@ class InstallTargetStateTest {
         assertEquals(BatchCompletion.PROCESSED, batchCompletion(delegated, states(BatchInstallPhase.PENDING_CONFIRMATION)))
         assertEquals(BatchCompletion.PROCESSED, batchCompletion(root, states(BatchInstallPhase.ALREADY_RUNNING)))
         assertEquals(BatchCompletion.CANCELLED, batchCompletion(delegated, states(BatchInstallPhase.CANCELLED)))
-        assertEquals(BatchCompletion.SKIPPED, batchCompletion(delegated, states(BatchInstallPhase.CANCELLED, BatchInstallPhase.SKIPPED)))
-        assertEquals(BatchCompletion.FAILURES, batchCompletion(delegated, states(BatchInstallPhase.FAILED, BatchInstallPhase.SKIPPED)))
+        assertEquals(BatchCompletion.FAILURES, batchCompletion(delegated, states(BatchInstallPhase.FAILED, BatchInstallPhase.CANCELLED)))
     }
 
     @Test fun downloadSlotsNeverLeakUnderConcurrentCancellation() = runBlocking {

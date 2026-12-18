@@ -251,14 +251,6 @@
     <string name="variant_incompatible_abi">%1$s فقط (غير متوافق)</string>
     <string name="variant_incompatible_api">يتطلب LSPosed API %1$d</string>
     <string name="variant_remembered">تم تذكّر المتغير</string>
-    <plurals name="installed_finished_skipped">
-        <item quantity="zero">%1$d وحدات تحتاج إلى اختيار إصدار APK</item>
-        <item quantity="one">%1$d وحدة تحتاج إلى اختيار إصدار APK</item>
-        <item quantity="two">%1$d وحدتان تحتاجان إلى اختيار إصدار APK</item>
-        <item quantity="few">%1$d وحدات تحتاج إلى اختيار إصدار APK</item>
-        <item quantity="many">%1$d وحدة تحتاج إلى اختيار إصدار APK</item>
-        <item quantity="other">%1$d وحدة تحتاج إلى اختيار إصدار APK</item>
-    </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="zero">تم الإلغاء: %1$d</item>
         <item quantity="one">تم الإلغاء: %1$d</item>

@@ -2,6 +2,13 @@ package io.github.tophtab.lspstore.domain.variant
 
 import kotlinx.serialization.Serializable
 import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+
+/** Fetches remote APK metadata without downloading the whole file (P2). */
+fun interface ApkProbe {
+    suspend fun fetch(asset: ReleaseAsset): ApkMeta?
+    suspend fun cached(asset: ReleaseAsset): ApkMeta? = null
+}
 
 /**
  * Memory of a chosen variant: semantic traits and an asset family that survives

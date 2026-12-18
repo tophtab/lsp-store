@@ -8,15 +8,11 @@ import io.github.tophtab.lspstore.data.device.readSystemProperty
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.domain.model.runProcess
 import io.github.tophtab.lspstore.domain.model.sha256Hex
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import java.io.File
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -35,17 +31,11 @@ class ModuleAiService(
 ) {
     private val appContext = context.applicationContext
     private val cacheDir by lazy { File(appContext.filesDir, "starry_ai").apply { mkdirs() } }
-    private val romMutex = Mutex()
-    @Volatile private var romLoaded = false
-    @Volatile private var cachedRom: String? = null
+    private var cachedRom: String? = null
+    private var romChecked = false
 
-    suspend fun cached(kind: Kind, detail: ModuleDetail): String? = withContext(Dispatchers.IO) {
-        runCatchingCancellable {
-            val file = cacheFileFor(cacheDir, kind, detail.module.packageName)
-            if (!file.isFile) return@runCatchingCancellable null
-            file.readText().substringAfter('\n', "").takeIf { it.isNotBlank() }
-        }.getOrNull()
-    }
+    suspend fun cached(kind: Kind, detail: ModuleDetail): String? =
+        readCachedAnswer(cacheFileFor(cacheDir, kind, detail.module.packageName), expectedHash = null)
 
     suspend fun explain(detail: ModuleDetail, force: Boolean = false): String {
         val prompt = buildString {
@@ -98,18 +88,23 @@ class ModuleAiService(
     ): String {
         val file = cacheFileFor(cacheDir, kind, detail.module.packageName)
         val hash = sha256Hex(system + "\n" + prompt)
-        if (!force && file.isFile) {
-            val text = withContext(Dispatchers.IO) { runCatchingCancellable { file.readText() }.getOrNull() }
-            if (text != null && text.substringBefore('\n') == hash) {
-                val cachedAnswer = text.substringAfter('\n', "")
-                if (cachedAnswer.isNotBlank()) return cachedAnswer
-            }
+        if (!force) {
+            readCachedAnswer(file, expectedHash = hash)?.let { return it }
         }
         val answer = ai.chat(system, prompt, maxTokens)
         withContext(Dispatchers.IO) {
             runCatchingCancellable { writeCacheAtomically(file, hash + "\n" + answer) }
         }
         return answer
+    }
+
+    private suspend fun readCachedAnswer(file: File, expectedHash: String?): String? = withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            if (!file.isFile) return@runCatchingCancellable null
+            val text = file.readText()
+            if (expectedHash != null && text.substringBefore('\n') != expectedHash) return@runCatchingCancellable null
+            text.substringAfter('\n', "").takeIf { it.isNotBlank() }
+        }.getOrNull()
     }
 
     private fun StringBuilder.appendModuleBasics(detail: ModuleDetail) {
@@ -146,35 +141,15 @@ class ModuleAiService(
     }
 
     private suspend fun readCachedRomProperty(): String? {
-        if (romLoaded) return cachedRom
-        return romMutex.withLock {
-            if (romLoaded) return@withLock cachedRom
-            val resolved = ROM_PROP_KEYS.firstNotNullOfOrNull { key ->
-                val value = readSystemProperty(key).takeIf { it.isNotBlank() } ?: prop(key)
-                value?.let { "$key=$it" }
-            }
-            cachedRom = resolved
-            romLoaded = true
-            resolved
+        if (romChecked) return cachedRom
+        val resolved = ROM_PROP_KEYS.firstNotNullOfOrNull { key ->
+            val value = readSystemProperty(key).takeIf { it.isNotBlank() }
+                ?: runProcess(listOf("getprop", key), timeoutMs = 2_000L)?.output?.trim()?.takeIf { it.isNotBlank() }
+            value?.let { "$key=$it" }
         }
-    }
-
-    private suspend fun prop(name: String): String? = try {
-        val proc = ProcessBuilder("getprop", name).redirectErrorStream(true).start()
-        try {
-            val finished = runInterruptible { proc.waitFor(2_000L, TimeUnit.MILLISECONDS) }
-            if (!finished) null
-            else proc.inputStream.bufferedReader().use { it.readText() }.trim().takeIf { it.isNotBlank() }
-        } finally {
-            if (proc.isAlive) proc.destroyForcibly()
-            runCatching { proc.inputStream.close() }
-            runCatching { proc.errorStream.close() }
-            runCatching { proc.outputStream.close() }
-        }
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: Exception) {
-        null
+        cachedRom = resolved
+        romChecked = true
+        return resolved
     }
 
     internal companion object {

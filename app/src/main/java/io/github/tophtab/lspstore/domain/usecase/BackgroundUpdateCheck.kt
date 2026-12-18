@@ -183,17 +183,7 @@ class BackgroundUpdateCheck(
         val installedOk = phases.count { it.value == BatchInstallPhase.COMPLETED }
         val failed = result.failures.size
         notifier.notifyAutoUpdateResult(installedOk, failed)
-
-        // A skipped target needs a variant choice, so it was deliberately not
-        // installed silently. Announce it through the normal update notification
-        // instead of leaving it invisible.
-        val skippedTargets = targets.filter {
-            phases[it.module.packageName] == BatchInstallPhase.SKIPPED
-        }
-        val posted = skippedTargets.isNotEmpty() && notifier.notifyUpdates(skippedTargets)
-        settingsRepository.setNotifiedUpdateSignature(
-            if (posted) BackgroundUpdatePlan.notificationSignature(skippedTargets) else "",
-        )
+        settingsRepository.setNotifiedUpdateSignature("")
         return BackgroundUpdateOutcome.Done
     }
 

@@ -11,7 +11,6 @@ import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.sha256Hex
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /**
  * The WebDAV payload: the portable library plus the user settings that are safe
@@ -46,35 +45,12 @@ data class WebDavBackup(
         /** Upper bound for one downloaded document, checked before decoding. */
         const val MAX_BODY_BYTES = 4 * 1024 * 1024
 
-        private val json = Json {
-            prettyPrint = true
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-        }
+        fun encode(backup: WebDavBackup): String = BACKUP_JSON.encodeToString(serializer(), backup)
 
-        fun encode(backup: WebDavBackup): String = json.encodeToString(serializer(), backup)
+        fun decode(text: String): WebDavBackup = decodeBackup(
+            serializer(), text, WebDavBackup::schemaVersion, MIN_SCHEMA_VERSION, SCHEMA_VERSION,
+        )
 
-        fun decode(text: String): WebDavBackup {
-            val backup = try {
-                json.decodeFromString(serializer(), text)
-            } catch (error: Exception) {
-                throw LibraryBackupException(LibraryBackupException.Problem.MALFORMED, error)
-            }
-            when {
-                backup.schemaVersion > SCHEMA_VERSION ->
-                    throw LibraryBackupException(LibraryBackupException.Problem.UNSUPPORTED_VERSION)
-                backup.schemaVersion < MIN_SCHEMA_VERSION ->
-                    throw LibraryBackupException(LibraryBackupException.Problem.MALFORMED)
-            }
-            return backup
-        }
-
-        /**
-         * Hash of the whole document. Both timestamps are normalized away, and
-         * the library is reduced to its portable form, so two devices that hold
-         * the same content produce the same fingerprint even though each stores
-         * its own confirmation records.
-         */
         fun contentHash(backup: WebDavBackup): String = sha256Hex(
             encode(
                 backup.copy(
@@ -91,7 +67,7 @@ data class WebDavBackup(
 
         /** Canonical hash of one settings payload, used to guard a download. */
         fun settingsHash(backup: SettingsBackup): String =
-            sha256Hex(json.encodeToString(SettingsBackup.serializer(), backup.normalized()))
+            sha256Hex(BACKUP_JSON.encodeToString(SettingsBackup.serializer(), backup.normalized()))
     }
 }
 

@@ -236,9 +236,6 @@
     <string name="variant_incompatible_abi">%1$s 전용 (호환 안 됨)</string>
     <string name="variant_incompatible_api">LSPosed API가 필요합니다 %1$d</string>
     <string name="variant_remembered">변형을 기억했습니다</string>
-    <plurals name="installed_finished_skipped">
-        <item quantity="other">%1$d개 모듈의 변형을 선택해야 합니다</item>
-    </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="other">취소됨: %1$d</item>
     </plurals>

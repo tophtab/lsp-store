@@ -35,19 +35,13 @@ class AiConfigStore(
     scope: CoroutineScope? = null,
 ) {
     private val appContext = context.applicationContext
-    private val prefs by lazy {
-        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    }
-    private var dirty = false
+    private val prefs by lazy { appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val _config = MutableStateFlow(DEFAULT_CONFIG)
     val configFlow: StateFlow<Config> = _config.asStateFlow()
 
     init {
         scope?.launch(Dispatchers.IO) {
-            val stored = readConfig()
-            synchronized(this@AiConfigStore) {
-                if (!dirty) _config.value = stored
-            }
+            _config.compareAndSet(DEFAULT_CONFIG, readConfig())
         }
     }
 
@@ -62,12 +56,7 @@ class AiConfigStore(
         key = prefs.getString(KEY_KEY, null).orEmpty().trim(),
     )
 
-    fun load(): Config = readConfig().also {
-        synchronized(this) {
-            dirty = true
-            _config.value = it
-        }
-    }
+    fun load(): Config = readConfig().also { _config.value = it }
 
     fun save(config: Config) {
         val normalized = Config(
@@ -80,10 +69,7 @@ class AiConfigStore(
             putString(KEY_MODEL, normalized.model)
             putString(KEY_KEY, normalized.key)
         }
-        synchronized(this) {
-            dirty = true
-            _config.value = normalized
-        }
+        _config.value = normalized
     }
 
     companion object {

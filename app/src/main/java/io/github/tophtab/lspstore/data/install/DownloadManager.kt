@@ -1,11 +1,11 @@
 package io.github.tophtab.lspstore.data.install
 
 import android.content.Context
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,11 +141,7 @@ class DownloadManager(
                 if (tasks.value[key]?.status?.isTerminal != false) job.join()
             }
             val pending = pendingKeys()
-            val files = workingDir.listFiles().orEmpty()
-            for (file in files) {
-                if (!file.isFile) continue
-                if (!DownloadRetention.isExpired(file.lastModified(), weeks, nowMillis)) continue
-                val key = workingApkKey(file.name)
+            forEachExpiredWorkingFile(workingDir, weeks, nowMillis) { file, key ->
                 if (key == null) {
                     runCatching { file.delete() }
                 } else {
@@ -215,29 +211,25 @@ class DownloadManager(
         }
     }
 
-    suspend fun downloadBlocking(
+    internal suspend fun download(
         asset: ReleaseAsset,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
-    ): File {
+    ): DownloadTask? {
         val key = start(asset)
-        return await(key, onProgress)
-    }
-
-    private suspend fun await(key: String, onProgress: (Long, Long) -> Unit): File {
-        // Waiting for a terminal status is not enough: a cleared task
-        // (Settings > clear downloaded APKs calls clearAll) disappears from
-        // the map for good, and waiting for an outcome that can never arrive
-        // would park the install chain forever. A missing task therefore ends
-        // the wait as a cancellation. Forwarding progress inline on the same
-        // collector guarantees no late callback can fire after await() exits.
-        val task = tasks
+        return tasks
             .map { it[key] }
             .distinctUntilChanged()
             .first { current ->
                 if (current != null) onProgress(current.downloaded, current.total)
                 current == null || current.status.isTerminal
             }
-        if (task == null) throw IOException("Download cancelled")
+    }
+
+    suspend fun downloadBlocking(
+        asset: ReleaseAsset,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): File {
+        val task = download(asset, onProgress) ?: throw IOException("Download cancelled")
         return when (task.status) {
             DownloadStatus.COMPLETED -> task.file ?: throw IOException("missing file")
             DownloadStatus.CANCELLED -> throw IOException("Download cancelled")
@@ -347,13 +339,7 @@ class DownloadManager(
 
     private fun targetFile(key: String, asset: ReleaseAsset): File {
         val dir = workingDir.apply { mkdirs() }
-        val safeName = asset.name
-            .substringAfterLast('/')
-            .substringAfterLast('\\')
-            .replace(SAFE_FILE_CHARS, "_")
-            .take(80)
-            .ifBlank { "module.apk" }
-        return File(dir, "$key-$safeName")
+        return File(dir, "$key-${sanitizeApkFileName(asset.name, fallback = "module.apk")}")
     }
 
     /**
@@ -444,40 +430,32 @@ class DownloadManager(
     }
 
     /**
-     * Performs working-file deletion on [Dispatchers.IO] without holding
-     * `synchronized(this)` across disk I/O, while blocking any concurrent
-     * `start(asset)` for the same [key] until deletion finishes via [jobs].
+     * Deletes working files without holding `synchronized(this)` across disk I/O,
+     * while blocking any concurrent `start(asset)` for the same [key] via a lightweight
+     * [CompletableDeferred] gate stored in [jobs].
      */
-    private suspend fun deleteKeyFilesOffLock(
+    private fun deleteKeyFilesOffLock(
         key: String,
         canDeleteLocked: () -> Boolean,
         onScheduledLocked: () -> Unit = {},
     ): Boolean {
-        val cleanupJob = scope.launch(start = CoroutineStart.LAZY) {
-            withContext(NonCancellable) {
-                try {
-                    invalidateCachedDownload(workingDir, key)
-                } finally {
-                    val self = coroutineContext[Job]
-                    if (self != null) jobs.remove(key, self) else jobs.remove(key)
-                }
-            }
-        }
+        val gate = CompletableDeferred<Unit>()
         val scheduled = synchronized(this@DownloadManager) {
             if (!canDeleteLocked()) {
                 false
             } else {
-                jobs[key] = cleanupJob
+                jobs[key] = gate
                 onScheduledLocked()
                 true
             }
         }
-        if (!scheduled) {
-            cleanupJob.cancel()
-            return false
+        if (!scheduled) return false
+        try {
+            invalidateCachedDownload(workingDir, key)
+        } finally {
+            jobs.remove(key, gate)
+            gate.complete(Unit)
         }
-        cleanupJob.start()
-        cleanupJob.join()
         return true
     }
 
@@ -499,25 +477,95 @@ class DownloadManager(
     }
 }
 
+internal data class DownloadAttempt(val key: String, val generation: Long)
+
+/** Keep exact bytes privately; publish progress at most once per 100 ms per task. */
+internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private data class Entry(val attempt: DownloadAttempt, var latest: DownloadTask, var publishedAt: Long)
+    private val entries = mutableMapOf<String, Entry>()
+    private val state = MutableStateFlow<Map<String, DownloadTask>>(emptyMap())
+    val tasks = state.asStateFlow()
+    private var generation = 0L
+
+    @Synchronized
+    fun begin(task: DownloadTask): DownloadAttempt {
+        val attempt = DownloadAttempt(task.key, ++generation)
+        val entry = Entry(attempt, task, clock())
+        entries[task.key] = entry
+        publish(entry)
+        return attempt
+    }
+
+    @Synchronized
+    fun progress(attempt: DownloadAttempt, downloaded: Long, total: Long) {
+        val entry = running(attempt) ?: return
+        entry.latest = entry.latest.copy(downloaded = downloaded, total = total)
+        if (clock() - entry.publishedAt >= 100L) publish(entry)
+    }
+
+    @Synchronized
+    fun cancel(key: String): DownloadTask? {
+        val entry = entries[key]?.takeIf { it.latest.status != DownloadStatus.COMPLETED } ?: return null
+        entry.latest = entry.latest.copy(status = DownloadStatus.CANCELLED)
+        publish(entry)
+        return entry.latest
+    }
+
+    @Synchronized
+    fun complete(attempt: DownloadAttempt, file: File): Boolean {
+        val entry = running(attempt) ?: return false
+        entry.latest = entry.latest.copy(
+            status = DownloadStatus.COMPLETED, file = file, downloaded = file.length(), total = file.length(),
+        )
+        publish(entry)
+        return true
+    }
+
+    @Synchronized
+    fun fail(attempt: DownloadAttempt, error: String) {
+        val entry = running(attempt) ?: return
+        entry.latest = entry.latest.copy(status = DownloadStatus.FAILED, error = error)
+        publish(entry)
+    }
+
+    @Synchronized
+    fun remove(key: String) {
+        entries.remove(key)
+        state.value = state.value - key
+    }
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+        state.value = emptyMap()
+    }
+
+    private fun running(attempt: DownloadAttempt): Entry? = entries[attempt.key]?.takeIf {
+        it.attempt == attempt && it.latest.status == DownloadStatus.RUNNING
+    }
+
+    private fun publish(entry: Entry) {
+        entry.publishedAt = clock()
+        state.value = state.value + (entry.attempt.key to entry.latest)
+    }
+}
+
 private val SAFE_FILE_CHARS = Regex("[^A-Za-z0-9._-]")
+
+internal fun sanitizeApkFileName(raw: String, fallback: String): String = raw
+    .substringAfterLast('/')
+    .substringAfterLast('\\')
+    .replace(SAFE_FILE_CHARS, "_")
+    .take(80)
+    .ifBlank { fallback }
 
 /**
  * Cache key for an asset. The file name alone is not unique: many modules ship
  * assets called app-release.apk, and one module can reuse a name across releases.
  * Hash the download identity so two different APKs can never share a task or file.
  */
-internal fun assetCacheKey(asset: ReleaseAsset): String {
-    val identity = buildString {
-        append(asset.downloadUrl)
-        append('|')
-        append(asset.fallbackUrl.orEmpty())
-        append('|')
-        append(asset.name)
-        append('|')
-        append(asset.size)
-    }
-    return sha256Hex(identity, byteCount = 8)
-}
+internal fun assetCacheKey(asset: ReleaseAsset): String =
+    sha256Hex("${asset.downloadUrl}|${asset.fallbackUrl.orEmpty()}|${asset.name}|${asset.size}", byteCount = 8)
 
 private val ASSET_CACHE_KEY = Regex("[0-9a-f]{16}")
 
@@ -538,8 +586,22 @@ internal fun invalidateCachedDownload(directory: File, key: String) {
 internal fun workingApkKey(fileName: String): String? {
     val dash = fileName.indexOf('-')
     if (dash != 16) return null
-    val key = fileName.substring(0, dash)
-    return key.takeIf(::isAssetCacheKey)
+    return fileName.substring(0, dash).takeIf(::isAssetCacheKey)
+}
+
+internal inline fun forEachExpiredWorkingFile(
+    directory: File,
+    weeks: Int,
+    nowMillis: Long,
+    action: (file: File, key: String?) -> Unit,
+) {
+    val retention = DownloadRetention.normalize(weeks)
+    if (retention == DownloadRetention.FOREVER) return
+    for (file in directory.listFiles().orEmpty()) {
+        if (!file.isFile) continue
+        if (!DownloadRetention.isExpired(file.lastModified(), retention, nowMillis)) continue
+        action(file, workingApkKey(file.name))
+    }
 }
 
 /**
@@ -551,19 +613,9 @@ internal fun pruneWorkingDownloads(
     weeks: Int,
     nowMillis: Long,
     protectedKeys: Set<String> = emptySet(),
-): Set<String> {
-    val retention = DownloadRetention.normalize(weeks)
-    if (retention == DownloadRetention.FOREVER) return emptySet()
-    val files = directory.listFiles() ?: return emptySet()
-    val removedKeys = mutableSetOf<String>()
-    for (file in files) {
-        if (!file.isFile) continue
-        val key = workingApkKey(file.name)
-        if (key != null && key in protectedKeys) continue
-        if (!DownloadRetention.isExpired(file.lastModified(), retention, nowMillis)) continue
-        if (file.delete() && key != null) {
-            removedKeys += key
-        }
+): Set<String> = buildSet {
+    forEachExpiredWorkingFile(directory, weeks, nowMillis) { file, key ->
+        if (key != null && key in protectedKeys) return@forEachExpiredWorkingFile
+        if (file.delete() && key != null) add(key)
     }
-    return removedKeys
 }

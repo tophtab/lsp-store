@@ -25,7 +25,6 @@ import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavConflictChoice
 import io.github.tophtab.lspstore.data.webdav.WebDavProblem
-import io.github.tophtab.lspstore.data.webdav.WebDavSyncOutcome
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncResult
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
@@ -112,7 +111,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             // Re-query whenever download storage changes (startup cleanup, installs, clears).
             container.downloadManager.storageRevision.collectLatest {
-                val size = installer.downloadsSizeBytes()
+                val size = container.downloadManager.downloadedBytes()
                 _state.update { it.copy(downloadsSize = size) }
             }
         }
@@ -186,7 +185,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 // main thread and only runs when the setting actually changed.
                 val label = if (uri.isBlank()) null else container.apkExportStore.locationLabel()
                 container.cleanupExpiredDownloads()
-                val size = installer.downloadsSizeBytes()
+                val size = container.downloadManager.downloadedBytes()
                 _state.update {
                     it.copy(downloadLocationLabel = label, downloadsSize = size)
                 }
@@ -417,7 +416,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             settingsRepository.setDownloadRetentionWeeks(retention)
             DownloadCleanupScheduler.sync(appContext, retention)
             container.cleanupExpiredDownloads()
-            val size = installer.downloadsSizeBytes()
+            val size = container.downloadManager.downloadedBytes()
             _state.update { it.copy(downloadsSize = size) }
         }
     }
@@ -554,8 +553,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearDownloadedApks() {
         viewModelScope.launch {
-            installer.clearDownloads()
-            val size = installer.downloadsSizeBytes()
+            container.downloadManager.clearAll()
+            val size = container.downloadManager.downloadedBytes()
             _state.update {
                 it.copy(
                     downloadsSize = size,
@@ -704,10 +703,10 @@ internal fun webDavErrorMessageRes(name: String): Int =
     WebDavProblem.entries.firstOrNull { it.name == name }?.messageRes()
         ?: R.string.settings_webdav_error_unknown
 
-internal fun WebDavSyncResult.messageRes(): Int = when (outcome) {
-    WebDavSyncOutcome.UPLOADED -> R.string.settings_webdav_uploaded
-    WebDavSyncOutcome.DOWNLOADED -> R.string.settings_webdav_downloaded
-    WebDavSyncOutcome.UNCHANGED -> R.string.settings_webdav_unchanged
-    WebDavSyncOutcome.CONFLICT -> R.string.settings_webdav_conflict_message
-    WebDavSyncOutcome.ERROR -> error?.messageRes() ?: R.string.settings_webdav_error_unknown
+internal fun WebDavSyncResult.messageRes(): Int = when (this) {
+    WebDavSyncResult.Uploaded -> R.string.settings_webdav_uploaded
+    WebDavSyncResult.Downloaded -> R.string.settings_webdav_downloaded
+    WebDavSyncResult.Unchanged -> R.string.settings_webdav_unchanged
+    WebDavSyncResult.Conflict -> R.string.settings_webdav_conflict_message
+    is WebDavSyncResult.Error -> problem.messageRes()
 }

@@ -181,26 +181,29 @@ class RangeProbe(
         if (entries.isEmpty()) return fullProbe(url, size)
 
         return buildMeta(entries) { entry ->
-            if (entry.uncompressedSize == 0L) return@buildMeta byteArrayOf()
-            if (entry.compressedSize <= 0L || entry.compressedSize > MAX_ENTRY_BYTES) {
-                return@buildMeta null
+            readRemoteEntry(url, size, entry) { bytes ->
+                traffic += bytes
+                traffic <= MAX_TRAFFIC
             }
-            if (entry.localHeaderOffset < 0L || entry.localHeaderOffset > size - 30L) {
-                return@buildMeta null
-            }
-            val header = source.read(url, entry.localHeaderOffset, entry.localHeaderOffset + 29)
-                ?: return@buildMeta null
-            val dataOffset = ZipDirectory.dataOffset(header) ?: return@buildMeta null
-            val start = entry.localHeaderOffset + dataOffset
-            if (start < entry.localHeaderOffset || start > size - entry.compressedSize) {
-                return@buildMeta null
-            }
-            val data = source.read(url, start, start + entry.compressedSize - 1)
-                ?: return@buildMeta null
-            traffic += header.size + data.size
-            if (traffic > MAX_TRAFFIC) return@buildMeta null
-            decompress(entry, data)
         }
+    }
+
+    private suspend fun readRemoteEntry(
+        url: String,
+        size: Long,
+        entry: ZipEntry,
+        acceptBytes: (Int) -> Boolean,
+    ): ByteArray? {
+        if (entry.uncompressedSize == 0L) return byteArrayOf()
+        if (entry.compressedSize <= 0L || entry.compressedSize > MAX_ENTRY_BYTES) return null
+        if (entry.localHeaderOffset < 0L || entry.localHeaderOffset > size - 30L) return null
+        val header = source.read(url, entry.localHeaderOffset, entry.localHeaderOffset + 29) ?: return null
+        val dataOffset = ZipDirectory.dataOffset(header) ?: return null
+        val start = entry.localHeaderOffset + dataOffset
+        if (start < entry.localHeaderOffset || start > size - entry.compressedSize) return null
+        val data = source.read(url, start, start + entry.compressedSize - 1) ?: return null
+        if (!acceptBytes(header.size + data.size)) return null
+        return decompress(entry, data)
     }
 
     private suspend fun fullProbe(url: String, size: Long): ApkMeta? {
@@ -344,18 +347,11 @@ class RangeProbe(
     private suspend fun cacheGet(key: String): ApkMeta? = mutex.withLock { loadCache()[key] }
 
     private suspend fun cachePut(key: String, meta: ApkMeta) {
-        val snapshot = mutex.withLock {
+        mutex.withLock {
             failures.remove(key)
-            val map = loadCache()
-            map[key] = meta
-            val iterator = map.keys.iterator()
-            while (map.size > MAX_CACHE_ENTRIES && iterator.hasNext()) {
-                iterator.next()
-                iterator.remove()
-            }
-            map.toMap()
+            loadCache()[key] = meta
         }
-        persist(snapshot)
+        persist()
     }
 
     private suspend fun loadCache(): LinkedHashMap<String, ApkMeta> {
@@ -365,21 +361,18 @@ class RangeProbe(
                 json.decodeFromString(ProbeCache.serializer(), cacheFile.readText())
             }.getOrNull()
         } ?: ProbeCache()
-        val map = LinkedHashMap<String, ApkMeta>(16, 0.75f, true)
-        map.putAll(stored.entries)
-        while (map.size > MAX_CACHE_ENTRIES) {
-            val iterator = map.keys.iterator()
-            if (!iterator.hasNext()) break
-            iterator.next()
-            iterator.remove()
+        val map = object : LinkedHashMap<String, ApkMeta>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ApkMeta>): Boolean =
+                size > MAX_CACHE_ENTRIES
         }
+        map.putAll(stored.entries)
         cache = map
         return map
     }
 
-    private suspend fun persist(snapshot: Map<String, ApkMeta>) {
+    private suspend fun persist() {
         persistMutex.withLock {
-            val latest = mutex.withLock { cache?.toMap() } ?: snapshot
+            val latest = mutex.withLock { cache?.toMap() } ?: return@withLock
             withContext(Dispatchers.IO) {
                 runCatching {
                     cacheFile.parentFile?.mkdirs()
@@ -427,3 +420,54 @@ class RangeProbe(
 private data class ProbeCache(
     val entries: Map<String, ApkMeta> = emptyMap(),
 )
+
+/** Accessed under RangeProbe's cache mutex; expiry and size both bound retention. */
+internal class ProbeFailureCache(
+    private val clock: () -> Long,
+    private val ttlMs: Long = 10 * 60 * 1000L,
+    private val capacity: Int = 500,
+) {
+    private val failures = LinkedHashMap<String, Long>()
+    val size: Int get() { prune(clock()); return failures.size }
+
+    fun contains(key: String): Boolean {
+        prune(clock())
+        return key in failures
+    }
+
+    fun record(key: String) {
+        val now = clock()
+        prune(now)
+        failures.remove(key)
+        failures[key] = now
+        while (failures.size > capacity) failures.remove(failures.keys.first())
+    }
+
+    fun remove(key: String) { failures.remove(key) }
+
+    private fun prune(now: Long) {
+        failures.entries.removeAll { (_, at) -> now < at || now - at >= ttlMs }
+    }
+}
+
+/** Includes waiting callers in the reference count, including cancelled waiters. */
+internal class KeyedMutex<K> {
+    private class Entry(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private val entries = mutableMapOf<K, Entry>()
+
+    val size: Int get() = synchronized(entries) { entries.size }
+
+    suspend fun <T> withLock(key: K, action: suspend () -> T): T {
+        val entry = synchronized(entries) {
+            entries.getOrPut(key) { Entry() }.also { it.users++ }
+        }
+        try {
+            return entry.mutex.withLock { action() }
+        } finally {
+            synchronized(entries) {
+                entry.users--
+                if (entry.users == 0) entries.remove(key)
+            }
+        }
+    }
+}

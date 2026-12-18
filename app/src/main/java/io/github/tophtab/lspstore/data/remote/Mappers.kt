@@ -46,26 +46,38 @@ private fun List<CollaboratorDto>.firstContributor(): String? =
 private fun List<CollaboratorDto>.firstContributorAvatarUrl(): String? =
     firstLogin()?.let { "https://github.com/$it.png?size=200" }
 
-fun ModuleListItemDto.toModule(): Module = Module(
-    packageName = name,
-    title = description?.takeIf { it.isNotBlank() } ?: name,
-    summary = summary?.takeIf { it.isNotBlank() },
-    url = url,
-    homepageUrl = homepageUrl?.takeIf { it.isNotBlank() },
-    sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
-    updatedAt = parseInstantOrNull(updatedAt),
-    stars = stargazerCount,
-    contributor = firstContributor,
-    contributorAvatarUrl = firstContributorAvatarUrl,
-    latestRelease = ModuleVersion.parse(latestRelease),
-    latestBetaRelease = ModuleVersion.parse(latestBetaRelease),
-    latestSnapshotRelease = ModuleVersion.parse(latestSnapshotRelease),
-    latestReleaseTime = latestReleaseTime,
-    latestBetaReleaseTime = latestBetaReleaseTime,
-    latestSnapshotReleaseTime = latestSnapshotReleaseTime,
+fun ModuleListItemDto.toModule(): Module = buildModule(
+    name, description, summary, url, homepageUrl, sourceUrl, updatedAt, stargazerCount,
+    firstContributor, firstContributorAvatarUrl,
+    latestRelease, latestBetaRelease, latestSnapshotRelease,
+    latestReleaseTime, latestBetaReleaseTime, latestSnapshotReleaseTime,
 )
 
-fun OnlineModuleDto.toModule(): Module = Module(
+fun OnlineModuleDto.toModule(): Module = buildModule(
+    name, description, summary, url, homepageUrl, sourceUrl, updatedAt, stargazerCount,
+    collaborators.firstContributor(), collaborators.firstContributorAvatarUrl(),
+    latestRelease, latestBetaRelease, latestSnapshotRelease,
+    latestReleaseTime, latestBetaReleaseTime, latestSnapshotReleaseTime,
+)
+
+private fun buildModule(
+    name: String,
+    description: String?,
+    summary: String?,
+    url: String?,
+    homepageUrl: String?,
+    sourceUrl: String?,
+    updatedAt: String?,
+    stars: Int,
+    contributor: String?,
+    contributorAvatarUrl: String?,
+    latestRelease: String?,
+    latestBetaRelease: String?,
+    latestSnapshotRelease: String?,
+    latestReleaseTime: String?,
+    latestBetaReleaseTime: String?,
+    latestSnapshotReleaseTime: String?,
+): Module = Module(
     packageName = name,
     title = description?.takeIf { it.isNotBlank() } ?: name,
     summary = summary?.takeIf { it.isNotBlank() },
@@ -73,9 +85,9 @@ fun OnlineModuleDto.toModule(): Module = Module(
     homepageUrl = homepageUrl?.takeIf { it.isNotBlank() },
     sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
     updatedAt = parseInstantOrNull(updatedAt),
-    stars = stargazerCount,
-    contributor = collaborators.firstContributor(),
-    contributorAvatarUrl = collaborators.firstContributorAvatarUrl(),
+    stars = stars,
+    contributor = contributor,
+    contributorAvatarUrl = contributorAvatarUrl,
     latestRelease = ModuleVersion.parse(latestRelease),
     latestBetaRelease = ModuleVersion.parse(latestBetaRelease),
     latestSnapshotRelease = ModuleVersion.parse(latestSnapshotRelease),

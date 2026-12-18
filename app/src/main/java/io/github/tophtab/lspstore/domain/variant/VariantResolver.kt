@@ -98,99 +98,98 @@ class VariantResolver(private val device: DeviceProfile) {
         if (scored.isEmpty()) {
             return VariantDecision.NotApplicable(Reason(Reason.Kind.NO_APK))
         }
-        val eligible = scored
 
         if (signature != null) {
-            val matched = eligible.filter { signature.matches(it.asset.name, it.traits) }
+            val matched = scored.filter { signature.matches(it.asset.name, it.traits) }
             if (matched.size == 1) {
-                return VariantDecision.Pick(
-                    asset = matched[0].asset,
-                    reasons = listOf(Reason(Reason.Kind.REMEMBERED)) + matchReasons(matched[0]),
-                    confidence = VariantDecision.Confidence.HIGH,
-                )
+                return pick(matched[0], remembered = true)
             }
             if (matched.size > 1) {
-                // The remembered signature still fits several assets (a seeded
-                // signature may only know the ABI). Rank them as usual and keep
-                // the best one as the default instead of stopping to ask.
-                val top = matched.sortedWith(comparator).first()
-                return VariantDecision.Pick(
-                    asset = top.asset,
-                    reasons = listOf(Reason(Reason.Kind.REMEMBERED)) + matchReasons(top),
+                return pick(
+                    matched.sortedWith(comparator).first(),
                     confidence = VariantDecision.Confidence.DEFAULT,
+                    remembered = true,
                 )
             }
-            // No match: fall through to automatic ranking.
         }
 
         // A probe that names the installed package identifies the update
-        // unambiguously, whatever the file names say (releases that ship several
-        // different modules/apps at once). Two candidates can share the package
-        // (same module, different build), so only a unique match decides here.
-        val installedCopy = eligible.filter { it.installedFit >= INSTALLED_PACKAGE_MATCH }
-        if (installedCopy.size == 1) {
-            return VariantDecision.Pick(
-                asset = installedCopy.single().asset,
-                reasons = matchReasons(installedCopy.single()),
-                confidence = VariantDecision.Confidence.HIGH,
-            )
-        }
+        // unambiguously, whatever the file names say.
+        val installedCopy = scored.filter { it.installedFit >= INSTALLED_PACKAGE_MATCH }
+        if (installedCopy.size == 1) return pick(installedCopy.single())
 
-        // Names can affect the default without removing the user's choices.
-        // Prefer an ordinary module name over a suspected companion even when
-        // that companion is the only non-debug build.
-        val defaults = eligible.filter { !isOtherApp(it) }
-            .ifEmpty { eligible }
-        // Debug builds are only a penalty. A release whose only non-debug
-        // candidate is unique does not need to ask the user.
-        val nonDebug = defaults.filter { !it.debug }
+        val defaults = scored.filterNot(::isOtherApp).ifEmpty { scored }
+        val nonDebug = defaults.filterNot { it.debug }
         if (nonDebug.size == 1) return pick(nonDebug.single())
         if (defaults.size == 1) return pick(defaults.single())
 
         val ranked = defaults.sortedWith(comparator)
         val top = ranked[0]
-        val second = ranked[1]
-        if (isDecisive(top, second)) return pick(top)
-
-        // Nothing about the device tells the remaining candidates apart (edition,
-        // flavour, or names that only differ in the author's build scheme). Asking
-        // used to be the only option, which made "update all" skip those modules;
-        // the ranking now ends in a stable preference ladder (base build, then
-        // most installed, then name) and the result is a real default that the
-        // resource picker can still override.
-        return VariantDecision.Pick(
-            asset = top.asset,
-            reasons = matchReasons(top),
-            confidence = VariantDecision.Confidence.DEFAULT,
-        )
+        val confidence = if (isDecisive(top, ranked[1])) {
+            VariantDecision.Confidence.HIGH
+        } else {
+            VariantDecision.Confidence.DEFAULT
+        }
+        return pick(top, confidence = confidence)
     }
 
     /** Human-readable match labels, e.g. `["arm64-v8a", "libxposed API 102"]`. */
-    fun matchLabels(traits: VariantTraits, meta: ApkMeta? = null): List<String> {
-        val labels = mutableListOf<String>()
-        val abis = effectiveAbis(traits, meta)
-        matchedAbi(abis)?.let { labels += it }
-        if (labels.isEmpty() && isUniversalOnly(traits, meta, abis)) {
-            labels += "universal"
-        }
-        matchedVendorOs(traits)?.let { labels += VendorOs(it.first, it.second).label() }
-        if (traits.android != null && traits.android == deviceAndroid) {
-            labels += "Android ${traits.android}"
-        }
-        val api = apiRequirement(meta, traits)
+    fun matchLabels(traits: VariantTraits, meta: ApkMeta? = null): List<String> = buildList {
+        val fit = deviceFit(traits, meta)
+        if (fit.matchedAbi != null) add(fit.matchedAbi)
+        else if (fit.universalOnly) add("universal")
+        fit.matchedVendor?.let { add(it.label()) }
+        fit.matchedAndroid?.let { add("Android $it") }
         when {
-            api != null && apiSupported(api) -> labels += "libxposed API $api"
-            api == null && traits.modernWord -> labels += "libxposed"
+            fit.matchedApi != null -> add("libxposed API ${fit.matchedApi}")
+            fit.modernApi -> add("libxposed")
         }
-        val minSdk = meta?.minSdk ?: traits.minSdkToken
-        if (minSdk != null && minSdk <= device.sdkInt) labels += "minSdk $minSdk"
-        return labels
+        fit.compatibleMinSdk?.let { add("minSdk $it") }
     }
 
-    private fun pick(candidate: ScoredAsset): VariantDecision.Pick = VariantDecision.Pick(
+    private data class DeviceFit(
+        val matchedAbi: String?,
+        val universalOnly: Boolean,
+        val compatibleMinSdk: Int?,
+        val matchedAndroid: Int?,
+        val matchedVendor: VendorOs?,
+        val matchedApi: Int?,
+        val modernApi: Boolean,
+    ) {
+        fun baseSignals(hasDeviceLsposedApi: Boolean): Set<String> = buildSet {
+            if (matchedAbi != null) add("abi:$matchedAbi")
+            else if (universalOnly) add("universal")
+            matchedAndroid?.let { add("android:$it") }
+            matchedVendor?.let { add("os:${it.token}") }
+            if (hasDeviceLsposedApi && (matchedApi != null || modernApi)) add("api:libxposed")
+        }
+    }
+
+    private fun deviceFit(traits: VariantTraits, meta: ApkMeta?): DeviceFit {
+        val abis = effectiveAbis(traits, meta)
+        val matchedAbi = abis.firstOrNull { it in device.abis }
+        val minSdk = meta?.minSdk ?: traits.minSdkToken
+        val requiredApi = apiRequirement(meta, traits)
+        val matchedVendor = matchedVendorOs(traits)?.let { VendorOs(it.first, it.second) }
+        return DeviceFit(
+            matchedAbi = matchedAbi,
+            universalOnly = matchedAbi == null && isUniversalOnly(traits, meta, abis),
+            compatibleMinSdk = minSdk?.takeIf { it <= device.sdkInt },
+            matchedAndroid = traits.android?.takeIf { it == deviceAndroid },
+            matchedVendor = matchedVendor,
+            matchedApi = requiredApi?.takeIf(::apiSupported),
+            modernApi = requiredApi == null && traits.modernWord,
+        )
+    }
+
+    private fun pick(
+        candidate: ScoredAsset,
+        confidence: VariantDecision.Confidence = VariantDecision.Confidence.HIGH,
+        remembered: Boolean = false,
+    ): VariantDecision.Pick = VariantDecision.Pick(
         asset = candidate.asset,
-        reasons = matchReasons(candidate),
-        confidence = VariantDecision.Confidence.HIGH,
+        reasons = (if (remembered) listOf(Reason(Reason.Kind.REMEMBERED)) else emptyList()) + matchReasons(candidate),
+        confidence = confidence,
     )
 
     private fun matchReasons(candidate: ScoredAsset): List<Reason> {
@@ -212,9 +211,6 @@ class VariantResolver(private val device: DeviceProfile) {
     private fun effectiveAbis(traits: VariantTraits, meta: ApkMeta?): Set<String> =
         meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
 
-    private fun matchedAbi(abis: Set<String>): String? =
-        abis.firstOrNull { it in device.abis }
-
     private fun isUniversalOnly(traits: VariantTraits, meta: ApkMeta?, abis: Set<String>): Boolean =
         abis.isEmpty() && (meta?.universal == true || traits.universal)
 
@@ -233,80 +229,36 @@ class VariantResolver(private val device: DeviceProfile) {
     }
 
     private fun score(traits: VariantTraits, meta: ApkMeta?): Int {
+        val fit = deviceFit(traits, meta)
         var score = 0
-        val abis = effectiveAbis(traits, meta)
         when {
-            matchedAbi(abis) != null -> score += 25
-            isUniversalOnly(traits, meta, abis) -> score += 10
+            fit.matchedAbi != null -> score += 25
+            fit.universalOnly -> score += 10
         }
-        val minSdk = meta?.minSdk ?: traits.minSdkToken
-        if (minSdk != null && minSdk <= device.sdkInt) score += 20 + minSdk / 10
-        if (traits.android != null && traits.android == deviceAndroid) score += 30
-        matchedVendorOs(traits)?.let { candidate ->
-            val vendor = device.vendorOs
-            score += if (candidate.second != null && candidate.second == vendor?.major) 40 else 20
+        fit.compatibleMinSdk?.let { score += 20 + it / 10 }
+        if (fit.matchedAndroid != null) score += 30
+        fit.matchedVendor?.let { matched ->
+            score += if (matched.major != null && matched.major == device.vendorOs?.major) 40 else 20
         }
-        val requiredApi = apiRequirement(meta, traits)
-        if ((requiredApi != null && apiSupported(requiredApi)) ||
-            (requiredApi == null && traits.modernWord)
-        ) {
-            score += 20
-        }
-        val debug = meta?.debuggable ?: traits.debugName
-        if (debug) score -= 20
-        // Downloads are deliberately not part of this score: they are a
-        // preference tie-break in [comparator], so they can never outrank the
-        // author's plain build or a device signal.
+        if (fit.matchedApi != null || fit.modernApi) score += 20
+        if (meta?.debuggable ?: traits.debugName) score -= 20
         return score.coerceAtLeast(0)
-    }
-
-    /**
-     * Strong, device-specific signals. Confidence comes from "top matches more of
-     * these than the runner-up", never from the download prior alone.
-     */
-    private fun strongSignals(candidate: ScoredAsset): Set<String> {
-        val traits = candidate.traits
-        val meta = candidate.meta
-        val signals = linkedSetOf<String>()
-        val abis = effectiveAbis(traits, meta)
-        val matched = matchedAbi(abis)
-        if (matched != null) signals += "abi:$matched"
-        if (matched == null && isUniversalOnly(traits, meta, abis)) {
-            signals += "universal"
-        }
-        val minSdk = meta?.minSdk ?: traits.minSdkToken
-        if (minSdk != null && minSdk <= device.sdkInt) signals += "minsdk:$minSdk"
-        if (traits.android != null && traits.android == deviceAndroid) {
-            signals += "android:${traits.android}"
-        }
-        matchedVendorOs(traits)?.let { matchedVendor ->
-            signals += "os:${VendorOs(matchedVendor.first, matchedVendor.second).token}"
-        }
-        if (device.lsposedApi != null) {
-            val requiredApi = apiRequirement(meta, traits)
-            when {
-                requiredApi != null && requiredApi <= device.lsposedApi ->
-                    signals += "api:libxposed"
-
-                requiredApi == null && traits.modernWord -> signals += "api:libxposed"
-            }
-        }
-        return signals
     }
 
     private fun isDecisive(top: ScoredAsset, second: ScoredAsset): Boolean {
         if (fitTier(top) > fitTier(second) && !hasVendorOsConflict(top.traits)) return true
-        val topSignals = strongSignals(top)
-        val secondSignals = strongSignals(second)
-        if (topSignals.size > secondSignals.size && topSignals.containsAll(secondSignals)) return true
-        if (topSignals == secondSignals) return false
-        // minSdk split: prefer the largest compatible build. Everything else
-        // about the two candidates must match.
-        val topBase = topSignals.filterNot { it.startsWith(MINSDK) }.toSet()
-        val secondBase = secondSignals.filterNot { it.startsWith(MINSDK) }.toSet()
-        val topMin = topSignals.firstOrNull { it.startsWith(MINSDK) }?.substringAfter(':')?.toIntOrNull()
-        val secondMin =
-            secondSignals.firstOrNull { it.startsWith(MINSDK) }?.substringAfter(':')?.toIntOrNull()
+        val hasApi = device.lsposedApi != null
+        val topFit = deviceFit(top.traits, top.meta)
+        val secondFit = deviceFit(second.traits, second.meta)
+        val topBase = topFit.baseSignals(hasApi)
+        val secondBase = secondFit.baseSignals(hasApi)
+        val topMin = topFit.compatibleMinSdk
+        val secondMin = secondFit.compatibleMinSdk
+        val minCovers = secondMin == null || topMin == secondMin
+        val minStrictlyAdds = topMin != null && secondMin == null
+        if (minCovers && topBase.containsAll(secondBase) && (topBase.size > secondBase.size || minStrictlyAdds)) {
+            return true
+        }
         return topBase == secondBase && topMin != null && secondMin != null && topMin > secondMin
     }
 
@@ -494,7 +446,6 @@ class VariantResolver(private val device: DeviceProfile) {
         /** [installedFit] weight of a probe that names the installed package. */
         const val INSTALLED_PACKAGE_MATCH = 16
 
-        const val MINSDK = "minsdk:"
         val BUNDLED_SUBSTRINGS = listOf(
             "wearos",
             "wear_app",
@@ -509,4 +460,19 @@ class VariantResolver(private val device: DeviceProfile) {
         // companion app gets folded.
         val BUNDLED_SPECIAL = listOf("luapro", "xlua.pro")
     }
+}
+
+/**
+ * The libxposed API an APK actually needs, mirroring the loaders' strategy
+ * (`FileSystem.loadModule` in LSPosed and Vector).
+ */
+fun libXposedApiRequirement(
+    targetApiVersion: Int?,
+    hasLegacyInit: Boolean,
+    minApiVersion: Int?,
+): Int? = when {
+    targetApiVersion != null && targetApiVersion >= 101 -> targetApiVersion
+    hasLegacyInit -> null
+    targetApiVersion != null -> targetApiVersion
+    else -> minApiVersion
 }

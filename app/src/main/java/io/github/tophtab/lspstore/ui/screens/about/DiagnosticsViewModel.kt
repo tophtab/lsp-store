@@ -97,7 +97,7 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
                 .getOrDefault(0)
 
             val downloadsSize = runCatchingCancellable {
-                container.installer.downloadsSizeBytes()
+                container.downloadManager.downloadedBytes()
             }.getOrDefault(0L)
             _state.update {
                 it.copy(

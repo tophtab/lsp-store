@@ -192,38 +192,20 @@ class KtorWebDavClient(
     }
 
     override suspend fun create(body: String) {
-        // The file read just returned 404, so this is the first upload to this
-        // account. Only the app-owned child collection is created; a missing
-        // configured parent surfaces as PARENT_MISSING.
         createCollection()
-        val response = execute {
-            httpClient.put(fileUrl) {
-                header(HttpHeaders.Authorization, authorization)
-                header(HttpHeaders.IfNoneMatch, "*")
-                contentType(ContentType.Application.Json)
-                setBody(body)
-            }
-        }
-        response.discardBody()
-        when (response.status.value) {
-            HttpStatusCode.OK.value,
-            HttpStatusCode.Created.value,
-            HttpStatusCode.NoContent.value,
-            -> Unit
-
-            HttpStatusCode.PreconditionFailed.value -> throw WebDavException(WebDavProblem.CONFLICT)
-            else -> throw statusProblem(response.status)
-        }
+        put(body, HttpHeaders.IfNoneMatch, "*")
     }
 
     override suspend fun replace(body: String, etag: String) {
-        // Without an ETag the conditional write would degrade into an
-        // unconditional overwrite, so refuse instead of dropping the guard.
         if (etag.isBlank()) throw WebDavException(WebDavProblem.SERVER)
+        put(body, HttpHeaders.IfMatch, etag)
+    }
+
+    private suspend fun put(body: String, preconditionHeader: String, preconditionValue: String) {
         val response = execute {
             httpClient.put(fileUrl) {
                 header(HttpHeaders.Authorization, authorization)
-                header(HttpHeaders.IfMatch, etag)
+                header(preconditionHeader, preconditionValue)
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
@@ -281,46 +263,39 @@ class KtorWebDavClient(
         },
     )
 
-    /**
-     * Reads the document into memory, refusing anything above
-     * [WebDavBackup.MAX_BODY_BYTES] before it is decoded. A declared length is
-     * checked first; a chunked body is cut off as soon as the budget is spent.
-     */
     private suspend fun HttpResponse.readBodyCapped(): String {
         val declared = headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (declared != null && declared > WebDavBackup.MAX_BODY_BYTES) {
             discardBody()
             throw WebDavException(WebDavProblem.TOO_LARGE)
         }
-        val channel = bodyAsChannel()
         val output = ByteArrayOutputStream()
-        val buffer = ByteArray(FLUSH_BYTES)
-        try {
-            while (!channel.isClosedForRead) {
-                val read = channel.readAvailable(buffer, 0, buffer.size)
-                if (read < 0) break
-                if (read == 0) continue
-                if (output.size() + read > WebDavBackup.MAX_BODY_BYTES) {
-                    throw WebDavException(WebDavProblem.TOO_LARGE)
-                }
-                output.write(buffer, 0, read)
-            }
-        } finally {
-            channel.cancel(null)
+        drainChannel(maxBytes = WebDavBackup.MAX_BODY_BYTES, failOnOverflow = true) { buf, read ->
+            output.write(buf, 0, read)
         }
         return output.toString(Charsets.UTF_8.name())
     }
 
-    /** Consumes a response body that the caller does not need, freeing the connection. */
     private suspend fun HttpResponse.discardBody() {
+        drainChannel(maxBytes = DISCARD_LIMIT_BYTES, failOnOverflow = false) { _, _ -> }
+    }
+
+    private suspend inline fun HttpResponse.drainChannel(
+        maxBytes: Int,
+        failOnOverflow: Boolean,
+        onChunk: (ByteArray, Int) -> Unit,
+    ) {
         val channel = bodyAsChannel()
         val buffer = ByteArray(FLUSH_BYTES)
         var total = 0
         try {
-            while (!channel.isClosedForRead && total < DISCARD_LIMIT_BYTES) {
+            while (!channel.isClosedForRead && (failOnOverflow || total < maxBytes)) {
                 val read = channel.readAvailable(buffer, 0, buffer.size)
-                if (read <= 0) break
+                if (read < 0) break
+                if (read == 0) continue
                 total += read
+                if (failOnOverflow && total > maxBytes) throw WebDavException(WebDavProblem.TOO_LARGE)
+                onChunk(buffer, read)
             }
         } finally {
             channel.cancel(null)
