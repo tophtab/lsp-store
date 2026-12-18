@@ -2,10 +2,7 @@ package io.github.tophtab.lspstore.ui.screens.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.data.ai.AiException
 import io.github.tophtab.lspstore.data.ai.ModuleAiService
 import io.github.tophtab.lspstore.data.install.ModuleInstallRequest
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
@@ -27,6 +24,7 @@ import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.ui.reportUninstallOutcome
+import io.github.tophtab.lspstore.ui.toAiErrorMessage
 import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -429,8 +427,7 @@ class ModuleDetailViewModel(
                     _state.update { it.updateSlot(AiSlotState(text = result, loading = false)) }
                 }
                 .onFailure { error ->
-                    val friendly = (error as? AiException)?.message?.takeIf { it.isNotBlank() }
-                        ?: error.toUserMessage(container.appContext, R.string.ai_test_failed)
+                    val friendly = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
                     _state.update { it.updateSlot(readSlot(it).copy(loading = false, error = friendly)) }
                 }
         }
@@ -491,12 +488,6 @@ class ModuleDetailViewModel(
             throw cancellation
         } catch (_: Exception) {
             _state.value.installed
-        }
-    }
-
-    companion object {
-        fun factory(container: AppContainer, packageName: String) = viewModelFactory {
-            initializer { ModuleDetailViewModel(container, packageName) }
         }
     }
 }

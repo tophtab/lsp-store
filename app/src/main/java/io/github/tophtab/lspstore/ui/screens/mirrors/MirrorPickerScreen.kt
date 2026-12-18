@@ -12,15 +12,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.remote.MIRRORS
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
@@ -31,17 +37,46 @@ import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 @Composable
 fun MirrorPickerScreen(onBack: () -> Unit) {
     val container = LocalAppContainer.current
-    val viewModel: MirrorPickerViewModel = viewModel(factory = MirrorPickerViewModel.factory(container))
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val preferred by container.settingsRepository.preferredMirror.collectAsStateWithLifecycle(initialValue = "")
+    var latencies by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var failures by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var testing by remember { mutableStateOf(false) }
+    var testTick by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val savedMessage = stringResource(R.string.mirror_saved)
 
-    ToastMessageEffect(
-        message = state.message,
-        onConsumed = viewModel::clearMessage,
-    )
+    LaunchedEffect(testTick) {
+        testing = true
+        latencies = emptyMap()
+        failures = emptySet()
+        try {
+            val results = coroutineScope {
+                MIRRORS.map { mirror -> async { mirror.host to container.mirrorTester.test(mirror) } }.awaitAll()
+            }
+            latencies = results.mapNotNull { (host, result) -> result.getOrNull()?.let { host to it } }.toMap()
+            failures = results.filter { it.second.isFailure }.mapTo(mutableSetOf()) { it.first }
+        } finally {
+            testing = false
+        }
+    }
+
+    fun select(host: String) {
+        scope.launch {
+            container.settingsRepository.setPreferredMirror(host)
+            message = savedMessage
+        }
+    }
+
+    ToastMessageEffect(message = message, onConsumed = { message = null })
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -73,42 +108,35 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
                     MirrorRow(
                         title = stringResource(R.string.mirror_auto),
                         subtitle = stringResource(R.string.mirror_auto_desc),
-                        selected = state.preferred.isBlank(),
+                        selected = preferred.isBlank(),
                         status = null,
-                        onSelect = { viewModel.select("") },
+                        onSelect = { select("") },
                     )
-                    state.mirrors.forEachIndexed { index, mirror ->
+                    MIRRORS.forEachIndexed { index, mirror ->
                         MirrorRow(
                             title = mirror.name,
-                            subtitle = mirror.host +
-                                "\n" + mirror.endpoints.joinToString(" · ") { it.path },
-                            selected = state.preferred == mirror.host,
+                            subtitle = mirror.host + "\n" + mirror.endpoints.joinToString(" · ") { it.path },
+                            selected = preferred == mirror.host,
                             status = when {
-                                mirror.host in state.failures ->
-                                    stringResource(R.string.mirror_unreachable)
-
-                                state.latencies[mirror.host] != null ->
-                                    stringResource(
-                                        R.string.mirror_latency,
-                                        state.latencies.getValue(mirror.host).toInt(),
-                                    )
-
-                                state.testing -> stringResource(R.string.mirror_testing)
+                                mirror.host in failures -> stringResource(R.string.mirror_unreachable)
+                                latencies[mirror.host] != null -> stringResource(
+                                    R.string.mirror_latency,
+                                    latencies.getValue(mirror.host).toInt(),
+                                )
+                                testing -> stringResource(R.string.mirror_testing)
                                 else -> null
                             },
-                            onSelect = { viewModel.select(mirror.host) },
-                            last = index == state.mirrors.lastIndex,
+                            onSelect = { select(mirror.host) },
+                            last = index == MIRRORS.lastIndex,
                         )
                     }
                 }
                 KomiButton(
-                    onClick = viewModel::testAll,
-                    label = stringResource(
-                        if (state.testing) R.string.mirror_testing else R.string.mirror_test_all,
-                    ),
+                    onClick = { if (!testing) testTick++ },
+                    label = stringResource(if (testing) R.string.mirror_testing else R.string.mirror_test_all),
                     modifier = Modifier.padding(top = 14.dp),
-                    enabled = !state.testing,
-                    loading = state.testing,
+                    enabled = !testing,
+                    loading = testing,
                 )
             }
         }
@@ -134,12 +162,7 @@ private fun MirrorRow(
         ) {
             RadioButton(selected = selected, onClick = onSelect)
             Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
-                KomiText(
-                    text = title,
-                    role = KomiTextRole.Body,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                )
+                KomiText(text = title, role = KomiTextRole.Body, fontSize = 14.sp, maxLines = 1)
                 KomiText(
                     text = subtitle,
                     role = KomiTextRole.Mono,

@@ -20,9 +20,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.MODULE_ITEM_FADE_MILLIS
 import io.github.tophtab.lspstore.ui.components.MODULE_ITEM_PLACEMENT_MILLIS
 import io.github.tophtab.lspstore.ui.components.ModuleCard
@@ -37,11 +36,7 @@ import io.github.tophtab.lspstore.ui.design.KomiTopBar
 
 @Composable
 fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> Unit) {
-    val container = LocalAppContainer.current
-    val viewModel: AuthorViewModel = viewModel(
-        key = "author-$author",
-        factory = AuthorViewModel.factory(container, author),
-    )
+    val viewModel = appViewModel(key = "author-$author") { AuthorViewModel(it, author) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyStaggeredGridState()
     val listExit = rememberModuleListExitState(state.modules, key = author)

@@ -3,7 +3,6 @@ package io.github.tophtab.lspstore
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -13,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -64,10 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -86,8 +86,10 @@ import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
+import io.github.tophtab.lspstore.domain.model.ThemeSettings
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.hasNotificationPermission
 import io.github.tophtab.lspstore.ui.components.ModuleIgnoreGestureHost
 import io.github.tophtab.lspstore.ui.design.KomiNavIcon
 import io.github.tophtab.lspstore.ui.design.KomiNavItem
@@ -101,6 +103,7 @@ import io.github.tophtab.lspstore.ui.navigation.topLevelRoutes
 import io.github.tophtab.lspstore.ui.screens.about.AboutScreen
 import io.github.tophtab.lspstore.ui.screens.author.AuthorScreen
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailScreen
+import io.github.tophtab.lspstore.ui.screens.diagnose.AiSettingsScreen
 import io.github.tophtab.lspstore.ui.screens.explore.ExploreScreen
 import io.github.tophtab.lspstore.ui.screens.home.HomeScreen
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledScreen
@@ -112,6 +115,7 @@ import io.github.tophtab.lspstore.ui.screens.licenses.LicensesScreen
 import io.github.tophtab.lspstore.ui.screens.mirrors.MirrorPickerScreen
 import io.github.tophtab.lspstore.ui.screens.onboarding.OnboardingScreen
 import io.github.tophtab.lspstore.ui.screens.settings.SettingsScreen
+import io.github.tophtab.lspstore.ui.screens.settings.WebDavSettingsScreen
 import io.github.tophtab.lspstore.ui.theme.LspStoreTheme
 
 class MainActivity : ComponentActivity() {
@@ -142,10 +146,7 @@ class MainActivity : ComponentActivity() {
                 runCatchingCancellable {
                     val repo = container.settingsRepository
                     initialState = InitialAppState(
-                        mode = repo.themeMode.first(),
-                        palette = repo.themePalette.first(),
-                        amoled = repo.amoled.first(),
-                        dynamicColor = repo.dynamicColor.first(),
+                        theme = repo.themeSettings.first(),
                         onboardingComplete = repo.onboardingComplete.first(),
                     )
                 }
@@ -209,10 +210,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class InitialAppState(
-    val mode: ThemeMode = ThemeMode.SYSTEM,
-    val palette: ThemePalette = ThemePalette.TEAL,
-    val amoled: Boolean = true,
-    val dynamicColor: Boolean = false,
+    val theme: ThemeSettings = ThemeSettings(),
     val onboardingComplete: Boolean? = null,
 )
 
@@ -222,18 +220,11 @@ private fun AppTheme(
     initial: InitialAppState,
     content: @Composable () -> Unit,
 ) {
-    val mode by container.settingsRepository.themeMode
-        .collectAsStateWithLifecycle(initialValue = initial.mode)
-    val palette by container.settingsRepository.themePalette
-        .collectAsStateWithLifecycle(initialValue = initial.palette)
-    val amoled by container.settingsRepository.amoled
-        .collectAsStateWithLifecycle(initialValue = initial.amoled)
-    val dynamicColor by container.settingsRepository.dynamicColor
-        .collectAsStateWithLifecycle(initialValue = initial.dynamicColor)
-    val dynamicActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val starry = !dynamicActive && palette == ThemePalette.STARRY
-    // The starry palette is dark on its own: while active, the app is dark.
-    val darkTheme = starry || when (mode) {
+    val theme by container.settingsRepository.themeSettings
+        .collectAsStateWithLifecycle(initialValue = initial.theme)
+    val dynamicActive = theme.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val starry = !dynamicActive && theme.palette == ThemePalette.STARRY
+    val darkTheme = starry || when (theme.mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
@@ -246,10 +237,10 @@ private fun AppTheme(
         controller.isAppearanceLightNavigationBars = !darkTheme
     }
     LspStoreTheme(
-        palette = palette,
+        palette = theme.palette,
         darkTheme = darkTheme,
-        dynamicColor = dynamicColor,
-        amoled = amoled,
+        dynamicColor = theme.dynamicColor,
+        amoled = theme.amoled,
     ) {
         if (starry) {
             Box(Modifier.fillMaxSize()) {
@@ -519,70 +510,57 @@ private fun AppNavHost(
 ) {
     val navSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
     val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 220, easing = FastOutSlowInEasing)
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
+        initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes
+    val popBack: () -> Unit = { navController.popBackStack() }
+    val openDetail: (String) -> Unit = { navController.navigate(Routes.detail(it)) }
+    fun tickFor(route: String) = if (reselectRoute == route) reselectTick else 0
 
     NavHost(
         navController = navController,
         startDestination = Routes.INSTALLED,
         modifier = modifier,
-        // Root tab switches stay instant (zero bottom-bar jump), while pushing
-        // or popping secondary screens uses a crisp subtle slide + fade.
         enterTransition = {
-            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
-                EnterTransition.None
-            } else {
-                fadeIn(navSpec) + slideInHorizontally(slideSpec) { it / 12 }
-            }
+            if (isTabSwitch()) EnterTransition.None else fadeIn(navSpec) + slideInHorizontally(slideSpec) { it / 12 }
         },
         exitTransition = {
-            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
-                ExitTransition.None
-            } else {
-                fadeOut(tween(150))
-            }
+            if (isTabSwitch()) ExitTransition.None else fadeOut(tween(150))
         },
         popEnterTransition = {
-            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
-                EnterTransition.None
-            } else {
-                fadeIn(navSpec)
-            }
+            if (isTabSwitch()) EnterTransition.None else fadeIn(navSpec)
         },
         popExitTransition = {
-            if (initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes) {
-                ExitTransition.None
-            } else {
-                fadeOut(tween(160)) + slideOutHorizontally(slideSpec) { it / 12 }
-            }
+            if (isTabSwitch()) ExitTransition.None else fadeOut(tween(160)) + slideOutHorizontally(slideSpec) { it / 12 }
         },
         sizeTransform = null,
     ) {
         composable(Routes.HOME) {
             rootPage(Routes.HOME) {
                 HomeScreen(
-                    onOpenModule = { navController.navigate(Routes.detail(it)) },
+                    onOpenModule = openDetail,
                     onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
                     onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
-                    reselectTick = if (reselectRoute == Routes.HOME) reselectTick else 0,
+                    reselectTick = tickFor(Routes.HOME),
                 )
             }
         }
         composable(Routes.EXPLORE) {
             rootPage(Routes.EXPLORE) {
                 ExploreScreen(
-                    onOpenModule = { navController.navigate(Routes.detail(it)) },
+                    onOpenModule = openDetail,
                     onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
                     onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
-                    reselectTick = if (reselectRoute == Routes.EXPLORE) reselectTick else 0,
+                    reselectTick = tickFor(Routes.EXPLORE),
                 )
             }
         }
         composable(Routes.INSTALLED) {
             rootPage(Routes.INSTALLED) {
                 InstalledScreen(
-                    onOpenModule = { navController.navigate(Routes.detail(it)) },
+                    onOpenModule = openDetail,
                     onOpenHistory = { navController.navigate(Routes.HISTORY) },
                     onOpenSkipped = { navController.navigate(Routes.SKIPPED) },
-                    reselectTick = if (reselectRoute == Routes.INSTALLED) reselectTick else 0,
+                    reselectTick = tickFor(Routes.INSTALLED),
                 )
             }
         }
@@ -593,59 +571,28 @@ private fun AppNavHost(
                     onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
                     onOpenWebDav = { navController.navigate(Routes.WEBDAV) },
                     onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },
-                    reselectTick = if (reselectRoute == Routes.SETTINGS) reselectTick else 0,
+                    reselectTick = tickFor(Routes.SETTINGS),
                 )
             }
         }
-        composable(Routes.AI_SETTINGS) {
-            io.github.tophtab.lspstore.ui.screens.diagnose.AiSettingsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Routes.WEBDAV) {
-            io.github.tophtab.lspstore.ui.screens.settings.WebDavSettingsScreen(
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(Routes.MIRRORS) {
-            MirrorPickerScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Routes.LICENSES) {
-            LicensesScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Routes.FAVOURITES) {
-            FavouritesScreen(
-                onBack = { navController.popBackStack() },
-                onOpenModule = { navController.navigate(Routes.detail(it)) },
-            )
-        }
-        composable(Routes.HISTORY) {
-            InstallHistoryScreen(
-                onBack = { navController.popBackStack() },
-                onOpenModule = { navController.navigate(Routes.detail(it)) },
-            )
-        }
-        composable(Routes.SKIPPED) {
-            SkippedUpdatesScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Routes.IGNORED_MODULES) {
-            IgnoredModulesScreen(
-                onBack = { navController.popBackStack() },
-                onOpenModule = { navController.navigate(Routes.detail(it)) },
-            )
-        }
+        composable(Routes.AI_SETTINGS) { AiSettingsScreen(onBack = popBack) }
+        composable(Routes.WEBDAV) { WebDavSettingsScreen(onBack = popBack) }
+        composable(Routes.MIRRORS) { MirrorPickerScreen(onBack = popBack) }
+        composable(Routes.LICENSES) { LicensesScreen(onBack = popBack) }
+        composable(Routes.FAVOURITES) { FavouritesScreen(onBack = popBack, onOpenModule = openDetail) }
+        composable(Routes.HISTORY) { InstallHistoryScreen(onBack = popBack, onOpenModule = openDetail) }
+        composable(Routes.SKIPPED) { SkippedUpdatesScreen(onBack = popBack) }
+        composable(Routes.IGNORED_MODULES) { IgnoredModulesScreen(onBack = popBack, onOpenModule = openDetail) }
         composable(Routes.ABOUT) {
-            AboutScreen(
-                onBack = { navController.popBackStack() },
-                onOpenLicenses = { navController.navigate(Routes.LICENSES) },
-            )
+            AboutScreen(onBack = popBack, onOpenLicenses = { navController.navigate(Routes.LICENSES) })
         }
         composable(
             route = Routes.DETAIL,
             arguments = listOf(navArgument(Routes.DETAIL_ARG) { type = NavType.StringType }),
         ) { entry ->
-            val packageName = entry.arguments?.getString(Routes.DETAIL_ARG).orEmpty()
             ModuleDetailScreen(
-                packageName = packageName,
-                onBack = { navController.popBackStack() },
+                packageName = entry.arguments?.getString(Routes.DETAIL_ARG).orEmpty(),
+                onBack = popBack,
                 onOpenAuthor = { navController.navigate(Routes.author(it)) },
             )
         }
@@ -653,11 +600,10 @@ private fun AppNavHost(
             route = Routes.AUTHOR,
             arguments = listOf(navArgument(Routes.AUTHOR_ARG) { type = NavType.StringType }),
         ) { entry ->
-            val author = entry.arguments?.getString(Routes.AUTHOR_ARG).orEmpty()
             AuthorScreen(
-                author = author,
-                onBack = { navController.popBackStack() },
-                onOpenModule = { navController.navigate(Routes.detail(it)) },
+                author = entry.arguments?.getString(Routes.AUTHOR_ARG).orEmpty(),
+                onBack = popBack,
+                onOpenModule = openDetail,
             )
         }
     }
@@ -671,17 +617,10 @@ private fun RequestNotificationPermissionOnDownload() {
     val tasks by container.downloadManager.tasks.collectAsStateWithLifecycle()
     val downloading = tasks.values.any { it.status == DownloadStatus.RUNNING }
     var asked by rememberSaveable { mutableStateOf(false) }
-    // The prompt used to open on every launch, before the user asked for
-    // anything. The permission only gates the DownloadService progress
-    // notification, so ask the first time there is a download to show.
     LaunchedEffect(downloading) {
         if (!downloading || asked) return@LaunchedEffect
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
         asked = true
-        val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (!context.hasNotificationPermission()) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }

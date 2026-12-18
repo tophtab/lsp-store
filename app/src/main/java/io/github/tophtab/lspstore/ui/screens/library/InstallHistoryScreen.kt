@@ -1,6 +1,5 @@
 package io.github.tophtab.lspstore.ui.screens.library
 
-import android.text.Html
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -46,15 +45,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.Release
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.PackageAvatar
 import io.github.tophtab.lspstore.ui.components.formatRelativeTime
+import io.github.tophtab.lspstore.ui.components.htmlToPlainText
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -117,10 +116,7 @@ fun InstallHistoryScreen(
     onBack: () -> Unit,
     onOpenModule: (String) -> Unit,
 ) {
-    val container = LocalAppContainer.current
-    val viewModel: InstallHistoryViewModel = viewModel(
-        factory = InstallHistoryViewModel.factory(container),
-    )
+    val viewModel = appViewModel(::InstallHistoryViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -490,12 +486,7 @@ private fun HistoryExpandedDetails(
 
 @Composable
 private fun ReleaseChangelogSection(release: Release) {
-    val notesText = remember(release.descriptionHtml) {
-        release.descriptionHtml
-            ?.takeIf { it.isNotBlank() }
-            ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
-            ?.takeIf { it.isNotEmpty() }
-    }
+    val notesText = remember(release.descriptionHtml) { htmlToPlainText(release.descriptionHtml) }
     val publishedText = remember(release.publishedAt) {
         formatRelativeTime(release.publishedAt)
     }

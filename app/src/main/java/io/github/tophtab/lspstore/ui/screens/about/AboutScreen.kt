@@ -1,8 +1,12 @@
 package io.github.tophtab.lspstore.ui.screens.about
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,21 +23,25 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tophtab.lspstore.BuildConfig
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.formatByteSize
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
@@ -49,18 +57,68 @@ import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.versionLabel
+import kotlinx.coroutines.flow.first
+
+private data class DiagnosticsSnapshot(
+    val appVersion: String = "$versionLabel (${BuildConfig.VERSION_CODE})",
+    val androidVersion: String = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
+    val device: String = "${Build.MANUFACTURER} ${Build.MODEL}",
+    val installedModules: Int = 0,
+    val repoModules: Int = 0,
+    val indexCacheSize: Long = 0,
+    val downloadsSize: Long = 0,
+    val theme: String = "",
+    val rootInstall: Boolean = false,
+    val translationProvider: String = "",
+) {
+    fun asText(): String = buildString {
+        appendLine("LSP Store diagnostics")
+        appendLine("app: $appVersion")
+        appendLine("android: $androidVersion")
+        appendLine("device: $device")
+        appendLine("installed modules: $installedModules")
+        appendLine("repository modules: $repoModules")
+        appendLine("index cache: $indexCacheSize bytes")
+        appendLine("downloads: $downloadsSize bytes")
+        appendLine("theme: $theme")
+        appendLine("root install: $rootInstall")
+        appendLine("translation: $translationProvider")
+    }
+}
 
 @Composable
 fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
     val container = LocalAppContainer.current
-    val viewModel: DiagnosticsViewModel = viewModel(factory = DiagnosticsViewModel.factory(container))
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    var message by remember { mutableStateOf<String?>(null) }
+    val copiedMessage = stringResource(R.string.diagnostics_copied)
+    val shareTitle = stringResource(R.string.diagnostics_share)
 
-    ToastMessageEffect(
-        message = state.message,
-        onConsumed = viewModel::clearMessage,
-    )
+    val state by produceState(initialValue = DiagnosticsSnapshot(), key1 = container) {
+        val settings = container.settingsRepository
+        val theme = settings.themeMode.first()
+        val root = settings.rootInstall.first()
+        val translation = settings.translationSettings.first()
+        val installed = runCatchingCancellable { container.installedRepository.getInstalledModules() }
+            .getOrDefault(emptyList())
+            .count { it.isXposedModule }
+        val repo = runCatchingCancellable { container.moduleRepository.getIndex(force = false).size }
+            .getOrDefault(0)
+        val downloadsSize = runCatchingCancellable { container.downloadManager.downloadedBytes() }
+            .getOrDefault(0L)
+        value = value.copy(
+            installedModules = installed,
+            repoModules = repo,
+            indexCacheSize = container.moduleRepository.cacheSizeBytes(),
+            downloadsSize = downloadsSize,
+            theme = theme.name,
+            rootInstall = root,
+            translationProvider = translation.provider.name,
+        )
+    }
+
+    ToastMessageEffect(message = message, onConsumed = { message = null })
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -87,19 +145,11 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                 ) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                modifier = Modifier.size(56.dp),
-                                shape = MaterialTheme.shapes.medium,
-                                color = Color.Transparent,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Image(
-                                        painter = painterResource(R.drawable.ic_launcher_icon),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(56.dp),
-                                    )
-                                }
-                            }
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium),
+                            )
                             Spacer(Modifier.width(14.dp))
                             Column {
                                 KomiText(
@@ -158,8 +208,19 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
 
                 AboutDiagnostics(
                     state = state,
-                    onCopy = viewModel::copyDiagnostics,
-                    onShare = viewModel::shareDiagnostics,
+                    onCopy = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("LSP Store diagnostics", state.asText()))
+                        message = copiedMessage
+                    },
+                    onShare = {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "LSP Store diagnostics")
+                            putExtra(Intent.EXTRA_TEXT, state.asText())
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
+                    },
                     onOpenLicenses = onOpenLicenses,
                 )
             }
@@ -169,7 +230,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
 
 @Composable
 private fun AboutDiagnostics(
-    state: DiagnosticsUiState,
+    state: DiagnosticsSnapshot,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onOpenLicenses: () -> Unit,
@@ -184,15 +245,8 @@ private fun AboutDiagnostics(
 
         KomiSettingsSectionHead(stringResource(R.string.diagnostics_modules))
         KomiSettingsGroup {
-            InfoRow(
-                stringResource(R.string.diagnostics_installed),
-                state.installedModules.toString(),
-            )
-            InfoRow(
-                stringResource(R.string.diagnostics_repo),
-                state.repoModules.toString(),
-                last = true,
-            )
+            InfoRow(stringResource(R.string.diagnostics_installed), state.installedModules.toString())
+            InfoRow(stringResource(R.string.diagnostics_repo), state.repoModules.toString(), last = true)
         }
 
         KomiSettingsSectionHead(stringResource(R.string.diagnostics_storage))

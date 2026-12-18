@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.ai.AiException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -38,3 +39,6 @@ fun Throwable.toUserMessage(
     Log.w(TAG, "Operation failed", this)
     return localizedNetworkMessage(context) ?: context.getString(fallback)
 }
+
+internal fun Throwable.toAiErrorMessage(context: Context, @StringRes fallback: Int): String =
+    (this as? AiException)?.message?.takeIf { it.isNotBlank() } ?: toUserMessage(context, fallback)

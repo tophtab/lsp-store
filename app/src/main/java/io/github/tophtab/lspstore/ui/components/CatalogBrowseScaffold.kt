@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -52,8 +55,42 @@ import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
-import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+
+@Composable
+internal fun SearchBarRow(
+    query: String,
+    placeholder: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KomiTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f),
+            placeholder = placeholder,
+            leadingIcon = Icons.Filled.Search,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            trailing = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = onClear) {
+                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.action_clear))
+                    }
+                }
+            },
+        )
+        actions()
+    }
+}
 
 /**
  * Shared root-tab layout for Repository and Explore: search bar with Favourites
@@ -117,7 +154,7 @@ internal fun CatalogBrowseScaffold(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = rootContentWindowInsets(),
+        contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         when {
@@ -141,34 +178,12 @@ internal fun CatalogBrowseScaffold(
                         .consumeWindowInsets(innerPadding)
                         .imePadding(),
                 ) {
-                    // The library shortcuts sit beside the search field rather than
-                    // in a top bar: root tabs have none. An icon button's own 12dp
-                    // inset stands in for the row's end padding.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    SearchBarRow(
+                        query = searchQuery,
+                        placeholder = stringResource(R.string.import_search_hint),
+                        onQueryChange = onSearchQueryChange,
+                        onClear = onClearSearch,
                     ) {
-                        KomiTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            modifier = Modifier.weight(1f),
-                            placeholder = stringResource(R.string.import_search_hint),
-                            leadingIcon = Icons.Filled.Search,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                            trailing = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = onClearSearch) {
-                                        Icon(
-                                            Icons.Filled.Clear,
-                                            contentDescription = stringResource(R.string.action_clear),
-                                        )
-                                    }
-                                }
-                            },
-                        )
                         IconButton(onClick = onOpenFavourites) {
                             Icon(
                                 Icons.Outlined.FavoriteBorder,

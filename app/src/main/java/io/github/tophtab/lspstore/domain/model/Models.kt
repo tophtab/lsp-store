@@ -18,6 +18,13 @@ enum class ThemePalette {
     STARRY,
 }
 
+data class ThemeSettings(
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val palette: ThemePalette = ThemePalette.TEAL,
+    val amoled: Boolean = true,
+    val dynamicColor: Boolean = false,
+)
+
 /**
  * Which release streams a module page offers. The page shows one stream picker
  * (stable / pre-release / all) instead of a single binary opt-in, so the same

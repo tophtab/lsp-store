@@ -38,13 +38,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,8 +60,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.domain.model.ThemeMode
+import io.github.tophtab.lspstore.domain.model.ThemePalette
+import io.github.tophtab.lspstore.domain.model.ThemeSettings
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
@@ -67,15 +71,27 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.hasNotificationPermission
 import io.github.tophtab.lspstore.ui.screens.settings.AppearanceSettingsRows
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import kotlinx.coroutines.launch
+
+private enum class OnboardingStep { WELCOME, APPEARANCE, PERMISSIONS }
 
 @Composable
 fun OnboardingScreen() {
-    val container = LocalAppContainer.current
-    val viewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.factory(container))
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val settings = LocalAppContainer.current.settingsRepository
+    val scope = rememberCoroutineScope()
+    val theme by settings.themeSettings.collectAsStateWithLifecycle(initialValue = ThemeSettings())
+    var currentIndex by rememberSaveable { mutableIntStateOf(0) }
+    val steps = OnboardingStep.entries
+    val isFirst = currentIndex == 0
+    val isLast = currentIndex == steps.lastIndex
     val permissions = rememberOnboardingPermissions()
+
+    fun finish() {
+        scope.launch { settings.setOnboardingComplete(true) }
+    }
 
     Column(
         modifier = Modifier
@@ -95,20 +111,32 @@ fun OnboardingScreen() {
                 maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
-            StepIndicator(total = state.steps.size, currentIndex = state.currentIndex)
+            StepIndicator(total = steps.size, currentIndex = currentIndex)
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp)) {
-            when (state.currentStep) {
+            when (steps[currentIndex]) {
                 OnboardingStep.WELCOME -> WelcomeStep()
-                OnboardingStep.APPEARANCE -> AppearanceStep(state, viewModel)
+                OnboardingStep.APPEARANCE -> AppearanceStep(
+                    theme = theme,
+                    onThemeModeChange = { scope.launch { settings.setThemeMode(it) } },
+                    onPaletteChange = { palette ->
+                        scope.launch {
+                            settings.setThemePalette(palette)
+                            if (theme.dynamicColor) settings.setDynamicColor(false)
+                        }
+                    },
+                    onAmoledChange = { scope.launch { settings.setAmoled(it) } },
+                    onDynamicColorChange = { scope.launch { settings.setDynamicColor(it) } },
+                )
                 OnboardingStep.PERMISSIONS -> PermissionsStep(permissions)
             }
         }
         ActionRow(
-            state = state,
-            onBack = viewModel::back,
-            onSkip = viewModel::skip,
-            onNext = viewModel::next,
+            isFirst = isFirst,
+            isLast = isLast,
+            onBack = { if (!isFirst) currentIndex-- },
+            onSkip = ::finish,
+            onNext = { if (isLast) finish() else currentIndex++ },
         )
         Spacer(Modifier.height(12.dp))
     }
@@ -141,19 +169,11 @@ private fun WelcomeStep() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = Color.Transparent,
-            modifier = Modifier.size(104.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.ic_launcher_icon),
-                    contentDescription = null,
-                    modifier = Modifier.size(104.dp),
-                )
-            }
-        }
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_icon),
+            contentDescription = null,
+            modifier = Modifier.size(104.dp).clip(MaterialTheme.shapes.extraLarge),
+        )
         Spacer(Modifier.height(24.dp))
         KomiText(
             text = stringResource(R.string.onboarding_welcome_title),
@@ -173,7 +193,13 @@ private fun WelcomeStep() {
 }
 
 @Composable
-private fun AppearanceStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
+private fun AppearanceStep(
+    theme: ThemeSettings,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onPaletteChange: (ThemePalette) -> Unit,
+    onAmoledChange: (Boolean) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -192,14 +218,14 @@ private fun AppearanceStep(state: OnboardingUiState, viewModel: OnboardingViewMo
         )
         KomiSettingsGroup {
             AppearanceSettingsRows(
-                themeMode = state.themeMode,
-                themePalette = state.themePalette,
-                amoled = state.amoled,
-                dynamicColor = state.dynamicColor,
-                onThemeModeChange = viewModel::setThemeMode,
-                onPaletteChange = viewModel::setThemePalette,
-                onAmoledChange = viewModel::setAmoled,
-                onDynamicColorChange = viewModel::setDynamicColor,
+                themeMode = theme.mode,
+                themePalette = theme.palette,
+                amoled = theme.amoled,
+                dynamicColor = theme.dynamicColor,
+                onThemeModeChange = onThemeModeChange,
+                onPaletteChange = onPaletteChange,
+                onAmoledChange = onAmoledChange,
+                onDynamicColorChange = onDynamicColorChange,
                 showStarryDescription = false,
                 endsGroup = true,
             )
@@ -308,7 +334,8 @@ private fun PermissionRow(
 
 @Composable
 private fun ActionRow(
-    state: OnboardingUiState,
+    isFirst: Boolean,
+    isLast: Boolean,
     onBack: () -> Unit,
     onSkip: () -> Unit,
     onNext: () -> Unit,
@@ -317,7 +344,7 @@ private fun ActionRow(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!state.isFirst) {
+        if (!isFirst) {
             KomiButton(
                 onClick = onBack,
                 label = stringResource(R.string.action_back),
@@ -326,7 +353,7 @@ private fun ActionRow(
             )
         }
         Spacer(Modifier.weight(1f))
-        if (!state.isLast) {
+        if (!isLast) {
             KomiButton(
                 onClick = onSkip,
                 label = stringResource(R.string.onboarding_skip),
@@ -338,7 +365,7 @@ private fun ActionRow(
         KomiButton(
             onClick = onNext,
             label = stringResource(
-                if (state.isLast) R.string.onboarding_get_started else R.string.onboarding_next,
+                if (isLast) R.string.onboarding_get_started else R.string.onboarding_next,
             ),
             size = KomiButtonSize.Medium,
         )
@@ -357,7 +384,7 @@ private data class OnboardingPermissions(
 @Composable
 private fun rememberOnboardingPermissions(): OnboardingPermissions {
     val context = LocalContext.current
-    var notifications by remember { mutableStateOf(readNotificationsGranted(context)) }
+    var notifications by remember { mutableStateOf(context.hasNotificationPermission()) }
     var installSources by remember { mutableStateOf(readInstallSourcesGranted(context)) }
     var installedApps by remember { mutableStateOf(readInstalledAppsGranted(context)) }
 
@@ -377,7 +404,7 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                notifications = readNotificationsGranted(context)
+                notifications = context.hasNotificationPermission()
                 installSources = readInstallSourcesGranted(context)
                 installedApps = readInstalledAppsGranted(context)
             }
@@ -408,14 +435,6 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
             installedAppsLauncher.launch(GET_INSTALLED_APPS_PERMISSION)
         },
     )
-}
-
-private fun readNotificationsGranted(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-    return ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.POST_NOTIFICATIONS,
-    ) == PackageManager.PERMISSION_GRANTED
 }
 
 private fun readInstallSourcesGranted(context: Context): Boolean =

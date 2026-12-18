@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -194,15 +192,8 @@ class IgnoredModulesViewModel(private val container: AppContainer) : ViewModel()
             it.copy(
                 items = items,
                 keywords = keywordItems,
-                // The draft often still holds a value when the index arrives.
                 keywordMatchCount = draftMatchCount(it.keywordDraft),
             )
-        }
-    }
-
-    companion object {
-        fun factory(container: AppContainer) = viewModelFactory {
-            initializer { IgnoredModulesViewModel(container) }
         }
     }
 }

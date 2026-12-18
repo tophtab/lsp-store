@@ -30,9 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
@@ -46,10 +45,7 @@ import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
 fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
-    val container = LocalAppContainer.current
-    val viewModel: IgnoredModulesViewModel = viewModel(
-        factory = IgnoredModulesViewModel.factory(container),
-    )
+    val viewModel = appViewModel(::IgnoredModulesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(

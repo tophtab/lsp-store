@@ -6,6 +6,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -24,21 +28,30 @@ import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
 internal fun CustomIntervalDialog(
-    input: String,
-    invalid: Boolean,
-    onInputChange: (String) -> Unit,
-    onConfirm: () -> Unit,
+    initialHours: Int,
+    parseHours: (String) -> Int?,
+    onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
     title: String = stringResource(R.string.settings_check_interval_custom_title),
     description: String = stringResource(R.string.settings_check_interval_custom_desc),
     hourLabel: String = stringResource(R.string.settings_check_interval_hours_label),
     invalidMessage: String = stringResource(R.string.settings_check_interval_custom_invalid),
 ) {
+    var input by rememberSaveable(initialHours) { mutableStateOf(initialHours.toString()) }
+    var invalid by rememberSaveable { mutableStateOf(false) }
+    fun submit() {
+        val hours = parseHours(input)
+        if (hours == null) {
+            invalid = true
+        } else {
+            onConfirm(hours)
+        }
+    }
     KomiDialog(
         onDismissRequest = onDismiss,
         title = title,
         confirmLabel = stringResource(R.string.action_save),
-        onConfirm = onConfirm,
+        onConfirm = ::submit,
         dismissLabel = stringResource(R.string.action_cancel),
         onDismiss = onDismiss,
     ) {
@@ -51,13 +64,16 @@ internal fun CustomIntervalDialog(
             )
             KomiTextField(
                 value = input,
-                onValueChange = onInputChange,
+                onValueChange = { value ->
+                    input = value.filter(Char::isDigit).take(3)
+                    invalid = false
+                },
                 label = hourLabel,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { onConfirm() }),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
             )
             if (invalid) {
                 KomiText(

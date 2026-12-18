@@ -28,6 +28,7 @@ import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
+import io.github.tophtab.lspstore.domain.model.ThemeSettings
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
@@ -41,6 +42,7 @@ interface SettingsRepository {
     val themePalette: Flow<ThemePalette>
     val amoled: Flow<Boolean>
     val dynamicColor: Flow<Boolean>
+    val themeSettings: Flow<ThemeSettings>
     val onboardingComplete: Flow<Boolean>
     val preferredMirror: Flow<String>
     val translationSettings: Flow<TranslationSettings>
@@ -86,12 +88,6 @@ interface SettingsRepository {
 
     /** WebDAV connection and schedule, as the settings screen shows it. */
     val webDavSettings: Flow<WebDavSettings>
-
-    /** Whether background sync is on; manual sync ignores it. */
-    val webDavAutoSync: Flow<Boolean>
-
-    /** Hours between background syncs, clamped to the WebDAV interval bounds. */
-    val webDavIntervalHours: Flow<Int>
 
     /** Sync anchor, baseline, last outcome and pending conflict. */
     val webDavSyncState: Flow<WebDavSyncState>
@@ -217,124 +213,66 @@ class SettingsRepositoryImpl internal constructor(
         val WEBDAV_CONFLICT_PENDING = booleanPreferencesKey("webdav_conflict_pending")
     }
 
-    override val rootInstall: Flow<Boolean> = dataStore.data
-        .map { it[Keys.ROOT_INSTALL] ?: false }
-        .distinctUntilChanged()
+    private fun <T> pref(read: (Preferences) -> T): Flow<T> =
+        dataStore.data.map(read).distinctUntilChanged()
 
-    override val themeMode: Flow<ThemeMode> = dataStore.data
-        .map { prefs -> ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] } ?: ThemeMode.SYSTEM }
-        .distinctUntilChanged()
+    private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> =
+        pref { it[key] ?: default }
 
-    override val themePalette: Flow<ThemePalette> = dataStore.data
-        .map(::readThemePalette)
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.IO)
-
-    override val amoled: Flow<Boolean> = dataStore.data
-        .map { it[Keys.AMOLED] ?: true }
-        .distinctUntilChanged()
-
-    override val dynamicColor: Flow<Boolean> = dataStore.data
-        .map { it[Keys.DYNAMIC_COLOR] ?: false }
-        .distinctUntilChanged()
-
-    override val onboardingComplete: Flow<Boolean> = dataStore.data
-        .map { it[Keys.ONBOARDING_DONE] ?: false }
-        .distinctUntilChanged()
-
-    override val preferredMirror: Flow<String> = dataStore.data
-        .map { it[Keys.PREFERRED_MIRROR] ?: "" }
-        .distinctUntilChanged()
-
-    override val maxConcurrentDownloads: Flow<Int> = dataStore.data
-        .map { prefs ->
-            (prefs[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT)
-                .coerceIn(1, DownloadSlots.MAX_LIMIT)
-        }
-        .distinctUntilChanged()
-
-    override val updateMode: Flow<UpdateMode> = dataStore.data
-        .map(::readUpdateMode)
-        .distinctUntilChanged()
-
-    override val downloadRetentionWeeks: Flow<Int> = dataStore.data
-        .map { DownloadRetention.normalize(it[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS) }
-        .distinctUntilChanged()
-
-    override val checkIntervalHours: Flow<Int> = dataStore.data
-        .map {
-            (it[Keys.CHECK_INTERVAL_HOURS] ?: UpdateScheduler.DEFAULT_INTERVAL_HOURS)
-                .coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
-        }
-        .distinctUntilChanged()
-
-    override val wifiOnly: Flow<Boolean> = dataStore.data
-        .map { it[Keys.WIFI_ONLY] ?: false }
-        .distinctUntilChanged()
-
-    override val hideLauncherIcon: Flow<Boolean> = dataStore.data
-        .map { it[Keys.HIDE_LAUNCHER_ICON] ?: false }
-        .distinctUntilChanged()
-
-    override val exploreMode: Flow<ExploreMode> = dataStore.data
-        .map(::readExploreMode)
-        .distinctUntilChanged()
-
-    override val exploreCooldownDays: Flow<Int> = dataStore.data
-        .map { ExploreCooldown.normalize(it[Keys.EXPLORE_COOLDOWN_DAYS] ?: ExploreCooldown.DEFAULT_DAYS) }
-        .distinctUntilChanged()
-
-    override val downloadLocation: Flow<String> = dataStore.data
-        .map { it[Keys.DOWNLOAD_LOCATION].orEmpty() }
-        .distinctUntilChanged()
-
-    override val notifiedUpdateSignature: Flow<String> = dataStore.data
-        .map { it[Keys.NOTIFIED_UPDATE_SIGNATURE] ?: "" }
-        .distinctUntilChanged()
-
-    override val lastBackgroundCheckAt: Flow<Long> = dataStore.data
-        .map { it[Keys.LAST_BACKGROUND_CHECK_AT] ?: 0L }
-        .distinctUntilChanged()
-
-    override val webDavSettings: Flow<WebDavSettings> = dataStore.data
-        .map { prefs ->
-            WebDavSettings(
-                serverUrl = prefs[Keys.WEBDAV_SERVER_URL].orEmpty(),
-                username = prefs[Keys.WEBDAV_USERNAME].orEmpty(),
-                hasPassword = prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD].orEmpty().isNotBlank(),
-                autoSync = prefs[Keys.WEBDAV_AUTO_SYNC] ?: true,
-                intervalHours = webDavInterval(prefs),
-            )
-        }
-        .distinctUntilChanged()
-
-    override val webDavAutoSync: Flow<Boolean> = dataStore.data
-        .map { it[Keys.WEBDAV_AUTO_SYNC] ?: true }
-        .distinctUntilChanged()
-
-    override val webDavIntervalHours: Flow<Int> = dataStore.data
-        .map(::webDavInterval)
-        .distinctUntilChanged()
-
-    override val webDavSyncState: Flow<WebDavSyncState> = dataStore.data
-        .map(::readWebDavSyncState)
-        .distinctUntilChanged()
-
-    override val webDavEncryptedPassword: Flow<String> = dataStore.data
-        .map { it[Keys.WEBDAV_ENCRYPTED_PASSWORD].orEmpty() }
-        .distinctUntilChanged()
-
-    override val translationSettings: Flow<TranslationSettings> = dataStore.data
-        .map(::readTranslation)
-        .distinctUntilChanged()
-
-    override suspend fun setRootInstall(enabled: Boolean) {
-        dataStore.edit { it[Keys.ROOT_INSTALL] = enabled }
+    private suspend fun <T> write(key: Preferences.Key<T>, value: T) {
+        dataStore.edit { it[key] = value }
     }
 
-    override suspend fun setThemeMode(mode: ThemeMode) {
-        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    override val rootInstall: Flow<Boolean> = pref(Keys.ROOT_INSTALL, false)
+    override val themeMode: Flow<ThemeMode> = pref(::readThemeMode)
+    override val themePalette: Flow<ThemePalette> = pref(::readThemePalette).flowOn(Dispatchers.IO)
+    override val amoled: Flow<Boolean> = pref(Keys.AMOLED, true)
+    override val dynamicColor: Flow<Boolean> = pref(Keys.DYNAMIC_COLOR, false)
+    override val themeSettings: Flow<ThemeSettings> = pref { prefs ->
+        ThemeSettings(
+            mode = readThemeMode(prefs),
+            palette = readThemePalette(prefs),
+            amoled = prefs[Keys.AMOLED] ?: true,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+        )
+    }.flowOn(Dispatchers.IO)
+    override val onboardingComplete: Flow<Boolean> = pref(Keys.ONBOARDING_DONE, false)
+    override val preferredMirror: Flow<String> = pref(Keys.PREFERRED_MIRROR, "")
+    override val maxConcurrentDownloads: Flow<Int> = pref {
+        (it[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT).coerceIn(1, DownloadSlots.MAX_LIMIT)
     }
+    override val updateMode: Flow<UpdateMode> = pref(::readUpdateMode)
+    override val downloadRetentionWeeks: Flow<Int> = pref {
+        DownloadRetention.normalize(it[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS)
+    }
+    override val checkIntervalHours: Flow<Int> = pref {
+        (it[Keys.CHECK_INTERVAL_HOURS] ?: UpdateScheduler.DEFAULT_INTERVAL_HOURS)
+            .coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
+    }
+    override val wifiOnly: Flow<Boolean> = pref(Keys.WIFI_ONLY, false)
+    override val hideLauncherIcon: Flow<Boolean> = pref(Keys.HIDE_LAUNCHER_ICON, false)
+    override val exploreMode: Flow<ExploreMode> = pref(::readExploreMode)
+    override val exploreCooldownDays: Flow<Int> = pref {
+        ExploreCooldown.normalize(it[Keys.EXPLORE_COOLDOWN_DAYS] ?: ExploreCooldown.DEFAULT_DAYS)
+    }
+    override val downloadLocation: Flow<String> = pref(Keys.DOWNLOAD_LOCATION, "")
+    override val notifiedUpdateSignature: Flow<String> = pref(Keys.NOTIFIED_UPDATE_SIGNATURE, "")
+    override val lastBackgroundCheckAt: Flow<Long> = pref(Keys.LAST_BACKGROUND_CHECK_AT, 0L)
+    override val webDavSettings: Flow<WebDavSettings> = pref { prefs ->
+        WebDavSettings(
+            serverUrl = prefs[Keys.WEBDAV_SERVER_URL].orEmpty(),
+            username = prefs[Keys.WEBDAV_USERNAME].orEmpty(),
+            hasPassword = prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD].orEmpty().isNotBlank(),
+            autoSync = prefs[Keys.WEBDAV_AUTO_SYNC] ?: true,
+            intervalHours = webDavInterval(prefs),
+        )
+    }
+    override val webDavSyncState: Flow<WebDavSyncState> = pref(::readWebDavSyncState)
+    override val webDavEncryptedPassword: Flow<String> = pref(Keys.WEBDAV_ENCRYPTED_PASSWORD, "")
+    override val translationSettings: Flow<TranslationSettings> = pref(::readTranslation)
+
+    override suspend fun setRootInstall(enabled: Boolean) = write(Keys.ROOT_INSTALL, enabled)
+    override suspend fun setThemeMode(mode: ThemeMode) = write(Keys.THEME_MODE, mode.name)
 
     override suspend fun setThemePalette(palette: ThemePalette) {
         dataStore.edit {
@@ -344,17 +282,9 @@ class SettingsRepositoryImpl internal constructor(
         syncLegacyStarryPref(palette)
     }
 
-    override suspend fun setAmoled(enabled: Boolean) {
-        dataStore.edit { it[Keys.AMOLED] = enabled }
-    }
-
-    override suspend fun setDynamicColor(enabled: Boolean) {
-        dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
-    }
-
-    override suspend fun setOnboardingComplete(complete: Boolean) {
-        dataStore.edit { it[Keys.ONBOARDING_DONE] = complete }
-    }
+    override suspend fun setAmoled(enabled: Boolean) = write(Keys.AMOLED, enabled)
+    override suspend fun setDynamicColor(enabled: Boolean) = write(Keys.DYNAMIC_COLOR, enabled)
+    override suspend fun setOnboardingComplete(complete: Boolean) = write(Keys.ONBOARDING_DONE, complete)
 
     override suspend fun setTranslationSettings(settings: TranslationSettings) {
         dataStore.edit {
@@ -368,45 +298,28 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setPreferredMirror(host: String) {
-        dataStore.edit { it[Keys.PREFERRED_MIRROR] = host }
-    }
+    override suspend fun setPreferredMirror(host: String) = write(Keys.PREFERRED_MIRROR, host)
 
-    override suspend fun setMaxConcurrentDownloads(count: Int) {
-        dataStore.edit {
-            it[Keys.MAX_CONCURRENT_DOWNLOADS] = count.coerceIn(1, DownloadSlots.MAX_LIMIT)
-        }
-    }
+    override suspend fun setMaxConcurrentDownloads(count: Int) =
+        write(Keys.MAX_CONCURRENT_DOWNLOADS, count.coerceIn(1, DownloadSlots.MAX_LIMIT))
 
     override suspend fun setUpdateMode(mode: UpdateMode) {
-        // Both legacy keys are written together so a stored pair always maps
-        // back to exactly this mode.
         dataStore.edit {
             it[Keys.BACKGROUND_CHECK] = mode.backgroundCheck
             it[Keys.AUTO_UPDATE_ROOT] = mode.autoUpdateRoot
         }
     }
 
-    override suspend fun setDownloadRetentionWeeks(weeks: Int) {
-        dataStore.edit {
-            it[Keys.DOWNLOAD_RETENTION_WEEKS] = DownloadRetention.normalize(weeks)
-        }
-    }
+    override suspend fun setDownloadRetentionWeeks(weeks: Int) =
+        write(Keys.DOWNLOAD_RETENTION_WEEKS, DownloadRetention.normalize(weeks))
 
-    override suspend fun setCheckIntervalHours(hours: Int) {
-        dataStore.edit {
-            it[Keys.CHECK_INTERVAL_HOURS] =
-                hours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
-        }
-    }
+    override suspend fun setCheckIntervalHours(hours: Int) = write(
+        Keys.CHECK_INTERVAL_HOURS,
+        hours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS),
+    )
 
-    override suspend fun setWifiOnly(enabled: Boolean) {
-        dataStore.edit { it[Keys.WIFI_ONLY] = enabled }
-    }
-
-    override suspend fun setHideLauncherIcon(hidden: Boolean) {
-        dataStore.edit { it[Keys.HIDE_LAUNCHER_ICON] = hidden }
-    }
+    override suspend fun setWifiOnly(enabled: Boolean) = write(Keys.WIFI_ONLY, enabled)
+    override suspend fun setHideLauncherIcon(hidden: Boolean) = write(Keys.HIDE_LAUNCHER_ICON, hidden)
 
     override suspend fun setExploreMode(mode: ExploreMode) {
         dataStore.edit {
@@ -415,23 +328,12 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setExploreCooldownDays(days: Int) {
-        dataStore.edit {
-            it[Keys.EXPLORE_COOLDOWN_DAYS] = ExploreCooldown.normalize(days)
-        }
-    }
+    override suspend fun setExploreCooldownDays(days: Int) =
+        write(Keys.EXPLORE_COOLDOWN_DAYS, ExploreCooldown.normalize(days))
 
-    override suspend fun setDownloadLocation(treeUri: String) {
-        dataStore.edit { it[Keys.DOWNLOAD_LOCATION] = treeUri }
-    }
-
-    override suspend fun setNotifiedUpdateSignature(signature: String) {
-        dataStore.edit { it[Keys.NOTIFIED_UPDATE_SIGNATURE] = signature }
-    }
-
-    override suspend fun setLastBackgroundCheckAt(timestampMillis: Long) {
-        dataStore.edit { it[Keys.LAST_BACKGROUND_CHECK_AT] = timestampMillis }
-    }
+    override suspend fun setDownloadLocation(treeUri: String) = write(Keys.DOWNLOAD_LOCATION, treeUri)
+    override suspend fun setNotifiedUpdateSignature(signature: String) = write(Keys.NOTIFIED_UPDATE_SIGNATURE, signature)
+    override suspend fun setLastBackgroundCheckAt(timestampMillis: Long) = write(Keys.LAST_BACKGROUND_CHECK_AT, timestampMillis)
 
     override suspend fun saveWebDavConfig(
         serverUrl: String,
@@ -460,18 +362,12 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setWebDavAutoSync(enabled: Boolean) {
-        dataStore.edit { it[Keys.WEBDAV_AUTO_SYNC] = enabled }
-    }
+    override suspend fun setWebDavAutoSync(enabled: Boolean) = write(Keys.WEBDAV_AUTO_SYNC, enabled)
 
-    override suspend fun setWebDavIntervalHours(hours: Int) {
-        dataStore.edit {
-            it[Keys.WEBDAV_INTERVAL_HOURS] = hours.coerceIn(
-                WebDavSettings.MIN_INTERVAL_HOURS,
-                WebDavSettings.MAX_INTERVAL_HOURS,
-            )
-        }
-    }
+    override suspend fun setWebDavIntervalHours(hours: Int) = write(
+        Keys.WEBDAV_INTERVAL_HOURS,
+        hours.coerceIn(WebDavSettings.MIN_INTERVAL_HOURS, WebDavSettings.MAX_INTERVAL_HOURS),
+    )
 
     override suspend fun setWebDavSyncState(state: WebDavSyncState) {
         dataStore.edit { prefs ->
@@ -514,6 +410,9 @@ class SettingsRepositoryImpl internal constructor(
             writeLegacyStarry(palette == ThemePalette.STARRY)
         }
     }
+
+    private fun readThemeMode(prefs: Preferences): ThemeMode =
+        ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] } ?: ThemeMode.SYSTEM
 
     private fun readThemePalette(prefs: Preferences): ThemePalette {
         val stored = prefs[Keys.THEME_PALETTE]
@@ -569,14 +468,11 @@ class SettingsRepositoryImpl internal constructor(
      * on a download describe the same state.
      */
     private fun readSettingsBackup(prefs: Preferences): SettingsBackup {
-        val rootInstall = prefs[Keys.ROOT_INSTALL] ?: false
         val updateMode = readUpdateMode(prefs)
         return SettingsBackup(
             onboardingComplete = prefs[Keys.ONBOARDING_DONE] ?: false,
-            rootInstall = rootInstall,
-            themeMode = ThemeMode.entries
-                .firstOrNull { it.name == prefs[Keys.THEME_MODE] }
-                ?: ThemeMode.SYSTEM,
+            rootInstall = prefs[Keys.ROOT_INSTALL] ?: false,
+            themeMode = readThemeMode(prefs),
             themePalette = readThemePalette(prefs),
             amoled = prefs[Keys.AMOLED] ?: true,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,

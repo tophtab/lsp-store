@@ -239,20 +239,12 @@ internal fun InstalledRow(
             MoreActionsButton { actionsOpen = true }
         }
     }
-    if (onClick != null) {
-        KomiSurface(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onClick,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            content = content,
-        )
-    } else {
-        KomiSurface(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            content = content,
-        )
-    }
+    KomiSurface(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        content = content,
+    )
 
     if (actionsOpen) {
         ModuleActionsSheet(
