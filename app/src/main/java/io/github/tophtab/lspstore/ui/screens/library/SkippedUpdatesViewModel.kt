@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -175,10 +173,4 @@ class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel()
 
     private fun displayVersion(raw: String?): String? =
         raw?.let { it.substringAfter('-', "").ifBlank { it } }
-
-    companion object {
-        fun factory(container: AppContainer) = viewModelFactory {
-            initializer { SkippedUpdatesViewModel(container) }
-        }
-    }
 }

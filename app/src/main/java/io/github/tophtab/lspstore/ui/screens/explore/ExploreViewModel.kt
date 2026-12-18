@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore.ui.screens.explore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
@@ -178,50 +176,68 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         onSearchQueryChange("")
     }
 
-    /**
-     * Pull-to-refresh or tapping the Explore tab again: refreshes the catalog,
-     * drops modules seen/installed/favourited so far, pulls in newly eligible
-     * modules and scrolls both shelves back to the top.
-     */
-    fun refresh() {
+    fun refresh() = load(force = true)
+
+    private fun loadInitial() = load(force = false)
+
+    private fun load(force: Boolean) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             hidden = libraryRepository.hiddenModules.first()
             favourites = libraryRepository.favourites.first().toSet()
             links = libraryRepository.links.first()
-            seenAt = exploreRepository.seenAt.first()
+            val stored = exploreRepository.state.first()
+            seenAt = stored.seenAt
+            if (!force) {
+                snapshot = stored.snapshot
+                lastSavedRecentAnchor = snapshot.recentAnchorPackage
+                lastSavedStarredAnchor = snapshot.starredAnchorPackage
+            }
             cooldownDays = settingsRepository.exploreCooldownDays.first()
+            if (!force) {
+                _state.update { it.copy(favouritePackages = favourites, cooldownDays = cooldownDays) }
+            }
+            var restoredFromCache = false
             catalogLoader.load(
                 hasIndex = index.isNotEmpty(),
-                forceRefresh = true,
-                forceScan = true,
-                waitForScan = true,
+                forceRefresh = force,
+                forceScan = force,
+                waitForScan = force,
                 onCache = { modules, cachedInstalled ->
                     updateCatalog(modules, cachedInstalled)
+                    if (!force) {
+                        initialized = true
+                        restoredFromCache = true
+                        applyInitialSnapshot()
+                    }
                 },
                 onLoading = { loading, refreshing ->
-                    _state.update {
-                        it.copy(isLoading = loading, isRefreshing = refreshing, error = null)
-                    }
+                    _state.update { it.copy(isLoading = loading, isRefreshing = refreshing, error = null) }
                 },
                 onScanned = { modules ->
                     installedRaw = modules
                     rebuildInstalledBadges()
+                    if (!force && initialized) applySnapshotToUi(keepActiveRows = true)
                 },
                 onRefreshed = { modules ->
                     updateCatalog(modules, null)
                     initialized = true
-                    sessionStartedAtMillis = System.currentTimeMillis()
+                    if (force) sessionStartedAtMillis = System.currentTimeMillis()
                     _state.update {
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
                             error = null,
-                            favouritePackages = favourites,
-                            cooldownDays = cooldownDays,
+                            favouritePackages = if (force) favourites else it.favouritePackages,
+                            cooldownDays = if (force) cooldownDays else it.cooldownDays,
                         )
                     }
-                    rebuildFrozenSnapshot(resetScrollToTop = true)
+                    when {
+                        force -> rebuildFrozenSnapshot(resetScrollToTop = true)
+                        !restoredFromCache -> applyInitialSnapshot()
+                        snapshot.packages.isEmpty() -> rebuildFrozenSnapshot(resetScrollToTop = true)
+                        else -> applySnapshotToUi(keepActiveRows = true)
+                    }
                 },
                 onFailure = { error ->
                     _state.update {
@@ -287,78 +303,6 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearMessage() {
         _state.update { it.copy(message = null) }
-    }
-
-    private fun loadInitial() {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            hidden = libraryRepository.hiddenModules.first()
-            favourites = libraryRepository.favourites.first().toSet()
-            links = libraryRepository.links.first()
-            seenAt = exploreRepository.seenAt.first()
-            snapshot = exploreRepository.snapshot.first()
-            cooldownDays = settingsRepository.exploreCooldownDays.first()
-            lastSavedRecentAnchor = snapshot.recentAnchorPackage
-            lastSavedStarredAnchor = snapshot.starredAnchorPackage
-            _state.update {
-                it.copy(
-                    favouritePackages = favourites,
-                    cooldownDays = cooldownDays,
-                )
-            }
-            var restoredFromCache = false
-            catalogLoader.load(
-                hasIndex = index.isNotEmpty(),
-                forceRefresh = false,
-                forceScan = false,
-                onCache = { modules, cachedInstalled ->
-                    updateCatalog(modules, cachedInstalled)
-                    initialized = true
-                    restoredFromCache = true
-                    applyInitialSnapshot()
-                },
-                onLoading = { loading, refreshing ->
-                    _state.update {
-                        it.copy(isLoading = loading, isRefreshing = refreshing, error = null)
-                    }
-                },
-                onScanned = { modules ->
-                    installedRaw = modules
-                    rebuildInstalledBadges()
-                    if (initialized) {
-                        applySnapshotToUi(keepActiveRows = true)
-                    }
-                },
-                onRefreshed = { modules ->
-                    updateCatalog(modules, null)
-                    initialized = true
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = null,
-                        )
-                    }
-                    if (!restoredFromCache) {
-                        applyInitialSnapshot()
-                    } else if (snapshot.packages.isEmpty()) {
-                        rebuildFrozenSnapshot(resetScrollToTop = true)
-                    } else {
-                        // Refresh metadata in place without disturbing the frozen reading position.
-                        applySnapshotToUi(keepActiveRows = true)
-                    }
-                },
-                onFailure = { error ->
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = error?.toUserMessage(appContext, R.string.home_load_failed),
-                        )
-                    }
-                },
-            )
-        }
     }
 
     private fun applyInitialSnapshot() {
@@ -502,12 +446,6 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         addAll(sessionOpenedPackages)
         for ((pkg, ts) in seenAt) {
             if (ts >= sessionStartedAtMillis) add(pkg)
-        }
-    }
-
-    companion object {
-        fun factory(container: AppContainer) = viewModelFactory {
-            initializer { ExploreViewModel(container) }
         }
     }
 }

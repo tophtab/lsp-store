@@ -49,20 +49,8 @@ fun LspStoreTheme(
 
         else -> paletteColorScheme(palette = palette, dark = effectiveDark, amoled = amoled)
     }
-    // AMOLED is an independent preference: it also applies on top of a dynamic
-    // (Material You) dark scheme using neutral pure-black surfaces.
     val colorScheme = if (!starry && effectiveDark && amoled && dynamicActive) {
-        baseScheme.copy(
-            background = MonochromeAmoledScheme.background,
-            surface = MonochromeAmoledScheme.surface,
-            surfaceDim = MonochromeAmoledScheme.surfaceDim,
-            surfaceContainerLowest = MonochromeAmoledScheme.surfaceContainerLowest,
-            surfaceContainerLow = MonochromeAmoledScheme.surfaceContainerLow,
-            surfaceContainer = MonochromeAmoledScheme.surfaceContainer,
-            surfaceContainerHigh = MonochromeAmoledScheme.surfaceContainerHigh,
-            surfaceContainerHighest = MonochromeAmoledScheme.surfaceContainerHighest,
-            outlineVariant = MonochromeAmoledScheme.outlineVariant,
-        )
+        baseScheme.toAmoled()
     } else {
         baseScheme
     }

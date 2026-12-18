@@ -82,85 +82,54 @@ internal fun ModuleActionsSheet(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            @Composable
+            fun row(
+                icon: ImageVector,
+                label: String,
+                tint: Color = Color.Unspecified,
+                checked: Boolean = false,
+                action: () -> Unit,
+            ) = ActionSheetRow(
+                icon = icon,
+                label = label,
+                tint = tint,
+                checked = checked,
+                horizontalPadding = 20.dp,
+                fillLabel = true,
+                onClick = { onDismiss(); action() },
+            )
             if (repoPackageName != null && onChooseVariant != null) {
-                InstalledActionRow(
-                    icon = Icons.Filled.Tune,
-                    label = stringResource(R.string.installed_choose_variant),
-                ) {
-                    onDismiss()
-                    onChooseVariant()
-                }
+                row(Icons.Filled.Tune, stringResource(R.string.installed_choose_variant), action = onChooseVariant)
             }
             if (preReleasesEnabled != null && onTogglePreReleases != null) {
-                InstalledActionRow(
-                    icon = Icons.Filled.Science,
-                    label = stringResource(R.string.installed_pre_releases),
+                row(
+                    Icons.Filled.Science,
+                    stringResource(R.string.installed_pre_releases),
                     checked = preReleasesEnabled,
-                ) {
-                    onDismiss()
-                    onTogglePreReleases()
-                }
+                    action = onTogglePreReleases,
+                )
             }
             if (onSkipVersion != null) {
-                InstalledActionRow(
-                    icon = Icons.Filled.SkipNext,
-                    label = stringResource(R.string.detail_skip_version),
-                ) {
-                    onDismiss()
-                    onSkipVersion()
-                }
+                row(Icons.Filled.SkipNext, stringResource(R.string.detail_skip_version), action = onSkipVersion)
             }
             if (onUnlink != null) {
-                InstalledActionRow(
-                    icon = Icons.Filled.LinkOff,
-                    label = stringResource(R.string.import_unlink),
-                ) {
-                    onDismiss()
-                    onUnlink()
-                }
+                row(Icons.Filled.LinkOff, stringResource(R.string.import_unlink), action = onUnlink)
             }
             if (repoPackageName != null && onToggleIgnoreUpdate != null) {
-                InstalledActionRow(
+                row(
                     icon = if (isUpdateIgnored) Icons.Filled.Restore else Icons.Filled.Block,
                     label = stringResource(
-                        if (isUpdateIgnored) {
-                            R.string.installed_unignore_update
-                        } else {
-                            R.string.installed_ignore_update
-                        },
+                        if (isUpdateIgnored) R.string.installed_unignore_update else R.string.installed_ignore_update,
                     ),
-                ) {
-                    onDismiss()
-                    onToggleIgnoreUpdate()
-                }
+                    action = onToggleIgnoreUpdate,
+                )
             }
-            InstalledActionRow(
-                icon = Icons.Filled.Delete,
-                label = stringResource(R.string.detail_uninstall),
+            row(
+                Icons.Filled.Delete,
+                stringResource(R.string.detail_uninstall),
                 tint = MaterialTheme.colorScheme.error,
-            ) {
-                onDismiss()
-                onUninstall()
-            }
+                action = onUninstall,
+            )
         }
     }
-}
-
-@Composable
-private fun InstalledActionRow(
-    icon: ImageVector,
-    label: String,
-    tint: Color = Color.Unspecified,
-    checked: Boolean = false,
-    onClick: () -> Unit,
-) {
-    ActionSheetRow(
-        icon = icon,
-        label = label,
-        tint = tint,
-        checked = checked,
-        horizontalPadding = 20.dp,
-        fillLabel = true,
-        onClick = onClick,
-    )
 }

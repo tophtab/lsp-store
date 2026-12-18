@@ -3,19 +3,17 @@ package io.github.tophtab.lspstore.ui.screens.installed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.UpdateDisabled
@@ -36,15 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
+import io.github.tophtab.lspstore.ui.components.SearchBarRow
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.components.UninstallConfirmDialog
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
@@ -55,8 +51,6 @@ import io.github.tophtab.lspstore.ui.design.KomiLoading
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
 import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.design.KomiTextField
-import io.github.tophtab.lspstore.ui.design.rootContentWindowInsets
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -66,12 +60,10 @@ fun InstalledScreen(
     onOpenSkipped: () -> Unit,
     reselectTick: Int = 0,
 ) {
-    val container = LocalAppContainer.current
-    val viewModel: InstalledViewModel = viewModel(factory = InstalledViewModel.factory(container))
+    val viewModel = appViewModel(::InstalledViewModel)
     val state by viewModel.pageState.collectAsStateWithLifecycle()
     val progressFor = remember(viewModel) { viewModel::rowState }
     val listState = rememberLazyListState()
-    val focusManager = LocalFocusManager.current
 
     ToastMessageEffect(
         message = state.message,
@@ -188,7 +180,7 @@ fun InstalledScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = rootContentWindowInsets(),
+        contentWindowInsets = WindowInsets.safeDrawing,
         floatingActionButton = {
             when {
                 showBatchStopFab -> KomiExtendedFab(
@@ -224,34 +216,12 @@ fun InstalledScreen(
                     .consumeWindowInsets(innerPadding)
                     .imePadding(),
             ) {
-                // The shortcut sits beside the search field rather than in a top
-                // bar: root tabs have none. The icon button's own 12dp inset
-                // stands in for the row's end padding.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                SearchBarRow(
+                    query = query,
+                    placeholder = stringResource(R.string.installed_search_hint),
+                    onQueryChange = { query = it },
+                    onClear = { query = "" },
                 ) {
-                    KomiTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = stringResource(R.string.installed_search_hint),
-                        leadingIcon = Icons.Filled.Search,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                        trailing = {
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(
-                                        Icons.Filled.Clear,
-                                        contentDescription = stringResource(R.string.action_clear),
-                                    )
-                                }
-                            }
-                        },
-                    )
                     IconButton(onClick = onOpenHistory) {
                         Icon(
                             Icons.Filled.History,

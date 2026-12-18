@@ -13,9 +13,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.CatalogBrowseScaffold
 import io.github.tophtab.lspstore.ui.components.ModuleCardStatus
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
@@ -29,8 +28,7 @@ fun ExploreScreen(
     onOpenIgnoredModules: () -> Unit,
     reselectTick: Int = 0,
 ) {
-    val container = LocalAppContainer.current
-    val viewModel: ExploreViewModel = viewModel(factory = ExploreViewModel.factory(container))
+    val viewModel = appViewModel(::ExploreViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recentGridState = rememberLazyStaggeredGridState()
     val starredGridState = rememberLazyStaggeredGridState()

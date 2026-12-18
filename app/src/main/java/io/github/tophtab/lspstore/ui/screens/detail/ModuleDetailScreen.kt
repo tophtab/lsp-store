@@ -31,9 +31,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.PullToRefreshBox
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.components.UninstallConfirmDialog
@@ -43,10 +42,7 @@ import io.github.tophtab.lspstore.ui.design.KomiTopBar
 
 @Composable
 fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (String) -> Unit) {
-    val container = LocalAppContainer.current
-    val viewModel: ModuleDetailViewModel = viewModel(
-        factory = ModuleDetailViewModel.factory(container, packageName),
-    )
+    val viewModel = appViewModel { ModuleDetailViewModel(it, packageName) }
     val state by viewModel.pageState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     var menuOpen by remember { mutableStateOf(false) }

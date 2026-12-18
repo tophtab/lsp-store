@@ -371,22 +371,16 @@ class AppContainer(context: Context) {
             .mapNotNull { it.asset?.let(::assetCacheKey) }
             .toSet()
 
+    private fun PendingInstall.downloadKeys(): List<String> = listOfNotNull(
+        downloadKey?.takeIf(::isAssetCacheKey),
+        target?.asset?.let(::assetCacheKey),
+    )
+
     private suspend fun pendingDownloadKeys(): Set<String> =
-        pendingInstallRepository.pending.first().values
-            .flatMap { pending ->
-                listOfNotNull(
-                    pending.downloadKey?.takeIf(::isAssetCacheKey),
-                    pending.target?.asset?.let(::assetCacheKey),
-                )
-            }
-            .toSet()
+        pendingInstallRepository.pending.first().values.flatMap { it.downloadKeys() }.toSet()
 
     private suspend fun onInstallSettled(pending: PendingInstall) {
-        val keys = listOfNotNull(
-            pending.downloadKey?.takeIf(::isAssetCacheKey),
-            pending.target?.asset?.let(::assetCacheKey),
-        ).distinct()
-        keys.forEach { key ->
+        pending.downloadKeys().distinct().forEach { key ->
             runCatchingCancellable { cleanupZeroRetentionDownload(key) }
         }
     }
