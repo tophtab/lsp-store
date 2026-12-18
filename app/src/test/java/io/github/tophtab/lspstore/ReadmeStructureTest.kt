@@ -1,7 +1,13 @@
 package io.github.tophtab.lspstore
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import io.github.tophtab.lspstore.ui.screens.detail.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -234,5 +240,55 @@ class ReadmeStructureTest {
         assertEquals("First", (quote.blocks[1] as ReadmeBlock.Bullet).annotated.text)
         assertEquals("Second", (quote.blocks[2] as ReadmeBlock.Bullet).annotated.text)
         assertEquals("val x = 1", (quote.blocks[3] as ReadmeBlock.Code).text)
+    }
+
+    @Test
+    fun tableImageCaptionStripsObjectReplacementChar() {
+        assertEquals("", ReadmeTableCell(AnnotatedString("\uFFFC"), "https://example.com/1.png").captionText)
+        assertEquals("支付宝", ReadmeTableCell(AnnotatedString("支付宝\uFFFC"), "https://example.com/1.png").captionText)
+    }
+
+    @Test
+    fun readmeDocumentCachesOffThreadPreservesThemeAnchorAndDropsStaleOrCancelledParses() = runBlocking {
+        fun key(html: String = "body") = ReadmeDocumentKey(html, "https://example.com/", false, Color.Red, Color.Gray)
+
+        val caller = Thread.currentThread()
+        var parserThread: Thread? = null
+        var parses = 0
+        val sampleBlocks = List(10) { ReadmeBlock.Text(AnnotatedString("b$it")) }
+        val doc = ReadmeDocument { parses++; parserThread = Thread.currentThread(); sampleBlocks }
+        assertSame(sampleBlocks, doc.load(key()))
+        assertNotSame(caller, parserThread)
+        assertSame(sampleBlocks, doc.cached(key()))
+        assertSame(sampleBlocks, doc.load(key()))
+        assertEquals(1, parses)
+
+        val recoloured = key().copy(dark = true, linkColor = Color.Blue)
+        assertNull(doc.cached(recoloured))
+        assertSame(sampleBlocks, doc.previousContent(recoloured))
+        doc.load(recoloured)
+        assertNull(doc.previousContent(key("new body")))
+        assertNull(doc.previousContent(key().copy(baseUrl = "https://other.example/")))
+
+        val entered = CompletableDeferred<Unit>()
+        val cancelDoc = ReadmeDocument { entered.complete(Unit); awaitCancellation() }
+        val loading = async { cancelDoc.load(key()) }
+        entered.await()
+        loading.cancelAndJoin()
+        assertNull(cancelDoc.cached(key()))
+
+        val oldEntered = CompletableDeferred<Unit>()
+        val finishOld = CompletableDeferred<Unit>()
+        val raceDoc = ReadmeDocument { req ->
+            if (req.html == "old") { oldEntered.complete(Unit); finishOld.await() }
+            listOf(ReadmeBlock.Text(AnnotatedString(req.html)))
+        }
+        val old = async { raceDoc.load(key("old")) }
+        oldEntered.await()
+        val fresh = raceDoc.load(key("fresh"))
+        finishOld.complete(Unit)
+        old.await()
+        assertSame(fresh, raceDoc.cached(key("fresh")))
+        assertNull(raceDoc.cached(key("old")))
     }
 }

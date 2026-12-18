@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.domain.usecase.ReleaseProbeRequests
 import io.github.tophtab.lspstore.domain.usecase.ResolveVariantUseCase
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
@@ -91,6 +92,20 @@ class DetailProbeControllerTest {
         assertEquals(fresh, state.value.probedRelease)
         assertEquals(setOf("fresh-a.apk", "fresh-b.apk"), state.value.probes.keys)
         assertFalse(state.value.isProbing)
+    }
+
+    @Test
+    fun releaseProbeRequestsRejectsStaleAndInvalidatedTokens() {
+        val gate = ReleaseProbeRequests()
+        val old = gate.begin(uiRelease("1-1.0"))
+        val next = gate.begin(uiRelease("2-2.0"))
+        assertFalse(gate.isCurrent(old))
+        assertTrue(gate.isCurrent(next))
+        val refreshed = gate.begin(next.release.copy(assets = listOf(uiAsset("new.apk"))))
+        assertFalse(gate.isCurrent(next))
+        assertTrue(gate.isCurrent(refreshed))
+        gate.invalidate()
+        assertFalse(gate.isCurrent(refreshed))
     }
 
     private fun controller(scope: TestScope, state: MutableStateFlow<ModuleDetailUiState>, probe: ApkProbe) =

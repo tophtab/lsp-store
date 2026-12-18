@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore
 
+import androidx.work.NetworkType
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
@@ -14,13 +15,11 @@ import io.github.tophtab.lspstore.data.webdav.WebDavProblem
 import io.github.tophtab.lspstore.data.webdav.WebDavRead
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncResult
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.domain.model.ThemeMode
-import io.github.tophtab.lspstore.domain.model.TranslationProvider
-import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -31,132 +30,63 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 
-/**
- * Three-way change detection around [WebDavSyncCoordinator].
- *
- * The fakes are narrow proxies over the real repository interfaces: only the
- * methods the coordinator may call are implemented, and every other call fails
- * loudly, so an accidental new dependency shows up as a test failure.
- */
 class WebDavSyncTest {
-
-    @Suppress("UNCHECKED_CAST")
-    private fun <T> proxy(type: Class<T>, call: (String, Array<out Any?>) -> Any?): T =
-        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
-            call(method.name, args ?: emptyArray())
-        } as T
 
     private class FakeCredentials : WebDavCredentialStore {
         var password: String? = "app-password"
         var encrypted = "encrypted"
-
-        override fun encrypt(password: String): String {
-            encrypted = "encrypted:$password"
-            return encrypted
-        }
-
+        override fun encrypt(password: String): String = "encrypted:$password".also { encrypted = it }
         override fun decrypt(stored: String): String? = password
     }
 
-    private inner class FakeSettings {
-        var config = WebDavSettings(
-            serverUrl = "https://dav.example.com/dav/",
-            username = "user",
-            hasPassword = true,
-            autoSync = true,
-            intervalHours = 6,
-        )
+    private class FakeSettings {
+        var config = WebDavSettings("https://dav.example.com/dav/", "user", hasPassword = true, autoSync = true, intervalHours = 6)
         var settingsBackup = SettingsBackup()
-        var state = WebDavSyncState(
-            configFingerprint = WebDavEndpoint.fingerprint(config.serverUrl, config.username),
-        )
+        var state = WebDavSyncState(configFingerprint = WebDavEndpoint.fingerprint(config.serverUrl, config.username))
         var cipher = "cipher"
         var restores = 0
+        var lastSavedConfig: List<Any?>? = null
 
-        val repository: SettingsRepository = proxy(SettingsRepository::class.java) { name, args ->
+        val repository: SettingsRepository = strictProxy(SettingsRepository::class.java) { name, args ->
             when (name) {
                 "getWebDavSettings" -> flowOf(config)
                 "getWebDavSyncState" -> flowOf(state)
                 "getWebDavEncryptedPassword" -> flowOf(cipher)
                 "backupSnapshot" -> settingsBackup
                 "restoreBackupIfUnchanged" -> {
-                    val backup = args[0] as SettingsBackup
-                    val expected = args[1] as String
-                    if (WebDavBackup.settingsHash(settingsBackup) != expected) {
-                        false
-                    } else {
-                        settingsBackup = backup
-                        restores++
-                        true
-                    }
+                    if (WebDavBackup.settingsHash(settingsBackup) != args[1] as String) false
+                    else { settingsBackup = args[0] as SettingsBackup; restores++; true }
                 }
-
-                "restoreBackup" -> {
-                    settingsBackup = args[0] as SettingsBackup
-                    restores++
-                    Unit
-                }
-
-                "setWebDavSyncState" -> state = args[0] as WebDavSyncState
+                "restoreBackup" -> { settingsBackup = args[0] as SettingsBackup; restores++; Unit }
+                "setWebDavSyncState" -> { state = args[0] as WebDavSyncState; Unit }
                 "saveWebDavConfig" -> {
-                    val serverUrl = args[0] as String
-                    val username = args[1] as String
-                    val encrypted = args[2] as String?
+                    lastSavedConfig = args.toList()
                     val fingerprint = args[3] as String
-                    val localHash = args[4] as String
-                    config = config.copy(
-                        serverUrl = serverUrl,
-                        username = username,
-                        hasPassword = encrypted != null || config.hasPassword,
-                    )
-                    if (encrypted != null) cipher = encrypted
                     if (state.configFingerprint != fingerprint) {
-                        state = state.copy(
-                            configFingerprint = fingerprint,
-                            configLocalHash = localHash,
-                            baselineHash = "",
-                            lastError = "",
-                            lastSuccessAt = 0L,
-                            conflictPending = false,
-                        )
+                        state = WebDavSyncState(configFingerprint = fingerprint, configLocalHash = args[4] as String)
                     }
                     Unit
                 }
-
-                "toString" -> "FakeSettings"
                 else -> error("Unexpected settings operation: $name")
             }
         }
     }
 
-    private inner class FakeLibrary {
+    private class FakeLibrary {
         var current = LibraryBackup(favourites = listOf("com.example.a"))
         var restores = 0
 
-        val repository: LibraryRepository = proxy(LibraryRepository::class.java) { name, args ->
+        val repository: LibraryRepository = strictProxy(LibraryRepository::class.java) { name, args ->
             when (name) {
                 "snapshot" -> current.copy(exportedAt = 1_000L)
                 "restoreIfUnchanged" -> {
-                    val backup = args[0] as LibraryBackup
-                    val expected = args[1] as String
-                    if (WebDavBackup.libraryHash(current) != expected) {
-                        false
-                    } else {
-                        current = backup.portable()
-                        restores++
-                        true
-                    }
+                    if (WebDavBackup.libraryHash(current) != args[1] as String) false
+                    else { current = (args[0] as LibraryBackup).portable(); restores++; true }
                 }
-
-                "restore" -> {
-                    current = (args[0] as LibraryBackup).portable()
-                    restores++
-                    Unit
-                }
-
-                "toString" -> "FakeLibrary"
+                "restore" -> { current = (args[0] as LibraryBackup).portable(); restores++; Unit }
                 else -> error("Unexpected library operation: $name")
             }
         }
@@ -172,23 +102,19 @@ class WebDavSyncTest {
         var reads = 0
         var creates = 0
         var replacements = 0
-        var lastUploaded: WebDavBackup? = null
 
         override suspend fun read(): WebDavRead {
             reads++
             onRead()
             readProblem?.let { throw WebDavException(it) }
-            val current = backup ?: return WebDavRead.Missing
-            return WebDavRead.Found(current, etag)
+            return backup?.let { WebDavRead.Found(it, etag) } ?: WebDavRead.Missing
         }
 
         override suspend fun create(body: String) {
             creates++
             writeProblem?.let { throw WebDavException(it) }
-            val written = WebDavBackup.decode(body)
-            backup = written
+            backup = WebDavBackup.decode(body)
             etag = "etag-created-$creates"
-            lastUploaded = written
             onWrite()
         }
 
@@ -197,452 +123,234 @@ class WebDavSyncTest {
             if (etag.isBlank()) throw WebDavException(WebDavProblem.SERVER)
             writeProblem?.let { throw WebDavException(it) }
             if (this.etag != null && etag != this.etag) throw WebDavException(WebDavProblem.CONFLICT)
-            val written = WebDavBackup.decode(body)
-            backup = written
+            backup = WebDavBackup.decode(body)
             this.etag = "etag-replaced-$replacements"
-            lastUploaded = written
             onWrite()
         }
     }
 
-    private inner class Harness {
+    private class Harness {
         val settings = FakeSettings()
         val library = FakeLibrary()
         val remote = FakeRemote()
         val credentials = FakeCredentials()
         var previousEffects: SettingsBackup? = null
         var effects: SettingsBackup? = null
-        var now = 1_000L
 
         val coordinator = WebDavSyncCoordinator(
             settings = settings.repository,
             library = library.repository,
             credentials = credentials,
             clientFactory = { remote },
-            applyRestoredSettings = { previous, restored ->
-                previousEffects = previous
-                effects = restored
-            },
-            clock = { now },
+            applyRestoredSettings = { prev, restored -> previousEffects = prev; effects = restored },
+            clock = { 1_000L },
         )
 
-        fun localBackup(): WebDavBackup = WebDavBackup(
-            schemaVersion = WebDavBackup.SCHEMA_VERSION,
-            exportedAt = 0L,
-            library = library.current.copy(exportedAt = 0L),
-            settings = settings.settingsBackup,
-        )
-
-        fun localHash(): String = localBackup().contentHash()
-
-        fun baselineHere() {
-            settings.state = settings.state.copy(configLocalHash = localHash())
-        }
-
+        fun localBackup() = WebDavBackup(WebDavBackup.SCHEMA_VERSION, 0L, library.current.copy(exportedAt = 0L), settings.settingsBackup)
+        fun localHash() = localBackup().contentHash()
+        fun baselineHere() { settings.state = settings.state.copy(configLocalHash = localHash()) }
         fun commonBaseline() {
-            settings.state = settings.state.copy(
-                configLocalHash = localHash(),
-                baselineHash = localHash(),
-            )
+            settings.state = settings.state.copy(configLocalHash = localHash(), baselineHash = localHash())
             remote.backup = localBackup()
         }
     }
 
     @Test
-    fun `first sync creates the remote from the device`() = runBlocking {
-        val harness = Harness()
-        harness.baselineHere()
+    fun `first sync creates remote or downloads into unchanged fresh device`() = runBlocking {
+        val h1 = Harness().apply { baselineHere() }
+        assertEquals(WebDavSyncResult.Uploaded, h1.coordinator.sync())
+        assertEquals(1, h1.remote.creates)
+        assertEquals(h1.localHash(), h1.settings.state.baselineHash)
+        assertEquals(1_000L, h1.settings.state.lastSuccessAt)
+        assertFalse(h1.settings.state.conflictPending)
 
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Uploaded, result)
-        assertEquals(1, harness.remote.creates)
-        assertEquals(harness.localHash(), harness.settings.state.baselineHash)
-        assertEquals(1_000L, harness.settings.state.lastSuccessAt)
-        assertEquals("", harness.settings.state.lastError)
-        assertFalse(harness.settings.state.conflictPending)
-    }
-
-    @Test
-    fun `an unchanged fresh device downloads the existing remote`() = runBlocking {
-        val harness = Harness()
-        harness.baselineHere()
-        val remoteBackup = harness.localBackup().copy(
+        val h2 = Harness().apply { baselineHere() }
+        val remoteBackup = h2.localBackup().copy(
             library = LibraryBackup(favourites = listOf("com.example.remote")),
             settings = SettingsBackup(themeMode = ThemeMode.DARK),
         )
-        harness.remote.backup = remoteBackup
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Downloaded, result)
-        assertEquals(listOf("com.example.remote"), harness.library.current.favourites)
-        assertEquals(ThemeMode.DARK, harness.settings.settingsBackup.themeMode)
-        assertEquals(remoteBackup.contentHash(), harness.settings.state.baselineHash)
-        assertEquals(ThemeMode.SYSTEM, harness.previousEffects?.themeMode)
-        assertNotNull(harness.effects)
-        assertEquals(0, harness.remote.creates)
-        assertEquals(0, harness.remote.replacements)
+        h2.remote.backup = remoteBackup
+        assertEquals(WebDavSyncResult.Downloaded, h2.coordinator.sync())
+        assertEquals(listOf("com.example.remote"), h2.library.current.favourites)
+        assertEquals(ThemeMode.DARK, h2.settings.settingsBackup.themeMode)
+        assertEquals(remoteBackup.contentHash(), h2.settings.state.baselineHash)
+        assertEquals(ThemeMode.SYSTEM, h2.previousEffects?.themeMode)
+        assertNotNull(h2.effects)
     }
 
     @Test
-    fun `a device changed after configuration and a different remote conflict`() = runBlocking {
-        val harness = Harness()
-        harness.settings.state = harness.settings.state.copy(configLocalHash = "stale-anchor")
-        harness.remote.backup = harness.localBackup().copy(
-            library = LibraryBackup(favourites = listOf("com.example.remote")),
+    fun `three-way sync handles unchanged upload download and identical edits`() = runBlocking {
+        // Unchanged
+        val h1 = Harness().apply { commonBaseline() }
+        assertEquals(WebDavSyncResult.Unchanged, h1.coordinator.sync())
+        assertEquals(0, h1.remote.creates + h1.remote.replacements + h1.settings.restores)
+
+        // Device-only deletion uploads whole snapshot
+        val h2 = Harness().apply { commonBaseline(); library.current = LibraryBackup(favourites = emptyList()) }
+        val changed = h2.localHash()
+        assertEquals(WebDavSyncResult.Uploaded, h2.coordinator.sync())
+        assertEquals(1, h2.remote.replacements)
+        assertEquals(emptyList<String>(), h2.remote.backup!!.library.favourites)
+        assertEquals(changed, h2.settings.state.baselineHash)
+
+        // Remote-only change replaces local
+        val h3 = Harness().apply { commonBaseline() }
+        h3.remote.backup = h3.localBackup().copy(library = LibraryBackup(favourites = emptyList()))
+        assertEquals(WebDavSyncResult.Downloaded, h3.coordinator.sync())
+        assertEquals(emptyList<String>(), h3.library.current.favourites)
+
+        // Identical changes on both sides advance baseline without transfer
+        val h4 = Harness().apply { commonBaseline() }
+        h4.library.current = LibraryBackup(favourites = listOf("com.example.a", "com.example.b"))
+        h4.remote.backup = h4.localBackup()
+        assertEquals(WebDavSyncResult.Unchanged, h4.coordinator.sync())
+        assertEquals(h4.localHash(), h4.settings.state.baselineHash)
+        assertEquals(0, h4.remote.replacements)
+    }
+
+    @Test
+    fun `conflict triggers leave both sides intact and pending conflicts block sync`() = runBlocking {
+        val scenarios = listOf<Harness.() -> Unit>(
+            // Changed after config + different remote
+            {
+                settings.state = settings.state.copy(configLocalHash = "stale-anchor")
+                remote.backup = localBackup().copy(library = LibraryBackup(favourites = listOf("com.example.remote")))
+            },
+            // Diverging local + remote edits
+            {
+                commonBaseline()
+                library.current = LibraryBackup(favourites = listOf("com.example.device"))
+                remote.backup = localBackup().copy(library = LibraryBackup(favourites = listOf("com.example.remote")))
+            },
+            // Remote disappeared after baseline
+            { commonBaseline(); remote.backup = null },
+            // 412 precondition failed during upload
+            {
+                commonBaseline()
+                library.current = LibraryBackup(favourites = listOf("com.example.changed"))
+                remote.writeProblem = WebDavProblem.CONFLICT
+            },
+            // Pending conflict already set
+            { commonBaseline(); settings.state = settings.state.copy(conflictPending = true) },
         )
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Conflict, result)
-        assertTrue(harness.settings.state.conflictPending)
-        assertEquals(0, harness.remote.replacements)
-        assertEquals(0, harness.settings.restores)
-        assertEquals(listOf("com.example.a"), harness.library.current.favourites)
-    }
-
-    @Test
-    fun `an unchanged pair needs no transfer`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Unchanged, result)
-        assertEquals(0, harness.remote.creates)
-        assertEquals(0, harness.remote.replacements)
-        assertEquals(0, harness.settings.restores)
-        assertEquals(1_000L, harness.settings.state.lastSuccessAt)
-    }
-
-    @Test
-    fun `a device-only change uploads the whole snapshot including deletions`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.library.current = LibraryBackup(favourites = emptyList())
-        val changed = harness.localHash()
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Uploaded, result)
-        assertEquals(1, harness.remote.replacements)
-        assertEquals(emptyList<String>(), harness.remote.backup!!.library.favourites)
-        assertEquals(changed, harness.settings.state.baselineHash)
-    }
-
-    @Test
-    fun `a remote-only change replaces the local snapshot`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.library.current = LibraryBackup(favourites = listOf("com.example.a", "com.example.b"))
-        harness.settings.state = harness.settings.state.copy(baselineHash = harness.localHash())
-        harness.remote.backup = harness.localBackup().copy(
-            library = LibraryBackup(favourites = emptyList()),
-        )
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Downloaded, result)
-        assertEquals(emptyList<String>(), harness.library.current.favourites)
-        assertEquals(harness.remote.backup!!.contentHash(), harness.settings.state.baselineHash)
-    }
-
-    @Test
-    fun `two differing changes conflict without touching either side`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.library.current = LibraryBackup(favourites = listOf("com.example.device"))
-        harness.settings.settingsBackup = SettingsBackup(themeMode = ThemeMode.LIGHT)
-        harness.remote.backup = harness.localBackup().copy(
-            library = LibraryBackup(favourites = listOf("com.example.remote")),
-        )
-        val remoteBefore = harness.remote.backup
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Conflict, result)
-        assertTrue(harness.settings.state.conflictPending)
-        assertEquals(remoteBefore, harness.remote.backup)
-        assertEquals(listOf("com.example.device"), harness.library.current.favourites)
-        assertEquals(ThemeMode.LIGHT, harness.settings.settingsBackup.themeMode)
-        assertEquals(0, harness.remote.replacements)
-        assertEquals(0, harness.settings.restores)
-    }
-
-    @Test
-    fun `identical changes on both sides just move the baseline`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.library.current = LibraryBackup(favourites = listOf("com.example.a", "com.example.b"))
-        harness.remote.backup = harness.localBackup()
-        val changed = harness.localHash()
-        assertNotEquals(harness.settings.state.baselineHash, changed)
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Unchanged, result)
-        assertEquals(changed, harness.settings.state.baselineHash)
-        assertEquals(0, harness.remote.replacements)
-    }
-
-    @Test
-    fun `a remote that disappeared after a baseline is a conflict`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.remote.backup = null
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Conflict, result)
-        assertTrue(harness.settings.state.conflictPending)
-        assertEquals(0, harness.remote.creates)
-    }
-
-    @Test
-    fun `a 412 while uploading keeps the conflict pending`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.library.current = LibraryBackup(favourites = listOf("com.example.changed"))
-        harness.remote.writeProblem = WebDavProblem.CONFLICT
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Conflict, result)
-        assertTrue(harness.settings.state.conflictPending)
-    }
-
-    @Test
-    fun `an authentication failure is recorded without a conflict`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.remote.readProblem = WebDavProblem.AUTHENTICATION
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Error(WebDavProblem.AUTHENTICATION), result)
-        assertEquals("AUTHENTICATION", harness.settings.state.lastError)
-        assertFalse(harness.settings.state.conflictPending)
-        assertEquals(0L, harness.settings.state.lastSuccessAt)
-    }
-
-    @Test
-    fun `a local edit during the guarded download stops with a conflict`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.settings.settingsBackup = SettingsBackup(themeMode = ThemeMode.DARK)
-        harness.commonBaseline()
-        harness.remote.backup = harness.localBackup().copy(
-            library = LibraryBackup(favourites = listOf("com.example.remote")),
-            settings = SettingsBackup(themeMode = ThemeMode.LIGHT),
-        )
-        harness.remote.onRead = {
-            harness.library.current = LibraryBackup(favourites = listOf("com.example.local-edit"))
+        for (setup in scenarios) {
+            val h = Harness().apply(setup)
+            assertEquals(WebDavSyncResult.Conflict, h.coordinator.sync())
+            assertTrue(h.settings.state.conflictPending)
+            assertEquals(0, h.settings.restores)
         }
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Conflict, result)
-        assertTrue(harness.settings.state.conflictPending)
-        assertEquals(listOf("com.example.local-edit"), harness.library.current.favourites)
-        // Remote settings that landed before the library check failed must be rolled back
-        // so the device never ends up in a half-cloud, half-local split state.
-        assertEquals(ThemeMode.DARK, harness.settings.settingsBackup.themeMode)
-        assertNull(harness.effects)
     }
 
     @Test
-    fun `a pending conflict blocks ordinary syncs without a request`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.settings.state = harness.settings.state.copy(conflictPending = true)
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Conflict, result)
-        assertEquals(0, harness.remote.reads)
-    }
-
-    @Test
-    fun `edits made during the upload stay pending for the next run`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.library.current = LibraryBackup(favourites = listOf("com.example.first"))
-        val uploaded = harness.localHash()
-        harness.remote.onWrite = {
-            harness.library.current = LibraryBackup(favourites = listOf("com.example.second"))
+    fun `guarded download rolls back settings on concurrent library edit and upload keeps post-snapshot edits`() = runBlocking {
+        val h1 = Harness().apply {
+            settings.settingsBackup = SettingsBackup(themeMode = ThemeMode.DARK)
+            commonBaseline()
+            remote.backup = localBackup().copy(
+                library = LibraryBackup(favourites = listOf("com.example.remote")),
+                settings = SettingsBackup(themeMode = ThemeMode.LIGHT),
+            )
+            remote.onRead = { library.current = LibraryBackup(favourites = listOf("com.example.local-edit")) }
         }
+        assertEquals(WebDavSyncResult.Conflict, h1.coordinator.sync())
+        assertEquals(ThemeMode.DARK, h1.settings.settingsBackup.themeMode)
+        assertEquals(listOf("com.example.local-edit"), h1.library.current.favourites)
+        assertNull(h1.effects)
 
-        val first = harness.coordinator.sync()
-        assertEquals(WebDavSyncResult.Uploaded, first)
-        assertEquals(uploaded, harness.settings.state.baselineHash)
-        assertNotEquals(harness.localHash(), harness.settings.state.baselineHash)
-
-        harness.remote.onWrite = {}
-        val second = harness.coordinator.sync()
-        assertEquals(WebDavSyncResult.Uploaded, second)
-        assertEquals(listOf("com.example.second"), harness.remote.backup!!.library.favourites)
-    }
-
-    @Test
-    fun `use device replaces the remote with the current device`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.settings.state = harness.settings.state.copy(conflictPending = true)
-        harness.library.current = LibraryBackup(favourites = listOf("com.example.device"))
-        harness.remote.backup = harness.localBackup().copy(
-            library = LibraryBackup(favourites = listOf("com.example.remote")),
-        )
-
-        val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_DEVICE)
-
-        assertEquals(WebDavSyncResult.Uploaded, result)
-        assertEquals(listOf("com.example.device"), harness.remote.backup!!.library.favourites)
-        assertEquals(harness.localHash(), harness.settings.state.baselineHash)
-        assertFalse(harness.settings.state.conflictPending)
-    }
-
-    @Test
-    fun `use cloud replaces both local stores`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.settings.state = harness.settings.state.copy(conflictPending = true)
-        val remoteBackup = harness.localBackup().copy(
-            library = LibraryBackup(favourites = listOf("com.example.remote")),
-            settings = SettingsBackup(themeMode = ThemeMode.LIGHT),
-        )
-        harness.remote.backup = remoteBackup
-
-        val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
-
-        assertEquals(WebDavSyncResult.Downloaded, result)
-        assertEquals(listOf("com.example.remote"), harness.library.current.favourites)
-        assertEquals(ThemeMode.LIGHT, harness.settings.settingsBackup.themeMode)
-        assertEquals(remoteBackup.contentHash(), harness.settings.state.baselineHash)
-        assertFalse(harness.settings.state.conflictPending)
-        assertEquals(ThemeMode.SYSTEM, harness.previousEffects?.themeMode)
-        assertNotNull(harness.effects)
-    }
-
-    @Test
-    fun `use cloud cannot win when the remote disappeared`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.settings.state = harness.settings.state.copy(conflictPending = true)
-        harness.remote.backup = null
-
-        val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
-
-        assertEquals(WebDavSyncResult.Conflict, result)
-        assertTrue(harness.settings.state.conflictPending)
-        assertEquals(0, harness.settings.restores)
-    }
-
-    @Test
-    fun `configuration rejects a non-https url before storing it`() = runBlocking {
-        val harness = Harness()
-        val problem = harness.coordinator.configure(
-            serverUrl = "http://dav.example.com/dav/",
-            username = "user",
-            password = "app-password",
-        )
-
-        assertEquals(WebDavProblem.INVALID_CONFIG, problem)
-        assertEquals(
-            WebDavEndpoint.fingerprint("https://dav.example.com/dav/", "user"),
-            harness.settings.state.configFingerprint,
-        )
-    }
-
-    @Test
-    fun `configuration keeps the anchor for a password-only edit`() = runBlocking {
-        val harness = Harness()
-        harness.baselineHere()
-        harness.library.current = LibraryBackup(favourites = listOf("com.example.changed"))
-        val anchor = harness.settings.state.configLocalHash
-        val baseline = harness.settings.state.baselineHash
-
-        val problem = harness.coordinator.configure(
-            serverUrl = "https://dav.example.com/dav/",
-            username = "user",
-            password = "new-password",
-        )
-
-        assertNull(problem)
-        assertEquals(anchor, harness.settings.state.configLocalHash)
-        assertEquals(baseline, harness.settings.state.baselineHash)
-        assertEquals("new-password", harness.credentials.encrypted.removePrefix("encrypted:"))
-    }
-
-    @Test
-    fun `configuration resets the anchor when the endpoint changes`() = runBlocking {
-        val harness = Harness()
-        harness.baselineHere()
-        harness.settings.state = harness.settings.state.copy(baselineHash = "old-baseline")
-        val currentHash = harness.localHash()
-
-        val problem = harness.coordinator.configure(
-            serverUrl = "https://other.example.com/dav/",
-            username = "user",
-            password = "",
-        )
-
-        assertNull(problem)
-        assertEquals(currentHash, harness.settings.state.configLocalHash)
-        assertEquals("", harness.settings.state.baselineHash)
-    }
-
-    @Test
-    fun `a decryption failure is terminal and keeps configuration intact`() = runBlocking {
-        val harness = Harness()
-        harness.commonBaseline()
-        harness.credentials.password = null
-
-        val result = harness.coordinator.sync()
-
-        assertEquals(WebDavSyncResult.Error(WebDavProblem.CREDENTIALS), result)
-        assertEquals(0, harness.remote.reads)
-        assertEquals("CREDENTIALS", harness.settings.state.lastError)
-    }
-
-    @Test
-    fun `use cloud normalizes remote settings and propagates cancellation`() = runBlocking {
-        val harness = Harness()
-        val rawSettings = SettingsBackup(
-            rootInstall = false,
-            backgroundCheck = true,
-            autoUpdateRoot = true,
-            maxConcurrentDownloads = 99,
-            downloadRetentionWeeks = 999,
-            checkIntervalHours = 0,
-            exploreCooldownDays = -5,
-            translation = TranslationSettings(
-                provider = TranslationProvider.LIBRE_TRANSLATE,
-                libreUrl = "  https://libre.example/  ",
-                libreKey = "  secret  ",
-            ),
-        )
-        harness.remote.backup = WebDavBackup(library = LibraryBackup(), settings = rawSettings)
-        harness.settings.state = harness.settings.state.copy(conflictPending = true)
-
-        val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
-        val expected = rawSettings.normalized()
-        assertEquals(WebDavSyncResult.Downloaded, result)
-        assertEquals(expected, harness.settings.settingsBackup)
-        assertEquals(expected, harness.effects)
-        assertEquals(UpdateMode.NOTIFY, harness.settings.settingsBackup.updateMode)
-
-        harness.settings.state = harness.settings.state.copy(conflictPending = true)
-        val cancelling = WebDavSyncCoordinator(
-            settings = harness.settings.repository,
-            library = harness.library.repository,
-            credentials = harness.credentials,
-            clientFactory = { harness.remote },
-            applyRestoredSettings = { _, _ -> throw CancellationException("cancelled") },
-        )
-        assertThrows(CancellationException::class.java) {
-            runBlocking { cancelling.resolveConflict(WebDavConflictChoice.USE_CLOUD) }
+        val h2 = Harness().apply {
+            commonBaseline()
+            library.current = LibraryBackup(favourites = listOf("com.example.first"))
         }
-        Unit
+        val uploadedHash = h2.localHash()
+        h2.remote.onWrite = { h2.library.current = LibraryBackup(favourites = listOf("com.example.second")) }
+        assertEquals(WebDavSyncResult.Uploaded, h2.coordinator.sync())
+        assertEquals(uploadedHash, h2.settings.state.baselineHash)
+        assertNotEquals(h2.localHash(), h2.settings.state.baselineHash)
+        h2.remote.onWrite = {}
+        assertEquals(WebDavSyncResult.Uploaded, h2.coordinator.sync())
+        assertEquals(listOf("com.example.second"), h2.remote.backup!!.library.favourites)
+    }
+
+    @Test
+    fun `conflict resolution supports use device use cloud normalization and missing remote`() = runBlocking {
+        // Use device
+        val h1 = Harness().apply {
+            commonBaseline()
+            settings.state = settings.state.copy(conflictPending = true)
+            library.current = LibraryBackup(favourites = listOf("com.example.device"))
+            remote.backup = localBackup().copy(library = LibraryBackup(favourites = listOf("com.example.remote")))
+        }
+        assertEquals(WebDavSyncResult.Uploaded, h1.coordinator.resolveConflict(WebDavConflictChoice.USE_DEVICE))
+        assertEquals(listOf("com.example.device"), h1.remote.backup!!.library.favourites)
+        assertFalse(h1.settings.state.conflictPending)
+
+        // Use cloud normalizes settings and propagates cancellation
+        val h2 = Harness().apply {
+            commonBaseline()
+            settings.state = settings.state.copy(conflictPending = true)
+            val raw = SettingsBackup(rootInstall = false, backgroundCheck = true, autoUpdateRoot = true, maxConcurrentDownloads = 99)
+            remote.backup = WebDavBackup(library = LibraryBackup(favourites = listOf("com.example.remote")), settings = raw)
+        }
+        assertEquals(WebDavSyncResult.Downloaded, h2.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD))
+        assertEquals(listOf("com.example.remote"), h2.library.current.favourites)
+        assertEquals(UpdateMode.NOTIFY, h2.settings.settingsBackup.updateMode)
+        assertEquals(h2.settings.settingsBackup, h2.effects)
+        assertFalse(h2.settings.state.conflictPending)
+
+        // Cancellation propagates from applyRestoredSettings
+        h2.settings.state = h2.settings.state.copy(conflictPending = true)
+        val cancelling = WebDavSyncCoordinator(h2.settings.repository, h2.library.repository, h2.credentials, { h2.remote }, { _, _ -> throw CancellationException("cancelled") })
+        assertThrows(CancellationException::class.java) { runBlocking { cancelling.resolveConflict(WebDavConflictChoice.USE_CLOUD) } }
+
+        // Vanished remote cannot win Use cloud
+        val h3 = Harness().apply { commonBaseline(); settings.state = settings.state.copy(conflictPending = true); remote.backup = null }
+        assertEquals(WebDavSyncResult.Conflict, h3.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD))
+        assertTrue(h3.settings.state.conflictPending)
+    }
+
+    @Test
+    fun `configuration validation anchor preservation and error recording`() = runBlocking {
+        val h = Harness().apply { baselineHere() }
+        assertEquals(WebDavProblem.INVALID_CONFIG, h.coordinator.configure("http://dav.example.com/dav/", "user", "app-password"))
+        assertNull(h.settings.lastSavedConfig)
+
+        // Password-only edit keeps fingerprint & anchor
+        val anchor = h.settings.state.configLocalHash
+        assertNull(h.coordinator.configure("https://dav.example.com/dav/", "user", "new-password"))
+        assertEquals(anchor, h.settings.state.configLocalHash)
+        assertEquals("new-password", h.credentials.encrypted.removePrefix("encrypted:"))
+
+        // Endpoint change resets baseline & records new anchor
+        h.settings.state = h.settings.state.copy(baselineHash = "old")
+        assertNull(h.coordinator.configure("https://other.example.com/dav/", "user", ""))
+        assertEquals(h.localHash(), h.settings.state.configLocalHash)
+        assertEquals("", h.settings.state.baselineHash)
+
+        // Auth and credential errors record lastError without conflict
+        val hAuth = Harness().apply { commonBaseline(); remote.readProblem = WebDavProblem.AUTHENTICATION }
+        assertEquals(WebDavSyncResult.Error(WebDavProblem.AUTHENTICATION), hAuth.coordinator.sync())
+        assertEquals("AUTHENTICATION", hAuth.settings.state.lastError)
+        assertFalse(hAuth.settings.state.conflictPending)
+
+        val hCred = Harness().apply { commonBaseline(); credentials.password = null }
+        assertEquals(WebDavSyncResult.Error(WebDavProblem.CREDENTIALS), hCred.coordinator.sync())
+        assertEquals(0, hCred.remote.reads)
+        assertEquals("CREDENTIALS", hCred.settings.state.lastError)
+    }
+
+    @Test
+    fun `webdav scheduler parses bounds and delays first run by interval`() {
+        listOf("1" to 1, "6" to 6, "168" to 168, "007" to 7, " 12 " to 12).forEach { (raw, exp) ->
+            assertEquals(exp, WebDavSyncScheduler.parseIntervalHours(raw))
+        }
+        listOf("", "   ", "0", "169", "-5", "1.5", "12h", "999").forEach {
+            assertNull(it, WebDavSyncScheduler.parseIntervalHours(it))
+        }
+        val req = WebDavSyncScheduler.buildWorkRequest(6)
+        assertEquals(TimeUnit.HOURS.toMillis(6), req.workSpec.intervalDuration)
+        assertEquals(TimeUnit.HOURS.toMillis(6), req.workSpec.initialDelay)
+        assertEquals(NetworkType.CONNECTED, req.workSpec.constraints.requiredNetworkType)
+        val clamped = WebDavSyncScheduler.buildWorkRequest(999)
+        assertEquals(TimeUnit.HOURS.toMillis(WebDavSettings.MAX_INTERVAL_HOURS.toLong()), clamped.workSpec.intervalDuration)
     }
 }

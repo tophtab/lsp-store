@@ -17,10 +17,27 @@ import io.github.tophtab.lspstore.domain.model.UpdateMode
 class UpdateSchedulerTest {
 
     @Test
-    fun bothEnabledModesShareOneScheduleAndOffCancelsIt() {
+    fun updateModeMappingAndShouldSchedule() {
+        assertEquals(listOf(false, true, true), UpdateMode.entries.map { it.backgroundCheck })
+        assertEquals(listOf(false, false, true), UpdateMode.entries.map { it.autoUpdateRoot })
         assertFalse(UpdateScheduler.shouldSchedule(UpdateMode.OFF))
         assertTrue(UpdateScheduler.shouldSchedule(UpdateMode.NOTIFY))
         assertTrue(UpdateScheduler.shouldSchedule(UpdateMode.AUTO_ROOT))
+
+        // (rootInstall, backgroundCheck, autoUpdateRoot) -> expected UpdateMode
+        val table = listOf(
+            Triple(true, false, true) to UpdateMode.AUTO_ROOT,
+            Triple(true, true, true) to UpdateMode.AUTO_ROOT,
+            Triple(false, true, true) to UpdateMode.NOTIFY,
+            Triple(false, false, true) to UpdateMode.OFF,
+            Triple(true, true, false) to UpdateMode.NOTIFY,
+            Triple(false, true, false) to UpdateMode.NOTIFY,
+            Triple(true, false, false) to UpdateMode.OFF,
+            Triple(false, false, false) to UpdateMode.OFF,
+        )
+        for ((flags, expected) in table) {
+            assertEquals("$flags", expected, UpdateMode.fromStored(flags.first, flags.second, flags.third))
+        }
     }
 
     @Test

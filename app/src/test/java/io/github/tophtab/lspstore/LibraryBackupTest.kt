@@ -2,8 +2,12 @@ package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.LibraryBackupException
+import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import io.github.tophtab.lspstore.domain.variant.VariantSignature
+import io.github.tophtab.lspstore.domain.variant.onUserPicked
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -172,5 +176,16 @@ class LibraryBackupTest {
         assertEquals(listOf("com.dup", "com.ok"), portable.ignoredUpdates)
         assertEquals(mapOf("com.inst" to "com.repo"), portable.links)
         assertEquals(portable, portable.portable())
+
+        // Exports only preferences; merge retains local confirmedInstall.
+        val record = ConfirmedInstallRecord(uiTarget(), "com.example.mod", 15, "1.5", 1_000L)
+        val state = ModuleVariantState(confirmedInstall = record, preferenceMigrated = true)
+            .onUserPicked(VariantSignature.ofAsset("OS3_module.apk"))
+        val local = LibraryBackup(schemaVersion = 1, variantStates = mapOf("repo" to state))
+        val roundTrip = LibraryBackup.decode(LibraryBackup.encode(local.portable()))
+        assertNull(roundTrip.variantStates["repo"]?.confirmedInstall)
+        assertNull(roundTrip.variantStates["repo"]?.signature)
+        assertEquals(state.explicitPreference, roundTrip.variantStates["repo"]?.explicitPreference)
+        assertEquals(record, local.mergedWith(roundTrip).variantStates["repo"]?.confirmedInstall)
     }
 }

@@ -1,6 +1,6 @@
 package io.github.tophtab.lspstore
 
-import com.sun.net.httpserver.HttpServer
+import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.MirrorState
 import io.github.tophtab.lspstore.data.remote.createHttpClient
@@ -11,7 +11,6 @@ import io.ktor.client.plugins.plugin
 import io.ktor.http.takeFrom
 import java.io.File
 import java.io.IOException
-import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -29,20 +28,13 @@ class IndexRefreshTest {
 
     private class Fixture(file: File, clock: () -> Long = { 1_000_000L }) : AutoCloseable {
         private val json = createJson()
-        private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/") { exchange ->
-                val path = exchange.requestURI.path
-                val body = if (path == "/modules.json") "[{\"name\":\"backup\"}]" else {
-                    val page = path.substringAfterLast('/').substringBefore('.').toInt()
-                    "{\"page\":$page,\"pageCount\":3,\"total\":3,\"modules\":[{\"name\":\"page-$page\"}]}"
-                }
-                val bytes = body.toByteArray()
-                exchange.responseHeaders.add("Content-Type", "application/json")
-                exchange.sendResponseHeaders(200, bytes.size.toLong())
-                exchange.responseBody.use { it.write(bytes) }
-                exchange.close()
+        private val server = LoopbackHttpServer { exchange ->
+            val path = exchange.requestURI.path
+            val body = if (path == "/modules.json") "[{\"name\":\"backup\"}]" else {
+                val page = path.substringAfterLast('/').substringBefore('.').toInt()
+                "{\"page\":$page,\"pageCount\":3,\"total\":3,\"modules\":[{\"name\":\"page-$page\"}]}"
             }
-            start()
+            exchange.respondText(200, body)
         }
         val requests = CopyOnWriteArrayList<String>()
         @Volatile var beforeRequest: suspend (String) -> Unit = {}
@@ -52,12 +44,12 @@ class IndexRefreshTest {
                 val path = request.url.build().encodedPath
                 requests += path
                 beforeRequest(path)
-                request.url.takeFrom("http://127.0.0.1:${server.address.port}$path")
+                request.url.takeFrom(server.url(path))
                 execute(request)
             }
         }
         val repository = ModuleRepositoryImpl(file, LsposedRepoApi(client, mirror), json, clock)
-        override fun close() { client.close(); server.stop(0) }
+        override fun close() { client.close(); server.close() }
     }
 
     @Test
@@ -220,5 +212,26 @@ class IndexRefreshTest {
             assertTrue(unwritableTarget.isDirectory)
             assertEquals(listOf("cache.json"), directory.root.listFiles()!!.map { it.name })
         }
+    }
+
+    @Test
+    fun `atomic cache writes replace cleanly and preserve old file on failure`() {
+        val file = directory.newFile("cache.json").apply { writeText("old cache") }
+        assertThrows(IOException::class.java) {
+            writeCacheAtomically(file, "new cache") { staged, target ->
+                assertEquals(file.toPath(), target)
+                assertEquals(file.parentFile!!.toPath(), staged.parent)
+                assertEquals("new cache", staged.toFile().readText())
+                throw IOException("atomic rename failed")
+            }
+        }
+        assertEquals("old cache", file.readText())
+        assertEquals(listOf("cache.json"), directory.root.listFiles()!!.map { it.name })
+
+        val nested = File(directory.root, "nested/cache.json")
+        writeCacheAtomically(nested, "旧缓存")
+        writeCacheAtomically(nested, "new complete cache")
+        assertEquals("new complete cache", nested.readText())
+        assertEquals(listOf("cache.json"), nested.parentFile!!.listFiles()!!.map { it.name })
     }
 }

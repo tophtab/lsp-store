@@ -199,19 +199,19 @@ class ResumableFetchTest {
     }
 
     @Test
-    fun rangeRejectedWith416FallsBackToAFreshRequest() = runBlocking {
-        TestServer { range ->
-            if (range != null) {
-                Response(416)
-            } else {
-                Response(200, payload)
+    fun invalidRangeResponsesFallBackToFreshRequest() = runBlocking {
+        val badRangeReplies = listOf(
+            Response(416),
+            Response(206, payload, mapOf("Content-Range" to "bytes 0-249/250")),
+            Response(206, payload),
+        )
+        for ((index, badReply) in badRangeReplies.withIndex()) {
+            TestServer { range -> if (range != null) badReply else Response(200, payload) }.use { server ->
+                val target = tempFile("fallback-$index.apk", payload.copyOfRange(0, 100))
+                download(server, target)
+                assertArrayEquals(payload, target.readBytes())
+                assertEquals(listOf("bytes=100-", null), server.ranges)
             }
-        }.use { server ->
-            val target = tempFile("rejected.apk", payload.copyOfRange(0, 100))
-            download(server, target)
-
-            assertArrayEquals(payload, target.readBytes())
-            assertEquals(listOf("bytes=100-", null), server.ranges)
         }
     }
 
@@ -222,42 +222,7 @@ class ResumableFetchTest {
             val (serverSize, _) = download(server, target)
 
             assertArrayEquals(payload, target.readBytes())
-            // A plain 200 is authoritative even if the index size disagreed.
             assertEquals(250L, serverSize)
-        }
-    }
-
-    @Test
-    fun partialContentStartingElsewhereIsDiscarded() = runBlocking {
-        TestServer { range ->
-            if (range != null) {
-                Response(206, payload, mapOf("Content-Range" to "bytes 0-249/250"))
-            } else {
-                Response(200, payload)
-            }
-        }.use { server ->
-            val target = tempFile("wrong-slice.apk", payload.copyOfRange(0, 100))
-            download(server, target)
-
-            assertArrayEquals(payload, target.readBytes())
-            assertEquals(listOf("bytes=100-", null), server.ranges)
-        }
-    }
-
-    @Test
-    fun partialContentWithoutRangeStartIsDiscarded() = runBlocking {
-        TestServer { range ->
-            if (range != null) {
-                Response(206, payload)
-            } else {
-                Response(200, payload)
-            }
-        }.use { server ->
-            val target = tempFile("missing-range.apk", payload.copyOfRange(0, 100))
-            download(server, target)
-
-            assertArrayEquals(payload, target.readBytes())
-            assertEquals(listOf("bytes=100-", null), server.ranges)
         }
     }
 

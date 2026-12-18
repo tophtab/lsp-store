@@ -1,0 +1,101 @@
+package io.github.tophtab.lspstore
+
+import io.github.tophtab.lspstore.data.install.InstallStage
+import io.github.tophtab.lspstore.data.install.ModuleInstallRun
+import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
+import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
+import io.github.tophtab.lspstore.ui.RefreshScrollGate
+import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
+import io.github.tophtab.lspstore.ui.screens.detail.withoutProgress
+import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
+import io.github.tophtab.lspstore.ui.screens.installed.withoutProgress
+import io.github.tophtab.lspstore.ui.screens.library.PinnedHistoryHeader
+import io.github.tophtab.lspstore.ui.screens.library.VisibleHistorySlot
+import io.github.tophtab.lspstore.ui.screens.library.computePinnedHistoryHeader
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class UiStateHelpersTest {
+
+    @Test
+    fun refreshScrollGateConsumesMonotonicTicksOnce() {
+        val gate = RefreshScrollGate()
+        assertFalse(gate.consume(0))
+        assertTrue(gate.consume(1))
+        assertFalse(gate.consume(1))
+        assertTrue(gate.consume(2))
+        assertFalse(gate.consume(2))
+        assertTrue(gate.consume(5))
+        assertFalse(gate.consume(5))
+    }
+
+    @Test
+    fun pinnedHistoryHeaderTracksExpandedItemOffsetAndDisappearsPastTop() {
+        fun slot(top: Int, size: Int = 1200) = listOf(VisibleHistorySlot("a", 0, top, size), VisibleHistorySlot("b", 1, top + size + 30, 200))
+        assertNull(computePinnedHistoryHeader(slot(12), setOf("a"), 180))
+        assertEquals(PinnedHistoryHeader("a", 0, 0), computePinnedHistoryHeader(slot(-400), setOf("a"), 180))
+        assertEquals(PinnedHistoryHeader("a", 0, -80), computePinnedHistoryHeader(slot(-1100), setOf("a"), 180))
+        assertNull(computePinnedHistoryHeader(slot(-1200), setOf("a"), 180))
+        assertNull(computePinnedHistoryHeader(slot(-50, 200), setOf("b"), 180))
+    }
+
+    @Test
+    fun progressStrippingIsolatesByteUpdatesOnInstalledAndDetailPages() = runTest {
+        val dl = BatchInstallState(BatchInstallPhase.DOWNLOADING, total = 1_000)
+        val installedFull = MutableStateFlow(InstalledUiState(rowStates = mapOf("a" to dl, "b" to dl)))
+        val installedPages = mutableListOf<InstalledUiState>()
+        val rowA = mutableListOf<BatchInstallState?>()
+        val rowB = mutableListOf<BatchInstallState?>()
+        backgroundScope.launch { installedFull.map(InstalledUiState::withoutProgress).distinctUntilChanged().collect { installedPages += it } }
+        backgroundScope.launch { installedFull.map { it.rowStates["a"] }.distinctUntilChanged().collect { rowA += it } }
+        backgroundScope.launch { installedFull.map { it.rowStates["b"] }.distinctUntilChanged().collect { rowB += it } }
+        runCurrent()
+        repeat(50) { n ->
+            installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to dl.copy(downloaded = n + 1L)))
+            runCurrent()
+        }
+        assertEquals(1, installedPages.size)
+        assertEquals(51, rowA.size)
+        assertEquals(1, rowB.size)
+        installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to dl.copy(phase = BatchInstallPhase.COMPLETED)))
+        runCurrent()
+        installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to installedFull.value.rowStates.getValue("a").copy(noticeVisible = false)))
+        runCurrent()
+        installedFull.value = installedFull.value.copy(rowStates = emptyMap(), message = "cancelled")
+        runCurrent()
+        assertEquals(4, installedPages.size)
+        assertEquals("cancelled", installedPages.last().message)
+
+        val run = ModuleInstallRun(asset = null, stage = InstallStage.DOWNLOADING, total = 1_000)
+        val detailFull = MutableStateFlow(ModuleDetailUiState(activeInstall = run))
+        val detailPages = mutableListOf<ModuleDetailUiState>()
+        val buttons = mutableListOf<ModuleInstallRun?>()
+        backgroundScope.launch { detailFull.map(ModuleDetailUiState::withoutProgress).distinctUntilChanged().collect { detailPages += it } }
+        backgroundScope.launch { detailFull.map { it.activeInstall }.distinctUntilChanged().collect { buttons += it } }
+        runCurrent()
+        repeat(50) { n ->
+            detailFull.value = detailFull.value.copy(activeInstall = run.copy(downloaded = n + 1L))
+            runCurrent()
+        }
+        assertEquals(1, detailPages.size)
+        assertEquals(51, buttons.size)
+        detailFull.value = detailFull.value.copy(activeInstall = run.copy(stage = InstallStage.INSTALLING, logs = listOf("ready")), installLogs = listOf("ready"))
+        runCurrent()
+        detailFull.value = detailFull.value.copy(activeInstall = null, message = "finished")
+        runCurrent()
+        assertEquals(3, detailPages.size)
+        assertEquals("finished", detailPages.last().message)
+        assertEquals(listOf("ready"), detailPages[1].installLogs)
+    }
+}
