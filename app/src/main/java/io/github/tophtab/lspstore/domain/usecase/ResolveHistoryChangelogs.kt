@@ -62,54 +62,51 @@ private fun matchingChannel(entry: InstallHistoryEntry, detail: ModuleDetail): R
 private fun containsTarget(releases: List<Release>, entry: InstallHistoryEntry): Boolean =
     findTargetIndex(releases, entry) >= 0
 
-private fun findTargetIndex(stream: List<Release>, entry: InstallHistoryEntry): Int {
-    val tag = entry.releaseTag?.takeIf { it.isNotBlank() }
-    if (tag != null) {
-        val byTag = stream.indexOfFirst { it.tagName == tag }
-        if (byTag >= 0) return byTag
-    }
-    if (entry.versionCode > 0L) {
-        val normalizedName = normalizeVersionName(entry.versionName)
-        if (normalizedName.isNotEmpty()) {
-            val byCodeAndName = stream.indexOfFirst { release ->
-                val v = release.version ?: return@indexOfFirst false
-                v.versionCode == entry.versionCode &&
-                    normalizeVersionName(v.versionName) == normalizedName
-            }
-            if (byCodeAndName >= 0) return byCodeAndName
-        }
-        val byCode = stream.indexOfFirst { it.version?.versionCode == entry.versionCode }
-        if (byCode >= 0) return byCode
-    }
-    return -1
-}
+private fun findTargetIndex(stream: List<Release>, entry: InstallHistoryEntry): Int =
+    findReleaseIndex(
+        stream = stream,
+        tag = entry.releaseTag,
+        versionCode = entry.versionCode.takeIf { it > 0L },
+        versionName = entry.versionName,
+    )
 
 private fun findPreviousIndex(
     stream: List<Release>,
     entry: InstallHistoryEntry,
     startIndex: Int,
+): Int = findReleaseIndex(
+    stream = stream,
+    tag = entry.previousReleaseTag,
+    versionCode = entry.previousVersionCode,
+    versionName = entry.previousVersionName,
+    startIndex = startIndex,
+    allowCodeFallback = entry.versionCode != entry.previousVersionCode,
+)
+
+private fun findReleaseIndex(
+    stream: List<Release>,
+    tag: String?,
+    versionCode: Long?,
+    versionName: String?,
+    startIndex: Int = 0,
+    allowCodeFallback: Boolean = true,
 ): Int {
     if (startIndex >= stream.size) return -1
-    val prevTag = entry.previousReleaseTag?.takeIf { it.isNotBlank() }
-    if (prevTag != null) {
-        for (i in startIndex until stream.size) {
-            if (stream[i].tagName == prevTag) return i
-        }
+    val range = startIndex until stream.size
+    val cleanTag = tag?.takeIf { it.isNotBlank() }
+    if (cleanTag != null) {
+        range.firstOrNull { stream[it].tagName == cleanTag }?.let { return it }
     }
-    val prevCode = entry.previousVersionCode ?: return -1
-    val prevName = normalizeVersionName(entry.previousVersionName)
-    if (prevName.isNotEmpty()) {
-        for (i in startIndex until stream.size) {
-            val v = stream[i].version ?: continue
-            if (v.versionCode == prevCode && normalizeVersionName(v.versionName) == prevName) {
-                return i
-            }
-        }
+    if (versionCode == null) return -1
+    val normalizedName = normalizeVersionName(versionName)
+    if (normalizedName.isNotEmpty()) {
+        range.firstOrNull { idx ->
+            val v = stream[idx].version
+            v != null && v.versionCode == versionCode && normalizeVersionName(v.versionName) == normalizedName
+        }?.let { return it }
     }
-    if (entry.versionCode != prevCode) {
-        for (i in startIndex until stream.size) {
-            if (stream[i].version?.versionCode == prevCode) return i
-        }
+    if (allowCodeFallback) {
+        range.firstOrNull { stream[it].version?.versionCode == versionCode }?.let { return it }
     }
     return -1
 }

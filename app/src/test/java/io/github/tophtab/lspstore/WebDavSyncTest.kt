@@ -13,7 +13,7 @@ import io.github.tophtab.lspstore.data.webdav.WebDavException
 import io.github.tophtab.lspstore.data.webdav.WebDavProblem
 import io.github.tophtab.lspstore.data.webdav.WebDavRead
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
-import io.github.tophtab.lspstore.data.webdav.WebDavSyncOutcome
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncResult
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
@@ -255,7 +255,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.UPLOADED, result.outcome)
+        assertEquals(WebDavSyncResult.Uploaded, result)
         assertEquals(1, harness.remote.creates)
         assertEquals(harness.localHash(), harness.settings.state.baselineHash)
         assertEquals(1_000L, harness.settings.state.lastSuccessAt)
@@ -275,7 +275,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.DOWNLOADED, result.outcome)
+        assertEquals(WebDavSyncResult.Downloaded, result)
         assertEquals(listOf("com.example.remote"), harness.library.current.favourites)
         assertEquals(ThemeMode.DARK, harness.settings.settingsBackup.themeMode)
         assertEquals(remoteBackup.contentHash(), harness.settings.state.baselineHash)
@@ -295,7 +295,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
+        assertEquals(WebDavSyncResult.Conflict, result)
         assertTrue(harness.settings.state.conflictPending)
         assertEquals(0, harness.remote.replacements)
         assertEquals(0, harness.settings.restores)
@@ -309,7 +309,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.UNCHANGED, result.outcome)
+        assertEquals(WebDavSyncResult.Unchanged, result)
         assertEquals(0, harness.remote.creates)
         assertEquals(0, harness.remote.replacements)
         assertEquals(0, harness.settings.restores)
@@ -325,7 +325,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.UPLOADED, result.outcome)
+        assertEquals(WebDavSyncResult.Uploaded, result)
         assertEquals(1, harness.remote.replacements)
         assertEquals(emptyList<String>(), harness.remote.backup!!.library.favourites)
         assertEquals(changed, harness.settings.state.baselineHash)
@@ -343,7 +343,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.DOWNLOADED, result.outcome)
+        assertEquals(WebDavSyncResult.Downloaded, result)
         assertEquals(emptyList<String>(), harness.library.current.favourites)
         assertEquals(harness.remote.backup!!.contentHash(), harness.settings.state.baselineHash)
     }
@@ -361,7 +361,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
+        assertEquals(WebDavSyncResult.Conflict, result)
         assertTrue(harness.settings.state.conflictPending)
         assertEquals(remoteBefore, harness.remote.backup)
         assertEquals(listOf("com.example.device"), harness.library.current.favourites)
@@ -381,7 +381,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.UNCHANGED, result.outcome)
+        assertEquals(WebDavSyncResult.Unchanged, result)
         assertEquals(changed, harness.settings.state.baselineHash)
         assertEquals(0, harness.remote.replacements)
     }
@@ -394,7 +394,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
+        assertEquals(WebDavSyncResult.Conflict, result)
         assertTrue(harness.settings.state.conflictPending)
         assertEquals(0, harness.remote.creates)
     }
@@ -408,7 +408,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
+        assertEquals(WebDavSyncResult.Conflict, result)
         assertTrue(harness.settings.state.conflictPending)
     }
 
@@ -420,8 +420,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.ERROR, result.outcome)
-        assertEquals(WebDavProblem.AUTHENTICATION, result.error)
+        assertEquals(WebDavSyncResult.Error(WebDavProblem.AUTHENTICATION), result)
         assertEquals("AUTHENTICATION", harness.settings.state.lastError)
         assertFalse(harness.settings.state.conflictPending)
         assertEquals(0L, harness.settings.state.lastSuccessAt)
@@ -443,7 +442,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
+        assertEquals(WebDavSyncResult.Conflict, result)
         assertTrue(harness.settings.state.conflictPending)
         assertEquals(listOf("com.example.local-edit"), harness.library.current.favourites)
         // Remote settings that landed before the library check failed must be rolled back
@@ -460,7 +459,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
+        assertEquals(WebDavSyncResult.Conflict, result)
         assertEquals(0, harness.remote.reads)
     }
 
@@ -475,13 +474,13 @@ class WebDavSyncTest {
         }
 
         val first = harness.coordinator.sync()
-        assertEquals(WebDavSyncOutcome.UPLOADED, first.outcome)
+        assertEquals(WebDavSyncResult.Uploaded, first)
         assertEquals(uploaded, harness.settings.state.baselineHash)
         assertNotEquals(harness.localHash(), harness.settings.state.baselineHash)
 
         harness.remote.onWrite = {}
         val second = harness.coordinator.sync()
-        assertEquals(WebDavSyncOutcome.UPLOADED, second.outcome)
+        assertEquals(WebDavSyncResult.Uploaded, second)
         assertEquals(listOf("com.example.second"), harness.remote.backup!!.library.favourites)
     }
 
@@ -497,7 +496,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_DEVICE)
 
-        assertEquals(WebDavSyncOutcome.UPLOADED, result.outcome)
+        assertEquals(WebDavSyncResult.Uploaded, result)
         assertEquals(listOf("com.example.device"), harness.remote.backup!!.library.favourites)
         assertEquals(harness.localHash(), harness.settings.state.baselineHash)
         assertFalse(harness.settings.state.conflictPending)
@@ -516,7 +515,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
 
-        assertEquals(WebDavSyncOutcome.DOWNLOADED, result.outcome)
+        assertEquals(WebDavSyncResult.Downloaded, result)
         assertEquals(listOf("com.example.remote"), harness.library.current.favourites)
         assertEquals(ThemeMode.LIGHT, harness.settings.settingsBackup.themeMode)
         assertEquals(remoteBackup.contentHash(), harness.settings.state.baselineHash)
@@ -534,7 +533,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
 
-        assertEquals(WebDavSyncOutcome.CONFLICT, result.outcome)
+        assertEquals(WebDavSyncResult.Conflict, result)
         assertTrue(harness.settings.state.conflictPending)
         assertEquals(0, harness.settings.restores)
     }
@@ -601,8 +600,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.sync()
 
-        assertEquals(WebDavSyncOutcome.ERROR, result.outcome)
-        assertEquals(WebDavProblem.CREDENTIALS, result.error)
+        assertEquals(WebDavSyncResult.Error(WebDavProblem.CREDENTIALS), result)
         assertEquals(0, harness.remote.reads)
         assertEquals("CREDENTIALS", harness.settings.state.lastError)
     }
@@ -629,7 +627,7 @@ class WebDavSyncTest {
 
         val result = harness.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
         val expected = rawSettings.normalized()
-        assertEquals(WebDavSyncOutcome.DOWNLOADED, result.outcome)
+        assertEquals(WebDavSyncResult.Downloaded, result)
         assertEquals(expected, harness.settings.settingsBackup)
         assertEquals(expected, harness.effects)
         assertEquals(UpdateMode.NOTIFY, harness.settings.settingsBackup.updateMode)

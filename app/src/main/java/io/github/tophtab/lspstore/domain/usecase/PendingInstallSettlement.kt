@@ -2,6 +2,10 @@ package io.github.tophtab.lspstore.domain.usecase
 
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+
+/** A hand-off that never produced a package event is considered abandoned. */
+const val DEFAULT_PENDING_MAX_AGE_MS: Long = 24L * 60L * 60L * 1000L
 
 /** What a persisted hand-off looks like against what the device currently runs. */
 enum class PendingSettlement {
@@ -34,17 +38,10 @@ fun pendingInstallLanded(
     if (installedVersionCode == null) return false
     if (pending.target != null) {
         val target = pending.target
-        val code = target.apkVersionCode
         if (target.apkPackageName != null && target.apkPackageName != pending.packageName) return false
-        if (code != null && code != installedVersionCode) return false
+        if (target.apkVersionCode != null && target.apkVersionCode != installedVersionCode) return false
         if (target.apkVersionName != null && target.apkVersionName != installedVersionName) return false
-        val updated = installedLastUpdateTime ?: return false
-        // PackageInfo.lastUpdateTime is truncated to whole seconds on some
-        // filesystems/ROMs; flooring createdAt to the same second accepts fast
-        // same-second installs while still requiring a strictly newer timestamp
-        // than the previous installation.
-        val minCreatedAt = (pending.createdAt / 1_000L) * 1_000L
-        return updated >= minCreatedAt && updated > (pending.previousLastUpdateTime ?: 0L)
+        return installedAfterHandOff(pending, installedLastUpdateTime)
     }
     val target = pending.versionCode
     if (target <= 0L) return true
@@ -53,9 +50,14 @@ fun pendingInstallLanded(
     // A legacy hand-off has no timestamp to compare, so the old code-based rule
     // is the only one available; new entries always carry createdAt.
     if (pending.createdAt <= 0L) return true
-    val installedAt = installedLastUpdateTime ?: return false
+    return installedAfterHandOff(pending, installedLastUpdateTime)
+}
+
+private fun installedAfterHandOff(pending: PendingInstall, installedLastUpdateTime: Long?): Boolean {
+    val updated = installedLastUpdateTime ?: return false
+    // PackageInfo.lastUpdateTime is truncated to whole seconds on some filesystems/ROMs.
     val minCreatedAt = (pending.createdAt / 1_000L) * 1_000L
-    return installedAt >= minCreatedAt && installedAt > (pending.previousLastUpdateTime ?: 0L)
+    return updated >= minCreatedAt && updated > (pending.previousLastUpdateTime ?: 0L)
 }
 
 /**
@@ -79,4 +81,33 @@ fun settlePendingInstall(
         return PendingSettlement.ABANDONED
     }
     return PendingSettlement.PENDING
+}
+
+internal data class PendingInstallCheck(
+    val pending: PendingInstall,
+    val settlement: PendingSettlement,
+    val readable: Boolean,
+)
+
+/** An unreadable package remains pending and must not be abandoned on resume. */
+internal suspend fun checkPendingInstalls(
+    pending: Collection<PendingInstall>,
+    readInstalled: suspend (String) -> InstalledModule?,
+    now: Long,
+    abandonAfterMs: Long,
+    allowAbandonment: Boolean,
+): List<PendingInstallCheck> {
+    val observations = pending.map { it.packageName }.distinct().associateWith { name ->
+        runCatchingCancellable { readInstalled(name) }
+    }
+    return pending.map { entry ->
+        val observation = observations.getValue(entry.packageName)
+        PendingInstallCheck(
+            entry,
+            if (observation.isFailure) PendingSettlement.PENDING else settlePendingInstall(
+                entry, observation.getOrNull(), now, abandonAfterMs, allowAbandonment,
+            ),
+            readable = observation.isSuccess,
+        )
+    }
 }

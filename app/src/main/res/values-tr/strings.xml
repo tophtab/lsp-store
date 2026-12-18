@@ -239,10 +239,6 @@
     <string name="variant_incompatible_abi">Yalnızca %1$s (uyumsuz)</string>
     <string name="variant_incompatible_api">LSPosed API\'si gerektirir %1$d</string>
     <string name="variant_remembered">Varyant hatırlandı</string>
-    <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$d modül için varyant seçimi gerekiyor</item>
-        <item quantity="other">%1$d modül için varyant seçimi gerekiyor</item>
-    </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">İptal edildi: %1$d</item>
         <item quantity="other">İptal edildi: %1$d</item>

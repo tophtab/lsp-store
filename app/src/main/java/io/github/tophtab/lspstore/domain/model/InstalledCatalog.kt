@@ -105,3 +105,47 @@ class InstalledCatalog private constructor(
         }
     }
 }
+
+/** The package an APK is expected to replace: installed copy when present, else repository listing. */
+fun expectedPackage(installedPackage: String?, repoPackage: String): String =
+    installedPackage?.takeIf { it.isNotBlank() } ?: repoPackage
+
+internal val INSTALLED_COPY_ORDER: Comparator<InstalledModule> =
+    compareBy<InstalledModule> { it.versionCode }
+        .thenBy { it.lastUpdateTime }
+        .thenBy { it.packageName }
+
+/** Follow the user's confirmed package, or the newest known copy for legacy data. */
+fun installedCopyForRepo(
+    repoPackage: String,
+    installed: List<InstalledModule>,
+    links: Map<String, String>,
+    preferredPackage: String? = null,
+): InstalledModule? {
+    val candidates = installed.filter {
+        it.packageName == repoPackage || links[it.packageName] == repoPackage
+    }
+    return candidates.firstOrNull { it.packageName == preferredPackage }
+        ?: candidates.maxWithOrNull(INSTALLED_COPY_ORDER)
+}
+
+/** Repository package names are canonical; legacy entries keyed by installed package are still honoured. */
+fun Set<String>.tracksPreReleases(installedPackage: String?, repoPackage: String): Boolean =
+    repoPackage in this || (!installedPackage.isNullOrBlank() && installedPackage in this)
+
+/** Repository entry an installed package belongs to (direct match or manual link). */
+fun repoModuleFor(
+    installedPackage: String,
+    byPackage: Map<String, Module>,
+    links: Map<String, String>,
+): Module? = byPackage[installedPackage] ?: links[installedPackage]?.let(byPackage::get)
+
+/** Repository package names of installed Xposed modules present in [byPackage]. */
+fun repoPackagesOf(
+    installed: List<InstalledModule>,
+    byPackage: Map<String, Module>,
+    links: Map<String, String>,
+): Set<String> = installed.asSequence()
+    .filter { it.isXposedModule }
+    .mapNotNull { repoModuleFor(it.packageName, byPackage, links)?.packageName }
+    .toSet()

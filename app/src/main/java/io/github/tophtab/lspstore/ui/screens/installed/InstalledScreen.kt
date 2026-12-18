@@ -157,7 +157,6 @@ fun InstalledScreen(
             it.phase == BatchInstallPhase.COMPLETED ||
                 it.phase == BatchInstallPhase.PENDING_CONFIRMATION ||
                 it.phase == BatchInstallPhase.FAILED ||
-                it.phase == BatchInstallPhase.SKIPPED ||
                 it.phase == BatchInstallPhase.CANCELLED
         }
     }

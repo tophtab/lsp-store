@@ -2,15 +2,12 @@ package io.github.tophtab.lspstore.data.device
 
 import android.content.Context
 import android.os.Build
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import io.github.tophtab.lspstore.domain.model.runProcess
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.VendorOs
 
@@ -54,26 +51,10 @@ class DeviceProfileProvider(private val context: Context) {
             }
         }
         if (reflected.isNotEmpty()) return reflected
-        return withTimeoutOrNull(1_500) {
-            withContext(Dispatchers.IO) {
-                val process = runCatching { ProcessBuilder("getprop").start() }.getOrNull()
-                    ?: return@withContext emptyMap()
-                try {
-                    val text = process.inputStream.bufferedReader().use { it.readText() }
-                    process.waitFor()
-                    parseGetprop(text)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    emptyMap()
-                } finally {
-                    runCatching { process.inputStream.close() }
-                    runCatching { process.errorStream.close() }
-                    runCatching { process.outputStream.close() }
-                    process.destroyForcibly()
-                }
-            }
-        } ?: emptyMap()
+        return runProcess(listOf("getprop"), timeoutMs = 1_500L)
+            ?.output
+            ?.let(::parseGetprop)
+            .orEmpty()
     }
 
     private fun readLsposedApi(context: Context): Int? = MANAGER_PACKAGES

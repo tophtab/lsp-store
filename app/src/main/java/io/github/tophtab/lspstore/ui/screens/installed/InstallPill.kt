@@ -90,9 +90,7 @@ internal fun InstallPill(
         BatchInstallPhase.ALREADY_RUNNING -> stringResource(R.string.installed_state_waiting)
         BatchInstallPhase.COMPLETED -> stringResource(R.string.installed_state_done)
         BatchInstallPhase.FAILED -> stringResource(R.string.installed_state_failed)
-        BatchInstallPhase.SKIPPED,
-        BatchInstallPhase.CANCELLED,
-        -> ""
+        BatchInstallPhase.CANCELLED -> ""
     }
     val icon = when (state.phase) {
         BatchInstallPhase.COMPLETED -> Icons.Filled.Check

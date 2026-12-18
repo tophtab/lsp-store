@@ -11,6 +11,7 @@ import io.github.tophtab.lspstore.data.device.AndroidInstalledPackageSource
 import io.github.tophtab.lspstore.data.device.InstalledPackageScanner
 import io.github.tophtab.lspstore.data.device.InstalledPackageSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.domain.model.installedCopyForRepo
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import java.io.File
 
@@ -126,3 +127,14 @@ private data class InstalledCache(
 
 /** How long a PackageManager scan is reused for callers that did not force one. */
 private const val SCAN_TTL_MILLIS = 30_000L
+
+/** Query only the direct package and its known renamed copies, in real time. */
+internal suspend fun InstalledModulesRepository.findInstalledCopy(
+    repoPackage: String,
+    links: Map<String, String>,
+    preferredPackage: String?,
+): InstalledModule? {
+    val names = setOf(repoPackage) + links.filterValues { it == repoPackage }.keys
+    val installed = names.mapNotNull { getInstalledModule(it) }
+    return installedCopyForRepo(repoPackage, installed, links, preferredPackage)
+}

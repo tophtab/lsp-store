@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.data.install
 
+import io.github.tophtab.lspstore.data.probe.AxmlParser
 import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
@@ -8,13 +9,15 @@ import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
-import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.zip.ZipFile
 
 /** Shared execution and bookkeeping for detail, single, batch and silent updates. */
 class InstallExecution(
@@ -154,4 +157,57 @@ class InstallExecution(
             }
         }
     }
+}
+
+/** Optional bookkeeping only. An unreadable manifest never prevents installation. */
+data class InstallIdentity(val packageName: String?, val versionCode: Long?, val versionName: String?)
+
+suspend fun readInstallIdentity(file: File): InstallIdentity? = withContext(Dispatchers.IO) {
+    runCatching {
+        ZipFile(file).use { zip ->
+            val entry = zip.getEntry("AndroidManifest.xml") ?: return@use null
+            val facts = zip.getInputStream(entry).use { AxmlParser.parse(it.readBytes()) }
+                ?: return@use null
+            InstallIdentity(facts.packageName, facts.versionCode, facts.versionName)
+        }
+    }.getOrNull()
+}
+
+/** Release a failed root attempt before waiting to launch its interactive fallback. */
+suspend fun installWithSlot(
+    installer: ApkInstallDriver,
+    serializer: SystemInstallSerializer,
+    file: File,
+    packageName: String,
+    useRoot: Boolean,
+    allowUi: Boolean,
+    taskId: String? = null,
+    beforeInstall: suspend () -> Unit = {},
+    onRootFallback: suspend () -> Unit = {},
+): InstallOutcome {
+    suspend fun attempt(root: Boolean, ui: Boolean): InstallOutcome {
+        while (true) {
+            if (ui) installer.awaitForeground()
+            serializer.awaitFreeAndMarkPending(packageName, taskId = taskId)
+            if (ui && !installer.canLaunchUi) {
+                serializer.markCompleted(packageName, taskId)
+                continue
+            }
+            var delegated = false
+            try {
+                beforeInstall()
+                val outcome = installer.install(file, root, ui)
+                delegated = outcome == InstallOutcome.DelegatedToSystem
+                return outcome
+            } finally {
+                if (!delegated) serializer.markCompleted(packageName, taskId)
+            }
+        }
+    }
+    if (useRoot) {
+        val rootOutcome = attempt(root = true, ui = false)
+        if (rootOutcome !is InstallOutcome.Failure || !allowUi) return rootOutcome
+        onRootFallback()
+    }
+    return attempt(root = false, ui = allowUi)
 }

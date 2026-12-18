@@ -40,7 +40,6 @@ enum class BatchInstallPhase {
     PENDING_CONFIRMATION,
     ALREADY_RUNNING,
     FAILED,
-    SKIPPED,
 
     /** The user cancelled this module before it reached the installer. */
     CANCELLED,
@@ -92,29 +91,28 @@ data class BatchInstallState(
         get() = if (total <= 0L) 0f else (downloaded.toFloat() / total).coerceIn(0f, 1f)
 }
 
-enum class BatchCompletion { FAILURES, SKIPPED, CANCELLED, PROCESSED, COMPLETED }
+enum class BatchCompletion { FAILURES, CANCELLED, PROCESSED, COMPLETED }
 
 fun batchCompletion(result: BatchInstallUseCase.Result, states: Collection<BatchInstallState>): BatchCompletion = when {
     result.failures.isNotEmpty() || states.any { it.phase == BatchInstallPhase.FAILED } -> BatchCompletion.FAILURES
-    states.any { it.phase == BatchInstallPhase.SKIPPED } -> BatchCompletion.SKIPPED
     states.any { it.phase == BatchInstallPhase.CANCELLED } -> BatchCompletion.CANCELLED
     result.delegated > 0 || states.any { it.phase == BatchInstallPhase.ALREADY_RUNNING } -> BatchCompletion.PROCESSED
     else -> BatchCompletion.COMPLETED
 }
 
 /** Resolves and downloads the APK for one update (fakeable for tests). */
-interface ModuleInstallPreparer {
+fun interface ModuleInstallPreparer {
     suspend fun prepare(
         info: UpdateInfo,
         includePreReleases: Boolean,
         state: ModuleVariantState,
-        onAssetResolved: (ReleaseAsset) -> Unit = {},
-        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+        onAssetResolved: (ReleaseAsset) -> Unit,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
     ): PreparedInstall
 }
 
 /** Installs one already-downloaded APK (fakeable for tests). */
-interface ModuleInstaller {
+fun interface ModuleInstaller {
     suspend fun install(prepared: PreparedInstall.Ready): InstallOutcome
 }
 
@@ -224,14 +222,17 @@ class BatchInstallUseCase(
         }
         fun markCancelled(packageName: String) =
             onItem(packageName) { it.copy(phase = BatchInstallPhase.CANCELLED) }
+        fun dropPrepared(prepared: PreparedInstall.Ready) {
+            prepared.taskId?.let(registry::release)
+            abandonDownload(prepared.asset)
+        }
+        fun isItemCancelled(info: UpdateInfo) =
+            control.isCancelled(info.module.packageName) || control.isCancelled(info.installed.packageName)
         val claims = ConcurrentHashMap<String, String>()
         val handedOff = ConcurrentHashMap.newKeySet<String>()
         val installQueue = Channel<PreparedInstall.Ready>(
             capacity = Channel.UNLIMITED,
-            onUndeliveredElement = { prepared ->
-                prepared.taskId?.let(registry::release)
-                abandonDownload(prepared.asset)
-            },
+            onUndeliveredElement = ::dropPrepared,
         )
         try {
             supervisorScope {
@@ -240,25 +241,13 @@ class BatchInstallUseCase(
                 val installWorker = launch {
                     for (prepared in installQueue) {
                         if (!isActive()) {
-                            prepared.taskId?.let(registry::release)
-                            abandonDownload(prepared.asset)
+                            dropPrepared(prepared)
                             break
                         }
-                        // Rows, the control map and the UI are all keyed by the
-                        // repository package (the download side attaches with the
-                        // same key). Keying the install half by the *installed*
-                        // package left every linked or renamed module stuck at
-                        // WAITING_TO_INSTALL, hid its failure from the summary and
-                        // made a row cancel at the install stage a no-op.
                         val packageName = prepared.info.module.packageName
-                        val cancelled = control.isCancelled(packageName) ||
-                            control.isCancelled(prepared.info.installed.packageName)
-                        // A cancel can land after the download finished and the
-                        // APK was queued: drop it instead of installing.
-                        if (cancelled) {
+                        if (isItemCancelled(prepared.info)) {
                             markCancelled(packageName)
-                            prepared.taskId?.let(registry::release)
-                            abandonDownload(prepared.asset)
+                            dropPrepared(prepared)
                             continue
                         }
                         prepared.taskId?.let { registry.stage(it, InstallStage.WAITING_TO_INSTALL) }
@@ -277,15 +266,10 @@ class BatchInstallUseCase(
                             installJob.await()
                         } catch (cancellation: CancellationException) {
                             currentCoroutineContext().ensureActive()
-                            val itemCancelled = control.isCancelled(packageName) ||
-                                control.isCancelled(prepared.info.installed.packageName)
-                            if (!itemCancelled) throw cancellation
+                            if (!isItemCancelled(prepared.info)) throw cancellation
                             markCancelled(packageName)
-                            prepared.taskId?.let(registry::release)
-                            abandonDownload(prepared.asset)
+                            dropPrepared(prepared)
                             continue
-                        } catch (error: Throwable) {
-                            InstallOutcome.Failure(error.message.orEmpty())
                         } finally {
                             control.detach(packageName, installJob)
                         }
@@ -413,12 +397,6 @@ class BatchInstallUseCase(
                                                 it.copy(phase = BatchInstallPhase.FAILED)
                                             }
                                         }
-                                    }
-
-                                    is PreparedInstall.NeedsVariant -> {
-                                        registry.release(taskId)
-                                        preparedNormally = true
-                                        onItem(packageName) { it.copy(phase = BatchInstallPhase.SKIPPED) }
                                     }
                                 }
                             }

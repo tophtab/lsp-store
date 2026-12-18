@@ -133,55 +133,61 @@ class LibraryRepositoryImpl(
         MapSerializer(String.serializer(), ModuleVariantState.serializer())
 
     override val favourites: Flow<List<String>> = context.libraryDataStore.data
-        .decodedField(Keys.FAVOURITES, ::decodeList)
+        .decodedField(Keys.FAVOURITES, ::decodeLines)
 
     override val skippedUpdates: Flow<Map<String, SkippedVersion>> = context.libraryDataStore.data
         .decodedField(Keys.SKIPPED, ::decodeSkipped)
 
-    /** Installed or repository package names whose updates the user ignored. */
     override val ignoredUpdates: Flow<Set<String>> = context.libraryDataStore.data
-        .decodedField(Keys.IGNORED_UPDATES) { decodeList(it).toSet() }
+        .decodedField(Keys.IGNORED_UPDATES) { decodeLines(it).toSet() }
 
-    /** Repository package names the user hid from browsing. */
     override val ignoredModules: Flow<Set<String>> = context.libraryDataStore.data
-        .decodedField(Keys.IGNORED_MODULES) { decodeList(it).toSet() }
+        .decodedField(Keys.IGNORED_MODULES) { decodeLines(it).toSet() }
 
     override val ignoredKeywords: Flow<List<String>> = context.libraryDataStore.data
-        .decodedField(Keys.IGNORED_KEYWORDS, ::decodeList)
+        .decodedField(Keys.IGNORED_KEYWORDS, ::decodeLines)
 
     override val hiddenModules: Flow<HiddenModules> =
         combine(ignoredModules, ignoredKeywords) { packages, keywords ->
             HiddenModules(packages = packages, keywords = keywords)
         }
 
-    /** Repository package names that opted into pre-release tracking. */
     override val preReleaseModules: Flow<Set<String>> = context.libraryDataStore.data
-        .decodedField(Keys.PRE_RELEASE_MODULES) { decodeList(it).toSet() }
+        .decodedField(Keys.PRE_RELEASE_MODULES) { decodeLines(it).toSet() }
 
-    /** installed package name -> repository module package name */
     override val links: Flow<Map<String, String>> = context.libraryDataStore.data
         .decodedField(Keys.LINKS, ::decodeLinks)
 
-    /** repository module package name -> variant status + semantic signature */
     override val variantStates: Flow<Map<String, ModuleVariantState>> = context.libraryDataStore.data
         .decodedField(Keys.VARIANT_STATE) { raw ->
             decodeVariantStates(raw).mapValues { it.value.migrated() }.withoutNotApplicableVerdicts()
         }
 
-    override suspend fun toggleFavourite(packageName: String) {
+    private suspend fun editList(key: Preferences.Key<String>, transform: (List<String>) -> List<String>) {
+        context.libraryDataStore.edit { prefs -> prefs[key] = encodeLines(transform(decodeLines(prefs[key]))) }
+    }
+
+    private suspend fun editFlaggedList(key: Preferences.Key<String>, item: String, include: Boolean) =
+        editList(key) { current -> if (include) listOf(item) + (current - item) else current - item }
+
+    private suspend fun editVariantStates(transform: (MutableMap<String, ModuleVariantState>) -> Unit) {
         context.libraryDataStore.edit { prefs ->
-            val current = decodeList(prefs[Keys.FAVOURITES])
-            prefs[Keys.FAVOURITES] = encodeList(
-                if (packageName in current) current - packageName else listOf(packageName) + current,
-            )
+            val states = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
+            transform(states)
+            prefs[Keys.VARIANT_STATE] = encodeVariantStates(states)
         }
     }
+
+    override suspend fun toggleFavourite(packageName: String) =
+        editList(Keys.FAVOURITES) { current ->
+            if (packageName in current) current - packageName else listOf(packageName) + current
+        }
 
     override suspend fun skipUpdate(packageName: String, version: ModuleVersion) {
         context.libraryDataStore.edit { prefs ->
             val current = decodeSkipped(prefs[Keys.SKIPPED]).toMutableMap()
             current[packageName] = SkippedVersion(version.raw)
-            prefs[Keys.SKIPPED] = current.entries.joinToString("\n") { "${it.key}:${it.value.raw}" }
+            prefs[Keys.SKIPPED] = encodeDelimitedMap(current, ':') { it.raw }
         }
     }
 
@@ -189,7 +195,7 @@ class LibraryRepositoryImpl(
         context.libraryDataStore.edit { prefs ->
             val current = decodeSkipped(prefs[Keys.SKIPPED]).toMutableMap()
             current.remove(packageName)
-            prefs[Keys.SKIPPED] = current.entries.joinToString("\n") { "${it.key}:${it.value.raw}" }
+            prefs[Keys.SKIPPED] = encodeDelimitedMap(current, ':') { it.raw }
         }
     }
 
@@ -197,64 +203,41 @@ class LibraryRepositoryImpl(
         context.libraryDataStore.edit { it[Keys.SKIPPED] = "" }
     }
 
-    override suspend fun setUpdateCheckEnabled(packageName: String, enabled: Boolean) {
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeList(prefs[Keys.IGNORED_UPDATES])
-            prefs[Keys.IGNORED_UPDATES] = encodeList(
-                if (enabled) current - packageName else listOf(packageName) + (current - packageName),
-            )
-        }
-    }
+    override suspend fun setUpdateCheckEnabled(packageName: String, enabled: Boolean) =
+        editFlaggedList(Keys.IGNORED_UPDATES, packageName, include = !enabled)
 
-    override suspend fun setPreReleasesEnabled(packageName: String, enabled: Boolean) {
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeList(prefs[Keys.PRE_RELEASE_MODULES])
-            prefs[Keys.PRE_RELEASE_MODULES] = encodeList(
-                if (enabled) listOf(packageName) + (current - packageName) else current - packageName,
-            )
-        }
-    }
+    override suspend fun setPreReleasesEnabled(packageName: String, enabled: Boolean) =
+        editFlaggedList(Keys.PRE_RELEASE_MODULES, packageName, include = enabled)
 
     override suspend fun clearIgnoredUpdates() {
         context.libraryDataStore.edit { it[Keys.IGNORED_UPDATES] = "" }
     }
 
-    override suspend fun setModuleIgnored(packageName: String, ignored: Boolean) {
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeList(prefs[Keys.IGNORED_MODULES])
-            prefs[Keys.IGNORED_MODULES] = encodeList(
-                // Newest first, so the ignored list opens on what was just hidden.
-                if (ignored) listOf(packageName) + (current - packageName) else current - packageName,
-            )
-        }
-    }
+    override suspend fun setModuleIgnored(packageName: String, ignored: Boolean) =
+        editFlaggedList(Keys.IGNORED_MODULES, packageName, include = ignored)
 
     override suspend fun addIgnoredKeyword(keyword: String) {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty() || trimmed.length > HiddenModules.MAX_KEYWORD_LENGTH) return
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeList(prefs[Keys.IGNORED_KEYWORDS])
-            val known = current.any { it.equals(trimmed, ignoreCase = true) }
-            if (known || current.size >= HiddenModules.MAX_KEYWORDS) return@edit
-            // Newest first, like the ignored module list.
-            prefs[Keys.IGNORED_KEYWORDS] = encodeList(listOf(trimmed) + current)
+        editList(Keys.IGNORED_KEYWORDS) { current ->
+            if (current.any { it.equals(trimmed, ignoreCase = true) } || current.size >= HiddenModules.MAX_KEYWORDS) {
+                current
+            } else {
+                listOf(trimmed) + current
+            }
         }
     }
 
-    override suspend fun removeIgnoredKeyword(keyword: String) {
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeList(prefs[Keys.IGNORED_KEYWORDS])
-            prefs[Keys.IGNORED_KEYWORDS] = encodeList(
-                current.filterNot { it.equals(keyword, ignoreCase = true) },
-            )
+    override suspend fun removeIgnoredKeyword(keyword: String) =
+        editList(Keys.IGNORED_KEYWORDS) { current ->
+            current.filterNot { it.equals(keyword, ignoreCase = true) }
         }
-    }
 
     override suspend fun linkModule(installedPackage: String, repoPackage: String) {
         context.libraryDataStore.edit { prefs ->
             val current = decodeLinks(prefs[Keys.LINKS]).toMutableMap()
             current[installedPackage] = repoPackage
-            prefs[Keys.LINKS] = encodeLinks(current)
+            prefs[Keys.LINKS] = encodeDelimitedMap(current, '=')
         }
     }
 
@@ -262,78 +245,47 @@ class LibraryRepositoryImpl(
         context.libraryDataStore.edit { prefs ->
             val current = decodeLinks(prefs[Keys.LINKS]).toMutableMap()
             current.remove(installedPackage)
-            prefs[Keys.LINKS] = encodeLinks(current)
+            prefs[Keys.LINKS] = encodeDelimitedMap(current, '=')
         }
     }
 
-    override suspend fun setExplicitPreference(packageName: String, signature: VariantSignature) {
-        context.libraryDataStore.edit { prefs ->
-            val states = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
-            val current = (states[packageName] ?: ModuleVariantState()).migrated()
-            states[packageName] = current.onUserPicked(signature)
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(states)
+    override suspend fun setExplicitPreference(packageName: String, signature: VariantSignature) =
+        editVariantStates { states ->
+            states[packageName] = (states[packageName] ?: ModuleVariantState()).migrated().onUserPicked(signature)
         }
-    }
 
-    override suspend fun seedVariantState(packageName: String, state: ModuleVariantState) {
-        context.libraryDataStore.edit { prefs ->
-            val states = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
-            if (packageName in states) return@edit
-            states[packageName] = state.migrated()
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(states)
+    override suspend fun seedVariantState(packageName: String, state: ModuleVariantState) =
+        editVariantStates { states ->
+            if (packageName !in states) states[packageName] = state.migrated()
         }
-    }
 
-    override suspend fun clearVariantState(packageName: String) {
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
-            current[packageName]?.let { state ->
-                current[packageName] = state.migrated().copy(explicitPreference = null, preferenceMigrated = true)
+    override suspend fun clearVariantState(packageName: String) =
+        editVariantStates { states ->
+            states[packageName]?.let { state ->
+                states[packageName] = state.migrated().copy(explicitPreference = null, preferenceMigrated = true)
             }
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(current)
         }
-    }
 
-    /**
-     * Records one install attempt. Success remembers the semantic signature and
-     * resets the failure count; unsuccessful attempts remain retryable.
-     */
-    override suspend fun recordInstallResult(
-        packageName: String,
-        ok: Boolean,
-        signature: VariantSignature?,
-    ) {
-        context.libraryDataStore.edit { prefs ->
-            val current = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
-            val state = (current[packageName] ?: ModuleVariantState()).migrated()
-            current[packageName] = if (ok) {
-                state.onInstallSucceeded(signature)
-            } else {
-                state.onInstallFailed()
+    override suspend fun recordInstallResult(packageName: String, ok: Boolean, signature: VariantSignature?) =
+        editVariantStates { states ->
+            val state = (states[packageName] ?: ModuleVariantState()).migrated()
+            states[packageName] = if (ok) state.onInstallSucceeded(signature) else state.onInstallFailed()
+        }
+
+    override suspend fun invalidateConfirmedInstall(packageName: String, expected: ConfirmedInstallRecord) =
+        editVariantStates { states ->
+            val current = states[packageName] ?: return@editVariantStates
+            if (current.confirmedInstall == expected) {
+                states[packageName] = current.migrated().copy(confirmedInstall = null, signature = null)
             }
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(current)
         }
-    }
 
-    override suspend fun invalidateConfirmedInstall(packageName: String, expected: ConfirmedInstallRecord) {
-        context.libraryDataStore.edit { prefs ->
-            val states = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
-            val current = states[packageName] ?: return@edit
-            if (current.confirmedInstall != expected) return@edit
-            states[packageName] = current.migrated().copy(confirmedInstall = null, signature = null)
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(states)
-        }
-    }
-
-    override suspend fun recordConfirmedInstall(packageName: String, record: ConfirmedInstallRecord) {
-        context.libraryDataStore.edit { prefs ->
-            val states = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
+    override suspend fun recordConfirmedInstall(packageName: String, record: ConfirmedInstallRecord) =
+        editVariantStates { states ->
             val state = (states[packageName] ?: ModuleVariantState()).migrated()
             states[packageName] = state.onInstallSucceeded(record.target.signature.copy(packageName = record.packageName))
                 .copy(confirmedInstall = record, preferenceMigrated = true)
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(states)
         }
-    }
 
     /**
      * One-off migration from v1's asset file names to semantic signatures. The
@@ -400,76 +352,42 @@ class LibraryRepositoryImpl(
 
     private fun readBackup(prefs: Preferences): LibraryBackup = LibraryBackup(
         schemaVersion = LibraryBackup.SCHEMA_VERSION,
-        favourites = decodeList(prefs[Keys.FAVOURITES]),
-        recentlyViewed = decodeList(prefs[Keys.RECENTLY_VIEWED]),
+        favourites = decodeLines(prefs[Keys.FAVOURITES]),
+        recentlyViewed = decodeLines(prefs[Keys.RECENTLY_VIEWED]),
         skippedUpdates = decodeSkipped(prefs[Keys.SKIPPED]).mapValues { it.value.raw },
-        ignoredUpdates = decodeList(prefs[Keys.IGNORED_UPDATES]),
-        ignoredModules = decodeList(prefs[Keys.IGNORED_MODULES]),
-        ignoredKeywords = decodeList(prefs[Keys.IGNORED_KEYWORDS]),
-        preReleaseModules = decodeList(prefs[Keys.PRE_RELEASE_MODULES]),
-        searchHistory = decodeList(prefs[Keys.SEARCH_HISTORY]),
+        ignoredUpdates = decodeLines(prefs[Keys.IGNORED_UPDATES]),
+        ignoredModules = decodeLines(prefs[Keys.IGNORED_MODULES]),
+        ignoredKeywords = decodeLines(prefs[Keys.IGNORED_KEYWORDS]),
+        preReleaseModules = decodeLines(prefs[Keys.PRE_RELEASE_MODULES]),
+        searchHistory = decodeLines(prefs[Keys.SEARCH_HISTORY]),
         links = decodeLinks(prefs[Keys.LINKS]),
         variantStates = decodeVariantStates(prefs[Keys.VARIANT_STATE]),
     )
 
-    /**
-     * Writes every library key, including empty ones: a replace must also clear
-     * entries the backup does not have. Restore also drains legacy preferences;
-     * no settings key is touched.
-     */
     private fun writeBackup(prefs: MutablePreferences, backup: LibraryBackup) {
         val sanitized = backup.portable()
-        prefs[Keys.FAVOURITES] = encodeList(sanitized.favourites)
-        prefs[Keys.RECENTLY_VIEWED] = encodeList(sanitized.recentlyViewed)
-        prefs[Keys.SKIPPED] = sanitized.skippedUpdates.entries.joinToString("\n") {
-            "${it.key}:${it.value}"
-        }
-        prefs[Keys.IGNORED_UPDATES] = encodeList(sanitized.ignoredUpdates)
-        prefs[Keys.IGNORED_MODULES] = encodeList(sanitized.ignoredModules)
-        prefs[Keys.IGNORED_KEYWORDS] = encodeList(sanitized.ignoredKeywords)
-        prefs[Keys.PRE_RELEASE_MODULES] = encodeList(sanitized.preReleaseModules)
-        prefs[Keys.SEARCH_HISTORY] = encodeList(sanitized.searchHistory)
-        prefs[Keys.LINKS] = encodeLinks(sanitized.links)
+        prefs[Keys.FAVOURITES] = encodeLines(sanitized.favourites)
+        prefs[Keys.RECENTLY_VIEWED] = encodeLines(sanitized.recentlyViewed)
+        prefs[Keys.SKIPPED] = encodeDelimitedMap(sanitized.skippedUpdates, ':')
+        prefs[Keys.IGNORED_UPDATES] = encodeLines(sanitized.ignoredUpdates)
+        prefs[Keys.IGNORED_MODULES] = encodeLines(sanitized.ignoredModules)
+        prefs[Keys.IGNORED_KEYWORDS] = encodeLines(sanitized.ignoredKeywords)
+        prefs[Keys.PRE_RELEASE_MODULES] = encodeLines(sanitized.preReleaseModules)
+        prefs[Keys.SEARCH_HISTORY] = encodeLines(sanitized.searchHistory)
+        prefs[Keys.LINKS] = encodeDelimitedMap(sanitized.links, '=')
         prefs[Keys.VARIANT_STATE] = encodeVariantStates(backup.variantStates)
     }
 
-    private fun decodeVariantStates(raw: String?): Map<String, ModuleVariantState> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        return runCatching {
-            json.decodeFromString(variantStatesSerializer, raw)
-        }.getOrDefault(emptyMap())
-    }
+    private fun decodeVariantStates(raw: String?): Map<String, ModuleVariantState> =
+        if (raw.isNullOrBlank()) emptyMap()
+        else runCatching { json.decodeFromString(variantStatesSerializer, raw) }.getOrDefault(emptyMap())
 
     private fun encodeVariantStates(states: Map<String, ModuleVariantState>): String =
         json.encodeToString(variantStatesSerializer, states)
 
-    private fun decodeList(raw: String?): List<String> =
-        raw?.split('\n')?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
-
-    private fun encodeList(values: List<String>): String = values.joinToString("\n")
-
     private fun decodeSkipped(raw: String?): Map<String, SkippedVersion> =
-        raw?.split('\n')
-            ?.mapNotNull { line ->
-                val index = line.indexOf(':')
-                if (index <= 0) return@mapNotNull null
-                val value = line.substring(index + 1)
-                if (value.isBlank()) return@mapNotNull null
-                line.substring(0, index) to SkippedVersion(value)
-            }
-            ?.toMap()
-            ?: emptyMap()
+        decodeDelimitedMap(raw, ':') { value -> value.takeIf { it.isNotBlank() }?.let(::SkippedVersion) }
 
     private fun decodeLinks(raw: String?): Map<String, String> =
-        raw?.split('\n')
-            ?.mapNotNull { line ->
-                val index = line.indexOf('=')
-                if (index <= 0) return@mapNotNull null
-                line.substring(0, index) to line.substring(index + 1)
-            }
-            ?.toMap()
-            ?: emptyMap()
-
-    private fun encodeLinks(links: Map<String, String>): String =
-        links.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        decodeDelimitedMap(raw, '=') { it }
 }
