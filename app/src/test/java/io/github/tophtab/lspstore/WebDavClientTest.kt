@@ -1,7 +1,6 @@
 package io.github.tophtab.lspstore
 
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
@@ -29,18 +28,12 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.net.InetSocketAddress
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Transport behaviour against a real HTTP server: fixed paths, Basic auth,
- * conditional writes and every status mapping the coordinator depends on.
- * `allowHttp` exists only because the JDK fixture cannot serve TLS.
- */
 class WebDavClientTest {
 
-    private lateinit var server: HttpServer
+    private lateinit var server: LoopbackHttpServer
     private lateinit var http: HttpClient
     private val requests = Collections.synchronizedList(mutableListOf<Recorded>())
     private var handler: (HttpExchange, ByteArray) -> Unit = { exchange, _ ->
@@ -58,8 +51,7 @@ class WebDavClientTest {
 
     @Before
     fun setUp() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
+        server = LoopbackHttpServer { exchange ->
             val body = exchange.requestBody.use { it.readBytes() }
             requests += Recorded(
                 method = exchange.requestMethod,
@@ -69,25 +61,19 @@ class WebDavClientTest {
                 ifMatch = exchange.requestHeaders.getFirst("If-Match"),
                 body = body,
             )
-            runCatching { handler(exchange, body) }
-                .onFailure { runCatching { exchange.close() } }
+            handler(exchange, body)
         }
-        server.start()
         http = createWebDavHttpClient()
     }
 
     @After
     fun tearDown() {
         http.close()
-        server.stop(0)
+        server.close()
     }
 
     private fun client(basePath: String = "/dav/"): WebDavClient = KtorWebDavClient(
-        endpoint = WebDavEndpoint(
-            baseUrl = "http://127.0.0.1:${server.address.port}$basePath",
-            username = "user",
-            password = "app-password",
-        ),
+        endpoint = WebDavEndpoint(server.url(basePath), "user", "app-password"),
         httpClient = http,
         allowHttp = true,
     )
@@ -136,37 +122,23 @@ class WebDavClientTest {
     }
 
     @Test
-    fun `create makes only the app collection then puts when absent`() {
-        handler = { exchange, _ ->
-            when (exchange.requestMethod) {
-                "MKCOL" -> exchange.respond(201)
-                "PUT" -> exchange.respond(201)
-                else -> exchange.respond(405)
+    fun `create accepts 201 204 and 405 on MKCOL then puts when absent`() = runBlocking {
+        for (mkcolStatus in listOf(201, 204, 405)) {
+            requests.clear()
+            handler = { exchange, _ ->
+                when (exchange.requestMethod) {
+                    "MKCOL" -> exchange.respond(mkcolStatus)
+                    "PUT" -> exchange.respond(201)
+                    else -> exchange.respond(405)
+                }
             }
+            client().create(WebDavBackup.encode(backup()))
+            assertEquals(listOf("MKCOL", "PUT"), requests.map { it.method })
+            assertEquals("/dav/LSP-Store/", requests[0].path)
+            assertEquals("/dav/LSP-Store/lsp-store-backup.json", requests[1].path)
+            assertEquals("*", requests[1].ifNoneMatch)
+            assertEquals(backup(), WebDavBackup.decode(requests[1].body.toString(Charsets.UTF_8)))
         }
-
-        runBlocking { client().create(WebDavBackup.encode(backup())) }
-
-        assertEquals(listOf("MKCOL", "PUT"), requests.map { it.method })
-        assertEquals("/dav/LSP-Store/", requests[0].path)
-        assertEquals("/dav/LSP-Store/lsp-store-backup.json", requests[1].path)
-        assertEquals("*", requests[1].ifNoneMatch)
-        assertEquals(backup(), WebDavBackup.decode(requests[1].body.toString(Charsets.UTF_8)))
-    }
-
-    @Test
-    fun `an existing collection answering 405 does not fail the create`() {
-        handler = { exchange, _ ->
-            when (exchange.requestMethod) {
-                "MKCOL" -> exchange.respond(405)
-                "PUT" -> exchange.respond(201)
-                else -> exchange.respond(405)
-            }
-        }
-
-        runBlocking { client().create(WebDavBackup.encode(backup())) }
-
-        assertEquals(listOf("MKCOL", "PUT"), requests.map { it.method })
     }
 
     @Test
@@ -300,46 +272,19 @@ class WebDavClientTest {
     }
 
     @Test
-    fun `create accepts 204 No Content on MKCOL and shared-pool client blocks redirects`() = runBlocking {
-        handler = { exchange, _ ->
-            exchange.respond(if (exchange.requestMethod == "MKCOL") 204 else 201)
-        }
-        client().create("{}")
-
+    fun `shared-pool client blocks redirects`() = runBlocking {
         val targetHit = AtomicBoolean(false)
-        val target = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/") { ex -> targetHit.set(true); ex.respond(200) }
-            start()
-        }
-        handler = { exchange, _ ->
-            exchange.respond(302, headers = mapOf("Location" to "http://127.0.0.1:${target.address.port}/steal"))
-        }
-        val pooled = createWebDavHttpClient(createSharedOkHttpClient())
-        try {
-            val response = pooled.get("http://127.0.0.1:${server.address.port}/dav/") {
-                header(HttpHeaders.Authorization, "Basic dXNlcjpwYXNz")
+        LoopbackHttpServer { ex -> targetHit.set(true); ex.respond(200) }.use { target ->
+            handler = { exchange, _ ->
+                exchange.respond(302, headers = mapOf("Location" to target.url("/steal")))
             }
-            assertEquals(HttpStatusCode.Found, response.status)
-            assertFalse(targetHit.get())
-        } finally {
-            pooled.close()
-            target.stop(0)
-        }
-    }
-
-    private fun HttpExchange.respond(
-        status: Int,
-        body: ByteArray = ByteArray(0),
-        headers: Map<String, String> = emptyMap(),
-    ) {
-        headers.forEach { (name, value) -> responseHeaders.add(name, value) }
-        if (body.isEmpty()) {
-            sendResponseHeaders(status, -1)
-            responseBody.close()
-        } else {
-            responseHeaders.add("Content-Type", "application/json")
-            sendResponseHeaders(status, body.size.toLong())
-            responseBody.use { it.write(body) }
+            createWebDavHttpClient(createSharedOkHttpClient()).use { pooled ->
+                val response = pooled.get(server.url("/dav/")) {
+                    header(HttpHeaders.Authorization, "Basic dXNlcjpwYXNz")
+                }
+                assertEquals(HttpStatusCode.Found, response.status)
+                assertFalse(targetHit.get())
+            }
         }
     }
 }

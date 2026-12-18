@@ -275,4 +275,18 @@ class InstalledUpdateControllerTest {
 
         fun ready(info: UpdateInfo) = PreparedInstall.Ready(info, File("unused.apk"), asset)
     }
+
+    @Test
+    fun onlyCompletedUninstallRefreshesBeforeReportingOutcome() = runTest {
+        val outcomes = listOf(
+            InstallOutcome.Completed to listOf("refresh", "removed"),
+            InstallOutcome.DelegatedToSystem to emptyList(),
+            InstallOutcome.Failure("refused") to listOf("refused"),
+        )
+        for ((outcome, expected) in outcomes) {
+            val events = mutableListOf<String>()
+            io.github.tophtab.lspstore.ui.reportUninstallOutcome(outcome, "removed", { events += "refresh" }, { events += it })
+            assertEquals(expected, events)
+        }
+    }
 }

@@ -1,8 +1,11 @@
 package io.github.tophtab.lspstore
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.github.tophtab.lspstore.data.device.AutostartReminder
 import io.github.tophtab.lspstore.data.device.lsposedApiFor
 import io.github.tophtab.lspstore.data.device.parseGetprop
 import io.github.tophtab.lspstore.data.device.parseVendorOs
@@ -97,5 +100,16 @@ class DeviceProfileParserTest {
         assertEquals(101, vectorApiFor("2.1"))
         assertEquals(102, vectorApiFor("2.2"))
         assertEquals(102, vectorApiFor("2.10"))
+    }
+
+    @Test
+    fun autostartReminderMatchesOnlyVendorRomsWithAutostartGate() {
+        listOf("Google", "motorola", "samsung", "Xiaomi", null).forEach {
+            assertFalse("$it", AutostartReminder.hasVendorAutostartGate(it, miuiFramework = false))
+        }
+        assertTrue(AutostartReminder.hasVendorAutostartGate("Xiaomi", miuiFramework = true))
+        assertTrue(AutostartReminder.hasVendorAutostartGate("unknown", miuiFramework = true))
+        listOf("vivo", "iQOO", "OPPO", "  Oppo ", "OnePlus", "realme", "HUAWEI", "HONOR", "Meizu", "Lenovo", "nubia", "ZTE", "TECNO", "Infinix", "itel")
+            .forEach { assertTrue(it, AutostartReminder.hasVendorAutostartGate(it, miuiFramework = false)) }
     }
 }

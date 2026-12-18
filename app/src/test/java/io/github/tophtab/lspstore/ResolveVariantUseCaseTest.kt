@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
@@ -471,6 +472,42 @@ class ResolveVariantUseCaseTest {
         assertEquals("f.apk", (result.decision as VariantDecision.Pick).asset.name)
     }
 
+    @Test
+    fun initialRowsRememberedOrderingProbingAndFailureFallback() = runBlocking {
+        var cacheReads = 0
+        var fetches = 0
+        val spy = ResolveVariantUseCase(object : ApkProbe {
+            override suspend fun cached(asset: ReleaseAsset): ApkMeta? { cacheReads++; return null }
+            override suspend fun fetch(asset: ReleaseAsset): ApkMeta? { fetches++; return null }
+        })
+        val dual = uiRelease(names = listOf("module-arm64.apk", "module-universal.apk"))
+        assertEquals(2, spy.initial(dual, ModuleVariantState(), device).candidates.size)
+        val single = spy.resolve(uiRelease(), ModuleVariantState(), device, forceProbe = true)
+        assertEquals("module.apk", single.candidates.single().asset.name)
+        assertFalse(single.candidates.single().recommended)
+        assertEquals(0, cacheReads + fetches)
+
+        val altRelease = uiRelease(names = listOf("app-release.apk", "app-release-lite.apk"))
+        val state = ModuleVariantState(explicitPreference = VariantSignature.ofAsset("app-release-lite.apk"))
+        val remembered = ResolveVariantUseCase(ApkProbe { null }).initial(altRelease, state, device)
+        assertEquals("app-release-lite.apk", remembered.candidates.first().asset.name)
+        assertEquals(1, remembered.candidates.count { it.recommended })
+        assertEquals((remembered.decision as VariantDecision.Pick).asset, remembered.candidates.first().asset)
+
+        val probed = ResolveVariantUseCase(ApkProbe { asset ->
+            ApkMeta(packageName = if (asset.name.contains("universal")) "module" else "other", hasXposedDeclaration = true)
+        }).resolve(dual, ModuleVariantState(), device, "module", forceProbe = true, installed = InstalledVariantHint("module"))
+        assertEquals("module-universal.apk", probed.candidates.first().asset.name)
+        assertTrue(probed.candidates.all { it.meta == probed.probes[it.asset.name] })
+
+        val failing = ResolveVariantUseCase(ApkProbe { throw java.io.IOException("offline") })
+        val init = failing.initial(dual, ModuleVariantState(), device)
+        val resolved = failing.resolve(dual, ModuleVariantState(), device, forceProbe = true)
+        assertEquals(init.decision, resolved.decision)
+        assertEquals(init.candidates, resolved.candidates)
+        assertTrue(resolved.probes.isEmpty())
+    }
+
     private class FakeProbe(private val metas: Map<String, ApkMeta>) : ApkProbe {
         var calls = 0
             private set
@@ -481,23 +518,5 @@ class ResolveVariantUseCaseTest {
         }
     }
 
-    private fun releaseOf(vararg names: String): Release = Release(
-        tagName = "1-1.0",
-        name = null,
-        url = null,
-        isPrerelease = false,
-        publishedAt = null,
-        descriptionHtml = null,
-        version = ModuleVersion.parse("1-1.0"),
-        assets = names.map { name ->
-            ReleaseAsset(
-                name = name,
-                downloadUrl = "https://example.invalid/$name",
-                fallbackUrl = null,
-                size = 1024,
-                downloadCount = 0,
-                contentType = null,
-            )
-        },
-    )
+    private fun releaseOf(vararg names: String): Release = VariantFixtures.releaseOf(*names)
 }
