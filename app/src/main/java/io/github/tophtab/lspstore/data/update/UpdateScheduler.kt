@@ -4,12 +4,48 @@ import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import java.util.concurrent.TimeUnit
+
+internal inline fun <reified W : ListenableWorker> buildHourlyPeriodicRequest(
+    intervalHours: Int,
+    minHours: Int,
+    maxHours: Int,
+    wifiOnly: Boolean = false,
+): PeriodicWorkRequest {
+    val clamped = intervalHours.coerceIn(minHours, maxHours).toLong()
+    return PeriodicWorkRequestBuilder<W>(clamped, TimeUnit.HOURS)
+        .setInitialDelay(clamped, TimeUnit.HOURS)
+        .setConstraints(
+            Constraints.Builder()
+                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build(),
+        )
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+        .build()
+}
+
+internal fun syncPeriodicWork(
+    context: Context,
+    workName: String,
+    enabled: Boolean,
+    reset: Boolean,
+    request: () -> PeriodicWorkRequest,
+) {
+    val workManager = WorkManager.getInstance(context)
+    if (!enabled) {
+        workManager.cancelUniqueWork(workName)
+        return
+    }
+    val policy = if (reset) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP
+    workManager.enqueueUniquePeriodicWork(workName, policy, request())
+}
 
 /**
  * Owns the single periodic background check.
@@ -68,56 +104,18 @@ object UpdateScheduler {
         clampIntervalHours(previousIntervalHours) != clampIntervalHours(nextIntervalHours) ||
         previousWifiOnly != nextWifiOnly
 
-    /**
-     * Builds the periodic check request. Setting an initial delay equal to the
-     * interval ensures that creating or resetting the schedule waits one full
-     * cycle instead of firing immediately right after a settings change, backup
-     * restore, or startup recovery.
-     */
-    internal fun buildWorkRequest(
-        intervalHours: Int,
-        wifiOnly: Boolean,
-    ): PeriodicWorkRequest {
-        val clamped = clampIntervalHours(intervalHours).toLong()
-        return PeriodicWorkRequestBuilder<UpdateCheckWorker>(clamped, TimeUnit.HOURS)
-            .setInitialDelay(clamped, TimeUnit.HOURS)
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(
-                        if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
-                    )
-                    .setRequiresBatteryNotLow(true)
-                    .build(),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
-            .build()
-    }
+    internal fun buildWorkRequest(intervalHours: Int, wifiOnly: Boolean): PeriodicWorkRequest =
+        buildHourlyPeriodicRequest<UpdateCheckWorker>(
+            intervalHours, MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS, wifiOnly,
+        )
 
-    /**
-     * Enables, retunes or cancels the periodic check. [reset] false keeps the
-     * existing schedule (startup), true restarts the cycle (settings change).
-     */
     fun sync(
         context: Context,
         mode: UpdateMode,
         intervalHours: Int,
         wifiOnly: Boolean,
         reset: Boolean,
-    ) {
-        val workManager = WorkManager.getInstance(context)
-        if (!shouldSchedule(mode)) {
-            workManager.cancelUniqueWork(WORK_NAME)
-            return
-        }
-        val request = buildWorkRequest(intervalHours, wifiOnly)
-        workManager.enqueueUniquePeriodicWork(
-            WORK_NAME,
-            if (reset) {
-                ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE
-            } else {
-                ExistingPeriodicWorkPolicy.KEEP
-            },
-            request,
-        )
+    ) = syncPeriodicWork(context, WORK_NAME, enabled = shouldSchedule(mode), reset = reset) {
+        buildWorkRequest(intervalHours, wifiOnly)
     }
 }

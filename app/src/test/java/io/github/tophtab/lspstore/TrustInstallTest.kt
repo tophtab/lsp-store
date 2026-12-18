@@ -89,12 +89,10 @@ class TrustInstallTest {
             entry?.let { installed(pkg, it.versionCode).copy(versionName = it.versionName, lastUpdateTime = it.createdAt + 1L) }
         }
         val execution = InstallExecution(driver, settings, library, pending, serializer, registry, confirmation)
-        val useCase = InstallPreparedApkUseCase(execution)
-        return object : ModuleInstaller {
-            override suspend fun install(prepared: PreparedInstall.Ready): InstallOutcome {
-                val id = requireNotNull(registry.claim(prepared.info.module.packageName, prepared.info.installed.packageName))
-                return useCase.install(prepared.copy(taskId = id))
-            }
+        val useCase = execution.asModuleInstaller()
+        return ModuleInstaller { prepared ->
+            val id = requireNotNull(registry.claim(prepared.info.module.packageName, prepared.info.installed.packageName))
+            useCase.install(prepared.copy(taskId = id))
         }
     }
 

@@ -250,9 +250,6 @@
     <string name="variant_incompatible_abi">仅 %1$s，不兼容此设备</string>
     <string name="variant_incompatible_api">需要 LSPosed API %1$d</string>
     <string name="variant_remembered">已记住此变体</string>
-    <plurals name="installed_finished_skipped">
-        <item quantity="other">%1$d 个模块需要选变体</item>
-    </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="other">已取消：%1$d</item>
     </plurals>

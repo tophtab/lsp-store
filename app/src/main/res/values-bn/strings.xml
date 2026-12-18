@@ -239,10 +239,6 @@
     <string name="variant_incompatible_abi">শুধু %1$s (অসামঞ্জস্যপূর্ণ)</string>
     <string name="variant_incompatible_api">LSPosed API প্রয়োজন %1$d</string>
     <string name="variant_remembered">ভেরিয়েন্ট মনে রাখা হয়েছে</string>
-    <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$dটি মডিউলের জন্য ভেরিয়েন্ট বেছে নিতে হবে</item>
-        <item quantity="other">%1$dটি মডিউলের জন্য ভেরিয়েন্ট বেছে নিতে হবে</item>
-    </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">বাতিল: %1$d</item>
         <item quantity="other">বাতিল: %1$d</item>

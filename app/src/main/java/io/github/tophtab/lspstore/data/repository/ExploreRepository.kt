@@ -97,37 +97,29 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
         packages: List<String>,
         recentAnchorPackage: String?,
         starredAnchorPackage: String?,
-    ) {
-        context.exploreDataStore.edit { prefs ->
-            prefs[Keys.SNAPSHOT_PACKAGES] = encodeSnapshotPackages(packages)
-            prefs[Keys.RECENT_ANCHOR_PACKAGE] = recentAnchorPackage?.trim().orEmpty()
-            prefs[Keys.STARRED_ANCHOR_PACKAGE] = starredAnchorPackage?.trim().orEmpty()
-        }
-    }
+    ) = writeSnapshot(packages, recentAnchorPackage, starredAnchorPackage, clearSeen = false)
 
     override suspend fun saveAnchor(tabIndex: Int, packageName: String?) {
         val key = if (tabIndex == 1) Keys.STARRED_ANCHOR_PACKAGE else Keys.RECENT_ANCHOR_PACKAGE
-        context.exploreDataStore.edit { prefs ->
-            prefs[key] = packageName?.trim().orEmpty()
-        }
+        context.exploreDataStore.edit { prefs -> prefs[key] = packageName?.trim().orEmpty() }
     }
 
-    override suspend fun clearSeen() {
-        context.exploreDataStore.edit { prefs ->
-            prefs[Keys.SEEN_AT] = ""
-            prefs[Keys.SNAPSHOT_PACKAGES] = ""
-            prefs[Keys.RECENT_ANCHOR_PACKAGE] = ""
-            prefs[Keys.STARRED_ANCHOR_PACKAGE] = ""
-        }
-    }
+    override suspend fun clearSeen() = writeSnapshot(emptyList(), null, null, clearSeen = true)
 
     override suspend fun resetSeenAndSaveSnapshot(
         packages: List<String>,
         recentAnchorPackage: String?,
         starredAnchorPackage: String?,
+    ) = writeSnapshot(packages, recentAnchorPackage, starredAnchorPackage, clearSeen = true)
+
+    private suspend fun writeSnapshot(
+        packages: List<String>,
+        recentAnchorPackage: String?,
+        starredAnchorPackage: String?,
+        clearSeen: Boolean,
     ) {
         context.exploreDataStore.edit { prefs ->
-            prefs[Keys.SEEN_AT] = ""
+            if (clearSeen) prefs[Keys.SEEN_AT] = ""
             prefs[Keys.SNAPSHOT_PACKAGES] = encodeSnapshotPackages(packages)
             prefs[Keys.RECENT_ANCHOR_PACKAGE] = recentAnchorPackage?.trim().orEmpty()
             prefs[Keys.STARRED_ANCHOR_PACKAGE] = starredAnchorPackage?.trim().orEmpty()
@@ -136,33 +128,15 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
 
     companion object {
         internal fun decodeSeenAt(raw: String?): Map<String, Long> =
-            raw?.split('\n')
-                ?.mapNotNull { line ->
-                    val index = line.indexOf('=')
-                    if (index <= 0) return@mapNotNull null
-                    val pkg = line.substring(0, index).trim()
-                    val ts = line.substring(index + 1).trim().toLongOrNull() ?: return@mapNotNull null
-                    if (pkg.isEmpty() || ts <= 0L) return@mapNotNull null
-                    pkg to ts
-                }
-                ?.toMap()
-                ?: emptyMap()
+            decodeDelimitedMap(raw, '=', trimKey = true) { it.trim().toLongOrNull()?.takeIf { ts -> ts > 0L } }
 
         internal fun encodeSeenAt(values: Map<String, Long>): String =
-            values.entries.joinToString("\n") { "${it.key}=${it.value}" }
+            encodeDelimitedMap(values, '=')
 
         internal fun decodeSnapshotPackages(raw: String?): List<String> =
-            raw?.split('\n')
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-                ?.distinct()
-                ?: emptyList()
+            decodeLines(raw).distinct()
 
         internal fun encodeSnapshotPackages(packages: List<String>): String =
-            packages.asSequence()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinct()
-                .joinToString("\n")
+            encodeLines(packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct())
     }
 }

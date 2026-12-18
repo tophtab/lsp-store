@@ -30,9 +30,6 @@ internal fun installedUpdateText(context: Context) = InstalledUpdateText(
             BatchCompletion.FAILURES -> failureMessage(
                 context, items.count { it.phase == BatchInstallPhase.FAILED },
             )
-            BatchCompletion.SKIPPED -> items.count { it.phase == BatchInstallPhase.SKIPPED }.let {
-                context.resources.getQuantityString(R.plurals.installed_finished_skipped, it, it)
-            }
             BatchCompletion.CANCELLED -> items.count { it.phase == BatchInstallPhase.CANCELLED }.let {
                 context.resources.getQuantityString(R.plurals.installed_finished_cancelled, it, it)
             }

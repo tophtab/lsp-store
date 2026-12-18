@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.net.toUri
+import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,17 +63,10 @@ class ApkExportStore(
     /** Bytes occupied by the APKs this app exported and that still exist. */
     suspend fun exportedBytes(): Long = withContext(Dispatchers.IO) {
         mutationMutex.withLock {
-            val tree = treeUri()
             runCatching {
-                if (tree != null) {
-                    treeEntries(tree)
-                        .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
-                        .sumOf { it.size }
-                } else {
-                    mediaStoreEntries()
-                        .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
-                        .sumOf { it.size }
-                }
+                entriesFor(treeUri())
+                    .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
+                    .sumOf { it.size }
             }.getOrDefault(0L)
         }
     }
@@ -92,8 +86,6 @@ class ApkExportStore(
     /** Applies the current policy to existing exports, including older app versions. */
     suspend fun deleteExpired(nowMillis: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
         mutationMutex.withLock {
-            // Read after waiting for any writer, so a queued cleanup uses the
-            // latest setting rather than the policy from before the wait.
             val weeks = DownloadRetention.normalize(retentionWeeks())
             if (weeks == DownloadRetention.FOREVER) return@withLock
             deleteMatchingLocked { shouldDeleteExportedApk(it.name, it.storedAtMillis, weeks, nowMillis) }
@@ -107,33 +99,27 @@ class ApkExportStore(
     private suspend fun deleteMatchingLocked(matches: (StoredEntry) -> Boolean) {
         val tree = treeUri()
         runCatching {
-            if (tree != null) {
-                treeEntries(tree)
-                    .filter(matches)
-                    .forEach { entry ->
-                        runCatching {
-                            DocumentsContract.deleteDocument(
-                                resolver,
-                                DocumentsContract.buildDocumentUriUsingTree(tree, entry.id),
-                            )
-                        }
-                    }
-            } else {
-                mediaStoreEntries()
-                    .filter(matches)
-                    .forEach { entry ->
-                        runCatching {
-                            resolver.delete(
-                                ContentUris.withAppendedId(
-                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                    entry.id.toLong(),
-                                ),
-                                null,
-                                null,
-                            )
-                        }
-                    }
+            entriesFor(tree).filter(matches).forEach { entry ->
+                runCatching { deleteEntry(tree, entry) }
             }
+        }
+    }
+
+    private fun entriesFor(tree: Uri?): List<StoredEntry> =
+        if (tree != null) treeEntries(tree) else mediaStoreEntries()
+
+    private fun deleteEntry(tree: Uri?, entry: StoredEntry) {
+        if (tree != null) {
+            DocumentsContract.deleteDocument(
+                resolver,
+                DocumentsContract.buildDocumentUriUsingTree(tree, entry.id),
+            )
+        } else {
+            resolver.delete(
+                ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, entry.id.toLong()),
+                null,
+                null,
+            )
         }
     }
 
@@ -162,73 +148,42 @@ class ApkExportStore(
             put(MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE_DIR)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: return false
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
         try {
-            val output = resolver.openOutputStream(uri)
-                ?: throw IllegalStateException("no output stream for $displayName")
-            output.use { out ->
-                source.inputStream().use { input -> input.copyTo(out) }
-            }
-            val done = ContentValues().apply {
-                put(MediaStore.MediaColumns.IS_PENDING, 0)
-            }
+            copyToUri(uri, source, displayName)
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             if (resolver.update(uri, done, null, null) <= 0) {
                 throw IllegalStateException("could not publish $displayName")
             }
             return true
         } catch (error: Throwable) {
-            // Never leave an invisible pending entry behind.
             runCatching { resolver.delete(uri, null, null) }
             throw error
         }
     }
 
     private fun exportToTree(tree: Uri, source: File, displayName: String): Boolean {
-        if (existsInTree(tree, displayName)) return true
+        if (treeEntries(tree).any { it.name == displayName }) return true
         val document = DocumentsContract.createDocument(
             resolver,
-            DocumentsContract.buildDocumentUriUsingTree(
-                tree,
-                DocumentsContract.getTreeDocumentId(tree),
-            ),
+            DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
             APK_MIME_TYPE,
             displayName,
         ) ?: return false
         try {
-            val output = resolver.openOutputStream(document)
-                ?: throw IllegalStateException("no output stream for $displayName")
-            output.use { out ->
-                source.inputStream().use { input -> input.copyTo(out) }
-            }
+            copyToUri(document, source, displayName)
             return true
         } catch (error: Throwable) {
-            // A half-written file would make the next export think the APK is
-            // already there, so remove it before reporting the failure.
             runCatching { DocumentsContract.deleteDocument(resolver, document) }
             throw error
         }
     }
 
-    private fun existsInTree(tree: Uri, displayName: String): Boolean = runCatching {
-        resolver.query(
-            DocumentsContract.buildChildDocumentsUriUsingTree(
-                tree,
-                DocumentsContract.getTreeDocumentId(tree),
-            ),
-            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            if (nameColumn < 0) return@use false
-            while (cursor.moveToNext()) {
-                if (cursor.getString(nameColumn) == displayName) return@use true
-            }
-            false
-        } ?: false
-    }.getOrDefault(false)
+    private fun copyToUri(uri: Uri, source: File, displayName: String) {
+        val output = resolver.openOutputStream(uri)
+            ?: throw IllegalStateException("no output stream for $displayName")
+        output.use { out -> source.inputStream().use { input -> input.copyTo(out) } }
+    }
 
     private fun existsInMediaStore(displayName: String): Boolean = runCatching {
         resolver.query(
@@ -342,4 +297,40 @@ class ApkExportStore(
         const val TAG = "ApkExportStore"
         const val RELATIVE_DIR = "Download/LSP_Store"
     }
+}
+
+/** Matches the identity suffix appended to downloads exported by this store. */
+internal val OWN_EXPORTED_APK_NAME = Regex("-[0-9a-f]{16}\\.[A-Za-z0-9]+$")
+
+internal fun shouldDeleteExportedApk(name: String, storedAtMillis: Long, weeks: Int, nowMillis: Long): Boolean =
+    OWN_EXPORTED_APK_NAME.containsMatchIn(name) && DownloadRetention.isExpired(storedAtMillis, weeks, nowMillis)
+
+private val GENERIC_NAMES = setOf(
+    "app", "app-release", "apprelease", "app-debug", "appdebug",
+    "release", "debug", "module", "app-release-unsigned", "app-release-signed",
+)
+
+/** Name for the public copy in the download folder (`Wren-1a2b3c4d5e6f7a8b.apk`). */
+internal fun exportedApkName(key: String, asset: ReleaseAsset): String {
+    val baseName = asset.name.substringAfterLast('/').substringAfterLast('\\')
+    val stem = baseName.substringBeforeLast('.', baseName)
+    val isGeneric = GENERIC_NAMES.any { stem.equals(it, ignoreCase = true) }
+    val candidate = (if (isGeneric) projectNameFrom(asset) else stem).orEmpty()
+    val clean = sanitizeApkFileName(candidate.ifBlank { stem }, fallback = "module")
+    val display = if (clean.endsWith(".apk", ignoreCase = true)) clean else "$clean.apk"
+    val displayStem = display.substringBeforeLast('.', display)
+    val ext = display.substringAfterLast('.', "")
+    return if (ext.isBlank()) "$displayStem-$key" else "$displayStem-$key.$ext"
+}
+
+private fun projectNameFrom(asset: ReleaseAsset): String? {
+    val url = asset.downloadUrl.ifBlank { asset.fallbackUrl.orEmpty() }
+    val path = runCatching { java.net.URI(url).path }.getOrNull() ?: return null
+    val segments = path.split('/').filter { it.isNotBlank() }
+    if (segments.isEmpty()) return null
+    val releaseIdx = segments.indexOfLast { it.equals("releases", ignoreCase = true) }
+    if (releaseIdx >= 1) return segments[releaseIdx - 1]
+    val aIdx = segments.indexOfFirst { it.equals("a", ignoreCase = true) }
+    if (aIdx in 0 until segments.lastIndex) return segments[aIdx + 1]
+    return segments.dropLast(1).lastOrNull { it.contains('.') }
 }

@@ -1,6 +1,6 @@
 package io.github.tophtab.lspstore
 
-import io.github.tophtab.lspstore.data.install.UninstallOutcome
+import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.ui.reportUninstallOutcome
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -10,9 +10,9 @@ class UninstallResultTest {
     @Test
     fun onlyACompletedUninstallRefreshesBeforeReportingItsOutcome() = runTest {
         val outcomes = listOf(
-            UninstallOutcome.Completed to listOf("refresh", "removed"),
-            UninstallOutcome.DelegatedToSystem to emptyList(),
-            UninstallOutcome.Failure("refused") to listOf("refused"),
+            InstallOutcome.Completed to listOf("refresh", "removed"),
+            InstallOutcome.DelegatedToSystem to emptyList(),
+            InstallOutcome.Failure("refused") to listOf("refused"),
         )
         for ((outcome, expected) in outcomes) {
             val events = mutableListOf<String>()

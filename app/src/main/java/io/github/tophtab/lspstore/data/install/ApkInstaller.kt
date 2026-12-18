@@ -6,57 +6,47 @@ import android.os.Process
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.runProcess
 import java.io.File
-import java.util.concurrent.TimeUnit
 
-// komi-store's AndroidInstaller hands the APK to the device's installer of record
-// through a plain VIEW intent; nothing here targets a specific installer app.
 internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-
 private const val TAG = "LspStoreInstall"
-
-/** Hidden UserHandle constant; uid = userId * range + appId. */
 private const val PER_USER_RANGE = 100_000
 
-/**
- * Result of an install request.
- *
- * Mirrors komi-store's `InstallOutcome`: the default (non-root) path hands the
- * APK to whatever installer the device has registered for APKs and therefore
- * never learns the final result itself - [DelegatedToSystem]. Only a privileged
- * install reports [Completed] directly.
- */
+/** Result of an install or uninstall request. */
 sealed interface InstallOutcome {
-    /** A privileged (root) install finished in-process. */
+    /** Privileged (root) operation finished in-process. */
     data object Completed : InstallOutcome
 
-    /** The APK was handed to the device's installer app (InstallerX, system installer, ...). */
+    /** Handed to the device's installer/uninstaller UI. */
     data object DelegatedToSystem : InstallOutcome
 
     data class Failure(val message: String) : InstallOutcome
 }
 
-/**
- * Result of an uninstall request.
- *
- * A non-privileged caller has no in-process result: the system uninstaller owns
- * the confirmation page, and [PackageEventReceiver] reports the removal.
- */
-sealed interface UninstallOutcome {
-    /** su removed the package in-process. */
-    data object Completed : UninstallOutcome
+/** Keep queued interactive installs until the user returns to the store. */
+class InstallForegroundState {
+    private val resumed = MutableStateFlow(false)
+    val isResumed: Boolean get() = resumed.value
 
-    /** The package was handed to the system uninstaller confirmation page. */
-    data object DelegatedToSystem : UninstallOutcome
+    fun setResumed(value: Boolean) { resumed.value = value }
 
-    data class Failure(val message: String) : UninstallOutcome
+    suspend fun awaitResumed() { resumed.first { it } }
+}
+
+/** Runs su/pm without letting a stuck permission prompt own the install queue forever. */
+internal suspend fun installerCommandSucceeded(
+    command: List<String>,
+    logDirectory: File,
+    timeoutMs: Long = 120_000L,
+): Boolean {
+    val result = runProcess(command, timeoutMs, logDirectory) ?: return false
+    return result.exitCode == 0 || result.output.lineSequence().any { it.trim().equals("Success", ignoreCase = true) }
 }
 
 interface ApkInstallDriver {
@@ -74,42 +64,11 @@ class ApkInstaller(
     val foregroundState = InstallForegroundState()
     override val canLaunchUi: Boolean get() = foregroundState.isResumed
 
-    /**
-     * Packages the system reported as installed/removed, forwarded by
-     * [PackageEventReceiver]. Delegated installs have no other completion signal.
-     */
     val installedPackages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-
-    /**
-     * Any add/replace/remove the system reported, including packages this store
-     * did not install. The list rescans on it without claiming an install
-     * finished.
-     */
     val packageChanges = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
-    suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val process = ProcessBuilder("su", "-c", "id")
-                .redirectErrorStream(true)
-                .start()
-            try {
-                val finished = runInterruptible {
-                    process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-                }
-                if (!finished) return@withContext false
-                process.inputStream.bufferedReader().use { it.readText() }.contains("uid=0")
-            } finally {
-                if (process.isAlive) process.destroyForcibly()
-                runCatching { process.inputStream.close() }
-                runCatching { process.errorStream.close() }
-                runCatching { process.outputStream.close() }
-            }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            false
-        }
-    }
+    suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean =
+        runProcess(listOf("su", "-c", "id"), timeoutMs)?.output?.contains("uid=0") == true
 
     /**
      * Hands [file] to the privileged path or the device's installer app.
@@ -157,16 +116,16 @@ class ApkInstaller(
      * uninstaller instead of leaving the user with nothing. The fallback always
      * opens the confirmation page: a normal app cannot delete a package itself.
      */
-    suspend fun uninstall(packageName: String, useRoot: Boolean): UninstallOutcome {
+    suspend fun uninstall(packageName: String, useRoot: Boolean): InstallOutcome {
         if (useRoot && uninstallSilently(packageName)) {
-            return UninstallOutcome.Completed
+            return InstallOutcome.Completed
         }
         return runCatching {
             delegateToSystemUninstaller(packageName)
-            UninstallOutcome.DelegatedToSystem
+            InstallOutcome.DelegatedToSystem
         }.getOrElse {
             Log.w(TAG, "Cannot open uninstaller", it)
-            UninstallOutcome.Failure(context.getString(R.string.installer_uninstall_launch_failed))
+            InstallOutcome.Failure(context.getString(R.string.installer_uninstall_launch_failed))
         }
     }
 
@@ -220,15 +179,9 @@ class ApkInstaller(
 
     private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    suspend fun clearDownloads() {
-        downloadManager.clearAll()
-    }
-
     override suspend fun invalidateDownload(asset: ReleaseAsset) {
         downloadManager.invalidate(downloadManager.keyOf(asset))
     }
 
     override suspend fun awaitForeground() { foregroundState.awaitResumed() }
-
-    suspend fun downloadsSizeBytes(): Long = downloadManager.downloadedBytes()
 }

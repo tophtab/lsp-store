@@ -8,8 +8,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import io.github.tophtab.lspstore.R
@@ -138,65 +136,39 @@ class ModuleInstallCoordinator(
     private suspend fun execute(request: ModuleInstallRequest) {
         val repo = requireNotNull(request.taskId)
         log(repo, "Waiting for a download slot")
-        // The transfer, not the install, holds the slot: once the APK is on
-        // disk another module may start downloading while this one installs.
         val task = downloadSlots.withSlot {
-            val key = downloadManager.keyOf(request.asset)
             log(repo, "Downloading ${request.asset.name}")
             update(repo) { it.copy(stage = InstallStage.DOWNLOADING) }
-            downloadManager.start(request.asset)
-            val progressJob = scope.launch {
-                downloadManager.tasks.collect { tasks ->
-                    tasks[key]?.let { task ->
-                        update(repo) { run ->
-                            if (run.stage == InstallStage.INSTALLING) {
-                                run
-                            } else {
-                                run.copy(
-                                    stage = InstallStage.DOWNLOADING,
-                                    downloaded = task.downloaded,
-                                    total = if (task.total > 0L) task.total else run.total,
-                                )
-                            }
-                        }
+            downloadManager.download(request.asset) { downloaded, total ->
+                update(repo) { run ->
+                    if (run.stage == InstallStage.INSTALLING) {
+                        run
+                    } else {
+                        run.copy(
+                            stage = InstallStage.DOWNLOADING,
+                            downloaded = downloaded,
+                            total = if (total > 0L) total else run.total,
+                        )
                     }
                 }
             }
-            try {
-                // A cleared task (Settings > clear downloaded APKs) never reaches
-                // a terminal status; waiting for one would park this run forever.
-                downloadManager.tasks
-                    .map { it[key] }
-                    .first { it == null || it.status.isTerminal }
-            } finally {
-                progressJob.cancel()
-            }
         }
 
-        if (task == null) {
+        if (task == null || task.status == DownloadStatus.CANCELLED) {
             finish(repo, context.getString(R.string.download_cancelled))
             return
         }
 
-        when (task.status) {
-            DownloadStatus.COMPLETED -> {
-                val file = task.file
-                if (file == null) {
-                    finish(repo, null)
-                    return
-                }
-                log(repo, "Download complete")
-                update(repo) { it.copy(stage = InstallStage.INSTALLING) }
-                install(request, file)
-            }
-
-            DownloadStatus.CANCELLED -> finish(repo, context.getString(R.string.download_cancelled))
-            else -> {
-                task.error?.let { Log.w(TAG, "Download failed: $it") }
-                val message = context.getString(R.string.detail_download_failed)
-                recordFailure(request, task.error?.takeIf { it.isNotBlank() } ?: message)
-                finish(repo, message)
-            }
+        if (task.status == DownloadStatus.COMPLETED) {
+            val file = task.file ?: return finish(repo, null)
+            log(repo, "Download complete")
+            update(repo) { it.copy(stage = InstallStage.INSTALLING) }
+            install(request, file)
+        } else {
+            task.error?.let { Log.w(TAG, "Download failed: $it") }
+            val message = context.getString(R.string.detail_download_failed)
+            recordFailure(request, task.error?.takeIf { it.isNotBlank() } ?: message)
+            finish(repo, message)
         }
     }
 

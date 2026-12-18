@@ -221,12 +221,10 @@ private fun writeResponse(
             }
             var downloaded = if (appending) resumeFrom else 0L
             onProgress(downloaded, total)
-            transferContext.ensureActive()
 
             body.byteStream().use { input ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
-                    transferContext.ensureActive()
                     val read = input.read(buffer)
                     if (read < 0) break
                     if (read == 0) continue
@@ -234,7 +232,6 @@ private fun writeResponse(
                     file.write(buffer, 0, read)
                     downloaded += read
                     onProgress(downloaded, total)
-                    transferContext.ensureActive()
                 }
             }
         }
@@ -252,25 +249,15 @@ internal fun resumeOffset(partialLength: Long, expectedSize: Long): Long = when 
     else -> partialLength
 }
 
+private val CONTENT_RANGE_PARTS = Regex(
+    "(?:bytes\\s+)?(?:(\\d+)\\s*-\\s*\\d+|\\*)\\s*/\\s*(\\d+|\\*)",
+    RegexOption.IGNORE_CASE,
+)
+
 /** Start byte of a `Content-Range: bytes 100-999/1000` header, or null. */
-internal fun contentRangeStart(header: String?): Long? {
-    val raw = stripBytesPrefix(header)
-    if (raw.isEmpty()) return null
-    return raw.substringBefore('/').trim().substringBefore('-').trim().toLongOrNull()
-}
+internal fun contentRangeStart(header: String?): Long? =
+    CONTENT_RANGE_PARTS.matchEntire(header?.trim().orEmpty())?.groupValues?.get(1)?.toLongOrNull()
 
 /** Total of a `Content-Range: bytes 100-999/1000` header, or null. */
-internal fun contentRangeTotal(header: String?): Long? {
-    val raw = stripBytesPrefix(header)
-    return raw.substringAfter('/', "").trim().toLongOrNull()
-}
-
-private fun stripBytesPrefix(header: String?): String {
-    val trimmed = header?.trim().orEmpty()
-    val withoutUnit = if (trimmed.startsWith("bytes", ignoreCase = true)) {
-        trimmed.drop(5)
-    } else {
-        trimmed
-    }
-    return withoutUnit.trim()
-}
+internal fun contentRangeTotal(header: String?): Long? =
+    CONTENT_RANGE_PARTS.matchEntire(header?.trim().orEmpty())?.groupValues?.get(2)?.toLongOrNull()

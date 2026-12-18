@@ -1,16 +1,16 @@
 package io.github.tophtab.lspstore.domain.usecase
 
-import io.github.tophtab.lspstore.data.install.InstallExecution
-import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import android.content.Context
 import kotlin.coroutines.cancellation.CancellationException
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.DownloadManager
+import io.github.tophtab.lspstore.data.install.InstallExecution
 import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
@@ -33,13 +33,6 @@ sealed interface PreparedInstall {
     ) : PreparedInstall
 
     data class Failed(override val info: UpdateInfo, val message: String) : PreparedInstall
-
-    /**
-     * Low confidence and no remembered choice: the user must pick a variant.
-     * The resolver always returns a default, so this is a safety net for a future
-     * decision type rather than a state the current resolver produces.
-     */
-    data class NeedsVariant(override val info: UpdateInfo) : PreparedInstall
 }
 
 /**
@@ -68,23 +61,15 @@ class PrepareModuleInstallUseCase(
         if (release == null) {
             PreparedInstall.Failed(info, context.getString(R.string.error_repository_stale))
         } else {
-            // Probe ambiguous defaults without changing remembered choices.
             val resolution = resolveVariant.resolve(
                 release = release,
                 state = state.forInstalled(info.installed),
                 device = deviceProfile(),
                 expectedPackage = info.installed.packageName,
-                // An update follows the copy that is already on the device; this
-                // is the one path where the installed build, not the repository's
-                // most popular one, is the reference.
                 installed = InstalledVariantHint.of(info.installed),
             )
             when (val decision = resolution.decision) {
                 is VariantDecision.Pick -> {
-                    // Every decision carries a default now, including the ones that
-                    // only the preference ladder decided: "update all" and the
-                    // single update button download it instead of stopping to ask.
-                    // The module page's resource picker stays the override.
                     val asset = decision.asset
                     onAssetResolved(asset)
                     val file = downloadManager.downloadBlocking(asset, onProgress)
@@ -104,21 +89,14 @@ class PrepareModuleInstallUseCase(
     }
 }
 
-/**
- * Installs one already-downloaded APK: global install slot, then the
- * outcome bookkeeping (pending state, variant memory, install result).
- */
-class InstallPreparedApkUseCase(
-    private val execution: InstallExecution,
-    private val allowUi: Boolean = true,
-    private val source: InstallSource = InstallSource.BATCH,
-) : ModuleInstaller {
-    override suspend fun install(prepared: PreparedInstall.Ready): InstallOutcome {
-        val info = prepared.info
-        return execution.install(
-            info.module.packageName, info.module.title, prepared.asset, prepared.file,
-            info.installed.packageName, prepared.target, requireNotNull(prepared.taskId),
-            info.latest.versionCode, info.latest.versionName, allowUi, source,
-        )
-    }
+internal fun InstallExecution.asModuleInstaller(
+    allowUi: Boolean = true,
+    source: InstallSource = InstallSource.BATCH,
+): ModuleInstaller = ModuleInstaller { prepared ->
+    val info = prepared.info
+    install(
+        info.module.packageName, info.module.title, prepared.asset, prepared.file,
+        info.installed.packageName, prepared.target, requireNotNull(prepared.taskId),
+        info.latest.versionCode, info.latest.versionName, allowUi, source,
+    )
 }

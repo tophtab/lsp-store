@@ -200,30 +200,23 @@ class ModuleRepositoryImpl internal constructor(
      * The first page doubles as the cheap probe: when the paginated endpoint is
      * unreachable the failure costs one request, not one per page.
      */
-    private suspend fun fetchAll(prefersFullIndex: Boolean): List<ModuleListItemDto> =
-        if (prefersFullIndex) {
-            firstOf(::fetchFullIndex, ::fetchPaginated)
-        } else {
-            firstOf(::fetchPaginated, ::fetchFullIndex)
-        }
-
-    /** Runs [attempts] in order and returns the first success, keeping every failure. */
-    private suspend fun firstOf(
-        vararg attempts: suspend () -> List<ModuleListItemDto>,
-    ): List<ModuleListItemDto> {
-        val failures = mutableListOf<Throwable>()
-        for (attempt in attempts) {
+    private suspend fun fetchAll(prefersFullIndex: Boolean): List<ModuleListItemDto> {
+        val primary: suspend () -> List<ModuleListItemDto> = if (prefersFullIndex) ::fetchFullIndex else ::fetchPaginated
+        val fallback: suspend () -> List<ModuleListItemDto> = if (prefersFullIndex) ::fetchPaginated else ::fetchFullIndex
+        return try {
+            primary()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (firstError: Throwable) {
             try {
-                return attempt()
+                fallback()
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (error: Throwable) {
-                failures += error
+            } catch (secondError: Throwable) {
+                secondError.addSuppressed(firstError)
+                throw secondError
             }
         }
-        val last = failures.lastOrNull() ?: IllegalStateException("No index source")
-        failures.dropLast(1).forEach(last::addSuppressed)
-        throw last
     }
 
     private suspend fun fetchFullIndex(): List<ModuleListItemDto> =

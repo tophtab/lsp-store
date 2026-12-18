@@ -231,26 +231,6 @@ class BatchInstallUseCaseTest {
     }
 
     @Test
-    fun ambiguousVariantIsSkippedWithoutInstalling() {
-        val targets = listOf(updateInfo("com.example.a"), updateInfo("com.example.b"))
-
-        val (result, recorder) = run(
-            targets,
-            prepared = { info ->
-                if (info.module.packageName == "com.example.a") {
-                    PreparedInstall.NeedsVariant(info)
-                } else {
-                    ready(info)
-                }
-            },
-        )
-
-        assertEquals(1, recorder.installs)
-        assertEquals(BatchInstallPhase.SKIPPED, recorder.phases["com.example.a"])
-        assertEquals(BatchInstallPhase.COMPLETED, recorder.phases["com.example.b"])
-    }
-
-    @Test
     fun failedPreparationIsReportedAsFailure() {
         val targets = listOf(updateInfo("com.example.a"))
 

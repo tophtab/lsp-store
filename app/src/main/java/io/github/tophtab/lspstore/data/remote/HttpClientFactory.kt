@@ -1,6 +1,7 @@
 package io.github.tophtab.lspstore.data.remote
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.ktor.client.plugins.HttpTimeout
@@ -43,103 +44,61 @@ internal fun OkHttpConfig.useSharedPool(base: OkHttpClient?) {
     }
 }
 
-fun createHttpClient(json: Json, baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
+private fun baseHttpClient(
+    baseOkHttpClient: OkHttpClient?,
+    expectSuccess: Boolean,
+    connectMs: Long = 15_000,
+    readMs: Long = 30_000,
+    configure: HttpClientConfig<OkHttpConfig>.() -> Unit = {},
+): HttpClient = HttpClient(OkHttp) {
     engine { useSharedPool(baseOkHttpClient) }
-    expectSuccess = true
-
-    install(ContentNegotiation) {
-        json(json)
-    }
-
+    this.expectSuccess = expectSuccess
     install(HttpTimeout) {
-        connectTimeoutMillis = 15_000
-        requestTimeoutMillis = 30_000
-        socketTimeoutMillis = 30_000
+        connectTimeoutMillis = connectMs
+        requestTimeoutMillis = readMs
+        socketTimeoutMillis = readMs
     }
-
-    defaultRequest {
-        headers {
-            append(HttpHeaders.UserAgent, USER_AGENT)
-            append(HttpHeaders.Accept, "application/json")
-        }
-    }
+    configure()
 }
 
-/**
- * Translation endpoints are not the module repository: no JSON Accept, no app
- * User-Agent. komi gives translation its own client for the same reason, so the
- * public Google endpoint sees a plain form request.
- */
+fun createHttpClient(json: Json, baseOkHttpClient: OkHttpClient? = null): HttpClient =
+    baseHttpClient(baseOkHttpClient, expectSuccess = true) {
+        install(ContentNegotiation) { json(json) }
+        defaultRequest {
+            headers {
+                append(HttpHeaders.UserAgent, USER_AGENT)
+                append(HttpHeaders.Accept, "application/json")
+            }
+        }
+    }
+
+/** Translation transport: no JSON Accept or app User-Agent so Google's form endpoint works as expected. */
 fun createTranslationHttpClient(
     json: Json = createJson(),
     baseOkHttpClient: OkHttpClient? = null,
-): HttpClient = HttpClient(OkHttp) {
-    engine { useSharedPool(baseOkHttpClient) }
-    expectSuccess = true
-
-    // The other providers still decode JSON through ContentNegotiation; Google
-    // reads its own body as text so the form request stays untouched.
-    install(ContentNegotiation) {
-        json(json)
-    }
-
-    install(HttpTimeout) {
-        connectTimeoutMillis = 15_000
-        requestTimeoutMillis = 60_000
-        socketTimeoutMillis = 60_000
-    }
+): HttpClient = baseHttpClient(baseOkHttpClient, expectSuccess = true, readMs = 60_000) {
+    install(ContentNegotiation) { json(json) }
 }
 
 /** Ranged APK probing: never throws on 4xx/5xx, short timeouts, no JSON. */
-fun createProbeHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
-    engine { useSharedPool(baseOkHttpClient) }
-    expectSuccess = false
-
-    install(HttpTimeout) {
-        connectTimeoutMillis = 8_000
-        requestTimeoutMillis = 15_000
-        socketTimeoutMillis = 15_000
-    }
-
-    defaultRequest {
-        headers {
-            append(HttpHeaders.UserAgent, USER_AGENT)
-            append(HttpHeaders.Accept, "*/*")
+fun createProbeHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient =
+    baseHttpClient(baseOkHttpClient, expectSuccess = false, connectMs = 8_000, readMs = 15_000) {
+        defaultRequest {
+            headers {
+                append(HttpHeaders.UserAgent, USER_AGENT)
+                append(HttpHeaders.Accept, "*/*")
+            }
         }
     }
-}
 
-/**
- * WebDAV transport: the caller decides every status code and sends its own
- * Authorization header. This client therefore keeps `expectSuccess` off, has
- * no JSON content negotiation and no default `Accept`, so a 404 is data ("no
- * remote file yet") rather than an exception and no accept header confuses a
- * WebDAV server.
- */
-fun createWebDavHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
-    engine { useSharedPool(baseOkHttpClient) }
-    expectSuccess = false
-    // Requests attach Basic Authorization manually; never forward credentials
-    // automatically across redirects (cross-host or HTTPS downgrade).
-    followRedirects = false
-
-    install(HttpTimeout) {
-        connectTimeoutMillis = 15_000
-        requestTimeoutMillis = 30_000
-        socketTimeoutMillis = 30_000
+/** WebDAV transport: caller-driven status codes and no automatic redirects (protects Basic auth). */
+fun createWebDavHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient =
+    baseHttpClient(baseOkHttpClient, expectSuccess = false) {
+        followRedirects = false
     }
-}
 
 /** OpenAI-compatible AI transport: long read budget for streaming-free completions. */
-fun createAiHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient = HttpClient(OkHttp) {
-    engine { useSharedPool(baseOkHttpClient) }
-    expectSuccess = false
-
-    install(HttpTimeout) {
-        connectTimeoutMillis = 15_000
-        requestTimeoutMillis = 120_000
-        socketTimeoutMillis = 120_000
-    }
-}
+fun createAiHttpClient(baseOkHttpClient: OkHttpClient? = null): HttpClient =
+    baseHttpClient(baseOkHttpClient, expectSuccess = false, readMs = 120_000)
 
 private const val USER_AGENT = "LSPStore/0.1 (+https://modules.lsposed.org/)"

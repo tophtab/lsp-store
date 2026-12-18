@@ -242,11 +242,6 @@
     <string name="variant_incompatible_abi">Solo %1$s (no compatible)</string>
     <string name="variant_incompatible_api">Requiere API LSPosed %1$d</string>
     <string name="variant_remembered">Variante recordada</string>
-    <plurals name="installed_finished_skipped">
-        <item quantity="one">%1$d módulo necesita elegir una variante</item>
-        <item quantity="many">%1$d módulos necesitan elegir una variante</item>
-        <item quantity="other">%1$d módulos necesitan elegir una variante</item>
-    </plurals>
     <plurals name="installed_finished_cancelled">
         <item quantity="one">Cancelado: %1$d</item>
         <item quantity="many">Cancelados: %1$d</item>

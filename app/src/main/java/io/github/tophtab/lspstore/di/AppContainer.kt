@@ -27,10 +27,10 @@ import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.InstallConfirmation
 import io.github.tophtab.lspstore.data.install.InstallExecution
+import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
 import io.github.tophtab.lspstore.data.install.ModuleInstallCoordinator
 import io.github.tophtab.lspstore.data.install.SystemInstallSerializer
-import io.github.tophtab.lspstore.data.install.UninstallOutcome
 import io.github.tophtab.lspstore.data.install.assetCacheKey
 import io.github.tophtab.lspstore.data.install.isAssetCacheKey
 import io.github.tophtab.lspstore.data.probe.RangeProbe
@@ -74,10 +74,10 @@ import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.DEFAULT_PENDING_MAX_AGE_MS
-import io.github.tophtab.lspstore.domain.usecase.InstallPreparedApkUseCase
 import io.github.tophtab.lspstore.domain.usecase.PendingSettlement
 import io.github.tophtab.lspstore.domain.usecase.PrepareModuleInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.ResolveVariantUseCase
+import io.github.tophtab.lspstore.domain.usecase.asModuleInstaller
 import io.github.tophtab.lspstore.domain.usecase.checkPendingInstalls
 import io.github.tophtab.lspstore.domain.usecase.pendingInstallLanded
 import io.github.tophtab.lspstore.domain.usecase.settlePendingInstall
@@ -272,47 +272,24 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** Global install slot + outcome bookkeeping for one downloaded APK. */
-    private val installPreparedApkUseCase by lazy {
-        InstallPreparedApkUseCase(installExecution, source = InstallSource.BATCH)
-    }
-
     /** "Update all": concurrent downloads, serialized installs. */
     val batchInstallUseCase: BatchInstallUseCase by lazy {
-        BatchInstallUseCase(
-            prepareInstall = prepareModuleInstallUseCase,
-            installPrepared = installPreparedApkUseCase,
-            abandonDownload = ::abandonDownload,
-            downloadSlots = downloadSlots,
-            registry = installTaskRegistry,
-            onPrepareFailure = { info, detail ->
-                recordUpdatePrepareFailure(InstallSource.BATCH, info, detail)
-            },
-        )
-    }
-
-    /** Background twin: same bookkeeping, never opens an installer UI. */
-    private val silentInstallPreparedApkUseCase by lazy {
-        InstallPreparedApkUseCase(
-            installExecution,
-            allowUi = false,
-            source = InstallSource.AUTO,
-        )
+        createBatchInstallUseCase(source = InstallSource.BATCH, allowUi = true)
     }
 
     /** "Update all" for the background check: a non-root install just fails. */
     private val backgroundBatchInstallUseCase: BatchInstallUseCase by lazy {
-        BatchInstallUseCase(
-            prepareInstall = prepareModuleInstallUseCase,
-            installPrepared = silentInstallPreparedApkUseCase,
-            abandonDownload = ::abandonDownload,
-            downloadSlots = downloadSlots,
-            registry = installTaskRegistry,
-            onPrepareFailure = { info, detail ->
-                recordUpdatePrepareFailure(InstallSource.AUTO, info, detail)
-            },
-        )
+        createBatchInstallUseCase(source = InstallSource.AUTO, allowUi = false)
     }
+
+    private fun createBatchInstallUseCase(source: InstallSource, allowUi: Boolean) = BatchInstallUseCase(
+        prepareInstall = prepareModuleInstallUseCase,
+        installPrepared = installExecution.asModuleInstaller(allowUi = allowUi, source = source),
+        abandonDownload = ::abandonDownload,
+        downloadSlots = downloadSlots,
+        registry = installTaskRegistry,
+        onPrepareFailure = { info, detail -> recordUpdatePrepareFailure(source, info, detail) },
+    )
 
     suspend fun recordUpdatePrepareFailure(
         source: InstallSource,
@@ -443,7 +420,7 @@ class AppContainer(context: Context) {
      * the installed list and the module page share this decision so the two
      * uninstall buttons cannot drift apart.
      */
-    suspend fun uninstallModule(packageName: String): UninstallOutcome =
+    suspend fun uninstallModule(packageName: String): InstallOutcome =
         installer.uninstall(packageName, settingsRepository.rootInstall.first())
 
     /**

@@ -1,20 +1,20 @@
 package io.github.tophtab.lspstore.ui
 
-import io.github.tophtab.lspstore.data.install.UninstallOutcome
+import io.github.tophtab.lspstore.data.install.InstallOutcome
 
 /** Refresh the caller's installed state only after an in-process uninstall completes. */
 internal suspend fun reportUninstallOutcome(
-    outcome: UninstallOutcome,
+    outcome: InstallOutcome,
     completedMessage: String,
     onCompleted: suspend () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     when (outcome) {
-        UninstallOutcome.Completed -> {
+        InstallOutcome.Completed -> {
             onCompleted()
             onMessage(completedMessage)
         }
-        UninstallOutcome.DelegatedToSystem -> Unit
-        is UninstallOutcome.Failure -> onMessage(outcome.message)
+        InstallOutcome.DelegatedToSystem -> Unit
+        is InstallOutcome.Failure -> onMessage(outcome.message)
     }
 }
