@@ -33,14 +33,11 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.recalculateWindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Explore
+import io.github.tophtab.lspstore.ui.design.Apps
+import io.github.tophtab.lspstore.ui.design.Explore
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Explore
+import io.github.tophtab.lspstore.ui.design.Storefront
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemColors
 import androidx.compose.material3.Text

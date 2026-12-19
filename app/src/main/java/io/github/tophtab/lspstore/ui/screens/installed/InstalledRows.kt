@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.SystemUpdate
+import io.github.tophtab.lspstore.ui.design.OpenInNew
+import io.github.tophtab.lspstore.ui.design.Link
+import io.github.tophtab.lspstore.ui.design.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
