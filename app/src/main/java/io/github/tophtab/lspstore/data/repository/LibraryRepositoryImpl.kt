@@ -7,9 +7,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -70,8 +72,8 @@ interface LibraryRepository {
     suspend fun clearVariantState(packageName: String)
     suspend fun setExplicitPreference(packageName: String, signature: VariantSignature)
 
-    /** Stores [state] only when the package has no variant state yet. */
-    suspend fun seedVariantState(packageName: String, state: ModuleVariantState)
+    /** Stores each entry only when the package has no variant state yet. */
+    suspend fun seedVariantStates(entries: Map<String, ModuleVariantState>)
     suspend fun recordInstallResult(
         packageName: String,
         ok: Boolean,
@@ -162,9 +164,14 @@ class LibraryRepositoryImpl(
         .decodedField(Keys.VARIANT_STATE) { raw ->
             decodeVariantStates(raw).mapValues { it.value.migrated() }.withoutNotApplicableVerdicts()
         }
+        .flowOn(Dispatchers.Default)
 
     private suspend fun editList(key: Preferences.Key<String>, transform: (List<String>) -> List<String>) {
-        context.libraryDataStore.edit { prefs -> prefs[key] = encodeLines(transform(decodeLines(prefs[key]))) }
+        context.libraryDataStore.edit { prefs ->
+            val current = decodeLines(prefs[key])
+            val updated = transform(current)
+            if (updated != current) prefs[key] = encodeLines(updated)
+        }
     }
 
     private suspend fun editFlaggedList(key: Preferences.Key<String>, item: String, include: Boolean) =
@@ -172,9 +179,10 @@ class LibraryRepositoryImpl(
 
     private suspend fun editVariantStates(transform: (MutableMap<String, ModuleVariantState>) -> Unit) {
         context.libraryDataStore.edit { prefs ->
-            val states = decodeVariantStates(prefs[Keys.VARIANT_STATE]).toMutableMap()
+            val before = decodeVariantStates(prefs[Keys.VARIANT_STATE])
+            val states = before.toMutableMap()
             transform(states)
-            prefs[Keys.VARIANT_STATE] = encodeVariantStates(states)
+            if (states != before) prefs[Keys.VARIANT_STATE] = encodeVariantStates(states)
         }
     }
 
@@ -254,10 +262,14 @@ class LibraryRepositoryImpl(
             states[packageName] = (states[packageName] ?: ModuleVariantState()).migrated().onUserPicked(signature)
         }
 
-    override suspend fun seedVariantState(packageName: String, state: ModuleVariantState) =
+    override suspend fun seedVariantStates(entries: Map<String, ModuleVariantState>) {
+        if (entries.isEmpty()) return
         editVariantStates { states ->
-            if (packageName !in states) states[packageName] = state.migrated()
+            entries.forEach { (packageName, state) ->
+                if (packageName !in states) states[packageName] = state.migrated()
+            }
         }
+    }
 
     override suspend fun clearVariantState(packageName: String) =
         editVariantStates { states ->

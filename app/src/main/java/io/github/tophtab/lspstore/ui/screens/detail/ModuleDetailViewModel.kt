@@ -214,6 +214,7 @@ class ModuleDetailViewModel(
         // and the translation state would otherwise race each other.
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            val refreshing = _state.value.detail != null
             _state.update {
                 it.copy(
                     isLoading = it.detail == null,
@@ -226,7 +227,7 @@ class ModuleDetailViewModel(
                 )
             }
             runCatchingCancellable {
-                val detail = moduleRepository.getDetail(packageName)
+                val detail = moduleRepository.getDetail(packageName, force = refreshing)
                 val installed = findInstalled()
                 detail to installed
             }.onSuccess { (detail, installed) ->

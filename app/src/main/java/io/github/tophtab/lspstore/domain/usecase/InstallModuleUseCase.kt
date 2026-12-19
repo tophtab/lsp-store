@@ -47,6 +47,7 @@ class PrepareModuleInstallUseCase(
     private val resolveVariant: ResolveVariantUseCase,
     private val deviceProfile: () -> DeviceProfile,
     private val context: Context,
+    private val useForegroundService: Boolean = true,
 ) : ModuleInstallPreparer {
 
     override suspend fun prepare(
@@ -72,7 +73,7 @@ class PrepareModuleInstallUseCase(
                 is VariantDecision.Pick -> {
                     val asset = decision.asset
                     onAssetResolved(asset)
-                    val file = downloadManager.downloadBlocking(asset, onProgress)
+                    val file = downloadManager.downloadBlocking(asset, useForegroundService, onProgress)
                     PreparedInstall.Ready(info, file, asset, ResolvedInstallTarget.of(release, asset))
                 }
 

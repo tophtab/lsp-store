@@ -124,18 +124,36 @@ class ResolveVariantUseCase(
             .toList()
         if (uncachedTargets.isEmpty()) return named
 
+        suspend fun fetchMeta(asset: ReleaseAsset): ApkMeta? = try {
+            probe.fetch(asset)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+
+        // For non-ambiguous updates verifying package identity, probe the #1 candidate
+        // first: when it already matches the installed package, skip probing the rest.
+        if (!forceProbe && !ambiguous && needsInstalledIdentity && uncachedTargets.size > 1) {
+            val top = uncachedTargets.first()
+            val topMeta = fetchMeta(top)
+            val withTop = if (topMeta != null) cached + (top.name to topMeta) else cached
+            if (topMeta?.packageName == installed.packageName && (!topMeta.debuggable || installed.debuggable)) {
+                return resolution(resolver, release, state, expectedPackage, installed, withTop)
+            }
+            val rest = coroutineScope {
+                uncachedTargets.drop(1).map { asset ->
+                    async { fetchMeta(asset)?.let { asset.name to it } }
+                }.awaitAll().filterNotNull().toMap()
+            }
+            val probes = withTop + rest
+            if (probes == cached) return named
+            return resolution(resolver, release, state, expectedPackage, installed, probes)
+        }
+
         val probes = cached + coroutineScope {
             uncachedTargets.map { asset ->
-                async {
-                    val meta = try {
-                        probe.fetch(asset)
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                        null
-                    }
-                    meta?.let { asset.name to it }
-                }
+                async { fetchMeta(asset)?.let { asset.name to it } }
             }.awaitAll().filterNotNull().toMap()
         }
         if (probes == cached) return named

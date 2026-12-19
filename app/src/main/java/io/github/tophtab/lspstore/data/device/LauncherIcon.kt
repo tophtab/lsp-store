@@ -25,7 +25,12 @@ object LauncherIcon {
         } else {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         }
-        context.packageManager.setComponentEnabledSetting(
+        val pm = context.packageManager
+        val current = pm.getComponentEnabledSetting(component)
+        if (current == state || (!hidden && current == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) {
+            return
+        }
+        pm.setComponentEnabledSetting(
             component,
             state,
             PackageManager.DONT_KILL_APP,

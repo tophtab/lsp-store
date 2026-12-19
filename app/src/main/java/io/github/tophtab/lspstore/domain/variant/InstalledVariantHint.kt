@@ -33,7 +33,7 @@ data class InstalledVariantHint(
             packageName = module.packageName,
             abi = module.primaryCpuAbi?.takeIf { it.isNotBlank() },
             debuggable = module.debuggable,
-            libXposed = module.hasLibXposedProvider,
+            libXposed = module.hasLibXposedProvider || module.hasModernMarker,
             minSdk = module.minSdk.takeIf { it > 0 },
             targetSdk = module.targetSdk.takeIf { it > 0 },
         )

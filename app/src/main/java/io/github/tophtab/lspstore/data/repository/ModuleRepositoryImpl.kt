@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
@@ -12,6 +14,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListItemDto
@@ -21,7 +25,9 @@ import io.github.tophtab.lspstore.data.remote.toModuleListItem
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileInputStream
 import kotlin.coroutines.cancellation.CancellationException
 
 interface ModuleRepository {
@@ -36,6 +42,7 @@ interface ModuleRepository {
     fun hasFetchedIndexThisSession(): Boolean
 
     suspend fun getDetail(packageName: String): ModuleDetail
+    suspend fun getDetail(packageName: String, force: Boolean): ModuleDetail = getDetail(packageName)
     suspend fun clearCache()
     fun cacheSizeBytes(): Long
 }
@@ -47,7 +54,7 @@ class ModuleRepositoryImpl internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ModuleRepository {
     constructor(context: Context, api: LsposedRepoApi, json: Json) : this(
-        File(context.filesDir, "module_index.json"), api, json,
+        File(context.cacheDir, "module_index.json"), api, json,
     )
 
     /** Serializes network refreshes; never held while the cache is read for first paint. */
@@ -137,12 +144,35 @@ class ModuleRepositoryImpl internal constructor(
 
     override fun hasFetchedIndexThisSession(): Boolean = cacheState.refreshedSource == api.prefersFullIndex()
 
-    override suspend fun getDetail(packageName: String): ModuleDetail =
-        withContext(Dispatchers.IO) { api.moduleDetail(packageName).toDetail() }
+    private data class CachedDetail(val detail: ModuleDetail, val cachedAt: Long)
+
+    private val detailCache = object : LinkedHashMap<String, CachedDetail>(DETAIL_CACHE_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetail>): Boolean =
+            size > DETAIL_CACHE_ENTRIES
+    }
+
+    override suspend fun getDetail(packageName: String): ModuleDetail = getDetail(packageName, force = false)
+
+    override suspend fun getDetail(packageName: String, force: Boolean): ModuleDetail {
+        if (!force) {
+            val now = clock()
+            synchronized(detailCache) {
+                detailCache[packageName]?.takeIf { now - it.cachedAt in 0 until DETAIL_TTL_MILLIS }?.let {
+                    return it.detail
+                }
+            }
+        }
+        val fetched = withContext(Dispatchers.IO) { api.moduleDetail(packageName).toDetail() }
+        synchronized(detailCache) {
+            detailCache[packageName] = CachedDetail(fetched, clock())
+        }
+        return fetched
+    }
 
     override suspend fun clearCache() = cacheMutex.withLock {
         val current = cacheState
         cacheState = CacheState(epoch = current.epoch + 1, revision = current.revision)
+        synchronized(detailCache) { detailCache.clear() }
         withContext(Dispatchers.IO) { runCatchingCancellable { cacheFile.delete() } }
         Unit
     }
@@ -247,7 +277,9 @@ class ModuleRepositoryImpl internal constructor(
     private suspend fun readCache(): Pair<List<ModuleListItemDto>, Long>? = withContext(Dispatchers.IO) {
         runCatchingCancellable {
             if (!cacheFile.exists()) return@runCatchingCancellable null
-            val cache = json.decodeFromString(IndexCache.serializer(), cacheFile.readText())
+            val cache = BufferedInputStream(FileInputStream(cacheFile)).use {
+                json.decodeFromStream(IndexCache.serializer(), it)
+            }
             cache.modules to cache.savedAt
         }.getOrNull()
     }
@@ -256,12 +288,16 @@ class ModuleRepositoryImpl internal constructor(
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
                 val cache = IndexCache(savedAt = savedAt, modules = modules)
-                writeCacheAtomically(cacheFile, json.encodeToString(IndexCache.serializer(), cache))
+                writeCacheAtomically(cacheFile) { output ->
+                    json.encodeToStream(IndexCache.serializer(), cache, output)
+                }
             }
         }
 
     private companion object {
         const val TTL_MILLIS = 6 * 60 * 60 * 1000L
+        const val DETAIL_TTL_MILLIS = 2 * 60 * 1000L
+        const val DETAIL_CACHE_ENTRIES = 24
         const val MAX_CONCURRENT_PAGES = 6
     }
 }

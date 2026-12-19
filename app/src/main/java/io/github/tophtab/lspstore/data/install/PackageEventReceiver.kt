@@ -25,6 +25,10 @@ class PackageEventReceiver : BroadcastReceiver() {
             -> false
 
             Intent.ACTION_PACKAGE_FULLY_REMOVED -> true
+            Intent.ACTION_PACKAGE_REMOVED -> {
+                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                true
+            }
             else -> return
         }
         // Keep the process alive until the DataStore write/scan finishes.
