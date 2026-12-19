@@ -116,9 +116,6 @@ class AppContainer(context: Context) {
     val installedRepository: InstalledModulesRepository by lazy { InstalledModulesRepositoryImpl(appContext, json) }
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
 
-    /** Live count of available updates reported by InstalledViewModel for nav badges. */
-    val availableUpdateCount: MutableStateFlow<Int> = MutableStateFlow(0)
-
     /** True while InstalledViewModel is running a foreground batch update. */
     val batchInstallRunning: MutableStateFlow<Boolean> = MutableStateFlow(false)
 

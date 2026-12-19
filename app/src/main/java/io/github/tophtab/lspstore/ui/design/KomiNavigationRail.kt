@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRailItem
@@ -35,30 +33,16 @@ data class KomiNavItem(
     val unselectedIcon: ImageVector = selectedIcon,
 )
 
-/** Shared icon + optional numeric badge for bottom bar and navigation rail. */
+/** Shared icon for bottom bar and navigation rail. */
 @Composable
 fun KomiNavIcon(
     item: KomiNavItem,
     selected: Boolean,
-    badgeCount: Int = 0,
 ) {
-    val iconVector = if (selected) item.selectedIcon else item.unselectedIcon
-    if (badgeCount > 0) {
-        BadgedBox(
-            badge = {
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ) {
-                    Text(if (badgeCount > 99) "99+" else badgeCount.toString())
-                }
-            },
-        ) {
-            Icon(imageVector = iconVector, contentDescription = null)
-        }
-    } else {
-        Icon(imageVector = iconVector, contentDescription = null)
-    }
+    Icon(
+        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+        contentDescription = null,
+    )
 }
 
 /**
@@ -70,7 +54,6 @@ fun KomiNavigationRail(
     selectedRoute: String?,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    badgeCounts: Map<String, Int> = emptyMap(),
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -98,7 +81,6 @@ fun KomiNavigationRail(
                         KomiNavIcon(
                             item = item,
                             selected = selected,
-                            badgeCount = badgeCounts[item.route] ?: 0,
                         )
                     },
                     label = {
