@@ -168,7 +168,7 @@ class DownloadManager(
      * the same target file.
      */
     @Synchronized
-    fun start(asset: ReleaseAsset): String {
+    fun start(asset: ReleaseAsset, useForegroundService: Boolean = true): String {
         val key = keyOf(asset)
         val existing = tasks.value[key]
         if (existing?.status == DownloadStatus.RUNNING) return key
@@ -180,7 +180,7 @@ class DownloadManager(
         }
         // A previously failed or interrupted transfer keeps its partial file;
         // launchDownload resumes from whatever is on disk.
-        launchDownload(key, asset)
+        launchDownload(key, asset, useForegroundService)
         return key
     }
 
@@ -213,9 +213,10 @@ class DownloadManager(
 
     internal suspend fun download(
         asset: ReleaseAsset,
+        useForegroundService: Boolean = true,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): DownloadTask? {
-        val key = start(asset)
+        val key = start(asset, useForegroundService)
         return tasks
             .map { it[key] }
             .distinctUntilChanged()
@@ -227,9 +228,10 @@ class DownloadManager(
 
     suspend fun downloadBlocking(
         asset: ReleaseAsset,
+        useForegroundService: Boolean = true,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): File {
-        val task = download(asset, onProgress) ?: throw IOException("Download cancelled")
+        val task = download(asset, useForegroundService, onProgress) ?: throw IOException("Download cancelled")
         return when (task.status) {
             DownloadStatus.COMPLETED -> task.file ?: throw IOException("missing file")
             DownloadStatus.CANCELLED -> throw IOException("Download cancelled")
@@ -237,7 +239,7 @@ class DownloadManager(
         }
     }
 
-    private fun launchDownload(key: String, asset: ReleaseAsset) {
+    private fun launchDownload(key: String, asset: ReleaseAsset, useForegroundService: Boolean) {
         // Keep the cancelled writer reachable until it has closed the file. A
         // restart right after a cancel must not open a second writer on it.
         val previousJob = jobs[key]
@@ -263,7 +265,7 @@ class DownloadManager(
             return
         }
 
-        DownloadService.start(context)
+        if (useForegroundService) DownloadService.start(context)
 
         // Register before starting so a fast completion cannot leave a finished
         // job in the map, and cancel can always find the new transfer.

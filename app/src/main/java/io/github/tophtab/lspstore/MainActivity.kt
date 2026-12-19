@@ -132,7 +132,9 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val container = (application as LspStoreApp).container
+        val app = application as LspStoreApp
+        val container = app.container
+        app.triggerForegroundWebDavSync()
         // Keep the splash up until the stored theme and onboarding state have been read.
         // Passing the snapshot as initial values avoids drawing a first frame with defaults
         // (e.g. flashing light when the app itself is set to dark).
@@ -611,15 +613,16 @@ private fun AppNavHost(
 
 @Composable
 private fun RequestNotificationPermissionOnDownload() {
-    val container = LocalAppContainer.current
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val tasks by container.downloadManager.tasks.collectAsStateWithLifecycle()
-    val downloading = tasks.values.any { it.status == DownloadStatus.RUNNING }
     var asked by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(downloading) {
-        if (!downloading || asked) return@LaunchedEffect
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+    if (asked || context.hasNotificationPermission()) return
+    val container = LocalAppContainer.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(container) {
+        container.downloadManager.tasks.first { tasks ->
+            tasks.values.any { it.status == DownloadStatus.RUNNING }
+        }
         asked = true
         if (!context.hasNotificationPermission()) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }

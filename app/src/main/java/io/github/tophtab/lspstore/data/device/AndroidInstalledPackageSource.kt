@@ -70,7 +70,7 @@ internal class AndroidInstalledPackageSource(private val context: Context) : Ins
         val provider = extras?.providers?.any {
             it.name == ModuleMarker.XPOSED_PROVIDER
         } == true
-        val marker = if (legacy || provider) false else ModuleMarker.readModernModule(app.sourceDir, app.splitSourceDirs)
+        val marker = if (legacy || provider) ModuleMarker.ArchiveMarker.NONE else ModuleMarker.readArchiveMarker(app.sourceDir, app.splitSourceDirs)
         val label = runCatching { pm.getApplicationLabel(app).toString() }
         val description = runCatching { meta?.getString(ModuleMarker.META_XPOSED_DESCRIPTION) }
         val module = ScannedPackage(
@@ -78,14 +78,14 @@ internal class AndroidInstalledPackageSource(private val context: Context) : Ins
             label = label.getOrDefault(pkg.packageName),
             versionCode = pkg.longVersionCode,
             versionName = pkg.versionName,
-            hasLegacyXposedMeta = legacy,
+            hasLegacyXposedMeta = legacy || marker == ModuleMarker.ArchiveMarker.LEGACY,
             hasLibXposedProvider = provider,
-            hasModernMarker = marker == true,
+            hasModernMarker = marker == ModuleMarker.ArchiveMarker.MODERN,
             description = description.getOrNull(),
             minSdk = app.minSdkVersion,
             targetSdk = app.targetSdkVersion,
             reflectedPrimaryCpuAbi = runCatching {
-                app.javaClass.getField("primaryCpuAbi").get(app) as? String
+                primaryCpuAbiField?.get(app) as? String
             }.getOrNull(),
             nativeLibraryDir = app.nativeLibraryDir,
             debuggable = app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
@@ -95,5 +95,11 @@ internal class AndroidInstalledPackageSource(private val context: Context) : Ins
             module,
             reusable = extras?.applicationInfo != null && marker != null && label.isSuccess && description.isSuccess,
         )
+    }
+
+    private companion object {
+        val primaryCpuAbiField by lazy {
+            runCatching { ApplicationInfo::class.java.getField("primaryCpuAbi") }.getOrNull()
+        }
     }
 }

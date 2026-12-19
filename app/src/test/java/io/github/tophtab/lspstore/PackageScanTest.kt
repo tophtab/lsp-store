@@ -2,6 +2,8 @@ package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.device.ModuleMarker
 import io.github.tophtab.lspstore.data.device.ScannedPackage
+import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
+import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,6 +86,15 @@ class PackageScanTest {
             uiInstalled("com.example.module", "Module", 42L, "1.0", xposed = true, updatedAt = 1_700_000_000_000L, description = "does things")
                 .copy(minSdk = 26, targetSdk = 34, primaryCpuAbi = "arm64-v8a", debuggable = true, hasLibXposedProvider = true),
             mapped,
+        )
+
+        val modernOnly = pkg(modern = true).toInstalledModule()
+        assertTrue(modernOnly.hasModernMarker)
+        assertTrue(InstalledVariantHint.of(modernOnly).libXposed)
+        assertEquals(VariantSignature.API_LIBXPOSED, VariantSignature.of(modernOnly).api)
+        assertEquals(
+            ModuleMarker.ArchiveMarker.LEGACY,
+            ModuleMarker.readArchiveMarker(tempApk(ModuleMarker.LEGACY_INIT).absolutePath, null),
         )
     }
 }

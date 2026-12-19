@@ -106,7 +106,7 @@ class InstallExecution(
                     val entry = pending
                     var confirmed = entry != null && confirmation.confirm(entry)
                     repeat(3) {
-                        if (!confirmed && entry != null) {
+                        if (!confirmed && entry != null && registry.owns(taskId)) {
                             kotlinx.coroutines.delay(250L)
                             confirmed = confirmation.confirm(entry)
                         }

@@ -74,6 +74,7 @@ import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.DEFAULT_PENDING_MAX_AGE_MS
+import io.github.tophtab.lspstore.domain.usecase.ModuleInstaller
 import io.github.tophtab.lspstore.domain.usecase.PendingSettlement
 import io.github.tophtab.lspstore.domain.usecase.PrepareModuleInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.ResolveVariantUseCase
@@ -91,10 +92,10 @@ class AppContainer(context: Context) {
     private val storageJson: Json = createStorageJson()
 
     /** Single shared connection pool and dispatcher reused across all HTTP clients and Coil. */
-    internal val sharedOkHttpClient: OkHttpClient = createSharedOkHttpClient()
+    internal val sharedOkHttpClient: OkHttpClient by lazy { createSharedOkHttpClient(appContext.cacheDir) }
 
     val mirrorState: MirrorState = MirrorState(initiallyLoaded = false)
-    private val httpClient: HttpClient = createHttpClient(json, sharedOkHttpClient)
+    private val httpClient: HttpClient by lazy { createHttpClient(json, sharedOkHttpClient) }
 
     /** P1: SDK + ABI immediately, vendor OS / LSPosed API after the startup refresh. */
     val deviceProfileProvider: DeviceProfileProvider = DeviceProfileProvider(appContext)
@@ -110,9 +111,10 @@ class AppContainer(context: Context) {
     private val variantProbe: ApkProbe by lazy { RangeProbe(probeHttpClient, appContext.cacheDir, json) }
     val resolveVariantUseCase: ResolveVariantUseCase by lazy { ResolveVariantUseCase(variantProbe) }
 
-    val moduleRepository: ModuleRepository =
+    val moduleRepository: ModuleRepository by lazy {
         ModuleRepositoryImpl(appContext, LsposedRepoApi(httpClient, mirrorState), json)
-    val installedRepository: InstalledModulesRepository = InstalledModulesRepositoryImpl(appContext, json)
+    }
+    val installedRepository: InstalledModulesRepository by lazy { InstalledModulesRepositoryImpl(appContext, json) }
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
 
     /** Live count of available updates reported by InstalledViewModel for nav badges. */
@@ -131,16 +133,18 @@ class AppContainer(context: Context) {
     private val downloadSlots: DownloadSlots = DownloadSlots { _maxConcurrentDownloads.value }
 
     val libraryRepository: LibraryRepository = LibraryRepositoryImpl(appContext, storageJson)
-    val installHistoryRepository: InstallHistoryRepository = InstallHistoryRepositoryImpl(appContext, json)
-    val exploreRepository: ExploreRepository = ExploreRepositoryImpl(appContext)
+    val installHistoryRepository: InstallHistoryRepository by lazy { InstallHistoryRepositoryImpl(appContext, json) }
+    val exploreRepository: ExploreRepository by lazy { ExploreRepositoryImpl(appContext) }
     val libraryBackupStore: LibraryBackupStore by lazy { LibraryBackupStore(appContext) }
     val pendingInstallRepository: PendingInstallRepository =
         PendingInstallRepositoryImpl(appContext, storageJson)
-    val apkExportStore: ApkExportStore = ApkExportStore(
-        appContext,
-        location = { settingsRepository.downloadLocation.first() },
-        retentionWeeks = { settingsRepository.downloadRetentionWeeks.first() },
-    )
+    val apkExportStore: ApkExportStore by lazy {
+        ApkExportStore(
+            appContext,
+            location = { settingsRepository.downloadLocation.first() },
+            retentionWeeks = { settingsRepository.downloadRetentionWeeks.first() },
+        )
+    }
 
     /** WebDAV keeps its own client: no JSON negotiation, caller-driven statuses. */
     private val webDavHttpClient: HttpClient by lazy { createWebDavHttpClient(sharedOkHttpClient) }
@@ -184,8 +188,8 @@ class AppContainer(context: Context) {
         cleanupExpiredDownloads()
     }
 
-    val downloadManager: DownloadManager = DownloadManager(appContext, apkExportStore, sharedOkHttpClient)
-    val installer: ApkInstaller = ApkInstaller(appContext, downloadManager)
+    val downloadManager: DownloadManager by lazy { DownloadManager(appContext, apkExportStore, sharedOkHttpClient) }
+    val installer: ApkInstaller by lazy { ApkInstaller(appContext, downloadManager) }
     private val systemInstallSerializer: SystemInstallSerializer = SystemInstallSerializer()
 
     /**
@@ -209,17 +213,21 @@ class AppContainer(context: Context) {
         runCatchingCancellable { installedRepository.getInstalledModule(packageName) }.getOrNull()
 
     val installTaskRegistry = InstallTaskRegistry(initiallyReady = false)
-    private val installConfirmation = InstallConfirmation(
-        libraryRepository, pendingInstallRepository, installTaskRegistry, systemInstallSerializer,
-        history = installHistoryRepository,
-        onSettled = ::onInstallSettled,
-        readInstalled = ::readInstalledOrNull,
-    )
-    private val installExecution = InstallExecution(
-        installer, settingsRepository, libraryRepository, pendingInstallRepository,
-        systemInstallSerializer, installTaskRegistry, installConfirmation,
-        history = installHistoryRepository,
-    )
+    private val installConfirmation by lazy {
+        InstallConfirmation(
+            libraryRepository, pendingInstallRepository, installTaskRegistry, systemInstallSerializer,
+            history = installHistoryRepository,
+            onSettled = ::onInstallSettled,
+            readInstalled = ::readInstalledOrNull,
+        )
+    }
+    private val installExecution by lazy {
+        InstallExecution(
+            installer, settingsRepository, libraryRepository, pendingInstallRepository,
+            systemInstallSerializer, installTaskRegistry, installConfirmation,
+            history = installHistoryRepository,
+        )
+    }
 
     init {
         installScope.launch(Dispatchers.IO) {
@@ -239,18 +247,20 @@ class AppContainer(context: Context) {
     }
 
     /** Download → installer chain shared by every module page. */
-    val moduleInstallCoordinator: ModuleInstallCoordinator = ModuleInstallCoordinator(
-        context = appContext,
-        scope = installScope,
-        downloadManager = downloadManager,
-        downloadSlots = downloadSlots,
-        libraryRepository = libraryRepository,
-        registry = installTaskRegistry,
-        execution = installExecution,
-        history = installHistoryRepository,
-        readInstalled = ::readInstalledOrNull,
-        onDownloadReleased = ::scheduleZeroRetentionCleanup,
-    )
+    val moduleInstallCoordinator: ModuleInstallCoordinator by lazy {
+        ModuleInstallCoordinator(
+            context = appContext,
+            scope = installScope,
+            downloadManager = downloadManager,
+            downloadSlots = downloadSlots,
+            libraryRepository = libraryRepository,
+            registry = installTaskRegistry,
+            execution = installExecution,
+            history = installHistoryRepository,
+            readInstalled = ::readInstalledOrNull,
+            onDownloadReleased = ::scheduleZeroRetentionCleanup,
+        )
+    }
 
     private val translationHttpClient: HttpClient by lazy {
         createTranslationHttpClient(json, sharedOkHttpClient)
@@ -260,8 +270,7 @@ class AppContainer(context: Context) {
     }
     val mirrorTester: MirrorTester by lazy { MirrorTester(httpClient) }
 
-    /** Resolves the release asset for a device and downloads it (no install). */
-    private val prepareModuleInstallUseCase: PrepareModuleInstallUseCase by lazy {
+    private fun createPrepareModuleInstallUseCase(useForegroundService: Boolean) =
         PrepareModuleInstallUseCase(
             moduleRepository = moduleRepository,
             libraryRepository = libraryRepository,
@@ -269,8 +278,8 @@ class AppContainer(context: Context) {
             resolveVariant = resolveVariantUseCase,
             deviceProfile = { deviceProfile },
             context = appContext,
+            useForegroundService = useForegroundService,
         )
-    }
 
     /** "Update all": concurrent downloads, serialized installs. */
     val batchInstallUseCase: BatchInstallUseCase by lazy {
@@ -282,14 +291,30 @@ class AppContainer(context: Context) {
         createBatchInstallUseCase(source = InstallSource.AUTO, allowUi = false)
     }
 
-    private fun createBatchInstallUseCase(source: InstallSource, allowUi: Boolean) = BatchInstallUseCase(
-        prepareInstall = prepareModuleInstallUseCase,
-        installPrepared = installExecution.asModuleInstaller(allowUi = allowUi, source = source),
-        abandonDownload = ::abandonDownload,
-        downloadSlots = downloadSlots,
-        registry = installTaskRegistry,
-        onPrepareFailure = { info, detail -> recordUpdatePrepareFailure(source, info, detail) },
-    )
+    private fun createBatchInstallUseCase(source: InstallSource, allowUi: Boolean): BatchInstallUseCase {
+        val delegate = installExecution.asModuleInstaller(allowUi = allowUi, source = source)
+        val selfPackage = appContext.packageName
+        return BatchInstallUseCase(
+            prepareInstall = createPrepareModuleInstallUseCase(useForegroundService = allowUi),
+            installPrepared = if (allowUi) {
+                delegate
+            } else {
+                ModuleInstaller { prepared ->
+                    // Replacing LSP Store itself kills this process before batchInstall returns;
+                    // stamp the cooldown right before self-install so the restarted worker does not rerun.
+                    val info = prepared.info
+                    if (info.module.packageName == selfPackage || info.installed.packageName == selfPackage) {
+                        settingsRepository.setLastBackgroundCheckAt(System.currentTimeMillis())
+                    }
+                    delegate.install(prepared)
+                }
+            },
+            abandonDownload = ::abandonDownload,
+            downloadSlots = downloadSlots,
+            registry = installTaskRegistry,
+            onPrepareFailure = { info, detail -> recordUpdatePrepareFailure(source, info, detail) },
+        )
+    }
 
     suspend fun recordUpdatePrepareFailure(
         source: InstallSource,
@@ -496,7 +521,8 @@ class AppContainer(context: Context) {
         val byPackage = installed.associateBy { it.packageName }
         val reached = mutableListOf<PendingInstall>()
         entries.forEach { entry ->
-            when (settlePendingInstall(entry, byPackage[entry.packageName], System.currentTimeMillis(), DEFAULT_PENDING_MAX_AGE_MS, installer.foregroundState.isResumed)) {
+            // DEFAULT_PENDING_MAX_AGE_MS is 24h, so entries older than that are safe to expire even in background.
+            when (settlePendingInstall(entry, byPackage[entry.packageName], System.currentTimeMillis(), DEFAULT_PENDING_MAX_AGE_MS, allowAbandonment = true)) {
                 PendingSettlement.LANDED -> {
                     completePendingInstall(entry.packageName, entry)
                     reached += entry

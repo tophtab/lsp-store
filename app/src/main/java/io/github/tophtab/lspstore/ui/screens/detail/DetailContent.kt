@@ -99,7 +99,7 @@ internal fun DetailContent(
     val aiConfig by container.aiConfig.configFlow.collectAsStateWithLifecycle()
     val emptyVariantState = remember { ModuleVariantState() }
     val variantState = state.variantState ?: emptyVariantState
-    val probes = remember(state.probedTag, state.probes, selectedRelease) {
+    val probes = remember(state.probedRelease, state.probes, selectedRelease) {
         if (state.probedRelease == selectedRelease) state.probes else emptyMap()
     }
     val installedHint = remember(state.installed) {

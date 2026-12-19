@@ -94,7 +94,7 @@ data class VariantSignature(
         /** Signature of an already installed module, from PackageManager only (no network). */
         fun of(module: InstalledModule): VariantSignature = VariantSignature(
             abi = module.primaryCpuAbi?.takeIf { it.isNotBlank() },
-            api = if (module.hasLibXposedProvider) API_LIBXPOSED else null,
+            api = if (module.hasLibXposedProvider || module.hasModernMarker) API_LIBXPOSED else null,
         )
 
         private fun abiRank(abi: String): Int = when (abi) {

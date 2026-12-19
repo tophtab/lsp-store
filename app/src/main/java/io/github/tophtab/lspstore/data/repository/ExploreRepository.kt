@@ -7,10 +7,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.tophtab.lspstore.domain.model.ExploreDeck
 import io.github.tophtab.lspstore.domain.model.ExploreSnapshot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 private val Context.exploreDataStore by preferencesDataStore(name = "explore")
 
@@ -68,17 +70,43 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
 
     override val seenAt: Flow<Map<String, Long>> = context.exploreDataStore.data
         .decodedField(Keys.SEEN_AT, ::decodeSeenAt)
+        .flowOn(Dispatchers.Default)
 
-    override val snapshot: Flow<ExploreSnapshot> = context.exploreDataStore.data
-        .map(::decodeSnapshot)
-        .distinctUntilChanged()
+    override val snapshot: Flow<ExploreSnapshot> = flow {
+        var lastRawPackages: String? = null
+        var lastPackages: List<String> = emptyList()
+        context.exploreDataStore.data.collect { prefs ->
+            val rawPackages = prefs[Keys.SNAPSHOT_PACKAGES]
+            if (rawPackages != lastRawPackages) {
+                lastRawPackages = rawPackages
+                lastPackages = decodeSnapshotPackages(rawPackages)
+            }
+            emit(decodeSnapshot(prefs, lastPackages))
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    override val state: Flow<ExploreState> = context.exploreDataStore.data
-        .map { prefs -> ExploreState(decodeSeenAt(prefs[Keys.SEEN_AT]), decodeSnapshot(prefs)) }
-        .distinctUntilChanged()
+    override val state: Flow<ExploreState> = flow {
+        var lastRawSeen: String? = null
+        var lastSeen: Map<String, Long> = emptyMap()
+        var lastRawPackages: String? = null
+        var lastPackages: List<String> = emptyList()
+        context.exploreDataStore.data.collect { prefs ->
+            val rawSeen = prefs[Keys.SEEN_AT]
+            if (rawSeen != lastRawSeen) {
+                lastRawSeen = rawSeen
+                lastSeen = decodeSeenAt(rawSeen)
+            }
+            val rawPackages = prefs[Keys.SNAPSHOT_PACKAGES]
+            if (rawPackages != lastRawPackages) {
+                lastRawPackages = rawPackages
+                lastPackages = decodeSnapshotPackages(rawPackages)
+            }
+            emit(ExploreState(lastSeen, decodeSnapshot(prefs, lastPackages)))
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    private fun decodeSnapshot(prefs: Preferences) = ExploreSnapshot(
-        packages = decodeSnapshotPackages(prefs[Keys.SNAPSHOT_PACKAGES]),
+    private fun decodeSnapshot(prefs: Preferences, packages: List<String>) = ExploreSnapshot(
+        packages = packages,
         recentAnchorPackage = prefs[Keys.RECENT_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
         starredAnchorPackage = prefs[Keys.STARRED_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
     )

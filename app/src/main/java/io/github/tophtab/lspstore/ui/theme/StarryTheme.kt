@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.ui.theme
 
+import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -17,15 +18,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.tophtab.lspstore.R
 import kotlin.random.Random
 import kotlinx.coroutines.delay
@@ -94,8 +98,9 @@ fun StarryBackdrop(modifier: Modifier = Modifier) {
             contentDescription = null,
             contentScale = ContentScale.Crop,
             // Keep the constellation (right of centre in the landscape wallpaper) in view on a phone.
+            // Pre-blurred in the asset so Android 10-11 match and Android 12+ skip per-frame RenderEffect blur.
             alignment = BiasAlignment(0.42f, 0f),
-            modifier = Modifier.fillMaxSize().blur(9.dp),
+            modifier = Modifier.fillMaxSize(),
         )
         // #tint: rgba(4,4,12,.62) → rgba(6,4,16,.72) plus cached nebula glows so
         // gradient shaders are allocated only when the viewport size changes.
@@ -138,14 +143,25 @@ fun StarryBackdrop(modifier: Modifier = Modifier) {
 
 @Composable
 private fun Meteors() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val progress = remember { Animatable(1f) }
     var seed by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(6_000L + Random.nextLong(9_000L))
-            seed = Random.nextFloat()
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(durationMillis = 1_400, easing = LinearEasing))
+    LaunchedEffect(lifecycleOwner, context) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val scale = runCatching {
+                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            }.getOrDefault(1f)
+            if (scale <= 0f) {
+                progress.snapTo(1f)
+                return@repeatOnLifecycle
+            }
+            while (true) {
+                delay(6_000L + Random.nextLong(9_000L))
+                seed = Random.nextFloat()
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(durationMillis = 1_400, easing = LinearEasing))
+            }
         }
     }
     Canvas(Modifier.fillMaxSize()) {

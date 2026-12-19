@@ -67,6 +67,7 @@ data class ScannedPackage(
         primaryCpuAbi = primaryCpuAbi,
         debuggable = debuggable,
         hasLibXposedProvider = hasLibXposedProvider,
+        hasModernMarker = hasModernMarker,
         lastUpdateTime = lastUpdateTime,
     )
 }
