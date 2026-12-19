@@ -94,6 +94,32 @@ class CatalogLoaderTest {
     }
 
     @Test
+    fun freshDiskCacheDiscoveredDuringLoadSkipsTheRefreshIndicator() = runTest {
+        val fixture = Fixture()
+        val cached = listOf(uiModule("cached"))
+        fixture.modules.cache = cached
+        fixture.modules.onCacheRead = { fixture.modules.fetched = true }
+        fixture.modules.refresh = { cached }
+        fixture.load()
+        assertEquals(listOf(false to false), fixture.loading)
+        assertEquals(listOf(cached), fixture.refreshed)
+    }
+
+    @Test
+    fun partialPageEmissionPaintsContentAndPreventsFullScreenErrorOnLaterFailure() = runTest {
+        val fixture = Fixture()
+        val page1 = listOf(uiModule("page-1"))
+        fixture.modules.refreshWithPartial = { _, onPartial ->
+            onPartial?.invoke(page1)
+            throw IOException("page 2 failed")
+        }
+        fixture.load(withPartial = true)
+        assertEquals(listOf(page1), fixture.partials)
+        assertEquals(page1, fixture.index)
+        assertEquals(listOf<Throwable?>(null), fixture.failures)
+    }
+
+    @Test
     fun homeRefreshKeepsAnOrdinaryScanAndInstalledRefreshForcesIt() = runTest {
         for (forceScan in listOf(false, true)) {
             val fixture = Fixture()
@@ -203,6 +229,7 @@ class CatalogLoaderTest {
         val modules = FakeModules()
         val installed = FakeInstalled()
         val loading = mutableListOf<Pair<Boolean, Boolean>>()
+        val partials = mutableListOf<List<Module>>()
         val refreshed = mutableListOf<List<Module>>()
         val failures = mutableListOf<Throwable?>()
         var cachePaints = 0
@@ -214,6 +241,7 @@ class CatalogLoaderTest {
             forceRefresh: Boolean = false,
             forceScan: Boolean = false,
             waitForScan: Boolean = false,
+            withPartial: Boolean = false,
         ) {
             CatalogLoader(modules, installed).load(
                 hasIndex = hasIndex,
@@ -227,6 +255,9 @@ class CatalogLoaderTest {
                 },
                 onLoading = { busy, refreshing -> loading += busy to refreshing },
                 onScanned = { packages = it },
+                onPartial = if (withPartial) {
+                    { partial -> index = partial; partials += partial }
+                } else null,
                 onRefreshed = { index = it; refreshed += it },
                 onFailure = { failures += it },
             )
@@ -237,12 +268,21 @@ class CatalogLoaderTest {
         var cache: List<Module>? = null
         var cacheReads = 0
         var fetched = false
+        var onCacheRead: () -> Unit = {}
         var refresh: suspend (Boolean) -> List<Module> = { listOf(uiModule("fresh")) }
+        var refreshWithPartial: (suspend (Boolean, (suspend (List<Module>) -> Unit)?) -> List<Module>)? = null
         val refreshForces = mutableListOf<Boolean>()
-        override suspend fun getCachedIndex(): List<Module>? { cacheReads++; return cache }
-        override suspend fun refreshIndexIfNeeded(force: Boolean): List<Module> {
+        override suspend fun getCachedIndex(): List<Module>? {
+            cacheReads++
+            onCacheRead()
+            return cache
+        }
+        override suspend fun refreshIndexIfNeeded(
+            force: Boolean,
+            onPartial: (suspend (List<Module>) -> Unit)?,
+        ): List<Module> {
             refreshForces += force
-            return refresh(force)
+            return refreshWithPartial?.invoke(force, onPartial) ?: refresh(force)
         }
         override fun hasFetchedIndexThisSession() = fetched
         override suspend fun getIndex(force: Boolean): List<Module> = error("Unexpected getIndex")

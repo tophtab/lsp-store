@@ -73,6 +73,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -153,8 +154,15 @@ class MainActivity : ComponentActivity() {
                 themeReady = true
             }
         }
-        if (savedInstanceState == null && consumeOpenInstalled(intent)) {
-            openInstalledRequests.value++
+        if (savedInstanceState == null) {
+            // Pre-warm disk caches alongside the splash DataStore read so the first screen paints immediately.
+            lifecycleScope.launch(Dispatchers.IO) {
+                launch { runCatchingCancellable { container.moduleRepository.getCachedIndex() } }
+                launch { runCatchingCancellable { container.installedRepository.getCachedInstalledModules() } }
+            }
+            if (consumeOpenInstalled(intent)) {
+                openInstalledRequests.value++
+            }
         }
         setContent {
             if (themeReady) {

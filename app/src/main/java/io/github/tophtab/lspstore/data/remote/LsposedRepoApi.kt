@@ -16,6 +16,11 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
+data class ModuleListPage(
+    val response: ModuleListResponseDto,
+    val etag: String? = null,
+)
+
 /**
  * Talks to the LSPosed module repository. Hosts are resolved per endpoint: no host
  * serves all three, so a single fallback list would send requests to a host that is
@@ -68,10 +73,19 @@ class LsposedRepoApi(
         json.decodeFromStream(serializer, body.byteStream())
     }
 
-    suspend fun moduleList(page: Int): ModuleListResponseDto =
+    suspend fun moduleListPage(page: Int): ModuleListPage =
         fetch(RepoEndpoint.LIST, "module-list/$page.json") { url ->
-            getJson(client, url, ModuleListResponseDto.serializer())
+            client.executeCancellable(Request.Builder().url(url).get().build()) { response ->
+                if (!response.isSuccessful) throw HttpStatusException(response.code)
+                val body = response.body ?: throw IOException("Empty response body")
+                ModuleListPage(
+                    response = json.decodeFromStream(ModuleListResponseDto.serializer(), body.byteStream()),
+                    etag = response.header("ETag")?.trim()?.takeIf { it.isNotEmpty() },
+                )
+            }
         }
+
+    suspend fun moduleList(page: Int): ModuleListResponseDto = moduleListPage(page).response
 
     /**
      * Single-request full index. Only the backup host serves it; the official host

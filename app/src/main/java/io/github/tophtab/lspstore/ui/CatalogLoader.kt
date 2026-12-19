@@ -27,14 +27,14 @@ internal class CatalogLoader(
         forceRefresh: Boolean,
         forceScan: Boolean,
         waitForScan: Boolean = false,
-        onCache: (List<Module>, List<InstalledModule>?) -> Unit,
+        onCache: suspend (List<Module>, List<InstalledModule>?) -> Unit,
         onLoading: (isLoading: Boolean, isRefreshing: Boolean) -> Unit,
         onScanned: suspend (List<InstalledModule>) -> Unit,
-        onRefreshed: (List<Module>) -> Unit,
+        onPartial: (suspend (List<Module>) -> Unit)? = null,
+        onRefreshed: suspend (List<Module>) -> Unit,
         onFailure: (Throwable?) -> Unit,
     ) = coroutineScope {
         ensureActive()
-        val showRefresh = forceRefresh || !modules.hasFetchedIndexThisSession()
         var hasContent = hasIndex
         var paintedFromCache = false
         if (!hasIndex) {
@@ -44,10 +44,13 @@ internal class CatalogLoader(
                 onCache(cached, cachedInstalled)
                 hasContent = cached.isNotEmpty()
                 paintedFromCache = true
-                onLoading(false, showRefresh)
             }
         }
-        if (!paintedFromCache) {
+        // Check freshness after disk cache hydration so a recently synced cache skips the refresh spinner.
+        val showRefresh = forceRefresh || !modules.hasFetchedIndexThisSession()
+        if (paintedFromCache) {
+            onLoading(false, showRefresh)
+        } else {
             onLoading(!hasIndex, showRefresh && hasIndex)
         }
 
@@ -65,7 +68,14 @@ internal class CatalogLoader(
         }
 
         try {
-            val refreshed = modules.refreshIndexIfNeeded(forceRefresh)
+            val partialHandler: (suspend (List<Module>) -> Unit)? = onPartial?.let { deliver ->
+                { partial ->
+                    ensureActive()
+                    if (partial.isNotEmpty()) hasContent = true
+                    deliver(partial)
+                }
+            }
+            val refreshed = modules.refreshIndexIfNeeded(forceRefresh, partialHandler)
             if (waitForScan) scanJob.join()
             ensureActive()
             onRefreshed(refreshed)
