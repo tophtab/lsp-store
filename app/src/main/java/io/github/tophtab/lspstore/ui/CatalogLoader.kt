@@ -27,14 +27,13 @@ internal class CatalogLoader(
         forceRefresh: Boolean,
         forceScan: Boolean,
         waitForScan: Boolean = false,
-        onCache: (List<Module>, List<InstalledModule>?) -> Unit,
+        onCache: suspend (List<Module>, List<InstalledModule>?) -> Unit,
         onLoading: (isLoading: Boolean, isRefreshing: Boolean) -> Unit,
         onScanned: suspend (List<InstalledModule>) -> Unit,
-        onRefreshed: (List<Module>) -> Unit,
+        onRefreshed: suspend (List<Module>) -> Unit,
         onFailure: (Throwable?) -> Unit,
     ) = coroutineScope {
         ensureActive()
-        val showRefresh = forceRefresh || !modules.hasFetchedIndexThisSession()
         var hasContent = hasIndex
         var paintedFromCache = false
         if (!hasIndex) {
@@ -44,10 +43,13 @@ internal class CatalogLoader(
                 onCache(cached, cachedInstalled)
                 hasContent = cached.isNotEmpty()
                 paintedFromCache = true
-                onLoading(false, showRefresh)
             }
         }
-        if (!paintedFromCache) {
+        // Check freshness after disk cache hydration so a recently synced cache skips the refresh spinner.
+        val showRefresh = forceRefresh || !modules.hasFetchedIndexThisSession()
+        if (paintedFromCache) {
+            onLoading(false, showRefresh)
+        } else {
             onLoading(!hasIndex, showRefresh && hasIndex)
         }
 

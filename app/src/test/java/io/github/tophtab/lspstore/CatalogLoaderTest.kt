@@ -94,6 +94,18 @@ class CatalogLoaderTest {
     }
 
     @Test
+    fun freshDiskCacheDiscoveredDuringLoadSkipsTheRefreshIndicator() = runTest {
+        val fixture = Fixture()
+        val cached = listOf(uiModule("cached"))
+        fixture.modules.cache = cached
+        fixture.modules.onCacheRead = { fixture.modules.fetched = true }
+        fixture.modules.refresh = { cached }
+        fixture.load()
+        assertEquals(listOf(false to false), fixture.loading)
+        assertEquals(listOf(cached), fixture.refreshed)
+    }
+
+    @Test
     fun homeRefreshKeepsAnOrdinaryScanAndInstalledRefreshForcesIt() = runTest {
         for (forceScan in listOf(false, true)) {
             val fixture = Fixture()
@@ -237,9 +249,14 @@ class CatalogLoaderTest {
         var cache: List<Module>? = null
         var cacheReads = 0
         var fetched = false
+        var onCacheRead: () -> Unit = {}
         var refresh: suspend (Boolean) -> List<Module> = { listOf(uiModule("fresh")) }
         val refreshForces = mutableListOf<Boolean>()
-        override suspend fun getCachedIndex(): List<Module>? { cacheReads++; return cache }
+        override suspend fun getCachedIndex(): List<Module>? {
+            cacheReads++
+            onCacheRead()
+            return cache
+        }
         override suspend fun refreshIndexIfNeeded(force: Boolean): List<Module> {
             refreshForces += force
             return refresh(force)

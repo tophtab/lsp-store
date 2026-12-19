@@ -3,11 +3,13 @@ package io.github.tophtab.lspstore.ui.screens.home
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
@@ -179,13 +181,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     rebuildInstalledBadges()
                 },
                 onRefreshed = { modules ->
-                    updateIndex(modules)
+                    val unchanged = modules === index
+                    if (!unchanged) updateIndex(modules)
                     _state.update {
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
                             error = null,
-                            refreshTick = it.refreshTick + 1,
+                            refreshTick = if (force || !unchanged) it.refreshTick + 1 else it.refreshTick,
                         )
                     }
                 },
@@ -202,20 +205,26 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private fun updateIndex(modules: List<Module>) {
+    private suspend fun updateIndex(modules: List<Module>) {
         index = modules
-        byPackage = modules.associateBy { it.packageName }
+        val mapped = withContext(Dispatchers.Default) { modules.associateBy { it.packageName } }
+        if (index !== modules) return
+        byPackage = mapped
         rebuildShelves()
         rebuildInstalledBadges()
     }
 
-    private fun rebuildShelves() {
-        shelves = HomeShelves.build(index, hidden)
+    private suspend fun rebuildShelves() {
+        val currentIndex = index
+        val currentHidden = hidden
+        val built = withContext(Dispatchers.Default) { HomeShelves.build(currentIndex, currentHidden) }
+        if (index !== currentIndex || hidden != currentHidden) return
+        shelves = built
         _state.update {
             it.copy(
-                recentlyUpdated = shelves.recentlyUpdated,
-                mostStarred = shelves.mostStarred,
-                searchResults = shelves.search(it.searchQuery),
+                recentlyUpdated = built.recentlyUpdated,
+                mostStarred = built.mostStarred,
+                searchResults = built.search(it.searchQuery),
             )
         }
     }

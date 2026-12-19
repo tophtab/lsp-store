@@ -16,12 +16,14 @@ import io.github.tophtab.lspstore.ui.CatalogLoader
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
 import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ExploreUiState(
     val isLoading: Boolean = true,
@@ -220,7 +222,7 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
                     if (!force && initialized) applySnapshotToUi(keepActiveRows = true)
                 },
                 onRefreshed = { modules ->
-                    updateCatalog(modules, null)
+                    if (modules !== index) updateCatalog(modules, null)
                     initialized = true
                     if (force) sessionStartedAtMillis = System.currentTimeMillis()
                     _state.update {
@@ -422,18 +424,24 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         nowMillis = nowMillis,
     )
 
-    private fun updateCatalog(modules: List<Module>, cachedInstalled: List<InstalledModule>?) {
+    private suspend fun updateCatalog(modules: List<Module>, cachedInstalled: List<InstalledModule>?) {
         index = modules
-        byPackage = modules.associateBy { it.packageName }
+        val mapped = withContext(Dispatchers.Default) { modules.associateBy { it.packageName } }
+        if (index !== modules) return
+        byPackage = mapped
         cachedInstalled?.let { installedRaw = it }
         rebuildFullShelves()
         rebuildInstalledBadges()
     }
 
-    private fun rebuildFullShelves() {
-        fullShelves = HomeShelves.build(index, hidden)
+    private suspend fun rebuildFullShelves() {
+        val currentIndex = index
+        val currentHidden = hidden
+        val built = withContext(Dispatchers.Default) { HomeShelves.build(currentIndex, currentHidden) }
+        if (index !== currentIndex || hidden != currentHidden) return
+        fullShelves = built
         _state.update { current ->
-            current.copy(searchResults = fullShelves.search(current.searchQuery))
+            current.copy(searchResults = built.search(current.searchQuery))
         }
     }
 

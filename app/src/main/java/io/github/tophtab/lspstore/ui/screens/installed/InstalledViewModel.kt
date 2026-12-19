@@ -455,7 +455,13 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
                     installedInput.value = modules
                 },
                 onRefreshed = { modules ->
-                    indexInput.update { it.copy(modules = modules, refreshTick = it.refreshTick + 1) }
+                    indexInput.update { current ->
+                        if (!force && modules === current.modules) {
+                            current
+                        } else {
+                            current.copy(modules = modules, refreshTick = current.refreshTick + 1)
+                        }
+                    }
                     _state.update {
                         it.copy(
                             isLoading = false,
