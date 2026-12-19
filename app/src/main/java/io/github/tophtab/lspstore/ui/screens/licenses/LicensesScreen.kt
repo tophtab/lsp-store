@@ -40,7 +40,6 @@ private val libraries = listOf(
     LicenseEntry("AndroidX Core / Lifecycle / Navigation", "Apache-2.0", "https://github.com/androidx/androidx"),
     LicenseEntry("AndroidX WorkManager", "Apache-2.0", "https://github.com/androidx/androidx"),
     LicenseEntry("AndroidX DataStore", "Apache-2.0", "https://github.com/androidx/androidx"),
-    LicenseEntry("Ktor", "Apache-2.0", "https://github.com/ktorio/ktor"),
     LicenseEntry("OkHttp", "Apache-2.0", "https://github.com/square/okhttp"),
     LicenseEntry("Coil", "Apache-2.0", "https://github.com/coil-kt/coil"),
     LicenseEntry("Material Icons", "Apache-2.0", "https://github.com/google/material-design-icons"),

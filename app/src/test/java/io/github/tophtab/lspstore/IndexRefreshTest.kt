@@ -6,9 +6,6 @@ import io.github.tophtab.lspstore.data.remote.MirrorState
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.repository.ModuleRepositoryImpl
-import io.ktor.client.plugins.HttpSend
-import io.ktor.client.plugins.plugin
-import io.ktor.http.takeFrom
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -39,17 +36,25 @@ class IndexRefreshTest {
         val requests = CopyOnWriteArrayList<String>()
         @Volatile var beforeRequest: suspend (String) -> Unit = {}
         val mirror = MirrorState()
-        private val client = createHttpClient(json).apply {
-            plugin(HttpSend).intercept { request ->
-                val path = request.url.build().encodedPath
+        private val client = createHttpClient().newBuilder()
+            .addInterceptor { chain ->
+                val original = chain.request()
+                val path = original.url.encodedPath
                 requests += path
-                beforeRequest(path)
-                request.url.takeFrom(server.url(path))
-                execute(request)
+                try {
+                    runBlocking { beforeRequest(path) }
+                } catch (e: InterruptedException) {
+                    throw IOException("cancelled", e)
+                }
+                chain.proceed(original.newBuilder().url(server.url(path)).build())
             }
+            .build()
+        val repository = ModuleRepositoryImpl(file, LsposedRepoApi(client, mirror, json), json, clock)
+        override fun close() {
+            client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
+            server.close()
         }
-        val repository = ModuleRepositoryImpl(file, LsposedRepoApi(client, mirror), json, clock)
-        override fun close() { client.close(); server.close() }
     }
 
     @Test

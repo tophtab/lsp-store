@@ -2,17 +2,10 @@ package io.github.tophtab.lspstore.data.ai
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.tophtab.lspstore.data.remote.JSON_MEDIA_TYPE
 import io.github.tophtab.lspstore.data.remote.createAiHttpClient
 import io.github.tophtab.lspstore.data.remote.createStorageJson
-import io.ktor.client.HttpClient
-import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.contentType
-import io.ktor.http.isSuccess
+import io.github.tophtab.lspstore.data.remote.executeCancellable
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +17,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Where the AI settings live: a plain SharedPreferences file, edited from the
@@ -106,7 +101,7 @@ private data class ChatResponse(val choices: List<Choice> = emptyList()) {
 /** OpenAI-compatible chat completions (DeepSeek by default; any compatible host works). */
 class AiClient internal constructor(
     private val loadConfig: suspend () -> AiConfigStore.Config,
-    private val client: HttpClient,
+    private val client: OkHttpClient,
     private val json: Json = createStorageJson(),
 ) {
     constructor(
@@ -131,24 +126,26 @@ class AiClient internal constructor(
             ),
         )
         val url = config.baseUrl.trimEnd('/').let { if (it.endsWith("/chat/completions")) it else "$it/chat/completions" }
-        val (status, text) = try {
-            val response = client.post(url) {
-                header(HttpHeaders.Authorization, "Bearer ${config.key}")
-                contentType(ContentType.Application.Json)
-                setBody(body)
+        val (statusCode, text) = try {
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${config.key}")
+                .post(body.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            client.executeCancellable(request) { response ->
+                response.code to response.body?.string().orEmpty()
             }
-            response.status to response.bodyAsText()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (e: Exception) {
             throw AiException("连不上 AI 服务：${e.message ?: e.javaClass.simpleName}")
         }
-        if (!status.isSuccess()) {
-            val hint = when (status.value) {
+        if (statusCode !in 200..299) {
+            val hint = when (statusCode) {
                 401 -> "Key 无效或已过期"
                 402 -> "账户余额不足"
                 429 -> "请求太频繁，稍后再试"
-                else -> "HTTP ${status.value}"
+                else -> "HTTP $statusCode"
             }
             throw AiException("AI 服务出错（$hint）：${text.take(160)}")
         }

@@ -8,9 +8,6 @@ import io.github.tophtab.lspstore.data.remote.MirrorTester
 import io.github.tophtab.lspstore.data.remote.RepoEndpoint
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
-import io.ktor.client.plugins.HttpSend
-import io.ktor.client.plugins.plugin
-import io.ktor.http.takeFrom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -77,16 +74,15 @@ class MirrorStateTest {
             release.await(5, TimeUnit.SECONDS)
             ex.respond(200)
         }.use { server ->
-            createHttpClient(createJson()).use { client ->
-                try {
-                    val mirror = Mirror("Test", server.url(), setOf(RepoEndpoint.LIST))
-                    val deferred = async(Dispatchers.Default) { MirrorTester(client).test(mirror) }
-                    assertTrue(started.await(2, TimeUnit.SECONDS))
-                    deferred.cancel()
-                    assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
-                } finally {
-                    release.countDown()
-                }
+            val client = createHttpClient()
+            try {
+                val mirror = Mirror("Test", server.url(), setOf(RepoEndpoint.LIST))
+                val deferred = async(Dispatchers.Default) { MirrorTester(client).test(mirror) }
+                assertTrue(started.await(2, TimeUnit.SECONDS))
+                deferred.cancel()
+                assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
+            } finally {
+                release.countDown()
             }
         }
     }
@@ -94,25 +90,25 @@ class MirrorStateTest {
     @Test
     fun transientOfficialFailureDoesNotPinSubsequentDetailsToBackup() = runBlocking {
         LoopbackHttpServer { it.respondText(200, """{"name":"fixture"}""") }.use { server ->
-            createHttpClient(createJson()).use { client ->
-                val hosts = mutableListOf<String>()
-                client.plugin(HttpSend).intercept { request ->
-                    hosts += request.url.host
+            val hosts = mutableListOf<String>()
+            val client = createHttpClient().newBuilder()
+                .addInterceptor { chain ->
+                    val original = chain.request()
+                    hosts += original.url.host
                     if (hosts.size == 1) throw IOException("transient failure")
-                    request.url.takeFrom(server.url("/fixture"))
-                    execute(request)
+                    chain.proceed(original.newBuilder().url(server.url("/fixture")).build())
                 }
-                val state = MirrorState()
-                val api = LsposedRepoApi(client, state)
-                api.moduleDetail("fixture")
-                api.moduleDetail("fixture")
-                state.preferred = backup
-                api.moduleDetail("fixture")
-                assertEquals(
-                    listOf("modules.lsposed.org", "backup.modules.lsposed.org", "modules.lsposed.org", "backup.modules.lsposed.org"),
-                    hosts,
-                )
-            }
+                .build()
+            val state = MirrorState()
+            val api = LsposedRepoApi(client, state, createJson())
+            api.moduleDetail("fixture")
+            api.moduleDetail("fixture")
+            state.preferred = backup
+            api.moduleDetail("fixture")
+            assertEquals(
+                listOf("modules.lsposed.org", "backup.modules.lsposed.org", "modules.lsposed.org", "backup.modules.lsposed.org"),
+                hosts,
+            )
         }
     }
 }

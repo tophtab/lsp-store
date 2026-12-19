@@ -1,16 +1,14 @@
 package io.github.tophtab.lspstore.data.translation
 
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.forms.submitForm
-import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.Parameters
-import io.ktor.http.contentType
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
+import io.github.tophtab.lspstore.data.remote.JSON_MEDIA_TYPE
+import io.github.tophtab.lspstore.data.remote.createJson
+import io.github.tophtab.lspstore.data.remote.executeCancellable
+import io.github.tophtab.lspstore.data.repository.SettingsRepository
+import io.github.tophtab.lspstore.domain.model.TranslationProvider
+import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -23,16 +21,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import io.github.tophtab.lspstore.data.repository.SettingsRepository
-import io.github.tophtab.lspstore.domain.model.TranslationProvider
-import io.github.tophtab.lspstore.domain.model.TranslationSettings
-import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
-import io.github.tophtab.lspstore.domain.model.sha256Hex
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Locale
 
 class TranslationRepository(
-    private val client: HttpClient,
+    private val client: OkHttpClient,
     private val settingsRepository: SettingsRepository,
+    private val json: Json = createJson(),
     maxCacheEntries: Int = MAX_CACHE_ENTRIES,
     maxCacheChars: Int = MAX_CACHE_CHARS,
 ) {
@@ -93,23 +91,31 @@ class TranslationRepository(
             TranslationProvider.MICROSOFT -> microsoft(text, settings, target)
         }
 
+    private suspend fun postForJson(request: Request): JsonElement =
+        client.executeCancellable(request) { response ->
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
+            json.parseToJsonElement(response.body?.string().orEmpty())
+        }
+
     /**
      * komi posts the public endpoint as a form instead of putting the text in a
      * query string: same service, but long READMEs no longer hit URL limits and
      * the request leaves the app without the store's JSON headers.
      */
     private suspend fun google(text: String, target: String): String {
-        val body = client.submitForm(
-            url = "https://translate.googleapis.com/translate_a/single",
-            formParameters = Parameters.build {
-                append("client", "gtx")
-                append("sl", "auto")
-                append("tl", target)
-                append("dt", "t")
-                append("q", text)
-            },
-        ).bodyAsText()
-        val root = Json.parseToJsonElement(body)
+        val form = FormBody.Builder()
+            .add("client", "gtx")
+            .add("sl", "auto")
+            .add("tl", target)
+            .add("dt", "t")
+            .add("q", text)
+            .build()
+        val root = postForJson(
+            Request.Builder()
+                .url("https://translate.googleapis.com/translate_a/single")
+                .post(form)
+                .build(),
+        )
         val builder = StringBuilder()
         root.arrayOrEmpty().firstOrNull()?.arrayOrEmpty()?.forEach { part ->
             part.arrayOrEmpty().firstOrNull()?.stringOrNull()?.let { builder.append(it) }
@@ -130,10 +136,12 @@ class TranslationRepository(
             put("format", "text")
             if (settings.libreKey.isNotBlank()) put("api_key", settings.libreKey)
         }
-        val response = client.post("$base/translate") {
-            contentType(ContentType.Application.Json)
-            setBody(payload)
-        }.body<JsonElement>()
+        val response = postForJson(
+            Request.Builder()
+                .url("$base/translate")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build(),
+        )
         return response.objectOrNull()?.get("translatedText")?.stringOrNull()
             ?: error("Empty translation")
     }
@@ -152,11 +160,13 @@ class TranslationRepository(
             putJsonArray("text") { add(text) }
             put("target_lang", target)
         }
-        val response = client.post(endpoint) {
-            header(HttpHeaders.Authorization, "DeepL-Auth-Key ${settings.deeplKey}")
-            contentType(ContentType.Application.Json)
-            setBody(payload)
-        }.body<JsonElement>()
+        val response = postForJson(
+            Request.Builder()
+                .url(endpoint)
+                .header("Authorization", "DeepL-Auth-Key ${settings.deeplKey}")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build(),
+        )
         return response.objectOrNull()
             ?.get("translations")
             ?.arrayOrEmpty()
@@ -177,14 +187,17 @@ class TranslationRepository(
         val payload = buildJsonArray {
             add(buildJsonObject { put("Text", text) })
         }
-        val response = client.post(endpoint) {
-            header("Ocp-Apim-Subscription-Key", settings.microsoftKey)
-            if (settings.microsoftRegion.isNotBlank()) {
-                header("Ocp-Apim-Subscription-Region", settings.microsoftRegion)
+        val request = Request.Builder()
+            .url(endpoint)
+            .header("Ocp-Apim-Subscription-Key", settings.microsoftKey)
+            .apply {
+                if (settings.microsoftRegion.isNotBlank()) {
+                    header("Ocp-Apim-Subscription-Region", settings.microsoftRegion)
+                }
             }
-            contentType(ContentType.Application.Json)
-            setBody(payload)
-        }.body<JsonElement>()
+            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val response = postForJson(request)
         return response.arrayOrEmpty()
             .firstOrNull()
             ?.objectOrNull()

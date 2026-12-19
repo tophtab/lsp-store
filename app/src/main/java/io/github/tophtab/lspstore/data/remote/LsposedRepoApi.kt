@@ -1,14 +1,19 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package io.github.tophtab.lspstore.data.remote
 
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
-import io.ktor.http.encodeURLPathPart
 import io.github.tophtab.lspstore.data.remote.dto.FullModuleIndexDto
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListResponseDto
 import io.github.tophtab.lspstore.data.remote.dto.OnlineModuleDto
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -17,9 +22,20 @@ import kotlin.coroutines.cancellation.CancellationException
  * guaranteed to answer 403 or 404 (see [MIRRORS]).
  */
 class LsposedRepoApi(
-    private val client: HttpClient,
+    private val client: OkHttpClient,
     private val mirrorState: MirrorState = MirrorState(),
+    private val json: Json = createJson(),
 ) {
+    // ~2 MB: the paginated fallback must not wait out the client's default 30 s
+    // request timeout on a stalled single file.
+    private val fullIndexClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
     private suspend fun <T> fetch(
         endpoint: RepoEndpoint,
         path: String,
@@ -42,8 +58,20 @@ class LsposedRepoApi(
         throw last ?: IOException("No repository host reachable")
     }
 
+    private suspend fun <T> getJson(
+        httpClient: OkHttpClient,
+        url: String,
+        serializer: KSerializer<T>,
+    ): T = httpClient.executeCancellable(Request.Builder().url(url).get().build()) { response ->
+        if (!response.isSuccessful) throw HttpStatusException(response.code)
+        val body = response.body ?: throw IOException("Empty response body")
+        json.decodeFromStream(serializer, body.byteStream())
+    }
+
     suspend fun moduleList(page: Int): ModuleListResponseDto =
-        fetch(RepoEndpoint.LIST, "module-list/$page.json") { url -> client.get(url).body() }
+        fetch(RepoEndpoint.LIST, "module-list/$page.json") { url ->
+            getJson(client, url, ModuleListResponseDto.serializer())
+        }
 
     /**
      * Single-request full index. Only the backup host serves it; the official host
@@ -51,19 +79,15 @@ class LsposedRepoApi(
      */
     suspend fun fullModuleIndex(): List<FullModuleIndexDto> =
         fetch(RepoEndpoint.INDEX, "modules.json", maxAttempts = 1) { url ->
-            client.get(url) {
-                // ~2 MB: the paginated fallback must not wait out the client's
-                // default 30 s request timeout on a stalled single file.
-                timeout {
-                    connectTimeoutMillis = 5_000
-                    requestTimeoutMillis = 20_000
-                    socketTimeoutMillis = 20_000
-                }
-            }.body()
+            getJson(fullIndexClient, url, ListSerializer(FullModuleIndexDto.serializer()))
         }
 
-    suspend fun moduleDetail(packageName: String): OnlineModuleDto =
-        fetch(RepoEndpoint.DETAIL, "module/${packageName.encodeURLPathPart()}.json") { url -> client.get(url).body() }
+    suspend fun moduleDetail(packageName: String): OnlineModuleDto {
+        val encoded = URLEncoder.encode(packageName, "UTF-8").replace("+", "%20")
+        return fetch(RepoEndpoint.DETAIL, "module/$encoded.json") { url ->
+            getJson(client, url, OnlineModuleDto.serializer())
+        }
+    }
 
     /**
      * True when the user pinned a host that only serves the single-file index, i.e. the
