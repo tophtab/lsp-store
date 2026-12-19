@@ -39,7 +39,8 @@ fun createStorageJson(): Json = Json {
 
 /** Single shared base client so API calls, downloads and Coil reuse one pool and dispatcher. */
 fun createSharedOkHttpClient(cacheDir: File? = null): OkHttpClient = OkHttpClient.Builder()
-    .dispatcher(Dispatcher().apply { maxRequestsPerHost = 8 })
+    // Allow HTTP/2 multiplexing to fetch paginated index pages without hitting OkHttp's default 5/host cap.
+    .dispatcher(Dispatcher().apply { maxRequestsPerHost = 24 })
     .apply {
         if (cacheDir != null) {
             cache(Cache(File(cacheDir, "http_cache"), HTTP_CACHE_BYTES))
