@@ -180,6 +180,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     installed = modules
                     rebuildInstalledBadges()
                 },
+                onPartial = { modules ->
+                    updateIndex(modules)
+                    _state.update { it.copy(isLoading = false, error = null) }
+                },
                 onRefreshed = { modules ->
                     val unchanged = modules === index
                     if (!unchanged) updateIndex(modules)

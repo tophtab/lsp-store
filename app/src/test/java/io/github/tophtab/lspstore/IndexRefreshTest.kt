@@ -255,8 +255,9 @@ class IndexRefreshTest {
         Fixture(file, clock = { now }).use { firstSession ->
             assertEquals(3, firstSession.repository.refreshIndexIfNeeded(force = false).size)
             assertEquals(3, firstSession.requests.size)
+            firstSession.repository.awaitPendingWrite()
         }
-        now += 5 * 60 * 1000L // 5 minutes later, inside 15-minute cooldown
+        now += 3 * 60 * 1000L // 3 minutes later, inside 5-minute cooldown
         Fixture(file, clock = { now }).use { secondSession ->
             val cached = secondSession.repository.getCachedIndex()!!
             assertTrue(secondSession.repository.hasFetchedIndexThisSession())
@@ -281,8 +282,9 @@ class IndexRefreshTest {
         Fixture(file, pageHandler = handler, clock = { now }).use { first ->
             assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
             assertEquals(5, first.requests.size)
+            first.repository.awaitPendingWrite()
         }
-        now += 60 * 60 * 1000L // 1 hour later: past cooldown, within 12h full-sync window
+        now += 24 * 60 * 60 * 1000L // 24 hours later: past 5m cooldown, within 72h full-sync window
         Fixture(file, pageHandler = handler, clock = { now }).use { second ->
             val cached = second.repository.getCachedIndex()!!
             assertFalse(second.repository.hasFetchedIndexThisSession())
@@ -316,6 +318,7 @@ class IndexRefreshTest {
         Fixture(file, pageHandler = handler, clock = { now }).use { first ->
             assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
             assertEquals(5, first.requests.size)
+            first.repository.awaitPendingWrite()
         }
         version = 2
         now += 60 * 60 * 1000L
@@ -326,6 +329,7 @@ class IndexRefreshTest {
             val byPkg = modules.associateBy { it.packageName }
             assertEquals(setOf("mod-new", "mod-1", "mod-2", "mod-3", "mod-4", "mod-5"), byPkg.keys)
             assertEquals("2-2.0", byPkg["mod-1"]!!.latestRelease!!.raw)
+            second.repository.awaitPendingWrite()
         }
         version = 3
         now += 60 * 60 * 1000L
@@ -348,8 +352,9 @@ class IndexRefreshTest {
         }
         Fixture(file, pageHandler = handler, clock = { now }).use { first ->
             assertEquals(4, first.repository.refreshIndexIfNeeded(force = false).size)
+            first.repository.awaitPendingWrite()
         }
-        now += 13 * 60 * 60 * 1000L // past 12h full-sync interval
+        now += 73 * 60 * 60 * 1000L // past 72h full-sync interval
         Fixture(file, pageHandler = handler, clock = { now }).use { second ->
             assertEquals(4, second.repository.refreshIndexIfNeeded(force = false).size)
             assertEquals(4, second.requests.size)
@@ -360,6 +365,7 @@ class IndexRefreshTest {
         Fixture(degradedFile, pageHandler = handler, clock = { now }).use { degraded ->
             degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("down") }
             assertEquals(listOf("backup"), degraded.repository.refreshIndexIfNeeded(force = false).map { it.packageName })
+            degraded.repository.awaitPendingWrite()
         }
         now += 2 * 60 * 1000L
         Fixture(degradedFile, pageHandler = handler, clock = { now }).use { recovered ->
@@ -367,6 +373,49 @@ class IndexRefreshTest {
             assertFalse(recovered.repository.hasFetchedIndexThisSession())
             assertEquals(4, recovered.repository.refreshIndexIfNeeded(force = false).size)
             assertEquals(4, recovered.requests.size)
+        }
+    }
+
+    @Test
+    fun `multi-page full refresh emits page 1 early while remaining pages load`() = runBlocking {
+        val file = directory.newFile()
+        var version = 1
+        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+            val name = if (version == 2 && page == 1) "page-1-fresh" else "page-$page"
+            """{"page":$page,"pageCount":3,"total":3,"modules":[{"name":"$name"}]}""" to emptyMap()
+        }
+        Fixture(file, pageHandler = handler).use { fixture ->
+            val page2Blocked = CompletableDeferred<Unit>()
+            val releasePage2 = CompletableDeferred<Unit>()
+            fixture.beforeRequest = { path ->
+                if (path == "/module-list/2.json") {
+                    page2Blocked.complete(Unit)
+                    releasePage2.await()
+                }
+            }
+            val coldPartials = CopyOnWriteArrayList<List<String>>()
+            val partialArrived = CompletableDeferred<Unit>()
+            val coldJob = async(start = CoroutineStart.UNDISPATCHED) {
+                fixture.repository.refreshIndexIfNeeded(force = false) { partial ->
+                    coldPartials += partial.map { it.packageName }
+                    partialArrived.complete(Unit)
+                }
+            }
+            page2Blocked.await()
+            partialArrived.await()
+            assertEquals(listOf(listOf("page-1")), coldPartials)
+            releasePage2.complete(Unit)
+            assertEquals(listOf("page-1", "page-2", "page-3"), coldJob.await().map { it.packageName })
+
+            // Warm forced refresh merges fresh page 1 onto the existing full cache before page 2 finishes.
+            version = 2
+            fixture.beforeRequest = {}
+            val warmPartials = CopyOnWriteArrayList<List<String>>()
+            val warm = fixture.repository.refreshIndexIfNeeded(force = true) { partial ->
+                warmPartials += partial.map { it.packageName }
+            }
+            assertEquals(listOf("page-1-fresh", "page-1", "page-2", "page-3"), warmPartials.single())
+            assertEquals(listOf("page-1-fresh", "page-2", "page-3"), warm.map { it.packageName })
         }
     }
 }

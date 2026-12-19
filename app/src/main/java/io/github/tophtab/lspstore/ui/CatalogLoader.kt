@@ -30,6 +30,7 @@ internal class CatalogLoader(
         onCache: suspend (List<Module>, List<InstalledModule>?) -> Unit,
         onLoading: (isLoading: Boolean, isRefreshing: Boolean) -> Unit,
         onScanned: suspend (List<InstalledModule>) -> Unit,
+        onPartial: (suspend (List<Module>) -> Unit)? = null,
         onRefreshed: suspend (List<Module>) -> Unit,
         onFailure: (Throwable?) -> Unit,
     ) = coroutineScope {
@@ -67,7 +68,14 @@ internal class CatalogLoader(
         }
 
         try {
-            val refreshed = modules.refreshIndexIfNeeded(forceRefresh)
+            val partialHandler: (suspend (List<Module>) -> Unit)? = onPartial?.let { deliver ->
+                { partial ->
+                    ensureActive()
+                    if (partial.isNotEmpty()) hasContent = true
+                    deliver(partial)
+                }
+            }
+            val refreshed = modules.refreshIndexIfNeeded(forceRefresh, partialHandler)
             if (waitForScan) scanJob.join()
             ensureActive()
             onRefreshed(refreshed)

@@ -3,10 +3,14 @@
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -33,7 +37,10 @@ import kotlin.coroutines.cancellation.CancellationException
 interface ModuleRepository {
     suspend fun getCachedIndex(): List<Module>?
     suspend fun getIndex(force: Boolean = false): List<Module>
-    suspend fun refreshIndexIfNeeded(force: Boolean): List<Module>
+    suspend fun refreshIndexIfNeeded(
+        force: Boolean,
+        onPartial: (suspend (List<Module>) -> Unit)? = null,
+    ): List<Module>
 
     /**
      * True once this process fetched the catalogue, or the loaded cache is still
@@ -63,6 +70,10 @@ class ModuleRepositoryImpl internal constructor(
 
     /** Serializes the on-disk cache read/write. */
     private val cacheMutex = Mutex()
+
+    /** Persists index snapshots off the UI return path; writes re-check (epoch, revision) under [cacheMutex]. */
+    private val cacheWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var pendingWriteJob: Job? = null
 
     private data class CompletedRefresh(val epoch: Long, val revision: Long, val modules: List<Module>)
     private data class CacheState(
@@ -155,7 +166,7 @@ class ModuleRepositoryImpl internal constructor(
             }
 
             try {
-                fetchAndCache(source, ticket.epoch, allowIncremental = !force)
+                fetchAndCache(source, ticket.epoch, allowIncremental = !force, awaitPersist = true)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Throwable) {
@@ -170,9 +181,13 @@ class ModuleRepositoryImpl internal constructor(
     /**
      * Refreshes the index unless this process already refreshed it or the cached
      * index is still within the short freshness window. Non-forced refreshes on
-     * the official paginated source use ETag/watermark incremental sync.
+     * the official paginated source use ETag/watermark incremental sync; multi-page
+     * full refreshes invoke [onPartial] as soon as page 1 arrives.
      */
-    override suspend fun refreshIndexIfNeeded(force: Boolean): List<Module> {
+    override suspend fun refreshIndexIfNeeded(
+        force: Boolean,
+        onPartial: (suspend (List<Module>) -> Unit)?,
+    ): List<Module> {
         val ticket = cacheState
         val source = api.awaitPrefersFullIndex()
         return refreshMutex.withLock {
@@ -185,7 +200,13 @@ class ModuleRepositoryImpl internal constructor(
                     current.modules?.let { return@withLock it }
                 }
             }
-            fetchAndCache(source, ticket.epoch, allowIncremental = !force)
+            fetchAndCache(
+                source = source,
+                epoch = ticket.epoch,
+                allowIncremental = !force,
+                awaitPersist = false,
+                onPartial = onPartial,
+            )
         }
     }
 
@@ -223,9 +244,15 @@ class ModuleRepositoryImpl internal constructor(
     override suspend fun clearCache() = cacheMutex.withLock {
         val current = cacheState
         cacheState = CacheState(epoch = current.epoch + 1, revision = current.revision)
+        pendingWriteJob?.cancel()
+        pendingWriteJob = null
         synchronized(detailCache) { detailCache.clear() }
         withContext(Dispatchers.IO) { runCatchingCancellable { cacheFile.delete() } }
         Unit
+    }
+
+    internal suspend fun awaitPendingWrite() {
+        pendingWriteJob?.join()
     }
 
     override fun cacheSizeBytes(): Long = runCatching { if (cacheFile.exists()) cacheFile.length() else 0L }.getOrDefault(0L)
@@ -253,10 +280,29 @@ class ModuleRepositoryImpl internal constructor(
     }
 
     /** Caller must hold [refreshMutex]. */
-    private suspend fun fetchAndCache(source: Boolean, epoch: Long, allowIncremental: Boolean): List<Module> {
+    private suspend fun fetchAndCache(
+        source: Boolean,
+        epoch: Long,
+        allowIncremental: Boolean,
+        awaitPersist: Boolean,
+        onPartial: (suspend (List<Module>) -> Unit)? = null,
+    ): List<Module> {
         val now = clock()
+        val existingModules = cacheState.modules
         val base = if (allowIncremental && !source) incrementalBase(cacheState, now) else null
-        val outcome = fetchAll(source, base)
+        val onPage1: (suspend (List<ModuleListItemDto>) -> Unit)? = onPartial?.let { deliver ->
+            { page1Dtos ->
+                val freshPage1 = mapModules(page1Dtos)
+                val preview = if (existingModules.isNullOrEmpty()) {
+                    freshPage1
+                } else {
+                    val freshNames = freshPage1.mapTo(HashSet(freshPage1.size)) { it.packageName }
+                    freshPage1 + existingModules.filterNot { it.packageName in freshNames }
+                }
+                if (preview.isNotEmpty()) deliver(preview)
+            }
+        }
+        val outcome = fetchAll(source, base, onPage1)
         val dtos: List<ModuleListItemDto>
         val modules: List<Module>
         val fullSyncedAt: Long
@@ -291,22 +337,11 @@ class ModuleRepositoryImpl internal constructor(
                 pageCount = outcome.pageCount
             }
         }
+        var writeJob: Job? = null
         cacheMutex.withLock {
             // A clear invalidates every request started before it, even one
             // that was still waiting for the refresh mutex.
             val valid = cacheState.epoch == epoch
-            if (valid) {
-                writeCache(
-                    IndexCache(
-                        savedAt = now,
-                        modules = dtos,
-                        fullSyncedAt = fullSyncedAt,
-                        page1Etag = page1Etag,
-                        pageCount = pageCount,
-                        source = actualSource,
-                    ),
-                )
-            }
             val current = cacheState
             val revision = current.revision + 1
             cacheState = current.copy(
@@ -321,7 +356,26 @@ class ModuleRepositoryImpl internal constructor(
                 revision = revision,
                 completed = current.completed + (source to CompletedRefresh(epoch, revision, modules)),
             )
+            if (valid) {
+                val payload = IndexCache(
+                    savedAt = now,
+                    modules = dtos,
+                    fullSyncedAt = fullSyncedAt,
+                    page1Etag = page1Etag,
+                    pageCount = pageCount,
+                    source = actualSource,
+                )
+                writeJob = cacheWriteScope.launch {
+                    cacheMutex.withLock {
+                        if (cacheState.epoch == epoch && cacheState.revision == revision) {
+                            writeCache(payload)
+                        }
+                    }
+                }
+                pendingWriteJob = writeJob
+            }
         }
+        if (awaitPersist) writeJob?.join()
         return modules
     }
 
@@ -351,14 +405,18 @@ class ModuleRepositoryImpl internal constructor(
      * The first page doubles as the cheap probe: when the paginated endpoint is
      * unreachable the failure costs one request, not one per page.
      */
-    private suspend fun fetchAll(prefersFullIndex: Boolean, base: IncrementalBase?): FetchOutcome {
+    private suspend fun fetchAll(
+        prefersFullIndex: Boolean,
+        base: IncrementalBase?,
+        onPage1: (suspend (List<ModuleListItemDto>) -> Unit)?,
+    ): FetchOutcome {
         val primary: suspend () -> FetchOutcome = if (prefersFullIndex) {
             { fetchFullIndex() }
         } else {
-            { fetchPaginated(base) }
+            { fetchPaginated(base, onPage1) }
         }
         val fallback: suspend () -> FetchOutcome = if (prefersFullIndex) {
-            { fetchPaginated(base = null) }
+            { fetchPaginated(base = null, onPage1 = onPage1) }
         } else {
             { fetchFullIndex() }
         }
@@ -393,7 +451,10 @@ class ModuleRepositoryImpl internal constructor(
      * in a single request, and otherwise pagination stops once the page tail
      * drops strictly below the cached release watermark.
      */
-    private suspend fun fetchPaginated(base: IncrementalBase?): FetchOutcome {
+    private suspend fun fetchPaginated(
+        base: IncrementalBase?,
+        onPage1: (suspend (List<ModuleListItemDto>) -> Unit)?,
+    ): FetchOutcome {
         val first = api.moduleListPage(1)
         val pageCount = first.response.pageCount.coerceAtLeast(1)
 
@@ -439,7 +500,15 @@ class ModuleRepositoryImpl internal constructor(
             return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
         }
 
-        fetchPageRange(2, pageCount).forEach { items.addAll(it) }
+        // Launch remaining pages immediately while emitting page 1 to the UI in parallel.
+        val rest = coroutineScope {
+            val restDeferred = async { fetchPageRange(2, pageCount) }
+            if (onPage1 != null && first.response.modules.isNotEmpty()) {
+                onPage1(cleanDtos(items))
+            }
+            restDeferred.await()
+        }
+        rest.forEach { items.addAll(it) }
         return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
     }
 
@@ -498,14 +567,17 @@ class ModuleRepositoryImpl internal constructor(
     }
 
     private companion object {
-        const val FRESH_COOLDOWN_MILLIS = 15 * 60 * 1000L
+        // Measured against modules.lsposed.org (59 pages, ~2-3 releases/hour, ~69/day, ~190/3d, ~322/7d):
+        // 5 min skips back-to-back reopen churn without hiding fresh releases; 72 h full calibration keeps
+        // daily visits on 1-4 page incremental fetches while catching rare deep-page beta/metadata drift.
+        const val FRESH_COOLDOWN_MILLIS = 5 * 60 * 1000L
         const val TTL_MILLIS = 6 * 60 * 60 * 1000L
-        const val FULL_SYNC_INTERVAL_MILLIS = 12 * 60 * 60 * 1000L
+        const val FULL_SYNC_INTERVAL_MILLIS = 72 * 60 * 60 * 1000L
         const val DETAIL_TTL_MILLIS = 2 * 60 * 1000L
         const val DETAIL_CACHE_ENTRIES = 24
         const val MAX_CONCURRENT_PAGES = 20
         const val INCREMENTAL_BATCH_SIZE = 3
-        const val MAX_INCREMENTAL_PAGES = 10
+        const val MAX_INCREMENTAL_PAGES = 12
         const val EPOCH_ISO = "1970-01-01T00:00:00Z"
     }
 }

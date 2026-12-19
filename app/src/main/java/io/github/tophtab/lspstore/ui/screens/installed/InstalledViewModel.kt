@@ -454,6 +454,10 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
                     currentCoroutineContext().ensureActive()
                     installedInput.value = modules
                 },
+                onPartial = { modules ->
+                    indexInput.update { it.copy(modules = modules) }
+                    _state.update { it.copy(isLoading = false, error = null) }
+                },
                 onRefreshed = { modules ->
                     indexInput.update { current ->
                         if (!force && modules === current.modules) {
