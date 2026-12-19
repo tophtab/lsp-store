@@ -30,7 +30,10 @@ class ModuleAiService(
     private val deviceProfile: () -> DeviceProfile,
 ) {
     private val appContext = context.applicationContext
-    private val cacheDir by lazy { File(appContext.filesDir, "starry_ai").apply { mkdirs() } }
+    private val cacheDir by lazy {
+        File(appContext.filesDir, "starry_ai").takeIf { it.exists() }?.deleteRecursively()
+        File(appContext.cacheDir, "starry_ai").apply { mkdirs() }
+    }
     private var cachedRom: String? = null
     private var romChecked = false
 
@@ -142,9 +145,14 @@ class ModuleAiService(
 
     private suspend fun readCachedRomProperty(): String? {
         if (romChecked) return cachedRom
+        val canReflect = io.github.tophtab.lspstore.data.device.canReflectSystemProperties()
         val resolved = ROM_PROP_KEYS.firstNotNullOfOrNull { key ->
             val value = readSystemProperty(key).takeIf { it.isNotBlank() }
-                ?: runProcess(listOf("getprop", key), timeoutMs = 2_000L)?.output?.trim()?.takeIf { it.isNotBlank() }
+                ?: if (canReflect) {
+                    null
+                } else {
+                    runProcess(listOf("getprop", key), timeoutMs = 2_000L)?.output?.trim()?.takeIf { it.isNotBlank() }
+                }
             value?.let { "$key=$it" }
         }
         cachedRom = resolved

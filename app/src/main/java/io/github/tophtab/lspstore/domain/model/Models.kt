@@ -164,7 +164,7 @@ data class Module(
      * more than a month newer than its last release). It is deliberately not a
      * fallback: a module without a release has no publication time to show.
      */
-    val lastPublishedAt: Instant? by lazy(LazyThreadSafetyMode.NONE) {
+    val lastPublishedAt: Instant? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         listOfNotNull(
             latestReleaseTime.takeIf { latestRelease != null },
             latestBetaReleaseTime.takeIf { latestBetaRelease != null },
@@ -323,6 +323,7 @@ data class InstalledModule(
     val primaryCpuAbi: String? = null,
     val debuggable: Boolean = false,
     val hasLibXposedProvider: Boolean = false,
+    val hasModernMarker: Boolean = false,
     /** PackageManager install/update timestamp; 0 when an old cache had no value. */
     val lastUpdateTime: Long = 0L,
 )

@@ -11,7 +11,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.headers
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import okhttp3.Cache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import java.io.File
 
 fun createJson(): Json = Json {
     ignoreUnknownKeys = true
@@ -28,7 +31,16 @@ fun createStorageJson(): Json = Json {
 }
 
 /** Single shared base client so all Ktor engines, downloads and Coil reuse one pool and dispatcher. */
-fun createSharedOkHttpClient(): OkHttpClient = OkHttpClient.Builder().build()
+fun createSharedOkHttpClient(cacheDir: File? = null): OkHttpClient = OkHttpClient.Builder()
+    .dispatcher(Dispatcher().apply { maxRequestsPerHost = 8 })
+    .apply {
+        if (cacheDir != null) {
+            cache(Cache(File(cacheDir, "http_cache"), HTTP_CACHE_BYTES))
+        }
+    }
+    .build()
+
+private const val HTTP_CACHE_BYTES = 16L * 1024L * 1024L
 
 /**
  * Reuses [base]'s connection pool and dispatcher while letting Ktor's own

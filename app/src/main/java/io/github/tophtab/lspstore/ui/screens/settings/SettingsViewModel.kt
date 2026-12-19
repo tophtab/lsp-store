@@ -23,6 +23,7 @@ import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 data class SettingsUiState(
@@ -73,13 +75,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     /** True once the user has changed a translation field, so the initial load cannot overwrite it. */
     private var translationEdited = false
 
-    private val _state = MutableStateFlow(
-        SettingsUiState(indexCacheSize = moduleRepository.cacheSizeBytes()),
-    )
+    private val _state = MutableStateFlow(SettingsUiState())
     val state = _state.asStateFlow()
     private val settingsWriter = ImmediateSettingsWriter(viewModelScope)
 
     init {
+        viewModelScope.launch {
+            val cacheSize = withContext(Dispatchers.IO) { moduleRepository.cacheSizeBytes() }
+            _state.update { it.copy(indexCacheSize = cacheSize) }
+        }
         viewModelScope.launch {
             container.downloadManager.storageRevision.collectLatest {
                 val size = container.downloadManager.downloadedBytes()
@@ -299,9 +303,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun clearIndexCache() {
         viewModelScope.launch {
             moduleRepository.clearCache()
+            val cacheSize = withContext(Dispatchers.IO) { moduleRepository.cacheSizeBytes() }
             _state.update {
                 it.copy(
-                    indexCacheSize = moduleRepository.cacheSizeBytes(),
+                    indexCacheSize = cacheSize,
                     message = appContext.getString(R.string.settings_index_cleared),
                 )
             }

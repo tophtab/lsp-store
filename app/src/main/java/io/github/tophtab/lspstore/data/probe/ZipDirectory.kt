@@ -44,10 +44,42 @@ internal object ZipDirectory {
 
     fun parseDirectory(bytes: ByteArray, entryCount: Int): List<ZipEntry> {
         val entries = ArrayList<ZipEntry>(entryCount.coerceAtMost(4096))
+        forEachDirectoryEntry(bytes, entryCount) { name, method, compressedSize, uncompressedSize, localOffset ->
+            entries += ZipEntry(name, method, compressedSize, uncompressedSize, localOffset)
+        }
+        return entries
+    }
+
+    /** Extracts only [wantedNames] entries and distinct `lib/<abi>/` names without allocating every entry. */
+    fun scanApkDirectory(
+        bytes: ByteArray,
+        entryCount: Int,
+        wantedNames: Set<String>,
+    ): Pair<List<ZipEntry>, Set<String>> {
+        val entries = ArrayList<ZipEntry>(wantedNames.size)
+        val abis = LinkedHashSet<String>(4)
+        forEachDirectoryEntry(bytes, entryCount) { name, method, compressedSize, uncompressedSize, localOffset ->
+            if (name in wantedNames) {
+                entries += ZipEntry(name, method, compressedSize, uncompressedSize, localOffset)
+            } else if (name.startsWith("lib/")) {
+                val slash = name.indexOf('/', startIndex = 4)
+                if (slash > 4 && slash + 1 < name.length) {
+                    abis += name.substring(4, slash)
+                }
+            }
+        }
+        return entries to abis
+    }
+
+    private inline fun forEachDirectoryEntry(
+        bytes: ByteArray,
+        entryCount: Int,
+        onEntry: (name: String, method: Int, compressedSize: Long, uncompressedSize: Long, localOffset: Long) -> Unit,
+    ) {
         var position = 0
         repeat(entryCount) {
             if (position + 46 > bytes.size || bytes.le32(position) != CENTRAL_SIGNATURE) {
-                return entries
+                return
             }
             val method = bytes.le16(position + 10)
             val compressedSize = bytes.le32(position + 20)
@@ -56,12 +88,11 @@ internal object ZipDirectory {
             val extraLength = bytes.le16(position + 30)
             val commentLength = bytes.le16(position + 32)
             val localOffset = bytes.le32(position + 42)
-            if (position + 46 + nameLength > bytes.size) return entries
+            if (position + 46 + nameLength > bytes.size) return
             val name = String(bytes, position + 46, nameLength, Charsets.UTF_8)
-            entries += ZipEntry(name, method, compressedSize, uncompressedSize, localOffset)
+            onEntry(name, method, compressedSize, uncompressedSize, localOffset)
             position += 46 + nameLength + extraLength + commentLength
         }
-        return entries
     }
 
     /** Offset of the entry data relative to the local header, from its 30-byte header. */

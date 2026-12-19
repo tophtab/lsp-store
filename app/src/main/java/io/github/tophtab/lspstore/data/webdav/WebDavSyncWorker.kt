@@ -23,7 +23,8 @@ class WebDavSyncWorker(
         val container = (applicationContext as LspStoreApp).container
         val result = container.webDavSyncCoordinator.sync()
         if (result.isRetryable) {
-            if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            // Return success once retries run out so PeriodicWorkRequest stays scheduled.
+            if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
         } else {
             // Uploaded, downloaded, unchanged, a pending conflict and every
             // terminal problem finish the work: a retry cannot change them.
@@ -32,7 +33,7 @@ class WebDavSyncWorker(
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Throwable) {
-        if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+        if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
     }
 
     private companion object {

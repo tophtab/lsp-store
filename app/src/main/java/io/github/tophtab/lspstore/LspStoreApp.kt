@@ -32,6 +32,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
 
     /** Outlives any single screen/receiver; used for install bookkeeping. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val foregroundWebDavSyncStarted = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -42,6 +43,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             IntentFilter().apply {
                 addAction(Intent.ACTION_PACKAGE_ADDED)
                 addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
                 addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
                 addDataScheme("package")
             },
@@ -66,12 +68,27 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             val settings = container.settingsRepository.webDavSettings.first()
             val enabled = settings.autoSync && settings.isConfigured
             WebDavSyncScheduler.sync(this@LspStoreApp, enabled, settings.intervalHours, reset = false)
-            if (enabled) container.webDavSyncCoordinator.sync()
         }
         launchStartup { container.reconcilePendingInstalls() }
         launchStartup { seedVariantStates() }
         launchStartup { dropNotApplicableVerdicts() }
         launchStartup { container.deviceProfileProvider.refresh() }
+        launchStartup {
+            // Disposable caches moved to cacheDir; drop any leftovers in filesDir once.
+            java.io.File(filesDir, "module_index.json").delete()
+            java.io.File(filesDir, "installed_modules.json").delete()
+        }
+    }
+
+    /** Runs at most once per process when the UI opens, never on cold background worker wakes. */
+    fun triggerForegroundWebDavSync() {
+        if (!foregroundWebDavSyncStarted.compareAndSet(false, true)) return
+        launchStartup {
+            val settings = container.settingsRepository.webDavSettings.first()
+            if (settings.autoSync && settings.isConfigured) {
+                container.webDavSyncCoordinator.sync()
+            }
+        }
     }
 
     /** Async package icons plus SVG support and a browser UA for CDN badges. */
@@ -111,18 +128,22 @@ class LspStoreApp : Application(), ImageLoaderFactory {
         val states = container.libraryRepository.variantStates.first()
         val links = container.libraryRepository.links.first()
         val now = System.currentTimeMillis()
-        installed.filter { it.isXposedModule }.forEach { module ->
-            val repoPackage = links[module.packageName] ?: module.packageName
-            if (repoPackage in states) return@forEach
-            container.libraryRepository.seedVariantState(
-                repoPackage,
-                ModuleVariantState(
-                    status = ModuleVariantState.Status.TRUSTED,
-                    signature = VariantSignature.of(module),
-                    updatedAt = now,
-                ),
-            )
+        val seeds = buildMap {
+            installed.filter { it.isXposedModule }.forEach { module ->
+                val repoPackage = links[module.packageName] ?: module.packageName
+                if (repoPackage !in states && repoPackage !in this) {
+                    put(
+                        repoPackage,
+                        ModuleVariantState(
+                            status = ModuleVariantState.Status.TRUSTED,
+                            signature = VariantSignature.of(module),
+                            updatedAt = now,
+                        ),
+                    )
+                }
+            }
         }
+        container.libraryRepository.seedVariantStates(seeds)
         prefs.edit { putBoolean(KEY_VARIANT_SEED_DONE, true) }
     }
 

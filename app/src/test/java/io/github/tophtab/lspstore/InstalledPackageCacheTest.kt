@@ -175,4 +175,19 @@ class InstalledPackageCacheTest {
         assertEquals(setOf("direct", "renamed"), source.queries.toSet())
         assertEquals(0, source.enumerations)
     }
+
+    @Test
+    fun `persisted fingerprints survive cold restart and skip unchanged reads`() = runBlocking {
+        val file = directory.newFile()
+        val json = Json { ignoreUnknownKeys = true }
+        val source = Source()
+        val first = InstalledModulesRepositoryImpl(file, json, source)
+        first.getInstalledModules(force = true)
+        assertEquals(1, source.items.getValue("direct").reads)
+
+        val restarted = InstalledModulesRepositoryImpl(file, json, source)
+        restarted.getInstalledModules(force = true)
+        assertEquals(1, source.items.getValue("direct").reads)
+        assertEquals(1, source.items.getValue("renamed").reads)
+    }
 }

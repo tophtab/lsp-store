@@ -28,31 +28,44 @@ object ModuleMarker {
         MODULE_PROP,
     )
 
-    private val ALL_MARKERS = MODERN_MARKERS + LEGACY_INIT
+    internal enum class ArchiveMarker { NONE, LEGACY, MODERN }
 
     /** null means an unreadable archive, so a scan must allow another attempt. */
-    internal fun readModernModule(sourceDir: String?, splitSourceDirs: Array<String>?): Boolean? {
+    internal fun readModernModule(sourceDir: String?, splitSourceDirs: Array<String>?): Boolean? =
+        readArchiveMarker(sourceDir, splitSourceDirs)?.let { it == ArchiveMarker.MODERN }
+
+    internal fun readArchiveMarker(sourceDir: String?, splitSourceDirs: Array<String>?): ArchiveMarker? {
         val apks = buildList {
             if (!sourceDir.isNullOrBlank()) add(sourceDir)
             splitSourceDirs?.forEach { if (it.isNotBlank()) add(it) }
         }
         if (apks.isEmpty()) return null
+        var hasLegacy = false
         var unreadable = false
         for (path in apks) {
             when (readMarker(path)) {
-                true -> return true
+                ArchiveMarker.MODERN -> return ArchiveMarker.MODERN
+                ArchiveMarker.LEGACY -> hasLegacy = true
                 null -> unreadable = true
-                false -> Unit
+                ArchiveMarker.NONE -> Unit
             }
         }
-        return if (unreadable) null else false
+        return when {
+            hasLegacy -> ArchiveMarker.LEGACY
+            unreadable -> null
+            else -> ArchiveMarker.NONE
+        }
     }
 
-    private fun readMarker(apkPath: String): Boolean? {
+    private fun readMarker(apkPath: String): ArchiveMarker? {
         if (!File(apkPath).isFile) return null
         return runCatching {
             ZipFile(apkPath).use { zip ->
-                ALL_MARKERS.any { zip.getEntry(it) != null }
+                when {
+                    MODERN_MARKERS.any { zip.getEntry(it) != null } -> ArchiveMarker.MODERN
+                    zip.getEntry(LEGACY_INIT) != null -> ArchiveMarker.LEGACY
+                    else -> ArchiveMarker.NONE
+                }
             }
         }.getOrNull()
     }

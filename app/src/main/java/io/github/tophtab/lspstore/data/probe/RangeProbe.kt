@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package io.github.tophtab.lspstore.data.probe
 
 import io.ktor.client.HttpClient
@@ -8,7 +10,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentLength
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.util.zip.Inflater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -19,6 +23,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
@@ -165,10 +171,9 @@ class RangeProbe(
         val tailStart = maxOf(0L, size - TAIL_BYTES)
         val tail = source.read(url, tailStart, size - 1) ?: return fullProbe(url, size)
         if (tail.size > MAX_TRAFFIC) return null
-        val end = ZipDirectory.findEndRecord(tail) ?: return fullProbe(url, size)
-        if (end.directorySize <= 0L || end.directorySize > MAX_DIRECTORY_BYTES) {
-            return fullProbe(url, size)
-        }
+        // TAIL_BYTES exceeds max standard EOCD (65,557 B); if parsing a valid tail fails, fullProbe would fail identically.
+        val end = ZipDirectory.findEndRecord(tail) ?: return null
+        if (end.directorySize <= 0L || end.directorySize > MAX_DIRECTORY_BYTES) return null
         if (end.directoryOffset < 0L || end.directoryOffset > size - end.directorySize) return null
         val directory = source.read(
             url,
@@ -177,10 +182,10 @@ class RangeProbe(
         ) ?: return fullProbe(url, size)
         var traffic = tail.size.toLong() + directory.size
         if (traffic > MAX_TRAFFIC) return null
-        val entries = ZipDirectory.parseDirectory(directory, end.entryCount)
-        if (entries.isEmpty()) return fullProbe(url, size)
+        val (entries, abis) = ZipDirectory.scanApkDirectory(directory, end.entryCount, PROBE_ENTRY_NAMES)
+        if (entries.isEmpty()) return null
 
-        return buildMeta(entries) { entry ->
+        return buildMeta(entries, abis) { entry ->
             readRemoteEntry(url, size, entry) { bytes ->
                 traffic += bytes
                 traffic <= MAX_TRAFFIC
@@ -220,13 +225,18 @@ class RangeProbe(
         }
         val start = end.directoryOffset.toInt()
         val finish = (end.directoryOffset + end.directorySize).toInt()
-        val entries = ZipDirectory.parseDirectory(bytes.copyOfRange(start, finish), end.entryCount)
+        val (entries, abis) = ZipDirectory.scanApkDirectory(
+            bytes.copyOfRange(start, finish),
+            end.entryCount,
+            PROBE_ENTRY_NAMES,
+        )
         if (entries.isEmpty()) return null
-        return buildMeta(entries) { entry -> extractLocal(bytes, entry) }
+        return buildMeta(entries, abis) { entry -> extractLocal(bytes, entry) }
     }
 
     private suspend fun buildMeta(
         entries: List<ZipEntry>,
+        abis: Set<String>,
         readEntry: suspend (ZipEntry) -> ByteArray?,
     ): ApkMeta? {
         var manifestEntry: ZipEntry? = null
@@ -288,7 +298,7 @@ class RangeProbe(
             minSdk = facts.minSdk,
             targetSdk = facts.targetSdk,
             debuggable = facts.debuggable,
-            abis = ZipDirectory.abisOf(entries),
+            abis = abis,
             universal = false,
             hasXposedDeclaration = legacyDeclaration || facts.hasLibXposedProvider ||
                 hasModernMarker || hasLegacyInit,
@@ -358,7 +368,10 @@ class RangeProbe(
         cache?.let { return it }
         val stored = withContext(Dispatchers.IO) {
             runCatching {
-                json.decodeFromString(ProbeCache.serializer(), cacheFile.readText())
+                if (!cacheFile.exists()) return@runCatching null
+                BufferedInputStream(FileInputStream(cacheFile)).use {
+                    json.decodeFromStream(ProbeCache.serializer(), it)
+                }
             }.getOrNull()
         } ?: ProbeCache()
         val map = object : LinkedHashMap<String, ApkMeta>(16, 0.75f, true) {
@@ -376,10 +389,9 @@ class RangeProbe(
             withContext(Dispatchers.IO) {
                 runCatching {
                     cacheFile.parentFile?.mkdirs()
-                    writeCacheAtomically(
-                        cacheFile,
-                        json.encodeToString(ProbeCache.serializer(), ProbeCache(latest)),
-                    )
+                    writeCacheAtomically(cacheFile) { output ->
+                        json.encodeToStream(ProbeCache.serializer(), ProbeCache(latest), output)
+                    }
                 }
             }
         }
@@ -404,6 +416,11 @@ class RangeProbe(
     private companion object {
         const val CACHE_FILE = "variant-cache.json"
         const val ANDROID_MANIFEST = "AndroidManifest.xml"
+        val PROBE_ENTRY_NAMES = ModuleMarker.MODERN_MARKERS + setOf(
+            ANDROID_MANIFEST,
+            ModuleMarker.SCOPE_LIST,
+            ModuleMarker.LEGACY_INIT,
+        )
         const val TAIL_BYTES = 70_000L
         const val MAX_TRAFFIC = 1_500_000L
         const val MAX_FULL_BYTES = 8L * 1024 * 1024

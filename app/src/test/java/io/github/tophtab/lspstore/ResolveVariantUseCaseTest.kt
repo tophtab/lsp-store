@@ -506,6 +506,20 @@ class ResolveVariantUseCaseTest {
         assertEquals(init.decision, resolved.decision)
         assertEquals(init.candidates, resolved.candidates)
         assertTrue(resolved.probes.isEmpty())
+
+        val topMatches = FakeProbe(mapOf(
+            "app-arm64-v8a.apk" to ApkMeta(packageName = "com.example.module", hasXposedDeclaration = true),
+            "app-universal.apk" to ApkMeta(packageName = "com.example.module", hasXposedDeclaration = true),
+        ))
+        val singleProbe = ResolveVariantUseCase(topMatches).resolve(
+            releaseOf("app-arm64-v8a.apk", "app-universal.apk"),
+            ModuleVariantState(),
+            device,
+            expectedPackage = "com.example.module",
+            installed = InstalledVariantHint(packageName = "com.example.module"),
+        )
+        assertEquals(1, topMatches.calls)
+        assertEquals("app-arm64-v8a.apk", (singleProbe.decision as VariantDecision.Pick).asset.name)
     }
 
     private class FakeProbe(private val metas: Map<String, ApkMeta>) : ApkProbe {

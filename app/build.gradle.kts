@@ -40,7 +40,15 @@ android {
         versionCode = 11209
         versionName = "1.12.9"
         buildConfigField("String", "BUILD_SHA", "\"$buildSha\"")
-        vectorDrawables { useSupportLibrary = true }
+    }
+
+    androidResources {
+        // Keep resource tables aligned with res/xml/locales_config.xml so
+        // unused AndroidX/Material translations do not bloat resources.arsc.
+        localeFilters += listOf(
+            "en", "ar", "bn", "es", "fr", "hi", "it",
+            "ja", "ko", "pl", "ru", "tr", "zh-rCN", "zh-rTW",
+        )
     }
 
     signingConfigs {
@@ -102,7 +110,11 @@ android {
     }
 
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += setOf(
+            "/META-INF/{AL2.0,LGPL2.1}",
+            "/META-INF/androidx/**",
+            "DebugProbesKt.bin",
+        )
         // LSPosed reads the module declaration from the APK itself; keep the
         // resource merger from dropping META-INF/xposed/*.
         resources.merges += "META-INF/xposed/*"
@@ -121,6 +133,10 @@ android {
         error += setOf("MissingTranslation", "ExtraTranslation")
         fatal += setOf("MissingTranslation", "ExtraTranslation")
     }
+}
+
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
 }
 
 dependencies {

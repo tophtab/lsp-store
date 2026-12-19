@@ -144,12 +144,6 @@ class BackgroundUpdateCheck(
             return BackgroundUpdateOutcome.Done
         }
 
-        // Persist the cycle timestamp before installing: replacing LSP Store
-        // itself via root kills this process before batchInstall returns, so
-        // the restarted worker needs this marker to avoid re-running inside
-        // the configured interval.
-        settingsRepository.setLastBackgroundCheckAt(clock())
-
         // Terminal phases are collected here instead of a UI state: the batch
         // reports every transition, and the counts below are all the summary
         // needs. Download transitions run on per-package coroutines and install
@@ -180,6 +174,7 @@ class BackgroundUpdateCheck(
             },
         )
 
+        settingsRepository.setLastBackgroundCheckAt(clock())
         val installedOk = phases.count { it.value == BatchInstallPhase.COMPLETED }
         val failed = result.failures.size
         notifier.notifyAutoUpdateResult(installedOk, failed)

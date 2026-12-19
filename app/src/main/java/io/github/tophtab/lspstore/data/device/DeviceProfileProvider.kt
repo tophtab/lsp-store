@@ -44,13 +44,14 @@ class DeviceProfileProvider(private val context: Context) {
     )
 
     private suspend fun readProperties(): Map<String, String> {
-        val reflected = buildMap {
-            for (key in VENDOR_PROP_KEYS) {
-                val value = readSystemProperty(key)
-                if (value.isNotEmpty()) put(key, value)
+        if (systemPropertiesGetMethod != null) {
+            return buildMap {
+                for (key in VENDOR_PROP_KEYS) {
+                    val value = readSystemProperty(key)
+                    if (value.isNotEmpty()) put(key, value)
+                }
             }
         }
-        if (reflected.isNotEmpty()) return reflected
         return runProcess(listOf("getprop"), timeoutMs = 1_500L)
             ?.output
             ?.let(::parseGetprop)
@@ -93,6 +94,8 @@ private val systemPropertiesGetMethod by lazy {
         Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
     }.getOrNull()
 }
+
+internal fun canReflectSystemProperties(): Boolean = systemPropertiesGetMethod != null
 
 internal fun readSystemProperty(key: String): String =
     runCatching { systemPropertiesGetMethod?.invoke(null, key) as? String }.getOrNull().orEmpty()

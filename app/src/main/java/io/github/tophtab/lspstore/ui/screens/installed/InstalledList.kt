@@ -84,14 +84,14 @@ internal fun InstalledList(
             when {
                 showRepository -> {
                     if (updates.isNotEmpty()) {
-                        item(key = "header:updates") {
+                        item(key = "header:updates", contentType = "subheader") {
                             ListSubheader(
                                 text = stringResource(R.string.installed_section_updates, updates.size),
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                     }
-                    items(updates, key = { "u:${it.module.packageName}" }) { info ->
+                    items(updates, key = { "u:${it.module.packageName}" }, contentType = { "update" }) { info ->
                         val progress = remember(progressFor, info.module.packageName) { progressFor(info.module.packageName) }
                         val install by progress.collectAsStateWithLifecycle(
                             initialValue = state.rowStates[info.module.packageName] ?: state.detailRuns[info.module.packageName],
@@ -135,14 +135,14 @@ internal fun InstalledList(
                         )
                     }
                     if (updates.isNotEmpty() && upToDate.isNotEmpty()) {
-                        item(key = "header:current") {
+                        item(key = "header:current", contentType = "subheader") {
                             ListSubheader(
                                 text = stringResource(R.string.installed_section_current, upToDate.size),
                                 modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
-                    items(upToDate, key = { "c:${it.packageName}" }) { module ->
+                    items(upToDate, key = { "c:${it.packageName}" }, contentType = { "installed" }) { module ->
                         val repoPackage = state.repoPackageByInstalled[module.packageName]
                         InstalledRow(
                             module = module,
@@ -182,13 +182,13 @@ internal fun InstalledList(
 
                 else -> {
                     if (showUnknownHeading) {
-                        item(key = "header:unknown") {
+                        item(key = "header:unknown", contentType = "section_header") {
                             KomiSectionHeader(
                                 title = stringResource(R.string.installed_section_unknown, unknown.size),
                             )
                         }
                     }
-                    items(unknown, key = { "x:${it.packageName}" }) { module ->
+                    items(unknown, key = { "x:${it.packageName}" }, contentType = { "installed" }) { module ->
                         InstalledRow(
                             module = module,
                             repoPackageName = null,

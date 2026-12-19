@@ -405,9 +405,17 @@ class SettingsRepositoryImpl internal constructor(
         return applied
     }
 
+    @Volatile
+    private var legacyStarryCache: Boolean? = null
+
+    private fun cachedLegacyStarry(): Boolean =
+        legacyStarryCache ?: readLegacyStarry().also { legacyStarryCache = it }
+
     private suspend fun syncLegacyStarryPref(palette: ThemePalette) {
+        val starry = palette == ThemePalette.STARRY
+        legacyStarryCache = starry
         withContext(Dispatchers.IO) {
-            writeLegacyStarry(palette == ThemePalette.STARRY)
+            writeLegacyStarry(starry)
         }
     }
 
@@ -419,7 +427,7 @@ class SettingsRepositoryImpl internal constructor(
         if (stored != null) {
             return ThemePalette.entries.firstOrNull { it.name == stored } ?: ThemePalette.TEAL
         }
-        val legacyStarry = prefs[Keys.STARRY_THEME] ?: readLegacyStarry()
+        val legacyStarry = prefs[Keys.STARRY_THEME] ?: cachedLegacyStarry()
         return if (legacyStarry) ThemePalette.STARRY else ThemePalette.TEAL
     }
 

@@ -1,9 +1,12 @@
 package io.github.tophtab.lspstore.data.device
 
 import io.github.tophtab.lspstore.domain.model.InstalledModule
+import kotlinx.serialization.Serializable
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Cheap PackageManager fields that invalidate labels and module metadata. */
+@Serializable
 internal data class PackageFingerprint(
     val versionCode: Long,
     val versionName: String?,
@@ -32,10 +35,21 @@ internal interface InstalledPackageSource {
     fun packageNamed(packageName: String): InstalledPackageCandidate?
 }
 
-/** Owned by the repository's scan mutex; failed reads are never memoized. */
+/** Thread-safe per-package metadata cache; failed reads are never memoized. */
 internal class InstalledPackageScanner(private val source: InstalledPackageSource) {
     private data class Entry(val fingerprint: PackageFingerprint, val module: InstalledModule)
-    private val entries = mutableMapOf<String, Entry>()
+    private val entries = ConcurrentHashMap<String, Entry>()
+
+    fun seed(modules: List<InstalledModule>, fingerprints: Map<String, PackageFingerprint>) {
+        if (fingerprints.isEmpty()) return
+        modules.forEach { module ->
+            val fp = fingerprints[module.packageName] ?: return@forEach
+            entries.putIfAbsent(module.packageName, Entry(fp, module))
+        }
+    }
+
+    fun fingerprints(): Map<String, PackageFingerprint> =
+        entries.entries.associate { (pkg, entry) -> pkg to entry.fingerprint }
 
     fun scan(): List<InstalledModule> {
         val packages = source.allPackages()

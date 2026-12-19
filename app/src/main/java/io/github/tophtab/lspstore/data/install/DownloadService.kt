@@ -62,7 +62,10 @@ class DownloadService : Service() {
         Log.d(TAG, "onStartCommand active=${initial.size}")
         // Every startForegroundService() call must be paired with startForeground()
         // before stopping or returning, even if the transfer already finished.
-        startForegroundCompat(buildNotification(initial))
+        if (!startForegroundCompat(buildNotification(initial))) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         if (initial.isEmpty()) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelfResult(startId)
@@ -93,6 +96,12 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "foreground service timeout fgsType=$fgsType")
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelfResult(startId)
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
@@ -103,16 +112,14 @@ class DownloadService : Service() {
     private fun activeTasks(): List<DownloadTask> =
         manager.tasks.value.values.filter { !it.status.isTerminal }
 
-    private fun startForegroundCompat(notification: Notification) {
-        runCatching {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-            )
-        }
-    }
+    private fun startForegroundCompat(notification: Notification): Boolean = runCatching {
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+    }.isSuccess
 
     private fun buildNotification(tasks: List<DownloadTask>): Notification {
         val count = tasks.size.coerceAtLeast(1)
