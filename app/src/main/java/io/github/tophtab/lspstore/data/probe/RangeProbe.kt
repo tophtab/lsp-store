@@ -2,17 +2,16 @@
 
 package io.github.tophtab.lspstore.data.probe
 
-import io.ktor.client.HttpClient
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.HttpHeaders
-import io.ktor.http.contentLength
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.readAvailable
+import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
+import io.github.tophtab.lspstore.data.device.ModuleMarker
+import io.github.tophtab.lspstore.data.remote.executeCancellable
+import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.variant.ApkMeta
+import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 import java.util.zip.Inflater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -25,11 +24,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
-import io.github.tophtab.lspstore.domain.model.ReleaseAsset
-import io.github.tophtab.lspstore.domain.variant.ApkMeta
-import io.github.tophtab.lspstore.domain.variant.ApkProbe
-import io.github.tophtab.lspstore.data.device.ModuleMarker
-import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import kotlin.coroutines.cancellation.CancellationException
 
 /** A transport that can return an exact byte range, or the whole file from 0. */
@@ -39,29 +35,33 @@ fun interface ByteRangeSource {
 
 private const val MAX_RESPONSE_BYTES = 8L * 1024 * 1024
 
-class HttpRangeSource(private val client: HttpClient) : ByteRangeSource {
+class HttpRangeSource(private val client: OkHttpClient) : ByteRangeSource {
     override suspend fun read(url: String, start: Long, endInclusive: Long): ByteArray? {
         if (start < 0 || endInclusive < start || endInclusive - start >= MAX_RESPONSE_BYTES) return null
         val length = endInclusive - start + 1
+        val request = Request.Builder()
+            .url(url)
+            .header("Range", "bytes=$start-$endInclusive")
+            .header("Accept", "*/*")
+            .header("Accept-Encoding", "identity")
+            .get()
+            .build()
         return try {
-            client.prepareGet(url) {
-                header(HttpHeaders.Range, "bytes=$start-$endInclusive")
-                header(HttpHeaders.Accept, "*/*")
-                header(HttpHeaders.AcceptEncoding, "identity")
-            }.execute { response ->
-                val advertised = response.contentLength()
-                if (advertised != null && advertised != length) return@execute null
-                val encoding = response.headers[HttpHeaders.ContentEncoding]
-                if (encoding != null && !encoding.equals("identity", ignoreCase = true)) return@execute null
-                val valid = when (response.status.value) {
-                    206 -> validContentRange(response.headers[HttpHeaders.ContentRange], start, endInclusive)
+            client.executeCancellable(request) { response ->
+                val advertised = response.header("Content-Length")?.toLongOrNull()
+                if (advertised != null && advertised != length) return@executeCancellable null
+                val encoding = response.header("Content-Encoding")
+                if (encoding != null && !encoding.equals("identity", ignoreCase = true)) {
+                    return@executeCancellable null
+                }
+                val valid = when (response.code) {
+                    206 -> validContentRange(response.header("Content-Range"), start, endInclusive)
                     // An ignored Range is accepted only for the complete bounded file.
-                    200 -> {
-                        start == 0L && advertised == length
-                    }
+                    200 -> start == 0L && advertised == length
                     else -> false
                 }
-                if (!valid) null else readExactRange(response.bodyAsChannel(), length.toInt())
+                val body = response.body
+                if (!valid || body == null) null else readExactRange(body.byteStream(), length.toInt())
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -79,26 +79,16 @@ class HttpRangeSource(private val client: HttpClient) : ByteRangeSource {
             (total == "*" || total.toLongOrNull()?.let { it > end } == true)
     }
 
-    private suspend fun readExactRange(channel: ByteReadChannel, length: Int): ByteArray? {
-        try {
-            val bytes = ByteArray(length)
-            var offset = 0
-            while (offset < length) {
-                val read = channel.readAvailable(bytes, offset, length - offset)
-                if (read < 0) return null
-                offset += read
-            }
-            // Unknown/chunked lengths must reach EOF. Read at most one extra byte.
-            val extra = ByteArray(1)
-            while (true) {
-                val trailing = channel.readAvailable(extra, 0, 1)
-                if (trailing < 0) break
-                if (trailing > 0) return null
-            }
-            return bytes
-        } finally {
-            channel.cancel(null)
+    private fun readExactRange(stream: InputStream, length: Int): ByteArray? {
+        val bytes = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val read = stream.read(bytes, offset, length - offset)
+            if (read < 0) return null
+            offset += read
         }
+        // Unknown/chunked lengths must reach EOF. Read at most one extra byte.
+        return if (stream.read() < 0) bytes else null
     }
 
     private companion object {
@@ -119,7 +109,7 @@ class RangeProbe(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ApkProbe {
 
-    constructor(client: HttpClient, cacheDir: File, json: Json) : this(
+    constructor(client: OkHttpClient, cacheDir: File, json: Json) : this(
         source = HttpRangeSource(client),
         cacheFile = File(cacheDir, CACHE_FILE),
         json = json,

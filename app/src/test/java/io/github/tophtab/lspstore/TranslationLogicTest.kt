@@ -101,32 +101,33 @@ class TranslationLogicTest {
                 check(name == "getTranslationSettings") { "Unexpected $name" }
                 settings
             }
-            createTranslationHttpClient().use { client ->
-                try {
-                    val repo = TranslationRepository(client, settingsRepo, maxCacheEntries = 100, maxCacheChars = 20)
-                    val one = repo.translate("one").getOrThrow()
-                    val two = repo.translate("two").getOrThrow()
-                    assertEquals(2, calls.get())
-                    assertEquals(one, repo.translate("one").getOrThrow())
-                    assertEquals(2, calls.get())
-                    repo.translate("three").getOrThrow() // evicts LRU ("two")
-                    assertEquals(one, repo.translate("one").getOrThrow())
-                    assertEquals(3, calls.get())
-                    assertNotEquals(two, repo.translate("two").getOrThrow())
-                    assertEquals(4, calls.get())
+            val client = createTranslationHttpClient()
+            try {
+                val repo = TranslationRepository(client, settingsRepo, maxCacheEntries = 100, maxCacheChars = 20)
+                val one = repo.translate("one").getOrThrow()
+                val two = repo.translate("two").getOrThrow()
+                assertEquals(2, calls.get())
+                assertEquals(one, repo.translate("one").getOrThrow())
+                assertEquals(2, calls.get())
+                repo.translate("three").getOrThrow() // evicts LRU ("two")
+                assertEquals(one, repo.translate("one").getOrThrow())
+                assertEquals(3, calls.get())
+                assertNotEquals(two, repo.translate("two").getOrThrow())
+                assertEquals(4, calls.get())
 
-                    settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/b"))
-                    assertTrue(repo.translate("one").getOrThrow().startsWith("alt-"))
-                    assertEquals(5, calls.get())
+                settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/b"))
+                assertTrue(repo.translate("one").getOrThrow().startsWith("alt-"))
+                assertEquals(5, calls.get())
 
-                    settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/slow"))
-                    val deferred = async(Dispatchers.Default) { repo.translate("cancel me") }
-                    assertTrue(slowStarted.await(2, TimeUnit.SECONDS))
-                    deferred.cancel()
-                    assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
-                } finally {
-                    slowRelease.countDown()
-                }
+                settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/slow"))
+                val deferred = async(Dispatchers.Default) { repo.translate("cancel me") }
+                assertTrue(slowStarted.await(2, TimeUnit.SECONDS))
+                deferred.cancel()
+                assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
+            } finally {
+                slowRelease.countDown()
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
             }
         }
     }
