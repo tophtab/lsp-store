@@ -2,26 +2,19 @@ package io.github.tophtab.lspstore.data.webdav
 
 import io.github.tophtab.lspstore.data.backup.LibraryBackupException
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.data.remote.JSON_MEDIA_TYPE
+import io.github.tophtab.lspstore.data.remote.executeCancellable
 import io.github.tophtab.lspstore.domain.model.sha256Hex
-import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.client.request.put
-import io.ktor.client.request.request
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentType
-import io.ktor.utils.io.readAvailable
+import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.internal.EMPTY_REQUEST
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
-import okhttp3.Credentials
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Connection fields of one WebDAV endpoint. [baseUrl] is the normalized
@@ -134,14 +127,14 @@ class WebDavException(
 ) : Exception(problem.name, cause)
 
 /**
- * Ktor/OkHttp implementation of [WebDavClient].
+ * OkHttp implementation of [WebDavClient].
  *
  * [allowHttp] exists only for the JVM transport tests, where the fixture runs
  * on a plain `HttpServer`; the app always uses HTTPS.
  */
-class KtorWebDavClient(
+class OkHttpWebDavClient(
     endpoint: WebDavEndpoint,
-    private val httpClient: HttpClient,
+    private val httpClient: OkHttpClient,
     allowHttp: Boolean = false,
 ) : WebDavClient {
 
@@ -155,155 +148,121 @@ class KtorWebDavClient(
     )
 
     override suspend fun read(): WebDavRead {
-        val response = execute {
-            httpClient.get(fileUrl) {
-                header(HttpHeaders.Authorization, authorization)
-            }
-        }
-        return when (response.status.value) {
-            HttpStatusCode.OK.value -> {
-                val body = response.readBodyCapped()
-                val backup = try {
-                    WebDavBackup.decode(body)
-                } catch (error: LibraryBackupException) {
-                    val problem = when (error.problem) {
-                        LibraryBackupException.Problem.UNSUPPORTED_VERSION ->
-                            WebDavProblem.UNSUPPORTED_VERSION
-                        LibraryBackupException.Problem.MALFORMED -> WebDavProblem.MALFORMED
+        val request = Request.Builder()
+            .url(fileUrl)
+            .header("Authorization", authorization)
+            .get()
+            .build()
+        return execute(request) { response ->
+            when (response.code) {
+                200 -> {
+                    val body = response.readBodyCapped()
+                    val backup = try {
+                        WebDavBackup.decode(body)
+                    } catch (error: LibraryBackupException) {
+                        val problem = when (error.problem) {
+                            LibraryBackupException.Problem.UNSUPPORTED_VERSION ->
+                                WebDavProblem.UNSUPPORTED_VERSION
+                            LibraryBackupException.Problem.MALFORMED -> WebDavProblem.MALFORMED
+                        }
+                        throw WebDavException(problem, error)
                     }
-                    throw WebDavException(problem, error)
+                    WebDavRead.Found(
+                        backup = backup,
+                        etag = response.header("ETag")?.trim()?.takeIf { it.isNotEmpty() },
+                    )
                 }
-                WebDavRead.Found(
-                    backup = backup,
-                    etag = response.headers[HttpHeaders.ETag]?.trim()?.takeIf { it.isNotEmpty() },
-                )
-            }
 
-            HttpStatusCode.NotFound.value -> {
-                response.discardBody()
-                WebDavRead.Missing
-            }
-
-            else -> {
-                response.discardBody()
-                throw statusProblem(response.status)
+                404 -> WebDavRead.Missing
+                else -> throw statusProblem(response.code)
             }
         }
     }
 
     override suspend fun create(body: String) {
         createCollection()
-        put(body, HttpHeaders.IfNoneMatch, "*")
+        put(body, "If-None-Match", "*")
     }
 
     override suspend fun replace(body: String, etag: String) {
         if (etag.isBlank()) throw WebDavException(WebDavProblem.SERVER)
-        put(body, HttpHeaders.IfMatch, etag)
+        put(body, "If-Match", etag)
     }
 
     private suspend fun put(body: String, preconditionHeader: String, preconditionValue: String) {
-        val response = execute {
-            httpClient.put(fileUrl) {
-                header(HttpHeaders.Authorization, authorization)
-                header(preconditionHeader, preconditionValue)
-                contentType(ContentType.Application.Json)
-                setBody(body)
+        val request = Request.Builder()
+            .url(fileUrl)
+            .header("Authorization", authorization)
+            .header(preconditionHeader, preconditionValue)
+            .put(body.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        execute(request) { response ->
+            when (response.code) {
+                200, 201, 204 -> Unit
+                412 -> throw WebDavException(WebDavProblem.CONFLICT)
+                else -> throw statusProblem(response.code)
             }
-        }
-        response.discardBody()
-        when (response.status.value) {
-            HttpStatusCode.OK.value,
-            HttpStatusCode.Created.value,
-            HttpStatusCode.NoContent.value,
-            -> Unit
-
-            HttpStatusCode.PreconditionFailed.value -> throw WebDavException(WebDavProblem.CONFLICT)
-            else -> throw statusProblem(response.status)
         }
     }
 
     private suspend fun createCollection() {
-        val response = execute {
-            httpClient.request(collectionUrl) {
-                method = HttpMethod("MKCOL")
-                header(HttpHeaders.Authorization, authorization)
+        val request = Request.Builder()
+            .url(collectionUrl)
+            .header("Authorization", authorization)
+            .method("MKCOL", EMPTY_REQUEST)
+            .build()
+        execute(request) { response ->
+            when (response.code) {
+                // 405 = already exists: the read found no file, but the collection is there.
+                200, 201, 204, 405 -> Unit
+                else -> throw statusProblem(response.code)
             }
-        }
-        response.discardBody()
-        when (response.status.value) {
-            HttpStatusCode.OK.value,
-            HttpStatusCode.Created.value,
-            HttpStatusCode.NoContent.value,
-            // Already exists: the read found no file, but the collection is there.
-            HttpStatusCode.MethodNotAllowed.value,
-            -> Unit
-
-            else -> throw statusProblem(response.status)
         }
     }
 
-    private suspend fun execute(block: suspend () -> HttpResponse): HttpResponse = try {
-        block()
+    private suspend fun <T> execute(request: Request, handle: (Response) -> T): T = try {
+        httpClient.executeCancellable(request, handle)
     } catch (cancellation: CancellationException) {
         throw cancellation
+    } catch (error: WebDavException) {
+        throw error
     } catch (failure: IOException) {
         throw WebDavException(WebDavProblem.RETRYABLE, failure)
     } catch (failure: Exception) {
         throw WebDavException(WebDavProblem.SERVER, failure)
     }
 
-    private fun statusProblem(status: HttpStatusCode): WebDavException = WebDavException(
+    private fun statusProblem(status: Int): WebDavException = WebDavException(
         when {
-            status.value == 401 || status.value == 403 -> WebDavProblem.AUTHENTICATION
-            status.value == 409 -> WebDavProblem.PARENT_MISSING
-            status.value == 412 -> WebDavProblem.CONFLICT
-            status.value == 413 || status.value == 507 -> WebDavProblem.QUOTA
-            status.value == 429 || status.value >= 500 -> WebDavProblem.RETRYABLE
+            status == 401 || status == 403 -> WebDavProblem.AUTHENTICATION
+            status == 409 -> WebDavProblem.PARENT_MISSING
+            status == 412 -> WebDavProblem.CONFLICT
+            status == 413 || status == 507 -> WebDavProblem.QUOTA
+            status == 429 || status >= 500 -> WebDavProblem.RETRYABLE
             else -> WebDavProblem.SERVER
         },
     )
 
-    private suspend fun HttpResponse.readBodyCapped(): String {
-        val declared = headers[HttpHeaders.ContentLength]?.toLongOrNull()
+    private fun Response.readBodyCapped(): String {
+        val declared = header("Content-Length")?.toLongOrNull()
         if (declared != null && declared > WebDavBackup.MAX_BODY_BYTES) {
-            discardBody()
             throw WebDavException(WebDavProblem.TOO_LARGE)
         }
+        val stream = body?.byteStream() ?: return ""
         val output = ByteArrayOutputStream()
-        drainChannel(maxBytes = WebDavBackup.MAX_BODY_BYTES, failOnOverflow = true) { buf, read ->
-            output.write(buf, 0, read)
+        val buffer = ByteArray(FLUSH_BYTES)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > WebDavBackup.MAX_BODY_BYTES) throw WebDavException(WebDavProblem.TOO_LARGE)
+            output.write(buffer, 0, read)
         }
         return output.toString(Charsets.UTF_8.name())
     }
 
-    private suspend fun HttpResponse.discardBody() {
-        drainChannel(maxBytes = DISCARD_LIMIT_BYTES, failOnOverflow = false) { _, _ -> }
-    }
-
-    private suspend inline fun HttpResponse.drainChannel(
-        maxBytes: Int,
-        failOnOverflow: Boolean,
-        onChunk: (ByteArray, Int) -> Unit,
-    ) {
-        val channel = bodyAsChannel()
-        val buffer = ByteArray(FLUSH_BYTES)
-        var total = 0
-        try {
-            while (!channel.isClosedForRead && (failOnOverflow || total < maxBytes)) {
-                val read = channel.readAvailable(buffer, 0, buffer.size)
-                if (read < 0) break
-                if (read == 0) continue
-                total += read
-                if (failOnOverflow && total > maxBytes) throw WebDavException(WebDavProblem.TOO_LARGE)
-                onChunk(buffer, read)
-            }
-        } finally {
-            channel.cancel(null)
-        }
-    }
-
     private companion object {
         const val FLUSH_BYTES = 8 * 1024
-        const val DISCARD_LIMIT_BYTES = 64 * 1024
     }
 }

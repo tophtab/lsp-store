@@ -6,20 +6,18 @@ import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
-import io.github.tophtab.lspstore.data.webdav.KtorWebDavClient
+import io.github.tophtab.lspstore.data.remote.executeCancellable
+import io.github.tophtab.lspstore.data.webdav.OkHttpWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavEndpoint
 import io.github.tophtab.lspstore.data.webdav.WebDavException
 import io.github.tophtab.lspstore.data.webdav.WebDavProblem
 import io.github.tophtab.lspstore.data.webdav.WebDavRead
 import io.github.tophtab.lspstore.domain.model.ThemeMode
-import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import okhttp3.Credentials
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class WebDavClientTest {
 
     private lateinit var server: LoopbackHttpServer
-    private lateinit var http: HttpClient
+    private lateinit var http: OkHttpClient
     private val requests = Collections.synchronizedList(mutableListOf<Recorded>())
     private var handler: (HttpExchange, ByteArray) -> Unit = { exchange, _ ->
         exchange.respond(404)
@@ -68,11 +66,12 @@ class WebDavClientTest {
 
     @After
     fun tearDown() {
-        http.close()
+        http.dispatcher.executorService.shutdown()
+        http.connectionPool.evictAll()
         server.close()
     }
 
-    private fun client(basePath: String = "/dav/"): WebDavClient = KtorWebDavClient(
+    private fun client(basePath: String = "/dav/"): WebDavClient = OkHttpWebDavClient(
         endpoint = WebDavEndpoint(server.url(basePath), "user", "app-password"),
         httpClient = http,
         allowHttp = true,
@@ -278,13 +277,16 @@ class WebDavClientTest {
             handler = { exchange, _ ->
                 exchange.respond(302, headers = mapOf("Location" to target.url("/steal")))
             }
-            createWebDavHttpClient(createSharedOkHttpClient()).use { pooled ->
-                val response = pooled.get(server.url("/dav/")) {
-                    header(HttpHeaders.Authorization, "Basic dXNlcjpwYXNz")
-                }
-                assertEquals(HttpStatusCode.Found, response.status)
-                assertFalse(targetHit.get())
-            }
+            val pooled = createWebDavHttpClient(createSharedOkHttpClient())
+            val status = pooled.executeCancellable(
+                Request.Builder()
+                    .url(server.url("/dav/"))
+                    .header("Authorization", "Basic dXNlcjpwYXNz")
+                    .get()
+                    .build(),
+            ) { it.code }
+            assertEquals(302, status)
+            assertFalse(targetHit.get())
         }
     }
 }

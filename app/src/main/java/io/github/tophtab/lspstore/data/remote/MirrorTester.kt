@@ -1,11 +1,9 @@
 package io.github.tophtab.lspstore.data.remote
 
-import io.ktor.client.HttpClient
-import io.ktor.client.plugins.timeout
-import io.ktor.client.request.head
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Reachability probe for the mirror picker.
@@ -15,22 +13,25 @@ import kotlinx.coroutines.withContext
  * only host that serves `modules.json`. HEAD keeps the 2 MB index off the wire; the
  * paginated list is preferred because it is ~27 KB.
  */
-class MirrorTester(private val client: HttpClient) {
+class MirrorTester(client: OkHttpClient) {
 
-    suspend fun test(mirror: Mirror): Result<Long> = withContext(Dispatchers.IO) {
+    private val probeClient: OkHttpClient = client.newBuilder()
+        .cache(null)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun test(mirror: Mirror): Result<Long> {
         val probePath = when {
             RepoEndpoint.LIST in mirror.endpoints -> RepoEndpoint.LIST.probePath
             RepoEndpoint.INDEX in mirror.endpoints -> RepoEndpoint.INDEX.probePath
             else -> "" // detail-only host: ask for the site root
         }
-        try {
+        return try {
             val started = System.currentTimeMillis()
-            client.head(mirror.host + probePath) {
-                timeout {
-                    connectTimeoutMillis = 8_000
-                    requestTimeoutMillis = 12_000
-                    socketTimeoutMillis = 12_000
-                }
+            probeClient.executeCancellable(Request.Builder().url(mirror.host + probePath).head().build()) { response ->
+                if (!response.isSuccessful) throw HttpStatusException(response.code)
             }
             Result.success(System.currentTimeMillis() - started)
         } catch (cancellation: CancellationException) {

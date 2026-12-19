@@ -59,7 +59,8 @@ class AiClientTest {
             val ex = assertThrows(AiException::class.java) { runBlocking { client.chat("sys", "user") } }
             assertTrue(ex.message.orEmpty().isNotBlank())
         } finally {
-            http.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
             socket.close()
             server.join(2_000)
         }

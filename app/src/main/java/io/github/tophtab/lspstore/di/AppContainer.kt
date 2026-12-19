@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import io.github.tophtab.lspstore.data.ai.AiClient
@@ -62,7 +61,7 @@ import io.github.tophtab.lspstore.data.translation.TranslationRepository
 import io.github.tophtab.lspstore.data.update.UpdateNotifier
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
-import io.github.tophtab.lspstore.data.webdav.KtorWebDavClient
+import io.github.tophtab.lspstore.data.webdav.OkHttpWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
@@ -95,7 +94,7 @@ class AppContainer(context: Context) {
     internal val sharedOkHttpClient: OkHttpClient by lazy { createSharedOkHttpClient(appContext.cacheDir) }
 
     val mirrorState: MirrorState = MirrorState(initiallyLoaded = false)
-    private val httpClient: HttpClient by lazy { createHttpClient(json, sharedOkHttpClient) }
+    private val httpClient: OkHttpClient by lazy { createHttpClient(sharedOkHttpClient) }
 
     /** P1: SDK + ABI immediately, vendor OS / LSPosed API after the startup refresh. */
     val deviceProfileProvider: DeviceProfileProvider = DeviceProfileProvider(appContext)
@@ -107,12 +106,12 @@ class AppContainer(context: Context) {
         get() = deviceProfileProvider.profile.value
 
     /** P2: ranged probes with cache; failures degrade to the file-name layer. */
-    private val probeHttpClient: HttpClient by lazy { createProbeHttpClient(sharedOkHttpClient) }
+    private val probeHttpClient: OkHttpClient by lazy { createProbeHttpClient(sharedOkHttpClient) }
     private val variantProbe: ApkProbe by lazy { RangeProbe(probeHttpClient, appContext.cacheDir, json) }
     val resolveVariantUseCase: ResolveVariantUseCase by lazy { ResolveVariantUseCase(variantProbe) }
 
     val moduleRepository: ModuleRepository by lazy {
-        ModuleRepositoryImpl(appContext, LsposedRepoApi(httpClient, mirrorState), json)
+        ModuleRepositoryImpl(appContext, LsposedRepoApi(httpClient, mirrorState, json), json)
     }
     val installedRepository: InstalledModulesRepository by lazy { InstalledModulesRepositoryImpl(appContext, json) }
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
@@ -146,8 +145,8 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** WebDAV keeps its own client: no JSON negotiation, caller-driven statuses. */
-    private val webDavHttpClient: HttpClient by lazy { createWebDavHttpClient(sharedOkHttpClient) }
+    /** WebDAV keeps its own client: no disk cache and no automatic redirects. */
+    private val webDavHttpClient: OkHttpClient by lazy { createWebDavHttpClient(sharedOkHttpClient) }
     private val webDavCredentialStore by lazy { AndroidWebDavCredentialStore() }
 
     /**
@@ -159,7 +158,7 @@ class AppContainer(context: Context) {
             settings = settingsRepository,
             library = libraryRepository,
             credentials = webDavCredentialStore,
-            clientFactory = { endpoint -> KtorWebDavClient(endpoint, webDavHttpClient) },
+            clientFactory = { endpoint -> OkHttpWebDavClient(endpoint, webDavHttpClient) },
             applyRestoredSettings = ::applyRestoredSettings,
         )
     }
@@ -262,11 +261,11 @@ class AppContainer(context: Context) {
         )
     }
 
-    private val translationHttpClient: HttpClient by lazy {
-        createTranslationHttpClient(json, sharedOkHttpClient)
+    private val translationHttpClient: OkHttpClient by lazy {
+        createTranslationHttpClient(sharedOkHttpClient)
     }
     val translationRepository: TranslationRepository by lazy {
-        TranslationRepository(translationHttpClient, settingsRepository)
+        TranslationRepository(translationHttpClient, settingsRepository, json)
     }
     val mirrorTester: MirrorTester by lazy { MirrorTester(httpClient) }
 
