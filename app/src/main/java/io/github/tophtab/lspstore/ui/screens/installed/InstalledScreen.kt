@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.UpdateDisabled
+import io.github.tophtab.lspstore.ui.design.History
+import io.github.tophtab.lspstore.ui.design.Stop
+import io.github.tophtab.lspstore.ui.design.SystemUpdate
+import io.github.tophtab.lspstore.ui.design.UpdateDisabled
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
