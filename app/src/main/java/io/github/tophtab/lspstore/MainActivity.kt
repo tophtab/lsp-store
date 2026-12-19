@@ -405,11 +405,6 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
         }
     }
 
-    val updateCount by container.availableUpdateCount.collectAsStateWithLifecycle()
-    val badgeCounts = remember(updateCount) {
-        if (updateCount > 0) mapOf(Routes.INSTALLED to updateCount) else emptyMap()
-    }
-
     // Material 3 tonal indicator pill keeps bottom navigation soft and balanced
     // while primary buttons and FABs hold visual emphasis.
     val navigationItemColors = NavigationItemColors(
@@ -440,7 +435,6 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
                 items = navItems,
                 selectedRoute = selectedRootRoute,
                 onSelect = { onNavigate(it) },
-                badgeCounts = badgeCounts,
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
@@ -483,7 +477,6 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
                                         KomiNavIcon(
                                             item = item,
                                             selected = selected,
-                                            badgeCount = badgeCounts[item.route] ?: 0,
                                         )
                                     },
                                     label = { Text(text = stringResource(item.labelRes), maxLines = 1) },
