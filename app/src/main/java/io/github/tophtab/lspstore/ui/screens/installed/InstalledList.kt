@@ -23,7 +23,6 @@ import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import io.github.tophtab.lspstore.ui.components.PullToRefreshBox
-import io.github.tophtab.lspstore.ui.design.KomiSectionHeader
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
@@ -48,7 +47,6 @@ internal fun InstalledList(
     upToDate: List<InstalledModule>,
     unknown: List<InstalledModule>,
     showRepository: Boolean,
-    showUnknownHeading: Boolean,
     listState: LazyListState,
     fabVisible: Boolean,
     onRefresh: () -> Unit,
@@ -181,13 +179,6 @@ internal fun InstalledList(
                 }
 
                 else -> {
-                    if (showUnknownHeading) {
-                        item(key = "header:unknown", contentType = "section_header") {
-                            KomiSectionHeader(
-                                title = stringResource(R.string.installed_section_unknown, unknown.size),
-                            )
-                        }
-                    }
                     items(unknown, key = { "x:${it.packageName}" }, contentType = { "installed" }) { module ->
                         InstalledRow(
                             module = module,
