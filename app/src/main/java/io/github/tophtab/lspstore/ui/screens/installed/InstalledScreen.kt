@@ -1,8 +1,6 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import io.github.tophtab.lspstore.ui.design.History
 import io.github.tophtab.lspstore.ui.design.Stop
@@ -21,9 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,8 +43,6 @@ import io.github.tophtab.lspstore.ui.design.KomiExtendedFab
 import io.github.tophtab.lspstore.ui.design.KomiLoading
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
-import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
 fun InstalledScreen(
@@ -107,40 +98,29 @@ fun InstalledScreen(
     val unknown = remember(state.unknown, query) { state.unknown.matching(query) }
 
     val repositoryCount = updates.size + upToDate.size
-    val segments = buildList {
-        if (repositoryCount > 0) {
-            add(KomiSegment(stringResource(R.string.installed_section_up_to_date, repositoryCount)))
-        }
-        if (unknown.isNotEmpty()) {
-            add(KomiSegment(stringResource(R.string.installed_section_unknown, unknown.size)))
-        }
-    }
+    val segments = listOf(
+        KomiSegment(stringResource(R.string.installed_section_up_to_date, repositoryCount)),
+        KomiSegment(stringResource(R.string.installed_section_unknown, unknown.size)),
+    )
     // The segment choice decides which list the restored offset belongs to, so
     // it has to survive the trip to a module page (and a process death) just
-    // like the offset does. A query can make the unknown segment disappear;
-    // only then fall back to the first segment.
+    // like the offset does.
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(segments.size) {
-        // While the data is still loading there is no segment to validate
-        // against; resetting on the empty list would wipe the restored choice
-        // before the lists arrive.
-        if (segments.isNotEmpty() && selected > segments.lastIndex) selected = 0
-    }
-    val selectedIndex = selected.coerceIn(0, (segments.size - 1).coerceAtLeast(0))
+    val selectedIndex = selected.coerceIn(0, segments.lastIndex)
 
     // Changing segments shows a different list, so start it at the top. The
     // sentinel is saveable so returning from a module page (same segment, fresh
     // composition) keeps the position instead.
-    var settledSegment by rememberSaveable { mutableIntStateOf(selected) }
-    LaunchedEffect(selected) {
-        if (selected != settledSegment) {
-            settledSegment = selected
+    var settledSegment by rememberSaveable { mutableIntStateOf(selectedIndex) }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex != settledSegment) {
+            settledSegment = selectedIndex
             listState.scrollToItem(0)
         }
     }
 
-    val repositoryIndex = if (repositoryCount > 0) 0 else -1
-    val showRepository = selectedIndex == repositoryIndex && repositoryIndex >= 0
+    val showRepository = selectedIndex == 0
+    val selectedEmpty = if (showRepository) repositoryCount == 0 else unknown.isEmpty()
 
     // A hand-off is processed for batch progress while its installation remains
     // pending. Duplicate requests are excluded from batchTotal by the ViewModel.
@@ -155,7 +135,7 @@ fun InstalledScreen(
 
     LaunchedEffect(reselectTick) {
         if (reselectTick > 0) {
-            if (segments.isNotEmpty()) listState.animateScrollToItem(0)
+            if (!selectedEmpty) listState.animateScrollToItem(0)
             viewModel.refresh()
         }
     }
@@ -168,7 +148,7 @@ fun InstalledScreen(
     // dataset is shown from the top when the list returns.
     LaunchedEffect(state.refreshTick) {
         if (!viewModel.consumeRefreshScroll()) return@LaunchedEffect
-        if (segments.isNotEmpty()) listState.animateScrollToItem(0)
+        if (!selectedEmpty) listState.animateScrollToItem(0)
     }
 
     // The list reserves room for the FAB only when a FAB is actually on
@@ -242,104 +222,58 @@ fun InstalledScreen(
                     state.error != null ->
                         KomiError(state.error!!, viewModel::refresh, Modifier.weight(1f))
 
-                    state.installedCount == 0 && state.pendingInstalls.isEmpty() -> KomiEmpty(
+                    state.installedCount == 0 -> KomiEmpty(
                         message = stringResource(R.string.installed_empty),
                         modifier = Modifier.weight(1f),
                         actionLabel = stringResource(R.string.action_refresh),
                         onAction = viewModel::refresh,
                     )
 
-                    segments.isEmpty() -> {
-                        val searching = query.isNotBlank()
-                        KomiEmpty(
-                            message = stringResource(
-                                if (searching) R.string.search_empty else R.string.installed_empty,
-                            ),
-                            modifier = Modifier.weight(1f),
-                            actionLabel = stringResource(
-                                if (searching) R.string.action_clear else R.string.action_refresh,
-                            ),
-                            onAction = if (searching) {
-                                { query = "" }
-                            } else {
-                                viewModel::refresh
-                            },
-                        )
-                    }
                     else -> {
-                        if (segments.size > 1) {
-                            KomiSegmented(
-                                segments = segments,
-                                selectedIndex = selectedIndex,
-                                onSelect = { selected = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        } else if (showRepository) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                KomiText(
-                                    text = segments.first().label,
-                                    role = KomiTextRole.Label,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                if (updates.isNotEmpty()) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ) {
-                                        KomiText(
-                                            text = stringResource(
-                                                R.string.installed_section_updates,
-                                                updates.size,
-                                            ),
-                                            role = KomiTextRole.Label,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        // The refresh container starts below the segment row, so the
-                        // indicator appears between the capsules and the list and only
-                        // a pull on the list refreshes.
-                        InstalledList(
-                            state = state,
-                            progressFor = progressFor,
-                            updates = updates,
-                            upToDate = upToDate,
-                            unknown = unknown,
-                            showRepository = showRepository,
-                            showUnknownHeading = segments.size <= 1,
-                            listState = listState,
-                            fabVisible = fabVisible,
-                            onRefresh = viewModel::refresh,
-                            actions = InstalledListActions(
-                                onOpenModule = onOpenModule,
-                                onLinkModule = viewModel::openLinkPicker,
-                                onUnlinkModule = viewModel::unlinkModule,
-                                onUpdate = viewModel::update,
-                                onCancel = viewModel::cancelRow,
-                                onChooseVariant = { viewModel.openVariantPicker(it) },
-                                onSkipVersion = viewModel::skipVersion,
-                                onToggleIgnoreUpdate = viewModel::toggleIgnoreUpdate,
-                                onTogglePreReleases = viewModel::togglePreReleases,
-                                onUninstall = ::requestUninstall,
-                            ),
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        KomiSegmented(
+                            segments = segments,
+                            selectedIndex = selectedIndex,
+                            onSelect = { selected = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
+                        if (query.isNotBlank() && selectedEmpty) {
+                            KomiEmpty(
+                                message = stringResource(R.string.search_empty),
+                                modifier = Modifier.weight(1f),
+                                actionLabel = stringResource(R.string.action_clear),
+                                onAction = { query = "" },
+                            )
+                        } else {
+                            // The refresh container starts below the segment row, so the
+                            // indicator appears between the capsules and the list and only
+                            // a pull on the list refreshes.
+                            InstalledList(
+                                state = state,
+                                progressFor = progressFor,
+                                updates = updates,
+                                upToDate = upToDate,
+                                unknown = unknown,
+                                showRepository = showRepository,
+                                listState = listState,
+                                fabVisible = fabVisible,
+                                onRefresh = viewModel::refresh,
+                                actions = InstalledListActions(
+                                    onOpenModule = onOpenModule,
+                                    onLinkModule = viewModel::openLinkPicker,
+                                    onUnlinkModule = viewModel::unlinkModule,
+                                    onUpdate = viewModel::update,
+                                    onCancel = viewModel::cancelRow,
+                                    onChooseVariant = { viewModel.openVariantPicker(it) },
+                                    onSkipVersion = viewModel::skipVersion,
+                                    onToggleIgnoreUpdate = viewModel::toggleIgnoreUpdate,
+                                    onTogglePreReleases = viewModel::togglePreReleases,
+                                    onUninstall = ::requestUninstall,
+                                ),
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                            )
+                        }
                     }
                 }
             }
