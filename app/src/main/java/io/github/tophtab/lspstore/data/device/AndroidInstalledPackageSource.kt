@@ -70,7 +70,7 @@ internal class AndroidInstalledPackageSource(private val context: Context) : Ins
         val provider = extras?.providers?.any {
             it.name == ModuleMarker.XPOSED_PROVIDER
         } == true
-        val marker = if (legacy || provider) ModuleMarker.ArchiveMarker.NONE else ModuleMarker.readArchiveMarker(app.sourceDir, app.splitSourceDirs)
+        val marker = if (provider) ModuleMarker.ArchiveMarker.NONE else ModuleMarker.readArchiveMarker(app.sourceDir, app.splitSourceDirs)
         val label = runCatching { pm.getApplicationLabel(app).toString() }
         val description = runCatching { meta?.getString(ModuleMarker.META_XPOSED_DESCRIPTION) }
         val module = ScannedPackage(

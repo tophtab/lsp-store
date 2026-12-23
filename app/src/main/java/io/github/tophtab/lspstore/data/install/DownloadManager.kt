@@ -58,6 +58,7 @@ class DownloadManager(
     baseOkHttpClient: OkHttpClient? = null,
 ) {
     private val client = (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
+        .cache(null)
         .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .build()
@@ -85,6 +86,9 @@ class DownloadManager(
     /** An unsuccessful installer attempt must be able to fetch a fresh copy. */
     suspend fun invalidate(key: String) = withContext(Dispatchers.IO) {
         if (!isAssetCacheKey(key)) return@withContext
+        if (tasks.value[key]?.status?.isTerminal != false) {
+            jobs[key]?.join()
+        }
         val exporting = exports[key]
         exporting?.cancel()
         exporting?.join()
@@ -396,8 +400,16 @@ class DownloadManager(
      * so none of them can publish a file after the cleanup query ran.
      */
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        val runningDownloads = jobs.entries.toList()
-        runningDownloads.forEach { (_, job) -> job.cancel() }
+        val runningDownloads = synchronized(this@DownloadManager) {
+            val active = jobs.entries.toList()
+            active.forEach { (key, job) ->
+                job.cancel()
+                if (tasks.value[key]?.status?.isTerminal == false) {
+                    taskStore.cancel(key)
+                }
+            }
+            active
+        }
         // Socket cancellation wakes blocked reads; joining also waits for their
         // file handles to close before files and exported copies are removed.
         runningDownloads.forEach { (_, job) -> job.join() }

@@ -127,5 +127,6 @@ fun HomeScreen(
                 else -> null
             }
         },
+        showHeaderWhenFeedEmpty = true,
     )
 }

@@ -72,8 +72,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private val installer = container.installer
     private val appContext = container.appContext
 
-    /** True once the user has changed a translation field, so the initial load cannot overwrite it. */
-    private var translationEdited = false
+    /** Count of local translation writes still queued, so DataStore emissions do not overwrite active edits. */
+    private var pendingTranslationWrites = 0
 
     private val _state = MutableStateFlow(SettingsUiState())
     val state = _state.asStateFlow()
@@ -141,8 +141,12 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             }.collect { apply -> _state.update(apply) }
         }
         viewModelScope.launch {
-            val stored = settingsRepository.translationSettings.first()
-            _state.update { if (translationEdited) it else it.copy(translation = stored) }
+            settingsRepository.translationSettings.collect { stored ->
+                if (pendingTranslationWrites > 0) return@collect
+                _state.update { current ->
+                    if (stored == current.translation.trimmed()) current else current.copy(translation = stored)
+                }
+            }
         }
         viewModelScope.launch {
             settingsRepository.downloadLocation.collect { uri ->
@@ -160,14 +164,24 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun updateTranslation(transform: (TranslationSettings) -> TranslationSettings) {
         val updated = transform(_state.value.translation)
         if (updated == _state.value.translation) return
-        translationEdited = true
         _state.update { it.copy(translation = updated) }
-        val stored = updated.copy(
-            deeplKey = updated.deeplKey.trim(), libreUrl = updated.libreUrl.trim(), libreKey = updated.libreKey.trim(),
-            microsoftKey = updated.microsoftKey.trim(), microsoftRegion = updated.microsoftRegion.trim(),
+        val stored = updated.trimmed()
+        pendingTranslationWrites++
+        settingsWriter.save(
+            current = settingsRepository.translationSettings,
+            value = stored,
+            onDone = { pendingTranslationWrites = (pendingTranslationWrites - 1).coerceAtLeast(0) },
+            write = settingsRepository::setTranslationSettings,
         )
-        settingsWriter.save(settingsRepository.translationSettings, stored, settingsRepository::setTranslationSettings)
     }
+
+    private fun TranslationSettings.trimmed(): TranslationSettings = copy(
+        deeplKey = deeplKey.trim(),
+        libreUrl = libreUrl.trim(),
+        libreKey = libreKey.trim(),
+        microsoftKey = microsoftKey.trim(),
+        microsoftRegion = microsoftRegion.trim(),
+    )
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }

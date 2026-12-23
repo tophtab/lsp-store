@@ -14,6 +14,7 @@ import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.InstalledCopies
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 
 data class FavouritesUiState(
     val isLoading: Boolean = true,
@@ -27,6 +28,7 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
     private val libraryRepository = container.libraryRepository
+    private val installer = container.installer
 
     private val _state = MutableStateFlow(FavouritesUiState())
     val state = _state.asStateFlow()
@@ -58,6 +60,15 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
                 rebuild()
             }
         }
+        suspend fun reloadInstalled() {
+            val installed = runCatchingCancellable {
+                installedRepository.getInstalledModules(force = true).filter { it.isXposedModule }
+            }.getOrNull() ?: return
+            installedRaw = installed
+            refreshInstalledBadges()
+        }
+        viewModelScope.launch { installer.installedPackages.collect { reloadInstalled() } }
+        viewModelScope.launch { installer.packageChanges.collect { reloadInstalled() } }
         load()
     }
 

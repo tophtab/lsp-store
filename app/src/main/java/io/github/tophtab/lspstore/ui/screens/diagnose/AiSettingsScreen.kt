@@ -3,8 +3,10 @@ package io.github.tophtab.lspstore.ui.screens.diagnose
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -54,7 +56,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     var key by rememberSaveable { mutableStateOf("") }
     var edited by rememberSaveable { mutableStateOf(false) }
     val unconfiguredText = stringResource(R.string.ai_status_unconfigured)
-    var statusText by remember { mutableStateOf(unconfiguredText) }
+    var statusText by rememberSaveable { mutableStateOf(unconfiguredText) }
     var testing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -79,7 +81,10 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 key = key.ifBlank { current.key },
             ).also(store::save)
         }
+        base = config.baseUrl
+        model = config.model
         key = ""
+        edited = false
         if (updateStatus) {
             statusText = if (config.ready) {
                 resources.getString(R.string.ai_status_saved, config.maskedKey)
@@ -103,6 +108,8 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

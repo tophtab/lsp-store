@@ -397,7 +397,7 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     // An update notification opens the Installed tab. Consume each tap once
     // without triggering a tab reselect if Installed is already active.
     val installedRequests by openInstalled.collectAsStateWithLifecycle()
-    var handledInstalledRequests by rememberSaveable { mutableIntStateOf(0) }
+    var handledInstalledRequests by remember(openInstalled) { mutableIntStateOf(0) }
     LaunchedEffect(installedRequests) {
         if (installedRequests > handledInstalledRequests) {
             handledInstalledRequests = installedRequests

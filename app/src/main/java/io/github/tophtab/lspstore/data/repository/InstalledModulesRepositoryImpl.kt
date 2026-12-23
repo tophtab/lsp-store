@@ -61,6 +61,7 @@ class InstalledModulesRepositoryImpl internal constructor(
     @Volatile
     private var scannedAt: Long? = null
     private var scannedEnvironment: String? = null
+    private var mutationSeq = 0L
 
     /**
      * Last scan from this or a previous app session. Screens paint this first and
@@ -84,7 +85,7 @@ class InstalledModulesRepositoryImpl internal constructor(
     override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> {
         // Seed persisted fingerprints before the first cold-start scan so unchanged APKs skip ZipFile I/O.
         if (!diskLoaded) getCachedInstalledModules()
-        val snapshot = scanMutex.withLock {
+        return scanMutex.withLock {
             val now = clock()
             // Screens, diagnostics and the worker all ask for the same scan; a short
             // window avoids walking PackageManager again for every caller. Anything
@@ -94,17 +95,24 @@ class InstalledModulesRepositoryImpl internal constructor(
             cached?.let {
                 if (!force && lastScan != null && now - lastScan in 0 until SCAN_TTL_MILLIS &&
                     scannedEnvironment == environment
-                ) return it
+                ) return@withLock it
             }
+            val startSeq = cacheMutex.withLock { mutationSeq }
             val modules = withContext(Dispatchers.IO) { scanner.scan() }
             val fingerprints = scanner.fingerprints()
-            cached = modules
-            scannedAt = clock()
-            scannedEnvironment = environment
-            InstalledCache(modules, fingerprints)
+            val snapshot = InstalledCache(modules, fingerprints)
+            cacheMutex.withLock {
+                if (mutationSeq == startSeq) {
+                    cached = modules
+                    scannedAt = clock()
+                    scannedEnvironment = environment
+                    writeCache(snapshot)
+                    modules
+                } else {
+                    cached ?: modules
+                }
+            }
         }
-        cacheMutex.withLock { writeCache(snapshot) }
-        return snapshot.modules
     }
 
     override suspend fun getInstalledModule(packageName: String): InstalledModule? {
@@ -114,6 +122,7 @@ class InstalledModulesRepositoryImpl internal constructor(
                 if (current.firstOrNull { it.packageName == packageName } != module) {
                     cached = current.filterNot { it.packageName == packageName } + listOfNotNull(module)
                     scannedAt = null
+                    mutationSeq++
                 }
             }
         }

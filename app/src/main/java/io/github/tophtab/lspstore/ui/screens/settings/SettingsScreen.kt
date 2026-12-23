@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,6 +54,7 @@ fun SettingsScreen(
     var translationExpanded by rememberSaveable { mutableStateOf(false) }
     var hideIconConfirm by rememberSaveable { mutableStateOf(false) }
     var customIntervalOpen by rememberSaveable { mutableStateOf(false) }
+    var customIntervalInitial by rememberSaveable { mutableIntStateOf(UpdateScheduler.DEFAULT_INTERVAL_HOURS) }
     val context = LocalContext.current
     val notificationsNeeded = stringResource(R.string.settings_notifications_needed)
 
@@ -146,7 +148,10 @@ fun SettingsScreen(
                         viewModel.setUpdateMode(mode)
                     },
                     onIntervalChange = viewModel::setCheckIntervalHours,
-                    onCustomInterval = { customIntervalOpen = true },
+                    onCustomInterval = { initial ->
+                        customIntervalInitial = initial
+                        customIntervalOpen = true
+                    },
                     onWifiOnlyChange = viewModel::setWifiOnly,
                 )
                 TranslationAndAiSettingsGroup(
@@ -190,7 +195,7 @@ fun SettingsScreen(
 
     if (customIntervalOpen) {
         CustomIntervalDialog(
-            initialHours = state.checkIntervalHours,
+            initialHours = customIntervalInitial,
             parseHours = UpdateScheduler::parseIntervalHours,
             onConfirm = { hours ->
                 customIntervalOpen = false

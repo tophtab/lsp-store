@@ -156,6 +156,7 @@ fun lsposedApiFor(versionName: String?): Int? {
 fun vectorApiFor(versionName: String?): Int? {
     val (major, minor) = parseMajorMinor(versionName) ?: return null
     if (major < 2) return lsposedApiFor(versionName)
+    if (major > 2) return 102
     return when {
         minor <= 0 -> 100
         minor == 1 -> 101

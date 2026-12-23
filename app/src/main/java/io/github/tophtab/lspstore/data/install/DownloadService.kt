@@ -50,6 +50,7 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         if (intent?.action == ACTION_CANCEL_ALL) {
+            (application as LspStoreApp).container.installTaskRegistry.cancelAll()
             manager.cancelAllActive()
             if (!observing || activeTasks().isEmpty()) {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

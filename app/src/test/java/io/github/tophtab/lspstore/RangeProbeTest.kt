@@ -114,6 +114,10 @@ class RangeProbeTest {
         val meta = rangeProbe.fetch(asset(apk))!!
         assertEquals("com.example.module", meta.packageName)
         assertEquals(7L, meta.versionCode)
+
+        val longApk = apkBytes(ManifestFixture(versionCode = 7, versionCodeMajor = 3).bytes())
+        val longMeta = probe(FakeRangeSource(longApk)).fetch(asset(longApk))!!
+        assertEquals((3L shl 32) or 7L, longMeta.versionCode)
         assertEquals("1.2", meta.versionName)
         assertEquals(29, meta.minSdk)
         assertEquals(36, meta.targetSdk)
@@ -347,6 +351,7 @@ class RangeProbeTest {
     internal class ManifestFixture(
         private val packageName: String = "com.example.module",
         private val versionCode: Int = 7,
+        private val versionCodeMajor: Int? = null,
         private val versionName: String = "1.2",
         private val minSdk: Int = 29,
         private val targetSdk: Int = 36,
@@ -368,11 +373,12 @@ class RangeProbeTest {
                 add(
                     Element(
                         "manifest",
-                        listOf(
-                            Attr("package", value = packageName),
-                            Attr("versionCode", int = versionCode),
-                            Attr("versionName", value = versionName),
-                        ),
+                        buildList {
+                            add(Attr("package", value = packageName))
+                            add(Attr("versionCode", int = versionCode))
+                            if (versionCodeMajor != null) add(Attr("versionCodeMajor", int = versionCodeMajor))
+                            add(Attr("versionName", value = versionName))
+                        },
                     ),
                 )
                 add(

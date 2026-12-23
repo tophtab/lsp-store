@@ -9,6 +9,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -63,19 +64,25 @@ class LsposedRepoApi(
         throw last ?: IOException("No repository host reachable")
     }
 
+    private fun buildGetRequest(url: String, forceNetwork: Boolean): Request =
+        Request.Builder().url(url).get().apply {
+            if (forceNetwork) cacheControl(CacheControl.FORCE_NETWORK)
+        }.build()
+
     private suspend fun <T> getJson(
         httpClient: OkHttpClient,
         url: String,
         serializer: KSerializer<T>,
-    ): T = httpClient.executeCancellable(Request.Builder().url(url).get().build()) { response ->
+        forceNetwork: Boolean = false,
+    ): T = httpClient.executeCancellable(buildGetRequest(url, forceNetwork)) { response ->
         if (!response.isSuccessful) throw HttpStatusException(response.code)
         val body = response.body ?: throw IOException("Empty response body")
         json.decodeFromStream(serializer, body.byteStream())
     }
 
-    suspend fun moduleListPage(page: Int): ModuleListPage =
+    suspend fun moduleListPage(page: Int, forceNetwork: Boolean = false): ModuleListPage =
         fetch(RepoEndpoint.LIST, "module-list/$page.json") { url ->
-            client.executeCancellable(Request.Builder().url(url).get().build()) { response ->
+            client.executeCancellable(buildGetRequest(url, forceNetwork)) { response ->
                 if (!response.isSuccessful) throw HttpStatusException(response.code)
                 val body = response.body ?: throw IOException("Empty response body")
                 ModuleListPage(
@@ -85,22 +92,27 @@ class LsposedRepoApi(
             }
         }
 
-    suspend fun moduleList(page: Int): ModuleListResponseDto = moduleListPage(page).response
+    suspend fun moduleList(page: Int, forceNetwork: Boolean = false): ModuleListResponseDto =
+        moduleListPage(page, forceNetwork).response
 
     /**
      * Single-request full index. Only the backup host serves it; the official host
      * rejects the path with 403, so there is nothing to rotate over.
      */
-    suspend fun fullModuleIndex(): List<FullModuleIndexDto> =
+    suspend fun fullModuleIndex(forceNetwork: Boolean = false): List<FullModuleIndexDto> =
         fetch(RepoEndpoint.INDEX, "modules.json", maxAttempts = 1) { url ->
-            getJson(fullIndexClient, url, ListSerializer(FullModuleIndexDto.serializer()))
+            getJson(fullIndexClient, url, ListSerializer(FullModuleIndexDto.serializer()), forceNetwork)
         }
 
-    suspend fun moduleDetail(packageName: String): OnlineModuleDto {
+    suspend fun moduleDetail(packageName: String, forceNetwork: Boolean = false): OnlineModuleDto {
         val encoded = URLEncoder.encode(packageName, "UTF-8").replace("+", "%20")
         return fetch(RepoEndpoint.DETAIL, "module/$encoded.json") { url ->
-            getJson(client, url, OnlineModuleDto.serializer())
+            getJson(client, url, OnlineModuleDto.serializer(), forceNetwork)
         }
+    }
+
+    fun clearHttpCache() {
+        runCatching { client.cache?.evictAll() }
     }
 
     /**

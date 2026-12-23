@@ -56,7 +56,7 @@ fun SkippedUpdatesScreen(onBack: () -> Unit) {
     ) { innerPadding ->
         when {
             state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
-            state.error != null ->
+            state.error != null && state.items.isEmpty() ->
                 KomiError(state.error!!, viewModel::refresh, Modifier.padding(innerPadding))
             state.items.isEmpty() ->
                 KomiEmpty(stringResource(R.string.library_empty_skipped), Modifier.padding(innerPadding))

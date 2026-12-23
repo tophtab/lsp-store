@@ -1,6 +1,5 @@
 package io.github.tophtab.lspstore.ui.design
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -36,7 +35,7 @@ fun KomiText(
     Text(
         text = text,
         modifier = modifier,
-        color = if (color != Color.Unspecified) color else MaterialTheme.colorScheme.onSurface,
+        color = color,
         maxLines = maxLines,
         overflow = overflow,
         textAlign = textAlign,

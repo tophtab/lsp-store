@@ -8,6 +8,10 @@ import io.github.tophtab.lspstore.data.repository.InstalledModulesRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.findInstalledCopy
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -31,8 +35,10 @@ class InstalledPackageCacheTest {
         val queries = mutableListOf<String>()
         var enumerations = 0
         var duplicate = false
+        var onAllPackages: () -> Unit = {}
         override fun allPackages(): List<InstalledPackageCandidate> {
             enumerations++
+            onAllPackages()
             val result = items.map { (name, item) -> candidate(name, item) }
             return if (duplicate) result + result else result
         }
@@ -189,5 +195,27 @@ class InstalledPackageCacheTest {
         restarted.getInstalledModules(force = true)
         assertEquals(1, source.items.getValue("direct").reads)
         assertEquals(1, source.items.getValue("renamed").reads)
+    }
+
+    @Test
+    fun `single package update during full scan is not overwritten by stale scan`() = runBlocking {
+        val source = Source()
+        val repository = repository(source)
+        repository.getInstalledModules(force = true)
+
+        val scanStarted = CountDownLatch(1)
+        val releaseScan = CountDownLatch(1)
+        source.onAllPackages = {
+            scanStarted.countDown()
+            releaseScan.await(5, TimeUnit.SECONDS)
+        }
+        val scanJob = async(Dispatchers.Default) { repository.getInstalledModules(force = true) }
+        assertTrue(scanStarted.await(2, TimeUnit.SECONDS))
+        source.items.getValue("direct").fingerprint =
+            source.items.getValue("direct").fingerprint.copy(versionCode = 99)
+        assertEquals(99L, repository.getInstalledModule("direct")!!.versionCode)
+        releaseScan.countDown()
+        val afterScan = scanJob.await()
+        assertEquals(99L, afterScan.first { it.packageName == "direct" }.versionCode)
     }
 }

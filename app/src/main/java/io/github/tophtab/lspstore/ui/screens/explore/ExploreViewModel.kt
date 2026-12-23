@@ -114,23 +114,31 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
-        viewModelScope.launch {
-            installer.packageChanges.collect {
-                if (!initialized) return@collect
-                val scanned = runCatchingCancellable {
-                    installedRepository.getInstalledModules(force = true)
-                }.getOrNull() ?: return@collect
-                installedRaw = scanned
-                rebuildInstalledBadges()
-                applySnapshotToUi(keepActiveRows = true)
-            }
+        suspend fun reloadInstalledBadges() {
+            if (!initialized) return
+            val scanned = runCatchingCancellable {
+                installedRepository.getInstalledModules(force = true)
+            }.getOrNull() ?: return
+            installedRaw = scanned
+            rebuildInstalledBadges()
+            applySnapshotToUi(keepActiveRows = true)
         }
         viewModelScope.launch {
+            installer.packageChanges.collect { reloadInstalledBadges() }
+        }
+        viewModelScope.launch {
+            installer.installedPackages.collect { reloadInstalledBadges() }
+        }
+        viewModelScope.launch {
+            var hadStoredSeen = false
+            var hadStoredSnapshot = false
             exploreRepository.state.collect { stored ->
                 val cleared = initialized && (
-                    (seenAt.isNotEmpty() && stored.seenAt.isEmpty()) ||
-                        (snapshot.packages.isNotEmpty() && stored.snapshot.packages.isEmpty())
+                    (hadStoredSeen && stored.seenAt.isEmpty()) ||
+                        (hadStoredSnapshot && stored.snapshot.packages.isEmpty())
                     )
+                hadStoredSeen = stored.seenAt.isNotEmpty()
+                hadStoredSnapshot = stored.snapshot.packages.isNotEmpty()
                 seenAt = stored.seenAt
                 if (cleared) {
                     sessionStartedAtMillis = System.currentTimeMillis()

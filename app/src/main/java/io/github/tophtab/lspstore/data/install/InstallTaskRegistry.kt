@@ -14,6 +14,7 @@ class InstallTaskRegistry(initiallyReady: Boolean = true) {
     val runs = state.asStateFlow()
     private val aliases = mutableMapOf<String, Set<String>>()
     private val cancellations = mutableMapOf<String, () -> Unit>()
+    private val batchCancellers = mutableSetOf<() -> Unit>()
     private var restored = initiallyReady
     private val releasedBeforeRestore = mutableSetOf<String>()
 
@@ -75,9 +76,24 @@ class InstallTaskRegistry(initiallyReady: Boolean = true) {
     fun onCancel(id: String, action: () -> Unit) { if (id in aliases) cancellations[id] = action }
 
     @Synchronized
+    fun registerBatchCanceller(action: () -> Unit) { batchCancellers += action }
+
+    @Synchronized
+    fun unregisterBatchCanceller(action: () -> Unit) { batchCancellers -= action }
+
+    @Synchronized
     fun cancel(repo: String) {
         val run = state.value[repo] ?: return
         if (run.stage in CANCELLABLE_STAGES) cancellations[run.taskId]?.invoke()
+    }
+
+    fun cancelAll() {
+        val actions = synchronized(this) {
+            batchCancellers.toList() + state.value.values
+                .filter { it.stage in CANCELLABLE_STAGES }
+                .mapNotNull { cancellations[it.taskId] }
+        }
+        actions.forEach { it() }
     }
 
     fun pendingIds(): Set<String> = state.value.values.filter { it.stage == InstallStage.PENDING_CONFIRMATION }.map { it.taskId }.toSet()

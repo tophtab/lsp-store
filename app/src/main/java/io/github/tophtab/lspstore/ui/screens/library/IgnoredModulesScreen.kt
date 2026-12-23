@@ -112,12 +112,12 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
                             KomiLoading(Modifier.fillMaxWidth().height(160.dp))
                         }
 
-                        state.error != null ->
+                        state.error != null && state.items.isEmpty() ->
                             item(span = StaggeredGridItemSpan.FullLine, key = "error") {
                                 KomiError(
                                     message = state.error!!,
                                     onRetry = viewModel::refresh,
-                                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
 

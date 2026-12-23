@@ -100,6 +100,8 @@ class DeviceProfileParserTest {
         assertEquals(101, vectorApiFor("2.1"))
         assertEquals(102, vectorApiFor("2.2"))
         assertEquals(102, vectorApiFor("2.10"))
+        assertEquals(102, vectorApiFor("3.0.0"))
+        assertEquals(102, vectorApiFor("3.1.2"))
     }
 
     @Test

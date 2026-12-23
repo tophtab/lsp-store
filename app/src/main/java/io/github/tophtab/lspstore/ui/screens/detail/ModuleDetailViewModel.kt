@@ -204,6 +204,20 @@ class ModuleDetailViewModel(
                 updatePendingState()
             }
         }
+        viewModelScope.launch {
+            installer.packageChanges.collect {
+                val installed = findInstalled()
+                _state.update {
+                    val tracked = isPreReleaseTracked(installed)
+                    it.copy(
+                        installed = installed,
+                        variantState = stateForModule(variantStates, installed),
+                        channel = if (channelChosen) it.channel else defaultChannel(it.detail, tracked),
+                    )
+                }
+                updatePendingState()
+            }
+        }
         load()
     }
 
@@ -220,10 +234,7 @@ class ModuleDetailViewModel(
                     isLoading = it.detail == null,
                     isRefreshing = it.detail != null,
                     isProbing = false,
-                    error = null,
-                    translatedSummary = null,
-                    translatedReadmeHtml = null,
-                    translatedNotes = emptyMap(),
+                    error = if (it.detail == null) null else it.error,
                 )
             }
             runCatchingCancellable {
@@ -238,7 +249,11 @@ class ModuleDetailViewModel(
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
+                        error = null,
                         detail = detail,
+                        translatedSummary = null,
+                        translatedReadmeHtml = null,
+                        translatedNotes = emptyMap(),
                         hiddenByKeywords = hiddenKeywords.filter(detail.module::matchesText),
                         probeGeneration = it.probeGeneration + 1,
                         installed = installed,
@@ -261,12 +276,13 @@ class ModuleDetailViewModel(
                 updatePendingState()
                 translationController.onDetailLoaded()
             }.onFailure { error ->
+                val message = error.toUserMessage(container.appContext, R.string.detail_load_failed)
                 _state.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        error = error.toUserMessage(container.appContext, R.string.detail_load_failed),
-                    )
+                    if (it.detail != null) {
+                        it.copy(isLoading = false, isRefreshing = false, message = message)
+                    } else {
+                        it.copy(isLoading = false, isRefreshing = false, error = message)
+                    }
                 }
             }
         }

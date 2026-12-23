@@ -282,7 +282,7 @@ private fun PinnedHistoryHeaderBar(
             bottomStart = 16.dp,
             bottomEnd = 16.dp,
         ),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 0.dp,

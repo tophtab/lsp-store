@@ -99,8 +99,9 @@ class VariantResolver(private val device: DeviceProfile) {
             return VariantDecision.NotApplicable(Reason(Reason.Kind.NO_APK))
         }
 
-        if (signature != null) {
-            val matched = scored.filter { signature.matches(it.asset.name, it.traits) }
+        val effectiveSignature = signature?.takeUnless { it.isEmpty }
+        if (effectiveSignature != null && effectiveSignature.assetFamily != null) {
+            val matched = scored.filter { effectiveSignature.matches(it.asset.name, it.traits) }
             if (matched.size == 1) {
                 return pick(matched[0], remembered = true)
             }
@@ -120,6 +121,20 @@ class VariantResolver(private val device: DeviceProfile) {
 
         val defaults = scored.filterNot(::isOtherApp).ifEmpty { scored }
         val nonDebug = defaults.filterNot { it.debug }
+        if (effectiveSignature != null && effectiveSignature.assetFamily == null) {
+            val pool = nonDebug.ifEmpty { defaults }
+            val matched = pool.filter { effectiveSignature.matches(it.asset.name, it.traits) }
+            if (matched.size == 1) {
+                return pick(matched[0], remembered = true)
+            }
+            if (matched.size > 1) {
+                return pick(
+                    matched.sortedWith(comparator).first(),
+                    confidence = VariantDecision.Confidence.DEFAULT,
+                    remembered = true,
+                )
+            }
+        }
         if (nonDebug.size == 1) return pick(nonDebug.single())
         if (defaults.size == 1) return pick(defaults.single())
 

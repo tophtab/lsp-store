@@ -11,14 +11,28 @@ import kotlinx.coroutines.sync.withLock
 internal class ImmediateSettingsWriter(private val scope: CoroutineScope) {
     private val locks = mutableMapOf<Any, Mutex>()
 
-    fun <T> save(current: Flow<T>, value: T, write: suspend (T) -> Unit) =
-        save(current, value, lockKey = current, write = write)
+    fun <T> save(
+        current: Flow<T>,
+        value: T,
+        onDone: () -> Unit = {},
+        write: suspend (T) -> Unit,
+    ) = save(current, value, lockKey = current, onDone = onDone, write = write)
 
-    fun <T> save(current: Flow<T>, value: T, lockKey: Any, write: suspend (T) -> Unit) {
+    fun <T> save(
+        current: Flow<T>,
+        value: T,
+        lockKey: Any,
+        onDone: () -> Unit = {},
+        write: suspend (T) -> Unit,
+    ) {
         val lock = locks.getOrPut(lockKey) { Mutex() }
         scope.launch {
-            lock.withLock {
-                if (current.first() != value) write(value)
+            try {
+                lock.withLock {
+                    if (current.first() != value) write(value)
+                }
+            } finally {
+                onDone()
             }
         }
     }

@@ -343,12 +343,14 @@ class SettingsRepositoryImpl internal constructor(
         configLocalHash: String,
     ) {
         dataStore.edit { prefs ->
+            val previous = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty()
             prefs[Keys.WEBDAV_SERVER_URL] = serverUrl
             prefs[Keys.WEBDAV_USERNAME] = username
             if (encryptedPassword != null) {
                 prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD] = encryptedPassword
+            } else if (previous != configFingerprint || serverUrl.isBlank()) {
+                prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD] = ""
             }
-            val previous = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty()
             prefs[Keys.WEBDAV_CONFIG_FINGERPRINT] = configFingerprint
             // A password-only edit keeps the fingerprint, so the anchor and the
             // baseline survive it. A different endpoint starts from scratch.

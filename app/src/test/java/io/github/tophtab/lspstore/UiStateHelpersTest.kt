@@ -6,6 +6,7 @@ import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
+import io.github.tophtab.lspstore.ui.screens.detail.releaseLine
 import io.github.tophtab.lspstore.ui.screens.detail.withoutProgress
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
 import io.github.tophtab.lspstore.ui.screens.installed.withoutProgress
@@ -38,6 +39,10 @@ class UiStateHelpersTest {
         assertFalse(gate.consume(2))
         assertTrue(gate.consume(5))
         assertFalse(gate.consume(5))
+
+        assertEquals("v1.x", releaseLine(uiRelease("1-v1.2.0")))
+        assertEquals("v2.x", releaseLine(uiRelease("2-V2.0.1")))
+        assertNull(releaseLine(uiRelease("snapshot-abc")))
     }
 
     @Test

@@ -154,8 +154,11 @@ fun InstalledScreen(
     // The list reserves room for the FAB only when a FAB is actually on
     // screen. "Update all" only floats on the unfiltered repository list so it
     // never obscures unrelated unknown modules or filtered search hits.
+    val eligibleUpdates = remember(updates, state.detailRuns) {
+        updates.filterNot { it.module.packageName in state.detailRuns }
+    }
     val showBatchStopFab = state.batchRunning && state.batchTotal > 1
-    val showUpdateAllFab = !state.batchRunning && showRepository && query.isBlank() && state.updates.isNotEmpty()
+    val showUpdateAllFab = !state.batchRunning && showRepository && query.isBlank() && eligibleUpdates.isNotEmpty()
     val fabVisible = showBatchStopFab || showUpdateAllFab
 
     Scaffold(
@@ -177,7 +180,7 @@ fun InstalledScreen(
                     onClick = viewModel::updateAll,
                     label = stringResource(
                         R.string.installed_update_all_count,
-                        state.updates.size,
+                        eligibleUpdates.size,
                     ),
                     icon = Icons.Filled.SystemUpdate,
                 )

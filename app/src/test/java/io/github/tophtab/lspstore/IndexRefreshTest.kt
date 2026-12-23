@@ -360,15 +360,25 @@ class IndexRefreshTest {
             assertEquals(4, second.requests.size)
         }
 
-        // Degrading to backup on official failure must not suppress an official retry after restart.
+        // Degrading to backup on official failure must not suppress an official retry either in-session or after restart.
         val degradedFile = directory.newFile()
         Fixture(degradedFile, pageHandler = handler, clock = { now }).use { degraded ->
+            degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("down") }
+            assertEquals(listOf("backup"), degraded.repository.refreshIndexIfNeeded(force = false).map { it.packageName })
+            assertFalse(degraded.repository.hasFetchedIndexThisSession())
+            degraded.beforeRequest = {}
+            assertEquals(4, degraded.repository.refreshIndexIfNeeded(force = false).size)
+            assertTrue(degraded.repository.hasFetchedIndexThisSession())
+            degraded.repository.awaitPendingWrite()
+        }
+        val restartFile = directory.newFile()
+        Fixture(restartFile, pageHandler = handler, clock = { now }).use { degraded ->
             degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("down") }
             assertEquals(listOf("backup"), degraded.repository.refreshIndexIfNeeded(force = false).map { it.packageName })
             degraded.repository.awaitPendingWrite()
         }
         now += 2 * 60 * 1000L
-        Fixture(degradedFile, pageHandler = handler, clock = { now }).use { recovered ->
+        Fixture(restartFile, pageHandler = handler, clock = { now }).use { recovered ->
             recovered.repository.getCachedIndex()
             assertFalse(recovered.repository.hasFetchedIndexThisSession())
             assertEquals(4, recovered.repository.refreshIndexIfNeeded(force = false).size)

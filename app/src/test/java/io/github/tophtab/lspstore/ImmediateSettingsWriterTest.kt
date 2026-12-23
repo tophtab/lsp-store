@@ -23,8 +23,11 @@ class ImmediateSettingsWriterTest {
         save(true)
         save(true)
         save(false)
+        var doneCalls = 0
+        writer.save(stored, false, onDone = { doneCalls++ }) { writes += it; stored.value = it }
         advanceUntilIdle()
         assertEquals(listOf(true, false), writes)
+        assertEquals(1, doneCalls)
         assertFalse(stored.value)
     }
 

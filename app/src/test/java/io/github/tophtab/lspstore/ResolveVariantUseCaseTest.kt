@@ -520,6 +520,32 @@ class ResolveVariantUseCaseTest {
         )
         assertEquals(1, topMatches.calls)
         assertEquals("app-arm64-v8a.apk", (singleProbe.decision as VariantDecision.Pick).asset.name)
+
+        // PackageManager ABI seed from forInstalled() must not override a probe-verified installed package.
+        val installedArm64 = InstalledModule(
+            "com.example.module", 1, "1.0", "Module", true, null, primaryCpuAbi = "arm64-v8a",
+        )
+        val probeMismatch = FakeProbe(mapOf(
+            "app-arm64-v8a.apk" to ApkMeta(packageName = "com.other.module", hasXposedDeclaration = true),
+            "app-universal.apk" to ApkMeta(packageName = "com.example.module", hasXposedDeclaration = true),
+        ))
+        val seededUpdate = ResolveVariantUseCase(probeMismatch).resolve(
+            releaseOf("app-arm64-v8a.apk", "app-universal.apk"),
+            ModuleVariantState().forInstalled(installedArm64),
+            device,
+            expectedPackage = "com.example.module",
+            installed = InstalledVariantHint.of(installedArm64),
+        )
+        assertEquals("app-universal.apk", (seededUpdate.decision as VariantDecision.Pick).asset.name)
+
+        // Pure-Java legacy modules produce an empty signature that must not beat the nonDebug filter.
+        val pureJavaLegacy = InstalledModule("com.example.legacy", 1, "1.0", "Legacy", true, null)
+        val releaseAndDebug = releaseOf("module-release.apk", "module-android16-debug.apk")
+        val legacyPick = VariantResolver(device).resolve(
+            releaseAndDebug,
+            signature = ModuleVariantState().forInstalled(pureJavaLegacy).recommendationSignature,
+        ) as VariantDecision.Pick
+        assertEquals("module-release.apk", legacyPick.asset.name)
     }
 
     private class FakeProbe(private val metas: Map<String, ApkMeta>) : ApkProbe {

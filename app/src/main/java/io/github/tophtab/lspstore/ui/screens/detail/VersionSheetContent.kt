@@ -55,7 +55,9 @@ internal fun VersionSheetContent(
         releases.mapNotNull { releaseLine(it) }.distinct()
     }
     var lineFilter by remember(selectedRelease?.tagName, lines) {
-        mutableStateOf(selectedRelease?.let(::releaseLine)?.takeIf { it in lines })
+        mutableStateOf(
+            if (lines.size > 1) selectedRelease?.let(::releaseLine)?.takeIf { it in lines } else null,
+        )
     }
     val visibleReleases = remember(releases, lineFilter) {
         val line = lineFilter
@@ -124,7 +126,7 @@ internal fun VersionSheetContent(
 /** Major-version release line, e.g. `v2.1.3` -> `v2.x`. */
 internal fun releaseLine(release: Release): String? {
     val name = release.version?.versionName ?: release.tagName
-    val core = name.trim().removePrefix("v").substringBefore(' ').substringBefore('-')
+    val core = name.trim().removePrefix("v").removePrefix("V").substringBefore(' ').substringBefore('-')
     val major = core.substringBefore('.')
     if (major.isBlank() || major.toIntOrNull() == null) return null
     return "v$major.x"
