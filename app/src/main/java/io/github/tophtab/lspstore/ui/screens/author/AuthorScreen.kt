@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.dp
@@ -61,7 +62,9 @@ fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> U
                 LazyVerticalStaggeredGrid(
                     state = listState,
                     columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
