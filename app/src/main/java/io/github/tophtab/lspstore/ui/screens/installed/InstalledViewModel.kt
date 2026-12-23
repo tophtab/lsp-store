@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import io.github.tophtab.lspstore.domain.model.InstalledCopies
 import io.github.tophtab.lspstore.domain.model.RepositoryIndex
+import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.InstalledListPreferences
 import io.github.tophtab.lspstore.domain.usecase.installedListSnapshots
 import kotlinx.coroutines.currentCoroutineContext
@@ -209,9 +210,12 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
                 delay(PENDING_RECONCILE_MS)
                 if (preferences.value.pending.isEmpty()) continue
                 val current = _state.value
-                // A batch may still be waiting for its own hand-off; abandoning
-                // the pending entry now would release the install slot too early.
-                if (current.batchRunning || current.detailRuns.isNotEmpty()) continue
+                // A batch or active non-pending install may still be waiting for
+                // its own hand-off; abandoning the pending entry now would release
+                // the install slot too early.
+                if (current.batchRunning ||
+                    current.detailRuns.values.any { it.phase != BatchInstallPhase.PENDING_CONFIRMATION }
+                ) continue
                 container.reconcilePendingInstalls()
             }
         }

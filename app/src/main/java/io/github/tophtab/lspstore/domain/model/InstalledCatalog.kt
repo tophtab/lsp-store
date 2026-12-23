@@ -87,16 +87,29 @@ class InstalledCatalog private constructor(
                     statesByRepo[repo] = state
                 }
             }
+            val eligible = copies.modules.filter {
+                it.isXposedModule || it.packageName in copies.links || it.packageName in chosenPackages
+            }
+            val eligibleByPackage = eligible.associateBy { it.packageName }
+            val newestEligibleByRepo = mutableMapOf<String, InstalledModule>()
+            eligible.forEach { installed ->
+                val repo = repoModuleFor(installed.packageName, repository.byPackage, copies.links)?.packageName
+                    ?: return@forEach
+                val previous = newestEligibleByRepo[repo]
+                if (previous == null || INSTALLED_COPY_ORDER.compare(installed, previous) > 0) {
+                    newestEligibleByRepo[repo] = installed
+                }
+            }
             val modules = mutableListOf<InstalledModule>()
             val repoByInstalled = mutableMapOf<String, Module>()
-            copies.modules.forEach { installed ->
-                if (!installed.isXposedModule && installed.packageName !in copies.links &&
-                    installed.packageName !in chosenPackages
-                ) return@forEach
+            eligible.forEach { installed ->
                 val module = repoModuleFor(installed.packageName, repository.byPackage, copies.links)
                 if (module != null) {
                     val preferred = statesByRepo[module.packageName]?.activePackage
-                    if (copies.forRepo(module.packageName, preferred)?.packageName != installed.packageName) return@forEach
+                    val winner = eligibleByPackage[preferred]?.takeIf {
+                        it.packageName == module.packageName || copies.links[it.packageName] == module.packageName
+                    } ?: newestEligibleByRepo[module.packageName]
+                    if (winner?.packageName != installed.packageName) return@forEach
                     repoByInstalled[installed.packageName] = module
                 }
                 modules += installed

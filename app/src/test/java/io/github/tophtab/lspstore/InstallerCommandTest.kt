@@ -6,11 +6,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import io.github.tophtab.lspstore.data.install.installerCommandSucceeded
+import io.github.tophtab.lspstore.domain.model.runProcess
 
 class InstallerCommandTest {
     @get:Rule
@@ -41,6 +43,7 @@ class InstallerCommandTest {
                     listOf("sh", "-c", "exec sleep 30"), temporaryFolder.root, timeoutMs = 100L,
                 ),
             )
+            assertNull(runProcess(listOf("sh", "-c", "exec sleep 30"), timeoutMs = 100L, logDirectory = null))
             assertTrue(installerCommandSucceeded(listOf("sh", "-c", "exit 0"), temporaryFolder.root))
         }
         assertTrue(temporaryFolder.root.listFiles().orEmpty().isEmpty())

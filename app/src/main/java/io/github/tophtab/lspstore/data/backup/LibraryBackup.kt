@@ -72,9 +72,14 @@ data class LibraryBackup(
         preReleaseModules = sanitizeLines(preReleaseModules),
         searchHistory = sanitizeLines(searchHistory).take(SEARCH_HISTORY_LIMIT),
         links = sanitizeMap(links, '='),
-        variantStates = variantStates.mapValues { (_, state) ->
-            state.migrated().copy(confirmedInstall = null, signature = null)
-        },
+        variantStates = variantStates.mapNotNull { (key, state) ->
+            val pref = state.migrated().explicitPreference ?: return@mapNotNull null
+            key to ModuleVariantState(
+                status = ModuleVariantState.Status.TRUSTED,
+                explicitPreference = pref,
+                preferenceMigrated = true,
+            )
+        }.toMap(),
     )
 
     /**
@@ -96,7 +101,19 @@ data class LibraryBackup(
         searchHistory = mergeLists(searchHistory, incoming.searchHistory)
             .take(SEARCH_HISTORY_LIMIT),
         links = incoming.links + links,
-        variantStates = incoming.variantStates + variantStates,
+        variantStates = (incoming.variantStates.keys + variantStates.keys).associateWith { key ->
+            val localState = variantStates[key]
+            val incomingState = incoming.variantStates[key]
+            when {
+                localState == null -> incomingState!!
+                incomingState == null -> localState
+                localState.migrated().explicitPreference != null -> localState
+                incomingState.migrated().explicitPreference != null -> localState.migrated().copy(
+                    explicitPreference = incomingState.migrated().explicitPreference,
+                )
+                else -> localState
+            }
+        },
     )
 
     companion object {

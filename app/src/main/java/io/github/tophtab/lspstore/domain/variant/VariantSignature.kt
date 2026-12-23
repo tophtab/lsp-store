@@ -54,6 +54,9 @@ data class VariantSignature(
         return true
     }
 
+    val isEmpty: Boolean
+        get() = abi == null && api == null && os == null && edition.isEmpty() && flavor.isEmpty() && assetFamily == null
+
     fun matches(assetName: String, traits: VariantTraits): Boolean =
         matches(traits) && (assetFamily == null || assetFamily == familyOf(assetName))
 

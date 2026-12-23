@@ -101,6 +101,7 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             }
             .okHttpClient {
                 container.sharedOkHttpClient.newBuilder()
+                    .cache(null)
                     .addInterceptor { chain ->
                         chain.proceed(
                             chain.request().newBuilder()

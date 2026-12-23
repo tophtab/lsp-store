@@ -288,17 +288,34 @@ private fun KomiSegmentedCore(
                 )
             }
         } else {
+            val totalGaps = gapPx * (count - 1)
+            val intrinsics = IntArray(count) { i ->
+                labelMeasurables[i].maxIntrinsicWidth(constraints.maxHeight)
+            }
+            val desiredContent = intrinsics.sum()
+            val maxContent = if (constraints.hasBoundedWidth) {
+                (constraints.maxWidth - totalGaps).coerceAtLeast(0)
+            } else {
+                desiredContent
+            }
+            val overflow = constraints.hasBoundedWidth && desiredContent > maxContent && desiredContent > 0
             var cursor = 0
             labelPlaceables = labelMeasurables.mapIndexed { i, measurable ->
                 if (i > 0) cursor += gapPx
                 slotStarts[i] = cursor
-                val remaining = if (constraints.hasBoundedWidth) {
+                val slotMax = if (overflow) {
+                    if (i == count - 1) {
+                        (constraints.maxWidth - cursor).coerceAtLeast(0)
+                    } else {
+                        ((intrinsics[i].toLong() * maxContent) / desiredContent).toInt().coerceAtLeast(0)
+                    }
+                } else if (constraints.hasBoundedWidth) {
                     (constraints.maxWidth - cursor).coerceAtLeast(0)
                 } else {
                     Constraints.Infinity
                 }
                 val placeable = measurable.measure(
-                    Constraints(0, remaining, constraints.minHeight, constraints.maxHeight),
+                    Constraints(0, slotMax, constraints.minHeight, constraints.maxHeight),
                 )
                 slotWidths[i] = placeable.width
                 cursor += placeable.width

@@ -7,9 +7,10 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Like [runCatching], but never swallows coroutine [CancellationException].
@@ -84,8 +85,9 @@ internal suspend fun runProcess(
     timeoutMs: Long,
     logDirectory: File? = null,
 ): ProcessResult? = withContext(Dispatchers.IO) {
-    val log = logDirectory?.let { File.createTempFile("proc-", ".log", it) }
+    var log: File? = null
     try {
+        log = logDirectory?.let { File.createTempFile("proc-", ".log", it) }
         val builder = ProcessBuilder(command).redirectErrorStream(true)
         if (log != null) builder.redirectOutput(log)
         val process = builder.start()
@@ -96,10 +98,18 @@ internal suspend fun runProcess(
                 val exit = process.exitValue()
                 ProcessResult(exit, if (exit == 0) "" else log.readText())
             } else {
-                withTimeoutOrNull(timeoutMs) {
-                    val output = runInterruptible { process.inputStream.bufferedReader().use { it.readText() } }
-                    val exit = runInterruptible { process.waitFor() }
-                    ProcessResult(exit, output)
+                coroutineScope {
+                    val outputJob = async(Dispatchers.IO) {
+                        runCatching { process.inputStream.bufferedReader().use { it.readText() } }.getOrDefault("")
+                    }
+                    val finished = runInterruptible { process.waitFor(timeoutMs, TimeUnit.MILLISECONDS) }
+                    if (!finished) {
+                        process.destroyForcibly()
+                        runCatching { process.inputStream.close() }
+                        outputJob.cancel()
+                        return@coroutineScope null
+                    }
+                    ProcessResult(process.exitValue(), outputJob.await())
                 }
             }
         } finally {

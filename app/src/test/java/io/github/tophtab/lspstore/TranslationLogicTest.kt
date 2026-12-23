@@ -56,6 +56,7 @@ class TranslationLogicTest {
     fun `translation language and provider target spellings follow locale`() {
         val simplified = Locale.forLanguageTag("zh-CN")
         val traditional = Locale.forLanguageTag("zh-TW")
+        val traditionalScriptOnly = Locale.forLanguageTag("zh-Hant")
         val und = Locale.forLanguageTag("und")
 
         assertEquals("zh", translationLanguage(traditional))
@@ -64,10 +65,13 @@ class TranslationLogicTest {
 
         assertEquals("ZH-HANS", translationTarget(TranslationProvider.DEEPL, simplified))
         assertEquals("ZH-HANT", translationTarget(TranslationProvider.DEEPL, traditional))
+        assertEquals("ZH-HANT", translationTarget(TranslationProvider.DEEPL, traditionalScriptOnly))
         assertEquals("zh-CN", translationTarget(TranslationProvider.GOOGLE, simplified))
         assertEquals("zh-TW", translationTarget(TranslationProvider.GOOGLE, traditional))
+        assertEquals("zh-TW", translationTarget(TranslationProvider.GOOGLE, traditionalScriptOnly))
         assertEquals("zh-Hans", translationTarget(TranslationProvider.MICROSOFT, simplified))
         assertEquals("zh-Hant", translationTarget(TranslationProvider.MICROSOFT, traditional))
+        assertEquals("zh-Hant", translationTarget(TranslationProvider.MICROSOFT, traditionalScriptOnly))
         assertEquals("zh", translationTarget(TranslationProvider.LIBRE_TRANSLATE, traditional))
 
         assertEquals("EN-US", translationTarget(TranslationProvider.DEEPL, Locale.US))
@@ -118,6 +122,12 @@ class TranslationLogicTest {
                 settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/b"))
                 assertTrue(repo.translate("one").getOrThrow().startsWith("alt-"))
                 assertEquals(5, calls.get())
+
+                // Whitespace-only trailing chunks from long HTML must not be sent to the provider.
+                val longText = "a".repeat(3_500) + "\n\n\n"
+                val callsBeforeHtml = calls.get()
+                assertTrue(repo.translateHtml(longText).isSuccess)
+                assertEquals(callsBeforeHtml + 1, calls.get())
 
                 settings.value = TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url("/slow"))
                 val deferred = async(Dispatchers.Default) { repo.translate("cancel me") }

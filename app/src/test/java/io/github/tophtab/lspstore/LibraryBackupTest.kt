@@ -9,6 +9,7 @@ import io.github.tophtab.lspstore.domain.variant.onUserPicked
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryBackupTest {
@@ -187,5 +188,21 @@ class LibraryBackupTest {
         assertNull(roundTrip.variantStates["repo"]?.signature)
         assertEquals(state.explicitPreference, roundTrip.variantStates["repo"]?.explicitPreference)
         assertEquals(record, local.mergedWith(roundTrip).variantStates["repo"]?.confirmedInstall)
+
+        // Local install telemetry without an explicit preference is omitted from portable(),
+        // and merge adopts incoming explicitPreference when local only has a seeded signature.
+        val seededOnly = LibraryBackup(
+            variantStates = mapOf(
+                "repo" to ModuleVariantState(
+                    status = ModuleVariantState.Status.TRUSTED,
+                    signature = VariantSignature(abi = "arm64-v8a"),
+                    updatedAt = 999L,
+                ),
+            ),
+        )
+        assertTrue(seededOnly.portable().variantStates.isEmpty())
+        val mergedPref = seededOnly.mergedWith(roundTrip).variantStates.getValue("repo")
+        assertEquals(state.explicitPreference, mergedPref.explicitPreference)
+        assertEquals("arm64-v8a", mergedPref.signature?.abi)
     }
 }

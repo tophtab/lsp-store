@@ -234,6 +234,8 @@ class BatchInstallUseCase(
             capacity = Channel.UNLIMITED,
             onUndeliveredElement = ::dropPrepared,
         )
+        val onCancelAll: () -> Unit = control::cancelAll
+        registry.registerBatchCanceller(onCancelAll)
         try {
             supervisorScope {
                 // Single consumer: wait for the global install slot, hand the
@@ -437,6 +439,7 @@ class BatchInstallUseCase(
                 installWorker.join()
             }
         } finally {
+            registry.unregisterBatchCanceller(onCancelAll)
             installQueue.cancel()
             val pendingIds = registry.pendingIds()
             claims.values

@@ -194,6 +194,7 @@ class AppContainer(context: Context) {
      * cancel the install (komi keeps it running too).
      */
     private val installScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val appScope: CoroutineScope get() = installScope
 
     val aiConfig: AiConfigStore by lazy { AiConfigStore(appContext, installScope) }
     val aiClient: AiClient by lazy { AiClient(aiConfig, sharedOkHttpClient, storageJson) }

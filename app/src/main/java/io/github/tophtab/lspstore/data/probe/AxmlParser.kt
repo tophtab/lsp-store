@@ -82,7 +82,13 @@ internal object AxmlParser {
                     when (element) {
                         "manifest" -> {
                             packageName = attributes["package"]
-                            versionCode = attributes["versionCode"]?.toLongOrNull()
+                            val minor = attributes["versionCode"]?.toLongOrNull()
+                            val major = attributes["versionCodeMajor"]?.toLongOrNull()
+                            versionCode = when {
+                                minor == null -> null
+                                major != null -> (major shl 32) or (minor and 0xFFFFFFFFL)
+                                else -> minor
+                            }
                             versionName = attributes["versionName"]
                         }
 

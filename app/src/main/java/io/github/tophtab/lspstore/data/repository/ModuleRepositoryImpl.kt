@@ -234,7 +234,7 @@ class ModuleRepositoryImpl internal constructor(
                 }
             }
         }
-        val fetched = withContext(Dispatchers.IO) { api.moduleDetail(packageName).toDetail() }
+        val fetched = withContext(Dispatchers.IO) { api.moduleDetail(packageName, forceNetwork = force).toDetail() }
         synchronized(detailCache) {
             detailCache[packageName] = CachedDetail(fetched, clock())
         }
@@ -247,7 +247,10 @@ class ModuleRepositoryImpl internal constructor(
         pendingWriteJob?.cancel()
         pendingWriteJob = null
         synchronized(detailCache) { detailCache.clear() }
-        withContext(Dispatchers.IO) { runCatchingCancellable { cacheFile.delete() } }
+        withContext(Dispatchers.IO) {
+            api.clearHttpCache()
+            runCatchingCancellable { cacheFile.delete() }
+        }
         Unit
     }
 
@@ -302,7 +305,7 @@ class ModuleRepositoryImpl internal constructor(
                 if (preview.isNotEmpty()) deliver(preview)
             }
         }
-        val outcome = fetchAll(source, base, onPage1)
+        val outcome = fetchAll(source, base, onPage1, forceNetwork = !allowIncremental)
         val dtos: List<ModuleListItemDto>
         val modules: List<Module>
         val fullSyncedAt: Long
@@ -352,9 +355,13 @@ class ModuleRepositoryImpl internal constructor(
                 page1Etag = if (valid) page1Etag else current.page1Etag,
                 pageCount = if (valid) pageCount else current.pageCount,
                 diskSource = if (valid) actualSource else current.diskSource,
-                refreshedSource = if (valid) source else current.refreshedSource,
+                refreshedSource = if (valid) actualSource else current.refreshedSource,
                 revision = revision,
-                completed = current.completed + (source to CompletedRefresh(epoch, revision, modules)),
+                completed = if (actualSource == source) {
+                    current.completed + (source to CompletedRefresh(epoch, revision, modules))
+                } else {
+                    current.completed
+                },
             )
             if (valid) {
                 val payload = IndexCache(
@@ -409,16 +416,17 @@ class ModuleRepositoryImpl internal constructor(
         prefersFullIndex: Boolean,
         base: IncrementalBase?,
         onPage1: (suspend (List<ModuleListItemDto>) -> Unit)?,
+        forceNetwork: Boolean,
     ): FetchOutcome {
         val primary: suspend () -> FetchOutcome = if (prefersFullIndex) {
-            { fetchFullIndex() }
+            { fetchFullIndex(forceNetwork) }
         } else {
-            { fetchPaginated(base, onPage1) }
+            { fetchPaginated(base, onPage1, forceNetwork) }
         }
         val fallback: suspend () -> FetchOutcome = if (prefersFullIndex) {
-            { fetchPaginated(base = null, onPage1 = onPage1) }
+            { fetchPaginated(base = null, onPage1 = onPage1, forceNetwork = forceNetwork) }
         } else {
-            { fetchFullIndex() }
+            { fetchFullIndex(forceNetwork) }
         }
         return try {
             primary()
@@ -436,8 +444,8 @@ class ModuleRepositoryImpl internal constructor(
         }
     }
 
-    private suspend fun fetchFullIndex(): FetchOutcome.Full {
-        val dtos = api.fullModuleIndex()
+    private suspend fun fetchFullIndex(forceNetwork: Boolean): FetchOutcome.Full {
+        val dtos = api.fullModuleIndex(forceNetwork)
             .filter { it.name.isNotBlank() }
             .map { it.toModuleListItem() }
             .distinctBy { it.name }
@@ -454,8 +462,9 @@ class ModuleRepositoryImpl internal constructor(
     private suspend fun fetchPaginated(
         base: IncrementalBase?,
         onPage1: (suspend (List<ModuleListItemDto>) -> Unit)?,
+        forceNetwork: Boolean,
     ): FetchOutcome {
-        val first = api.moduleListPage(1)
+        val first = api.moduleListPage(1, forceNetwork)
         val pageCount = first.response.pageCount.coerceAtLeast(1)
 
         if (base != null && first.etag != null && first.etag == base.page1Etag && pageCount == base.pageCount) {
@@ -477,7 +486,7 @@ class ModuleRepositoryImpl internal constructor(
             val maxProbePage = minOf(pageCount, MAX_INCREMENTAL_PAGES)
             while (lastPage < maxProbePage && lastTail != null && lastTail >= watermark) {
                 val batchEnd = minOf(lastPage + INCREMENTAL_BATCH_SIZE, maxProbePage)
-                val pages = fetchPageRange(lastPage + 1, batchEnd)
+                val pages = fetchPageRange(lastPage + 1, batchEnd, forceNetwork)
                 var passedWatermark = false
                 for (pageModules in pages) {
                     items.addAll(pageModules)
@@ -495,14 +504,14 @@ class ModuleRepositoryImpl internal constructor(
                 }
             }
             if (lastPage < pageCount) {
-                fetchPageRange(lastPage + 1, pageCount).forEach { items.addAll(it) }
+                fetchPageRange(lastPage + 1, pageCount, forceNetwork).forEach { items.addAll(it) }
             }
             return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
         }
 
         // Launch remaining pages immediately while emitting page 1 to the UI in parallel.
         val rest = coroutineScope {
-            val restDeferred = async { fetchPageRange(2, pageCount) }
+            val restDeferred = async { fetchPageRange(2, pageCount, forceNetwork) }
             if (onPage1 != null && first.response.modules.isNotEmpty()) {
                 onPage1(cleanDtos(items))
             }
@@ -512,12 +521,16 @@ class ModuleRepositoryImpl internal constructor(
         return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
     }
 
-    private suspend fun fetchPageRange(startPage: Int, endPage: Int): List<List<ModuleListItemDto>> = coroutineScope {
+    private suspend fun fetchPageRange(
+        startPage: Int,
+        endPage: Int,
+        forceNetwork: Boolean,
+    ): List<List<ModuleListItemDto>> = coroutineScope {
         val semaphore = Semaphore(MAX_CONCURRENT_PAGES)
         (startPage..endPage)
             .map { page ->
                 async(Dispatchers.IO) {
-                    semaphore.withPermit { api.moduleList(page).modules }
+                    semaphore.withPermit { api.moduleList(page, forceNetwork).modules }
                 }
             }
             .awaitAll()

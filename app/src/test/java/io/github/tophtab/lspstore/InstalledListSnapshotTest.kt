@@ -163,6 +163,18 @@ class InstalledListSnapshotTest {
             ),
         )
         assertTrue(catalog.modules.isEmpty())
+
+        // A non-Xposed unlinked package sharing the repo package name must not hide a linked Xposed module.
+        val nonXposedDirect = uiInstalled("com.repo.mod", code = 100, xposed = false)
+        val linkedXposed = uiInstalled("com.repo.mod.xposed", code = 50, xposed = true)
+        val linkedCatalog = InstalledCatalog.build(
+            repository = RepositoryIndex.build(listOf(uiModule("com.repo.mod"))),
+            copies = InstalledCopies.build(
+                listOf(nonXposedDirect, linkedXposed),
+                mapOf("com.repo.mod.xposed" to "com.repo.mod"),
+            ),
+        )
+        assertEquals(listOf("com.repo.mod.xposed"), linkedCatalog.modules.map { it.packageName })
     }
 
     @Test

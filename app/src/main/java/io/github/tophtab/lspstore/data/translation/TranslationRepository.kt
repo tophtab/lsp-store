@@ -49,7 +49,9 @@ class TranslationRepository(
             val protected = HtmlTranslation.protect(html)
             val translated = buildString {
                 HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
-                    .forEach { chunk -> append(translateWith(settings, chunk, target)) }
+                    .forEach { chunk ->
+                        append(if (chunk.isBlank()) chunk else translateWith(settings, chunk, target))
+                    }
             }
             HtmlTranslation.restore(translated, protected.tokens) ?: error("Translation lost markup")
         }
@@ -286,7 +288,8 @@ internal fun translationTarget(
     locale: Locale = Locale.getDefault(),
 ): String {
     val language = translationLanguage(locale)
-    val traditionalChinese = locale.country in TRADITIONAL_CHINESE_REGIONS
+    val traditionalChinese = locale.script.equals("Hant", ignoreCase = true) ||
+        (locale.script.isEmpty() && locale.country in TRADITIONAL_CHINESE_REGIONS)
     return when (provider) {
         TranslationProvider.DEEPL -> when (language) {
             "en" -> if (locale.country == "GB") "EN-GB" else "EN-US"

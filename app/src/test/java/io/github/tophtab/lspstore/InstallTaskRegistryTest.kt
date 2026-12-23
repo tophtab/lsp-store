@@ -102,6 +102,27 @@ class InstallTaskRegistryTest {
     }
 
     @Test
+    fun cancelAllInvokesBatchAndActiveCancellersOnly() = runTest {
+        val registry = InstallTaskRegistry()
+        val activeId = requireNotNull(registry.claim("active.mod"))
+        registry.stage(activeId, InstallStage.DOWNLOADING)
+        val pendingId = requireNotNull(registry.claim("pending.mod"))
+        registry.stage(pendingId, InstallStage.PENDING_CONFIRMATION)
+        var activeCancelled = 0
+        var pendingCancelled = 0
+        var batchCancelled = 0
+        registry.onCancel(activeId) { activeCancelled++ }
+        registry.onCancel(pendingId) { pendingCancelled++ }
+        val batchCanceller: () -> Unit = { batchCancelled++ }
+        registry.registerBatchCanceller(batchCanceller)
+        registry.cancelAll()
+        registry.unregisterBatchCanceller(batchCanceller)
+        assertEquals(1, activeCancelled)
+        assertEquals(0, pendingCancelled)
+        assertEquals(1, batchCancelled)
+    }
+
+    @Test
     fun downloadSlotsNeverLeakUnderConcurrentCancellation() = runBlocking {
         val slots = DownloadSlots { 2 }
         repeat(15) {

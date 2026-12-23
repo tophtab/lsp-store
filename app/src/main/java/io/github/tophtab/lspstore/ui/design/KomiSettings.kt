@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -81,49 +82,92 @@ fun KomiSettingsRow(
 ) {
     val contentAlpha = if (enabled) 1f else 0.42f
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.small)
-                .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (leading != null) {
+        val rowModifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+        Layout(
+            modifier = rowModifier,
+            content = {
                 Box(modifier = Modifier.alpha(contentAlpha)) {
-                    leading()
+                    leading?.invoke()
                 }
-            }
-            Column(modifier = Modifier.weight(1f).alpha(contentAlpha)) {
-                KomiText(
-                    text = title,
-                    role = KomiTextRole.Body,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                subtitle?.let {
+                Column(modifier = Modifier.alpha(contentAlpha)) {
                     KomiText(
-                        text = it,
+                        text = title,
                         role = KomiTextRole.Body,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.5.sp,
-                        modifier = Modifier.padding(top = 2.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    subtitle?.let {
+                        KomiText(
+                            text = it,
+                            role = KomiTextRole.Body,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                Box {
+                    if (trailing != null) {
+                        trailing()
+                    } else if (onClick != null) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp).alpha(contentAlpha),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+        ) { (leadingMeasurable, titleMeasurable, trailingMeasurable), constraints ->
+            val maxW = constraints.maxWidth
+            val gapPx = 12.dp.roundToPx()
+            val stackGapPx = 8.dp.roundToPx()
+            val minTitlePx = 100.dp.roundToPx()
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val leadingPlaceable = if (leading != null) leadingMeasurable.measure(loose) else null
+            val hasTrailing = trailing != null || onClick != null
+            val trailingPlaceable = if (hasTrailing) trailingMeasurable.measure(loose) else null
+            val leadingSpace = if (leadingPlaceable != null) leadingPlaceable.width + gapPx else 0
+            val trailingSpace = if (trailingPlaceable != null) trailingPlaceable.width + gapPx else 0
+            val sideTitleMax = (maxW - leadingSpace - trailingSpace).coerceAtLeast(0)
+            val stack = trailing != null && trailingPlaceable != null && sideTitleMax < minTitlePx
+            if (stack) {
+                val titleMax = (maxW - leadingSpace).coerceAtLeast(0)
+                val titlePlaceable = titleMeasurable.measure(
+                    loose.copy(minWidth = titleMax, maxWidth = titleMax),
+                )
+                val topHeight = maxOf(leadingPlaceable?.height ?: 0, titlePlaceable.height)
+                val totalHeight = topHeight + stackGapPx + trailingPlaceable.height
+                layout(maxW, totalHeight) {
+                    leadingPlaceable?.placeRelative(0, (topHeight - leadingPlaceable.height) / 2)
+                    titlePlaceable.placeRelative(leadingSpace, (topHeight - titlePlaceable.height) / 2)
+                    trailingPlaceable.placeRelative(0, topHeight + stackGapPx)
+                }
+            } else {
+                val titlePlaceable = titleMeasurable.measure(
+                    loose.copy(minWidth = sideTitleMax, maxWidth = sideTitleMax),
+                )
+                val totalHeight = maxOf(
+                    leadingPlaceable?.height ?: 0,
+                    titlePlaceable.height,
+                    trailingPlaceable?.height ?: 0,
+                )
+                layout(maxW, totalHeight) {
+                    leadingPlaceable?.placeRelative(0, (totalHeight - leadingPlaceable.height) / 2)
+                    titlePlaceable.placeRelative(leadingSpace, (totalHeight - titlePlaceable.height) / 2)
+                    trailingPlaceable?.placeRelative(
+                        (maxW - trailingPlaceable.width).coerceAtLeast(0),
+                        (totalHeight - trailingPlaceable.height) / 2,
                     )
                 }
-            }
-            if (trailing != null) {
-                trailing()
-            } else if (onClick != null) {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp).alpha(contentAlpha),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         if (!last) {

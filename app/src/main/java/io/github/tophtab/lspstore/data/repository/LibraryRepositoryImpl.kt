@@ -340,9 +340,13 @@ class LibraryRepositoryImpl(
 
     override suspend fun restore(backup: LibraryBackup, mode: LibraryRestoreMode) {
         context.libraryDataStore.edit { prefs ->
+            val current = readBackup(prefs)
+            val portable = backup.portable()
             val target = when (mode) {
-                LibraryRestoreMode.MERGE -> readBackup(prefs).mergedWith(backup.portable())
-                LibraryRestoreMode.REPLACE -> backup.portable()
+                LibraryRestoreMode.MERGE -> current.mergedWith(portable)
+                LibraryRestoreMode.REPLACE -> portable.copy(
+                    variantStates = preserveLocalVariantEvidence(current.variantStates, portable.variantStates),
+                )
             }
             writeBackup(prefs, target)
             prefs[Keys.PREFERRED_VARIANTS] = ""
@@ -352,15 +356,48 @@ class LibraryRepositoryImpl(
     override suspend fun restoreIfUnchanged(backup: LibraryBackup, expectedHash: String): Boolean {
         var applied = false
         context.libraryDataStore.edit { prefs ->
-            if (WebDavBackup.libraryHash(readBackup(prefs)) != expectedHash) {
+            val current = readBackup(prefs)
+            if (WebDavBackup.libraryHash(current) != expectedHash) {
                 return@edit
             }
-            writeBackup(prefs, backup.portable())
+            val portable = backup.portable()
+            writeBackup(
+                prefs,
+                portable.copy(
+                    variantStates = preserveLocalVariantEvidence(current.variantStates, portable.variantStates),
+                ),
+            )
             prefs[Keys.PREFERRED_VARIANTS] = ""
             applied = true
         }
         return applied
     }
+
+    private fun preserveLocalVariantEvidence(
+        local: Map<String, ModuleVariantState>,
+        incoming: Map<String, ModuleVariantState>,
+    ): Map<String, ModuleVariantState> = (local.keys + incoming.keys).mapNotNull { key ->
+        val localState = local[key]?.migrated()
+        val incomingPref = incoming[key]?.migrated()?.explicitPreference
+        val hasLocalEvidence = localState?.confirmedInstall != null || localState?.signature != null
+        when {
+            incomingPref != null && localState != null -> key to localState.copy(
+                status = ModuleVariantState.Status.TRUSTED,
+                explicitPreference = incomingPref,
+                preferenceMigrated = true,
+            )
+            incomingPref != null -> key to ModuleVariantState(
+                status = ModuleVariantState.Status.TRUSTED,
+                explicitPreference = incomingPref,
+                preferenceMigrated = true,
+            )
+            hasLocalEvidence -> key to localState.copy(
+                explicitPreference = null,
+                preferenceMigrated = true,
+            )
+            else -> null
+        }
+    }.toMap()
 
     private fun readBackup(prefs: Preferences): LibraryBackup = LibraryBackup(
         schemaVersion = LibraryBackup.SCHEMA_VERSION,

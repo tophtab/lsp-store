@@ -2,8 +2,10 @@ package io.github.tophtab.lspstore.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +54,7 @@ import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -99,11 +102,13 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
     fun runWebDav(block: suspend () -> Int) {
         if (running) return
         running = true
+        val work = container.appScope.async {
+            runCatchingCancellable { block() }
+                .getOrElse { WebDavProblem.SERVER.messageRes() }
+        }
         scope.launch {
             try {
-                val res = runCatchingCancellable { block() }
-                    .getOrElse { WebDavProblem.SERVER.messageRes() }
-                message = resources.getString(res)
+                message = resources.getString(work.await())
             } finally {
                 running = false
             }
@@ -126,6 +131,8 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(top = 8.dp, bottom = 28.dp),
@@ -170,7 +177,7 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
                         dirty = dirty,
                         running = running,
                         onAutoSyncChange = { enabled ->
-                            scope.launch {
+                            container.appScope.launch {
                                 settingsRepo.setWebDavAutoSync(enabled)
                                 syncSchedule()
                             }
@@ -203,7 +210,7 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
             parseHours = WebDavSyncScheduler::parseIntervalHours,
             onConfirm = { hours ->
                 intervalOpen = false
-                scope.launch {
+                container.appScope.launch {
                     settingsRepo.setWebDavIntervalHours(hours)
                     syncSchedule()
                 }
