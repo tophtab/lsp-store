@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -233,6 +234,7 @@ internal fun CatalogBrowseScaffold(
                             CatalogModuleGrid(
                                 exit = searchExit,
                                 gridState = searchGridState,
+                                gridKey = searchQuery to resolvedTab,
                                 isRefreshing = isRefreshing,
                                 onRefresh = onRefresh,
                                 onOpenModule = { module -> onOpenModule(module, true) },
@@ -255,6 +257,7 @@ internal fun CatalogBrowseScaffold(
                         CatalogModuleGrid(
                             exit = feedExit,
                             gridState = feedGridState,
+                            gridKey = resolvedTab,
                             isRefreshing = isRefreshing,
                             onRefresh = onRefresh,
                             onOpenModule = { module -> onOpenModule(module, false) },
@@ -276,6 +279,7 @@ internal fun CatalogBrowseScaffold(
 private fun CatalogModuleGrid(
     exit: ModuleListExitState<Module>,
     gridState: LazyStaggeredGridState,
+    gridKey: Any,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenModule: (Module) -> Unit,
@@ -290,11 +294,16 @@ private fun CatalogModuleGrid(
         modifier = modifier,
     ) {
         ModuleListExit(exit, Modifier.fillMaxSize()) { displayed ->
-            key(gridState) {
+            // Reset the staggered grid and its item animator across shelf/query
+            // switches, and clip before LazyStaggeredGrid attaches its animator
+            // node so disappearing layers cannot paint over the header above.
+            key(gridKey, gridState) {
                 LazyVerticalStaggeredGrid(
                     state = gridState,
                     columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds(),
                     contentPadding = PaddingValues(
                         start = 12.dp,
                         end = 12.dp,

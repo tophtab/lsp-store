@@ -25,15 +25,20 @@ fun HomeScreen(
 ) {
     val viewModel = appViewModel(::HomeViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val listState = rememberLazyStaggeredGridState()
+    val recentListState = rememberLazyStaggeredGridState()
+    val starredListState = rememberLazyStaggeredGridState()
     val searchListState = rememberLazyStaggeredGridState()
+
+    val resolvedTab = state.selectedTabIndex.coerceIn(0, 1)
+    val activeListState = if (resolvedTab == 1) starredListState else recentListState
+    val activeFeed = if (resolvedTab == 1) state.mostStarred else state.recentlyUpdated
 
     LaunchedEffect(reselectTick) {
         if (reselectTick > 0) {
             if (state.searchQuery.isNotBlank()) {
                 searchListState.animateScrollToItem(0)
             } else {
-                listState.animateScrollToItem(0)
+                activeListState.animateScrollToItem(0)
             }
             viewModel.refresh()
         }
@@ -49,8 +54,10 @@ fun HomeScreen(
         if (!viewModel.consumeRefreshScroll()) return@LaunchedEffect
         if (state.searchQuery.isNotBlank()) {
             if (state.searchResults.isNotEmpty()) searchListState.animateScrollToItem(0)
-        } else if (state.recentlyUpdated.isNotEmpty()) {
-            listState.animateScrollToItem(0)
+        } else {
+            if (activeFeed.isNotEmpty()) activeListState.animateScrollToItem(0)
+            val inactiveState = if (resolvedTab == 1) recentListState else starredListState
+            inactiveState.requestScrollToItem(0)
         }
     }
 
@@ -67,8 +74,6 @@ fun HomeScreen(
         }
     }
 
-    val resolvedTab = state.selectedTabIndex.coerceIn(0, 1)
-
     // The segmented control is both the shelf picker and the search ordering.
     // Switching it shows a different view of the list, so start that view at
     // the top. The sentinel is saveable so a trip to a module page (same
@@ -77,12 +82,11 @@ fun HomeScreen(
     LaunchedEffect(resolvedTab) {
         if (resolvedTab != settledTab) {
             settledTab = resolvedTab
-            listState.scrollToItem(0)
+            activeListState.scrollToItem(0)
             searchListState.scrollToItem(0)
         }
     }
 
-    val activeFeed = if (resolvedTab == 1) state.mostStarred else state.recentlyUpdated
     val searchResults = remember(resolvedTab, state.searchResults) {
         if (resolvedTab == 1) {
             // The "Most starred" tab also controls search ordering.
@@ -106,14 +110,20 @@ fun HomeScreen(
         selectedTabIndex = resolvedTab,
         feedExit = feedExit,
         searchExit = searchExit,
-        feedGridState = listState,
+        feedGridState = activeListState,
         searchGridState = searchListState,
         emptyMessage = stringResource(R.string.home_no_modules),
         emptyActionLabel = stringResource(R.string.action_refresh),
         onEmptyAction = viewModel::refresh,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onClearSearch = viewModel::clearSearch,
-        onSelectTab = viewModel::selectTab,
+        onSelectTab = { index ->
+            if (index != resolvedTab) {
+                (if (index == 1) starredListState else recentListState).requestScrollToItem(0)
+                searchListState.requestScrollToItem(0)
+            }
+            viewModel.selectTab(index)
+        },
         onRefresh = viewModel::refresh,
         onOpenFavourites = onOpenFavourites,
         onOpenIgnoredModules = onOpenIgnoredModules,
