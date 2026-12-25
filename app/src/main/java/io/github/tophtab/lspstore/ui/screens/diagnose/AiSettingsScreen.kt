@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -20,10 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
@@ -33,6 +35,7 @@ import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
+import io.github.tophtab.lspstore.ui.design.KomiSecureTextField
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
@@ -53,7 +56,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     var base by rememberSaveable { mutableStateOf(AiConfigStore.DEFAULT_BASE) }
     var model by rememberSaveable { mutableStateOf(AiConfigStore.DEFAULT_MODEL) }
     // The stored key is never shown; an empty field keeps it.
-    var key by rememberSaveable { mutableStateOf("") }
+    val keyState = rememberTextFieldState()
     var edited by rememberSaveable { mutableStateOf(false) }
     val unconfiguredText = stringResource(R.string.ai_status_unconfigured)
     var statusText by rememberSaveable { mutableStateOf(unconfiguredText) }
@@ -72,18 +75,23 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    LaunchedEffect(keyState) {
+        snapshotFlow { keyState.text.isNotEmpty() }
+            .collect { filled -> if (filled) edited = true }
+    }
+
     suspend fun persistDraft(updateStatus: Boolean = true) {
         val config = withContext(Dispatchers.IO) {
             val current = store.load()
             AiConfigStore.Config(
                 baseUrl = base.ifBlank { AiConfigStore.DEFAULT_BASE },
                 model = model.ifBlank { AiConfigStore.DEFAULT_MODEL },
-                key = key.ifBlank { current.key },
+                key = keyState.text.toString().ifBlank { current.key },
             ).also(store::save)
         }
         base = config.baseUrl
         model = config.model
-        key = ""
+        keyState.clearText()
         edited = false
         if (updateStatus) {
             statusText = if (config.ready) {
@@ -133,11 +141,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                     label = stringResource(R.string.ai_model),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                KomiTextField(
-                    value = key,
-                    onValueChange = { edited = true; key = it },
+                KomiSecureTextField(
+                    state = keyState,
                     label = stringResource(R.string.ai_key_hint),
-                    visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

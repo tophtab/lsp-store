@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,13 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +53,7 @@ import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
+import io.github.tophtab.lspstore.ui.design.KomiSecureTextField
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
@@ -72,7 +76,7 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
 
     var serverUrl by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    val passwordState = rememberTextFieldState()
     var edited by rememberSaveable { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var intervalOpen by rememberSaveable { mutableStateOf(false) }
@@ -85,9 +89,14 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    LaunchedEffect(passwordState) {
+        snapshotFlow { passwordState.text.isNotEmpty() }
+            .collect { filled -> if (filled) edited = true }
+    }
+
     val dirty = serverUrl.trim() != stored.serverUrl.trim() ||
         username.trim() != stored.username.trim() ||
-        password.isNotBlank()
+        passwordState.text.isNotBlank()
 
     suspend fun syncSchedule() {
         val current = settingsRepo.webDavSettings.first()
@@ -149,18 +158,21 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
                     WebDavConnectionFields(
                         serverUrl = serverUrl,
                         username = username,
-                        password = password,
+                        passwordState = passwordState,
                         passwordSaved = stored.hasPassword,
                         running = running,
                         onServerUrlChange = { edited = true; serverUrl = it },
                         onUsernameChange = { edited = true; username = it },
-                        onPasswordChange = { edited = true; password = it },
                         onSaveConnection = {
                             runWebDav {
-                                val problem = container.webDavSyncCoordinator.configure(serverUrl, username, password)
+                                val problem = container.webDavSyncCoordinator.configure(
+                                    serverUrl,
+                                    username,
+                                    passwordState.text.toString(),
+                                )
                                 if (problem == null) {
                                     edited = false
-                                    password = ""
+                                    passwordState.clearText()
                                     syncSchedule()
                                     R.string.settings_webdav_saved
                                 } else {
@@ -228,12 +240,11 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
 private fun WebDavConnectionFields(
     serverUrl: String,
     username: String,
-    password: String,
+    passwordState: TextFieldState,
     passwordSaved: Boolean,
     running: Boolean,
     onServerUrlChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
-    onPasswordChange: (String) -> Unit,
     onSaveConnection: () -> Unit,
 ) {
     Column(
@@ -261,13 +272,11 @@ private fun WebDavConnectionFields(
             label = stringResource(R.string.settings_webdav_username),
             modifier = Modifier.fillMaxWidth(),
         )
-        KomiTextField(
-            value = password,
-            onValueChange = onPasswordChange,
+        KomiSecureTextField(
+            state = passwordState,
             enabled = !running,
             label = stringResource(R.string.settings_webdav_password),
             placeholder = if (passwordSaved) stringResource(R.string.settings_webdav_password_saved) else null,
-            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
         KomiButton(
