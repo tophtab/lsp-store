@@ -65,11 +65,11 @@ object UpdateScheduler {
     const val MAX_INTERVAL_HOURS = 168
 
     /**
-     * Presets the settings picker offers, in hours (1, 2, 3, 5 and 7 days).
+     * Presets the settings picker offers, in hours (1, 3 and 7 days).
      * A stored interval may also be any other hour inside
      * [MIN_INTERVAL_HOURS]..[MAX_INTERVAL_HOURS].
      */
-    val INTERVAL_OPTIONS: List<Int> = listOf(24, 48, 72, 120, 168)
+    val INTERVAL_OPTIONS: List<Int> = listOf(24, 72, 168)
 
     /**
      * A custom interval typed in settings: a whole number of hours inside
