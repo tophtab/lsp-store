@@ -357,7 +357,7 @@
     <string name="settings_update_mode_desc">仅通知或通过 Root 自动更新。</string>
     <string name="settings_update_mode_needs_autostart">请手动开启自启动</string>
     <string name="settings_check_interval">检查间隔</string>
-    <string name="settings_interval_days">%1$d 天</string>
+    <string name="settings_interval_days">%1$d天</string>
     <string name="settings_interval_hours">%1$d 小时</string>
     <string name="settings_check_interval_long_press">长按自定义</string>
     <string name="settings_check_interval_custom_title">自定义检查间隔</string>
