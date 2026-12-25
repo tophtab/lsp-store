@@ -42,7 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -357,7 +357,7 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     // then choose explicitly. The rail is our own composable so the destinations
     // can be spread evenly down the full height; the suite's rail only supports
     // top, center and bottom alignment.
-    val adaptiveInfo = currentWindowAdaptiveInfo()
+    val adaptiveInfo = currentWindowAdaptiveInfoV2()
     val placement = navPlacement(
         widthDp = adaptiveInfo.windowSizeClass.minWidthDp,
         heightDp = adaptiveInfo.windowSizeClass.minHeightDp,
@@ -409,7 +409,8 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     // while primary buttons and FABs hold visual emphasis.
     val navigationItemColors = NavigationItemColors(
         selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        selectedTextColorTopIconPosition = MaterialTheme.colorScheme.onSurface,
+        selectedTextColorStartIconPosition = MaterialTheme.colorScheme.onSurface,
         selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
