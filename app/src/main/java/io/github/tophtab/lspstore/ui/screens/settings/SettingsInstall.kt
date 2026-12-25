@@ -18,6 +18,7 @@ import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
+import kotlin.math.abs
 
 @Composable
 internal fun DownloadsAndInstallSettingsGroup(
@@ -109,11 +110,19 @@ internal fun UpdateSettingsGroup(
 ) {
     val presetIndex = UpdateScheduler.INTERVAL_OPTIONS.indexOf(state.checkIntervalHours)
     val customSelected = presetIndex < 0
-    val intervalSegments = buildList {
-        UpdateScheduler.INTERVAL_OPTIONS.forEach {
-            add(KomiSegment(stringResource(R.string.settings_interval_days, it / 24)))
+    val customIndex = if (customSelected) {
+        UpdateScheduler.INTERVAL_OPTIONS.indices.minBy { index ->
+            abs(UpdateScheduler.INTERVAL_OPTIONS[index] - state.checkIntervalHours)
         }
-        add(KomiSegment(stringResource(R.string.settings_interval_custom)))
+    } else {
+        -1
+    }
+    val intervalSegments = UpdateScheduler.INTERVAL_OPTIONS.mapIndexed { index, hours ->
+        if (index == customIndex) {
+            KomiSegment(stringResource(R.string.settings_interval_hours, state.checkIntervalHours))
+        } else {
+            KomiSegment(stringResource(R.string.settings_interval_days, hours / 24))
+        }
     }
 
     KomiSettingsSectionHead(stringResource(R.string.settings_updates_section))
@@ -137,22 +146,17 @@ internal fun UpdateSettingsGroup(
         if (state.updateMode != UpdateMode.OFF) {
             KomiSettingsRow(
                 title = stringResource(R.string.settings_check_interval),
-                subtitle = if (customSelected) {
-                    stringResource(R.string.settings_check_interval_custom_current, state.checkIntervalHours)
-                } else {
-                    null
-                },
+                subtitle = stringResource(R.string.settings_check_interval_long_press),
                 trailing = {
                     KomiCompactSegmented(
                         segments = intervalSegments,
-                        selectedIndex = if (customSelected) intervalSegments.lastIndex else presetIndex,
+                        selectedIndex = if (customSelected) customIndex else presetIndex,
                         onSelect = { index ->
                             UpdateScheduler.INTERVAL_OPTIONS.getOrNull(index)
                                 ?.let(onIntervalChange)
-                                ?: onCustomInterval(state.checkIntervalHours)
                         },
                         onLongSelect = { index ->
-                            val initial = state.checkIntervalHours.takeIf { customSelected }
+                            val initial = state.checkIntervalHours.takeIf { index == customIndex }
                                 ?: UpdateScheduler.INTERVAL_OPTIONS.getOrElse(index) { state.checkIntervalHours }
                             onCustomInterval(initial)
                         },
@@ -182,7 +186,6 @@ internal fun ExploreSettingsGroup(
     KomiSettingsGroup {
         KomiSettingsRow(
             title = stringResource(R.string.settings_explore_mode),
-            subtitle = stringResource(R.string.settings_explore_mode_desc),
             trailing = {
                 KomiCompactSegmented(
                     segments = ExploreMode.entries.map { mode ->

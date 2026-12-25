@@ -13,7 +13,7 @@
     <string name="ai_result_fit">Does my phone need this</string>
     <string name="ai_result_explain">What it actually does</string>
     <string name="ai_settings_title">AI settings</string>
-    <string name="ai_settings_desc">The AI buttons on module pages use this model. DeepSeek by default; any OpenAI-compatible service works. The key stays on this device and is sent only to the configured endpoint.</string>
+    <string name="ai_settings_desc">DeepSeek or any OpenAI-compatible endpoint. Key stays on this device and is sent only there.</string>
     <string name="ai_base_url">Base URL</string>
     <string name="ai_model">Model</string>
     <string name="ai_key_hint">API key (blank = keep current)</string>
@@ -28,5 +28,5 @@
     <string name="ai_test_failed">Test failed</string>
 
     <string name="settings_starry_theme">Starry sky</string>
-    <string name="settings_starry_theme_desc">A dark theme with the starry wallpaper, nebula and meteors, and frosted glass cards. Always dark while on.</string>
+    <string name="settings_starry_theme_desc">Dark starry glass-card theme.</string>
 </resources>
