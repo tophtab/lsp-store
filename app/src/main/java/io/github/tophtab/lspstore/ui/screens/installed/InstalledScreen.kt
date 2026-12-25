@@ -146,9 +146,16 @@ fun InstalledScreen(
     // per load; returning from a module page with the same tick does not replay
     // it. If a load finishes while the user is on a module page, the new
     // dataset is shown from the top when the list returns.
+    //
+    // Jump instead of animate: when a refresh turns an all-current list into
+    // one with updates, the new update rows are inserted above the first row
+    // that was on screen. animateScrollToItem sees item 0 still visible and
+    // returns without moving, and the lazy list's key anchor then keeps that
+    // old row in view, hiding the new updates above it. scrollToItem forgets
+    // the anchor key and starts the next layout at the new first item.
     LaunchedEffect(state.refreshTick) {
         if (!viewModel.consumeRefreshScroll()) return@LaunchedEffect
-        if (!selectedEmpty) listState.animateScrollToItem(0)
+        if (!selectedEmpty) listState.scrollToItem(0)
     }
 
     // The list reserves room for the FAB only when a FAB is actually on

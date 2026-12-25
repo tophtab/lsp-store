@@ -50,12 +50,16 @@ fun HomeScreen(
     // per load; returning from a module page with the same tick does not replay
     // it. If a load finishes while the user is on a module page, the new
     // dataset is shown from the top when the list returns.
+    // Jump instead of animate: the refreshed feed can add cards above the card
+    // that was at the top of the viewport, and animateScrollToItem would return
+    // without moving while item 0 is still visible. The lazy list would then
+    // anchor on the old first card and hide the new ones above it.
     LaunchedEffect(state.refreshTick) {
         if (!viewModel.consumeRefreshScroll()) return@LaunchedEffect
         if (state.searchQuery.isNotBlank()) {
-            if (state.searchResults.isNotEmpty()) searchListState.animateScrollToItem(0)
+            if (state.searchResults.isNotEmpty()) searchListState.scrollToItem(0)
         } else {
-            if (activeFeed.isNotEmpty()) activeListState.animateScrollToItem(0)
+            if (activeFeed.isNotEmpty()) activeListState.scrollToItem(0)
             val inactiveState = if (resolvedTab == 1) recentListState else starredListState
             inactiveState.requestScrollToItem(0)
         }
