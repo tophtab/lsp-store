@@ -1,8 +1,9 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -70,22 +71,27 @@ internal fun InstalledList(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             // Extra bottom room so the last row stays tappable
-            // behind the update-all FAB. Without a FAB the
-            // list matches the other screens' 32.dp end.
+            // behind the update-all FAB. Each row carries 10.dp bottom spacing,
+            // so the trailing padding adds the remaining 22.dp / 86.dp.
             contentPadding = PaddingValues(
                 start = 12.dp,
                 end = 12.dp,
-                bottom = if (fabVisible) 96.dp else 32.dp,
+                bottom = if (fabVisible) 86.dp else 22.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Permanent positive-height anchor at index 0 so LazyColumn stays
+            // anchored to the top as streamed updates prepend above upToDate rows,
+            // while still preserving scroll position when the user scrolls down.
+            item(key = "anchor:top", contentType = "anchor") {
+                Spacer(Modifier.height(6.dp))
+            }
             when {
                 showRepository -> {
                     if (updates.isNotEmpty()) {
                         item(key = "header:updates", contentType = "subheader") {
                             ListSubheader(
                                 text = stringResource(R.string.installed_section_updates, updates.size),
-                                modifier = Modifier.padding(top = 2.dp),
+                                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
                             )
                         }
                     }
@@ -130,13 +136,14 @@ internal fun InstalledList(
                                     info.module.title,
                                 )
                             },
+                            modifier = Modifier.padding(bottom = 10.dp),
                         )
                     }
                     if (updates.isNotEmpty() && upToDate.isNotEmpty()) {
                         item(key = "header:current", contentType = "subheader") {
                             ListSubheader(
                                 text = stringResource(R.string.installed_section_current, upToDate.size),
-                                modifier = Modifier.padding(top = 6.dp),
+                                modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
                             )
                         }
                     }
@@ -174,6 +181,7 @@ internal fun InstalledList(
                             onUninstall = {
                                 actions.onUninstall(module.packageName, module.label)
                             },
+                            modifier = Modifier.padding(bottom = 10.dp),
                         )
                     }
                 }
@@ -195,6 +203,7 @@ internal fun InstalledList(
                             onUninstall = {
                                 actions.onUninstall(module.packageName, module.label)
                             },
+                            modifier = Modifier.padding(bottom = 10.dp),
                         )
                     }
                 }

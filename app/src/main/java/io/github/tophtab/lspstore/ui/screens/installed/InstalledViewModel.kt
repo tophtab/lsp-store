@@ -13,7 +13,6 @@ import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.ui.CatalogLoader
-import io.github.tophtab.lspstore.ui.RefreshScrollGate
 import io.github.tophtab.lspstore.ui.reportUninstallOutcome
 import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.Dispatchers
@@ -45,8 +44,6 @@ private const val PENDING_RECONCILE_MS = 30_000L
 /** The link picker is a quick search, not a browse screen. */
 private const val LINK_PICKER_LIMIT = 50
 
-private data class InstalledIndexInput(val modules: List<Module> = emptyList(), val refreshTick: Int = 0)
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class InstalledViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -69,11 +66,9 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         it.rowStates[packageName] ?: it.detailRuns[packageName]
     }.distinctUntilChanged()
 
-    private val indexInput = MutableStateFlow(InstalledIndexInput())
+    private val indexModules = MutableStateFlow<List<Module>>(emptyList())
     private val installedInput = MutableStateFlow<List<InstalledModule>>(emptyList())
-    private val repositoryIndex = indexInput.mapLatest { input ->
-        withContext(Dispatchers.Default) { RepositoryIndex.build(input.modules, input.refreshTick) }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, RepositoryIndex.build(emptyList()))
+    private val repositoryIndex = MutableStateFlow(RepositoryIndex.build(emptyList()))
     private val installedCopies = combine(installedInput, libraryRepository.links) { modules, links ->
         modules to links
     }.mapLatest { (modules, links) ->
@@ -93,7 +88,6 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
     private val links get() = installedCopies.value.links
     private var followedCopies: Map<String, InstalledModule> = emptyMap()
     private var loadJob: Job? = null
-    private val refreshScrollGate = RefreshScrollGate()
 
     private val updateController = InstalledUpdateController(
         scope = viewModelScope,
@@ -164,7 +158,7 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             // The picker can open before the cached index arrives; keep its
             // results current instead of leaving an empty search list.
-            indexInput.map { it.modules }.distinctUntilChanged().collect { modules ->
+            indexModules.collect { modules ->
                 _state.update { current ->
                     val picker = current.linkPicker ?: return@update current
                     current.copy(linkPicker = picker.copy(results = linkPickerResults(picker.query, modules)))
@@ -228,16 +222,6 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         // never completed (same reconciliation the resume hook runs).
         viewModelScope.launch { container.reconcilePendingInstalls() }
     }
-
-    /**
-     * Whether the finished refresh that produced the current
-     * [InstalledUiState.refreshTick] still owes the list a scroll back to the
-     * top. Asking the view model (which outlives the composition) rather than
-     * remembering the tick in the screen is what keeps a trip to a module page
-     * from scrolling the list: the screen comes back as a fresh composition and
-     * launches its effect with the same tick again.
-     */
-    fun consumeRefreshScroll(): Boolean = refreshScrollGate.consume(_state.value.refreshTick)
 
     fun clearMessage() {
         _state.update { it.copy(message = null) }
@@ -334,7 +318,7 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun linkPickerResults(
         query: String,
-        modules: List<Module> = indexInput.value.modules,
+        modules: List<Module> = indexModules.value,
     ): List<Module> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return modules.take(LINK_PICKER_LIMIT)
@@ -436,16 +420,23 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private suspend fun publishIndex(modules: List<Module>) {
+        val built = withContext(Dispatchers.Default) { RepositoryIndex.build(modules) }
+        currentCoroutineContext().ensureActive()
+        indexModules.value = modules
+        repositoryIndex.value = built
+    }
+
     private fun load(force: Boolean) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             catalogLoader.load(
-                hasIndex = indexInput.value.modules.isNotEmpty(),
+                hasIndex = indexModules.value.isNotEmpty(),
                 forceRefresh = force,
                 forceScan = force,
                 onCache = { modules, cachedInstalled ->
-                    indexInput.update { it.copy(modules = modules) }
                     cachedInstalled?.let { installedInput.value = it }
+                    publishIndex(modules)
                 },
                 onLoading = { loading, refreshing ->
                     _state.update {
@@ -458,16 +449,12 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
                     installedInput.value = modules
                 },
                 onPartial = { modules ->
-                    indexInput.update { it.copy(modules = modules) }
+                    publishIndex(modules)
                     _state.update { it.copy(isLoading = false, error = null) }
                 },
                 onRefreshed = { modules ->
-                    indexInput.update { current ->
-                        if (!force && modules === current.modules) {
-                            current
-                        } else {
-                            current.copy(modules = modules, refreshTick = current.refreshTick + 1)
-                        }
+                    if (modules !== indexModules.value) {
+                        publishIndex(modules)
                     }
                     _state.update {
                         it.copy(

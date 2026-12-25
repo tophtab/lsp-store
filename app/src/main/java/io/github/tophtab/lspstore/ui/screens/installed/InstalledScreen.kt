@@ -140,17 +140,6 @@ fun InstalledScreen(
         }
     }
 
-    // A completed load is a new dataset, so the list starts at its first item
-    // instead of keeping an offset that belonged to the old data. The first
-    // load of the process counts too. The view model hands that scroll out once
-    // per load; returning from a module page with the same tick does not replay
-    // it. If a load finishes while the user is on a module page, the new
-    // dataset is shown from the top when the list returns.
-    LaunchedEffect(state.refreshTick) {
-        if (!viewModel.consumeRefreshScroll()) return@LaunchedEffect
-        if (!selectedEmpty) listState.animateScrollToItem(0)
-    }
-
     // The list reserves room for the FAB only when a FAB is actually on
     // screen. "Update all" only floats on the unfiltered repository list so it
     // never obscures unrelated unknown modules or filtered search hits.
@@ -239,7 +228,7 @@ fun InstalledScreen(
                             onSelect = { selected = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(start = 12.dp, end = 12.dp, top = 6.dp),
                         )
                         if (query.isNotBlank() && selectedEmpty) {
                             KomiEmpty(
