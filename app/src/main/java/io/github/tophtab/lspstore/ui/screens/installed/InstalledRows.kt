@@ -58,11 +58,12 @@ internal fun UpdateRow(
     canTrackPreReleases: Boolean,
     onTogglePreReleases: () -> Unit,
     onUninstall: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var actionsOpen by remember { mutableStateOf(false) }
     val active = install?.takeIf { it.phase.isActive }
     KomiSurface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         onClick = onOpen,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -165,6 +166,7 @@ internal fun InstalledRow(
     canTrackPreReleases: Boolean,
     onTogglePreReleases: (() -> Unit)?,
     onUninstall: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var actionsOpen by remember { mutableStateOf(false) }
@@ -240,7 +242,7 @@ internal fun InstalledRow(
         }
     }
     KomiSurface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         content = content,

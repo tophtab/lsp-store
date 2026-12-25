@@ -6,17 +6,16 @@ import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 class RepositoryIndex private constructor(
     val byPackage: Map<String, Module>,
     val preReleaseCapable: Set<String>,
-    val refreshTick: Int,
 ) {
     companion object {
-        fun build(modules: List<Module>, refreshTick: Int = 0): RepositoryIndex {
+        fun build(modules: List<Module>): RepositoryIndex {
             val byPackage = mutableMapOf<String, Module>()
             val preReleaseCapable = mutableSetOf<String>()
             modules.forEach { module ->
                 byPackage[module.packageName] = module
                 if (module.hasPreReleases) preReleaseCapable += module.packageName
             }
-            return RepositoryIndex(byPackage, preReleaseCapable, refreshTick)
+            return RepositoryIndex(byPackage, preReleaseCapable)
         }
     }
 }

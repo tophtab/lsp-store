@@ -387,45 +387,169 @@ class IndexRefreshTest {
     }
 
     @Test
-    fun `multi-page full refresh emits page 1 early while remaining pages load`() = runBlocking {
+    fun `multi-page full refresh streams page 1 and subsequent pages as they arrive`() = runBlocking {
         val file = directory.newFile()
         var version = 1
         val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
-            val name = if (version == 2 && page == 1) "page-1-fresh" else "page-$page"
+            val name = if (version == 2 && page in listOf(1, 3)) "page-$page-fresh" else "page-$page"
             """{"page":$page,"pageCount":3,"total":3,"modules":[{"name":"$name"}]}""" to emptyMap()
         }
         Fixture(file, pageHandler = handler).use { fixture ->
             val page2Blocked = CompletableDeferred<Unit>()
             val releasePage2 = CompletableDeferred<Unit>()
+            val page3Blocked = CompletableDeferred<Unit>()
+            val releasePage3 = CompletableDeferred<Unit>()
             fixture.beforeRequest = { path ->
-                if (path == "/module-list/2.json") {
-                    page2Blocked.complete(Unit)
-                    releasePage2.await()
+                when (path) {
+                    "/module-list/2.json" -> {
+                        page2Blocked.complete(Unit)
+                        releasePage2.await()
+                    }
+                    "/module-list/3.json" -> {
+                        page3Blocked.complete(Unit)
+                        releasePage3.await()
+                    }
                 }
             }
             val coldPartials = CopyOnWriteArrayList<List<String>>()
-            val partialArrived = CompletableDeferred<Unit>()
+            val page1Emitted = CompletableDeferred<Unit>()
+            val page3Emitted = CompletableDeferred<Unit>()
             val coldJob = async(start = CoroutineStart.UNDISPATCHED) {
                 fixture.repository.refreshIndexIfNeeded(force = false) { partial ->
-                    coldPartials += partial.map { it.packageName }
-                    partialArrived.complete(Unit)
+                    val names = partial.map { it.packageName }
+                    coldPartials += names
+                    if (names == listOf("page-1")) page1Emitted.complete(Unit)
+                    if ("page-3" in names) page3Emitted.complete(Unit)
                 }
             }
             page2Blocked.await()
-            partialArrived.await()
+            page3Blocked.await()
+            page1Emitted.await()
             assertEquals(listOf(listOf("page-1")), coldPartials)
+
+            // Releasing page 3 while page 2 is still blocked streams page 3 immediately.
+            releasePage3.complete(Unit)
+            page3Emitted.await()
+            assertEquals(listOf("page-1", "page-3"), coldPartials.last())
+
             releasePage2.complete(Unit)
             assertEquals(listOf("page-1", "page-2", "page-3"), coldJob.await().map { it.packageName })
 
-            // Warm forced refresh merges fresh page 1 onto the existing full cache before page 2 finishes.
+            // Warm forced refresh merges fresh pages onto the existing cache as each page arrives.
             version = 2
-            fixture.beforeRequest = {}
-            val warmPartials = CopyOnWriteArrayList<List<String>>()
-            val warm = fixture.repository.refreshIndexIfNeeded(force = true) { partial ->
-                warmPartials += partial.map { it.packageName }
+            val warmPage2Blocked = CompletableDeferred<Unit>()
+            val releaseWarmPage2 = CompletableDeferred<Unit>()
+            val warmPage3Blocked = CompletableDeferred<Unit>()
+            val releaseWarmPage3 = CompletableDeferred<Unit>()
+            fixture.beforeRequest = { path ->
+                when (path) {
+                    "/module-list/2.json" -> {
+                        warmPage2Blocked.complete(Unit)
+                        releaseWarmPage2.await()
+                    }
+                    "/module-list/3.json" -> {
+                        warmPage3Blocked.complete(Unit)
+                        releaseWarmPage3.await()
+                    }
+                }
             }
-            assertEquals(listOf("page-1-fresh", "page-1", "page-2", "page-3"), warmPartials.single())
-            assertEquals(listOf("page-1-fresh", "page-2", "page-3"), warm.map { it.packageName })
+            val warmPartials = CopyOnWriteArrayList<List<String>>()
+            val warmPage1Emitted = CompletableDeferred<Unit>()
+            val warmPage3Emitted = CompletableDeferred<Unit>()
+            var warmFinished = false
+            val warmJob = async(start = CoroutineStart.UNDISPATCHED) {
+                fixture.repository.refreshIndexIfNeeded(force = true) { partial ->
+                    assertFalse(warmFinished)
+                    val names = partial.map { it.packageName }
+                    warmPartials += names
+                    if ("page-1-fresh" in names && "page-3-fresh" !in names) warmPage1Emitted.complete(Unit)
+                    if ("page-3-fresh" in names) warmPage3Emitted.complete(Unit)
+                }
+            }
+            warmPage2Blocked.await()
+            warmPage3Blocked.await()
+            warmPage1Emitted.await()
+            assertEquals(listOf("page-1-fresh", "page-1", "page-2", "page-3"), warmPartials.first())
+
+            releaseWarmPage3.complete(Unit)
+            warmPage3Emitted.await()
+            assertEquals(listOf("page-1-fresh", "page-3-fresh", "page-1", "page-2", "page-3"), warmPartials.last())
+
+            releaseWarmPage2.complete(Unit)
+            val warm = warmJob.await()
+            warmFinished = true
+            assertEquals(listOf("page-1-fresh", "page-2", "page-3-fresh"), warm.map { it.packageName })
+        }
+    }
+
+    @Test
+    fun `incremental watermark refresh streams page 1 and later batch pages before finishing`() = runBlocking {
+        val file = directory.newFile()
+        var now = 10_000_000L
+        var version = 1
+        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+            val body = if (version == 1) {
+                val ts = "2026-12-1${9 - page}T10:00:00Z"
+                """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
+            } else {
+                when (page) {
+                    1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-19T12:00:00Z"}]}"""
+                    2 -> """{"page":2,"pageCount":5,"total":6,"modules":[{"name":"mod-2","latestRelease":"2-2.0","latestReleaseTime":"2026-12-18T11:00:00Z"}]}"""
+                    3 -> """{"page":3,"pageCount":5,"total":6,"modules":[{"name":"mod-3","latestRelease":"2-2.0","latestReleaseTime":"2026-12-17T09:00:00Z"}]}"""
+                    else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
+                }
+            }
+            body to if (page == 1) mapOf("ETag" to """W/"etag-inc-$version"""") else emptyMap()
+        }
+        Fixture(file, pageHandler = handler, clock = { now }).use { first ->
+            assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
+            first.repository.awaitPendingWrite()
+        }
+        version = 2
+        now += 60 * 60 * 1000L
+        Fixture(file, pageHandler = handler, clock = { now }).use { second ->
+            val page2Blocked = CompletableDeferred<Unit>()
+            val releasePage2 = CompletableDeferred<Unit>()
+            val page3Blocked = CompletableDeferred<Unit>()
+            val releasePage3 = CompletableDeferred<Unit>()
+            val page4Blocked = CompletableDeferred<Unit>()
+            val releasePage4 = CompletableDeferred<Unit>()
+            second.beforeRequest = { path ->
+                when (path) {
+                    "/module-list/2.json" -> { page2Blocked.complete(Unit); releasePage2.await() }
+                    "/module-list/3.json" -> { page3Blocked.complete(Unit); releasePage3.await() }
+                    "/module-list/4.json" -> { page4Blocked.complete(Unit); releasePage4.await() }
+                }
+            }
+            val partials = CopyOnWriteArrayList<Map<String, String?>>()
+            val page1Updated = CompletableDeferred<Unit>()
+            val page3Updated = CompletableDeferred<Unit>()
+            val job = async(start = CoroutineStart.UNDISPATCHED) {
+                second.repository.refreshIndexIfNeeded(force = false) { partial ->
+                    val versions = partial.associate { it.packageName to it.latestRelease?.raw }
+                    partials += versions
+                    if (versions["mod-1"] == "2-2.0" && versions["mod-3"] == "1-1.0") page1Updated.complete(Unit)
+                    if (versions["mod-3"] == "2-2.0") page3Updated.complete(Unit)
+                }
+            }
+            page2Blocked.await()
+            page3Blocked.await()
+            page4Blocked.await()
+            page1Updated.await()
+            assertEquals("2-2.0", partials.first()["mod-1"])
+            assertEquals("1-1.0", partials.first()["mod-5"])
+
+            releasePage3.complete(Unit)
+            page3Updated.await()
+            assertEquals("2-2.0", partials.last()["mod-1"])
+            assertEquals("2-2.0", partials.last()["mod-3"])
+            assertEquals("1-1.0", partials.last()["mod-2"])
+
+            releasePage2.complete(Unit)
+            releasePage4.complete(Unit)
+            val finalModules = job.await().associateBy { it.packageName }
+            assertEquals("2-2.0", finalModules["mod-2"]!!.latestRelease!!.raw)
+            assertFalse("/module-list/5.json" in second.requests)
         }
     }
 }

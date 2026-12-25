@@ -9,6 +9,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -182,7 +184,7 @@ class ModuleRepositoryImpl internal constructor(
      * Refreshes the index unless this process already refreshed it or the cached
      * index is still within the short freshness window. Non-forced refreshes on
      * the official paginated source use ETag/watermark incremental sync; multi-page
-     * full refreshes invoke [onPartial] as soon as page 1 arrives.
+     * refreshes stream partial snapshots to [onPartial] as pages arrive.
      */
     override suspend fun refreshIndexIfNeeded(
         force: Boolean,
@@ -293,19 +295,7 @@ class ModuleRepositoryImpl internal constructor(
         val now = clock()
         val existingModules = cacheState.modules
         val base = if (allowIncremental && !source) incrementalBase(cacheState, now) else null
-        val onPage1: (suspend (List<ModuleListItemDto>) -> Unit)? = onPartial?.let { deliver ->
-            { page1Dtos ->
-                val freshPage1 = mapModules(page1Dtos)
-                val preview = if (existingModules.isNullOrEmpty()) {
-                    freshPage1
-                } else {
-                    val freshNames = freshPage1.mapTo(HashSet(freshPage1.size)) { it.packageName }
-                    freshPage1 + existingModules.filterNot { it.packageName in freshNames }
-                }
-                if (preview.isNotEmpty()) deliver(preview)
-            }
-        }
-        val outcome = fetchAll(source, base, onPage1, forceNetwork = !allowIncremental)
+        val outcome = fetchAll(source, base, existingModules, onPartial, forceNetwork = !allowIncremental)
         val dtos: List<ModuleListItemDto>
         val modules: List<Module>
         val fullSyncedAt: Long
@@ -415,16 +405,17 @@ class ModuleRepositoryImpl internal constructor(
     private suspend fun fetchAll(
         prefersFullIndex: Boolean,
         base: IncrementalBase?,
-        onPage1: (suspend (List<ModuleListItemDto>) -> Unit)?,
+        existingModules: List<Module>?,
+        onPartial: (suspend (List<Module>) -> Unit)?,
         forceNetwork: Boolean,
     ): FetchOutcome {
         val primary: suspend () -> FetchOutcome = if (prefersFullIndex) {
             { fetchFullIndex(forceNetwork) }
         } else {
-            { fetchPaginated(base, onPage1, forceNetwork) }
+            { fetchPaginated(base, existingModules, onPartial, forceNetwork) }
         }
         val fallback: suspend () -> FetchOutcome = if (prefersFullIndex) {
-            { fetchPaginated(base = null, onPage1 = onPage1, forceNetwork = forceNetwork) }
+            { fetchPaginated(base = null, existingModules = existingModules, onPartial = onPartial, forceNetwork = forceNetwork) }
         } else {
             { fetchFullIndex(forceNetwork) }
         }
@@ -461,7 +452,8 @@ class ModuleRepositoryImpl internal constructor(
      */
     private suspend fun fetchPaginated(
         base: IncrementalBase?,
-        onPage1: (suspend (List<ModuleListItemDto>) -> Unit)?,
+        existingModules: List<Module>?,
+        onPartial: (suspend (List<Module>) -> Unit)?,
         forceNetwork: Boolean,
     ): FetchOutcome {
         val first = api.moduleListPage(1, forceNetwork)
@@ -477,63 +469,161 @@ class ModuleRepositoryImpl internal constructor(
         }
 
         val watermark = base?.watermark
-        if (watermark != null && first.response.modules.isNotEmpty()) {
-            var lastPage = 1
-            var lastTail = tailSortKey(first.response.modules.last())
-            if (lastTail != null && lastTail < watermark) {
-                return FetchOutcome.Incremental(cleanDtos(items), first.etag, pageCount)
-            }
-            val maxProbePage = minOf(pageCount, MAX_INCREMENTAL_PAGES)
-            while (lastPage < maxProbePage && lastTail != null && lastTail >= watermark) {
-                val batchEnd = minOf(lastPage + INCREMENTAL_BATCH_SIZE, maxProbePage)
-                val pages = fetchPageRange(lastPage + 1, batchEnd, forceNetwork)
-                var passedWatermark = false
-                for (pageModules in pages) {
-                    items.addAll(pageModules)
-                    val tail = pageModules.lastOrNull()?.let(::tailSortKey)
-                    lastTail = tail
-                    if (tail != null && tail < watermark) passedWatermark = true
-                }
-                lastPage = batchEnd
-                if (passedWatermark) {
-                    return if (lastPage >= pageCount) {
-                        FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
-                    } else {
-                        FetchOutcome.Incremental(cleanDtos(items), first.etag, pageCount)
-                    }
-                }
-            }
-            if (lastPage < pageCount) {
-                fetchPageRange(lastPage + 1, pageCount, forceNetwork).forEach { items.addAll(it) }
-            }
-            return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+        val firstTail = if (watermark != null && first.response.modules.isNotEmpty()) {
+            tailSortKey(first.response.modules.last())
+        } else {
+            null
+        }
+        if (watermark != null && firstTail != null && firstTail < watermark) {
+            return FetchOutcome.Incremental(cleanDtos(items), first.etag, pageCount)
         }
 
-        // Launch remaining pages immediately while emitting page 1 to the UI in parallel.
-        val rest = coroutineScope {
-            val restDeferred = async { fetchPageRange(2, pageCount, forceNetwork) }
-            if (onPage1 != null && first.response.modules.isNotEmpty()) {
-                onPage1(cleanDtos(items))
+        return streamRemainingPages(pageCount, first.response.modules, existingModules, onPartial) { onPage ->
+            if (watermark != null && first.response.modules.isNotEmpty()) {
+                var lastPage = 1
+                var lastTail = firstTail
+                val maxProbePage = minOf(pageCount, MAX_INCREMENTAL_PAGES)
+                while (lastPage < maxProbePage && lastTail != null && lastTail >= watermark) {
+                    val batchEnd = minOf(lastPage + INCREMENTAL_BATCH_SIZE, maxProbePage)
+                    val pages = fetchPageRange(lastPage + 1, batchEnd, forceNetwork, onPage)
+                    var passedWatermark = false
+                    for (pageModules in pages) {
+                        items.addAll(pageModules)
+                        val tail = pageModules.lastOrNull()?.let(::tailSortKey)
+                        lastTail = tail
+                        if (tail != null && tail < watermark) passedWatermark = true
+                    }
+                    lastPage = batchEnd
+                    if (passedWatermark) {
+                        return@streamRemainingPages if (lastPage >= pageCount) {
+                            FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+                        } else {
+                            FetchOutcome.Incremental(cleanDtos(items), first.etag, pageCount)
+                        }
+                    }
+                }
+                if (lastPage < pageCount) {
+                    fetchPageRange(lastPage + 1, pageCount, forceNetwork, onPage).forEach { items.addAll(it) }
+                }
+                FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+            } else {
+                fetchPageRange(2, pageCount, forceNetwork, onPage).forEach { items.addAll(it) }
+                FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
             }
-            restDeferred.await()
         }
-        rest.forEach { items.addAll(it) }
-        return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+    }
+
+    private suspend fun streamRemainingPages(
+        pageCount: Int,
+        page1Dtos: List<ModuleListItemDto>,
+        existingModules: List<Module>?,
+        onPartial: (suspend (List<Module>) -> Unit)?,
+        fetchRemaining: suspend (onPage: (suspend (Int, List<ModuleListItemDto>) -> Unit)?) -> FetchOutcome,
+    ): FetchOutcome {
+        if (onPartial == null) return fetchRemaining(null)
+        val emitter = PartialPageEmitter(pageCount, existingModules, onPartial)
+        return coroutineScope {
+            // Emit page 1 right away while remaining pages start downloading in parallel.
+            val page1Done = launch {
+                emitter.record(1, page1Dtos, notify = false)
+                emitter.emitIfChanged()
+            }
+            val streamJob = launch {
+                page1Done.join()
+                emitter.run()
+            }
+            val outcome = fetchRemaining { page, dtos ->
+                emitter.record(page, dtos, notify = true)
+            }
+            page1Done.join()
+            streamJob.cancelAndJoin()
+            outcome
+        }
     }
 
     private suspend fun fetchPageRange(
         startPage: Int,
         endPage: Int,
         forceNetwork: Boolean,
+        onPage: (suspend (Int, List<ModuleListItemDto>) -> Unit)? = null,
     ): List<List<ModuleListItemDto>> = coroutineScope {
         val semaphore = Semaphore(MAX_CONCURRENT_PAGES)
         (startPage..endPage)
             .map { page ->
                 async(Dispatchers.IO) {
-                    semaphore.withPermit { api.moduleList(page, forceNetwork).modules }
+                    val modules = semaphore.withPermit { api.moduleList(page, forceNetwork).modules }
+                    onPage?.invoke(page, modules)
+                    modules
                 }
             }
             .awaitAll()
+    }
+
+    /**
+     * Merges freshly fetched pages onto the cached catalogue and coalesces rapid arrivals
+     * through a conflated channel so network pagination never blocks on UI recomputation.
+     */
+    private class PartialPageEmitter(
+        pageCount: Int,
+        private val existingModules: List<Module>?,
+        private val deliver: suspend (List<Module>) -> Unit,
+    ) {
+        private val pages = arrayOfNulls<List<Module>>(pageCount)
+        private val lock = Any()
+        private var version = 0
+        private var emittedVersion = 0
+        private val signals = Channel<Unit>(Channel.CONFLATED)
+
+        suspend fun record(page: Int, dtos: List<ModuleListItemDto>, notify: Boolean) {
+            if (dtos.isEmpty() || page !in 1..pages.size) return
+            val mapped = withContext(Dispatchers.Default) {
+                dtos.asSequence()
+                    .filter { it.name.isNotBlank() }
+                    .map { it.toModule() }
+                    .distinctBy { it.packageName }
+                    .toList()
+            }
+            if (mapped.isEmpty()) return
+            synchronized(lock) {
+                pages[page - 1] = mapped
+                version++
+            }
+            if (notify) signals.trySend(Unit)
+        }
+
+        suspend fun emitIfChanged() {
+            val received = synchronized(lock) {
+                if (version == emittedVersion) return
+                emittedVersion = version
+                pages.filterNotNull()
+            }
+            if (received.isEmpty()) return
+            val totalFresh = received.sumOf { it.size }
+            val seen = HashSet<String>(totalFresh)
+            val fresh = ArrayList<Module>(totalFresh)
+            for (page in received) {
+                for (module in page) {
+                    if (seen.add(module.packageName)) fresh += module
+                }
+            }
+            val snapshot = if (existingModules.isNullOrEmpty()) {
+                fresh
+            } else {
+                ArrayList<Module>(fresh.size + existingModules.size).apply {
+                    addAll(fresh)
+                    for (module in existingModules) {
+                        if (module.packageName !in seen) add(module)
+                    }
+                }
+            }
+            if (snapshot.isNotEmpty()) deliver(snapshot)
+        }
+
+        suspend fun run() {
+            for (ignored in signals) {
+                emitIfChanged()
+            }
+        }
     }
 
     private fun cleanDtos(items: List<ModuleListItemDto>): List<ModuleListItemDto> =

@@ -4,6 +4,8 @@ import io.github.tophtab.lspstore.domain.model.*
 import io.github.tophtab.lspstore.domain.usecase.*
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
+import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
+import io.github.tophtab.lspstore.ui.screens.installed.withSnapshot
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,6 +123,62 @@ class InstalledListSnapshotTest {
         }
         assertEquals(400, modules.reads)
         assertEquals(1_200, installed.reads)
+    }
+
+    @Test
+    fun streamingPartialRepositorySnapshotsSurfaceUpdatesOneByOne() = runTest {
+        val dispatcher = QueuedDispatcher()
+        val installed = listOf(uiInstalled("mod.a", code = 1), uiInstalled("mod.b", code = 1), uiInstalled("mod.c", code = 1))
+        val cached = listOf(
+            uiModule("mod.a").copy(latestRelease = ModuleVersion.parse("1-1.0")),
+            uiModule("mod.b").copy(latestRelease = ModuleVersion.parse("1-1.0")),
+            uiModule("mod.c").copy(latestRelease = ModuleVersion.parse("1-1.0")),
+        )
+        val repository = MutableStateFlow(RepositoryIndex.build(cached))
+        var uiState = InstalledUiState()
+        backgroundScope.launch {
+            installedListSnapshots(
+                repository,
+                MutableStateFlow(InstalledCopies.build(installed, emptyMap())),
+                MutableStateFlow(InstalledListPreferences()),
+                dispatcher,
+            ).collect { uiState = uiState.withSnapshot(it) }
+        }
+        runCurrent(); dispatcher.runAll(); runCurrent()
+        assertTrue(uiState.updates.isEmpty())
+        assertEquals(listOf("mod.a", "mod.b", "mod.c"), uiState.upToDate.map { it.packageName })
+
+        // Page 1 updates mod.b; it moves into updates while un-refreshed modules stay up-to-date.
+        val afterPage1 = listOf(
+            uiModule("mod.b").copy(latestRelease = ModuleVersion.parse("2-2.0")),
+            cached[0], cached[2],
+        )
+        repository.value = RepositoryIndex.build(afterPage1)
+        runCurrent(); dispatcher.runAll(); runCurrent()
+        assertEquals(listOf("mod.b"), uiState.updates.map { it.module.packageName })
+        assertEquals(listOf("mod.a", "mod.c"), uiState.upToDate.map { it.packageName })
+        assertTrue(uiState.unknown.isEmpty())
+
+        // Later page updates mod.a with a higher versionCode; it appends after mod.b instead of jumping ahead.
+        val afterPage2 = listOf(
+            uiModule("mod.a").copy(latestRelease = ModuleVersion.parse("5-5.0")),
+            afterPage1[0], cached[2],
+        )
+        repository.value = RepositoryIndex.build(afterPage2)
+        runCurrent(); dispatcher.runAll(); runCurrent()
+        assertEquals(listOf("mod.b", "mod.a"), uiState.updates.map { it.module.packageName })
+        assertEquals(listOf("mod.c"), uiState.upToDate.map { it.packageName })
+
+        // A third update appends at the tail, and refreshing an existing update keeps its position with fresh version info.
+        val afterPage3 = listOf(
+            uiModule("mod.b").copy(latestRelease = ModuleVersion.parse("3-3.0")),
+            afterPage2[0],
+            uiModule("mod.c").copy(latestRelease = ModuleVersion.parse("9-9.0")),
+        )
+        repository.value = RepositoryIndex.build(afterPage3)
+        runCurrent(); dispatcher.runAll(); runCurrent()
+        assertEquals(listOf("mod.b", "mod.a", "mod.c"), uiState.updates.map { it.module.packageName })
+        assertEquals("3-3.0", uiState.updates.first().latest.raw)
     }
 
     @Test

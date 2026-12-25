@@ -40,7 +40,6 @@ data class InstalledListSnapshot(
     val preReleaseCapable: Set<String>,
     val ignoredUpdates: Set<String>,
     val variantStates: Map<String, ModuleVariantState>,
-    val refreshTick: Int,
 ) {
     companion object {
         fun build(catalog: InstalledCatalog, preferences: InstalledListPreferences): InstalledListSnapshot {
@@ -73,7 +72,6 @@ data class InstalledListSnapshot(
                 preReleaseCapable = catalog.repository.preReleaseCapable,
                 ignoredUpdates = preferences.ignoredUpdates,
                 variantStates = preferences.variantStates,
-                refreshTick = catalog.repository.refreshTick,
             )
         }
     }

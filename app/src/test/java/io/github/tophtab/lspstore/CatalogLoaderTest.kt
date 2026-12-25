@@ -109,13 +109,15 @@ class CatalogLoaderTest {
     fun partialPageEmissionPaintsContentAndPreventsFullScreenErrorOnLaterFailure() = runTest {
         val fixture = Fixture()
         val page1 = listOf(uiModule("page-1"))
+        val page1And2 = listOf(uiModule("page-1"), uiModule("page-2"))
         fixture.modules.refreshWithPartial = { _, onPartial ->
             onPartial?.invoke(page1)
-            throw IOException("page 2 failed")
+            onPartial?.invoke(page1And2)
+            throw IOException("page 3 failed")
         }
         fixture.load(withPartial = true)
-        assertEquals(listOf(page1), fixture.partials)
-        assertEquals(page1, fixture.index)
+        assertEquals(listOf(page1, page1And2), fixture.partials)
+        assertEquals(page1And2, fixture.index)
         assertEquals(listOf<Throwable?>(null), fixture.failures)
     }
 

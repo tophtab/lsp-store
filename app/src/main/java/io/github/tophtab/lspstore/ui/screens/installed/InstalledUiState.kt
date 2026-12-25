@@ -59,12 +59,6 @@ data class InstalledUiState(
     val batchRunning: Boolean = false,
     val batchTotal: Int = 0,
     val message: String? = null,
-    /**
-     * Bumped whenever a load finishes, including the first load of the process.
-     * A completed load is a new dataset, so the screen shows it from its first
-     * item instead of keeping an offset that belonged to the previous data.
-     */
-    val refreshTick: Int = 0,
 )
 
 /** Controllers retain byte counters; the page only observes structural changes. */
@@ -74,7 +68,7 @@ internal fun InstalledUiState.withoutProgress(): InstalledUiState = copy(
 )
 
 internal fun InstalledUiState.withSnapshot(snapshot: InstalledListSnapshot): InstalledUiState = copy(
-    updates = snapshot.updates,
+    updates = orderStreamedUpdates(updates, snapshot.updates),
     pendingInstalls = snapshot.pendingInstalls,
     upToDate = snapshot.upToDate,
     unknown = snapshot.unknown,
@@ -85,8 +79,30 @@ internal fun InstalledUiState.withSnapshot(snapshot: InstalledListSnapshot): Ins
     preReleaseCapable = snapshot.preReleaseCapable,
     ignoredUpdates = snapshot.ignoredUpdates,
     variantStates = snapshot.variantStates,
-    refreshTick = snapshot.refreshTick,
 )
+
+/**
+ * Keeps already-visible updates in their existing positions and appends newly
+ * discovered updates at the tail so streamed arrivals never jump ahead of items
+ * already on screen.
+ */
+private fun orderStreamedUpdates(
+    previous: List<UpdateInfo>,
+    incoming: List<UpdateInfo>,
+): List<UpdateInfo> {
+    if (previous.isEmpty() || incoming.size <= 1) return incoming
+    val byPackage = incoming.associateBy { it.module.packageName }
+    val seen = HashSet<String>(incoming.size)
+    val ordered = ArrayList<UpdateInfo>(incoming.size)
+    for (item in previous) {
+        val updated = byPackage[item.module.packageName] ?: continue
+        if (seen.add(updated.module.packageName)) ordered += updated
+    }
+    for (item in incoming) {
+        if (seen.add(item.module.packageName)) ordered += item
+    }
+    return ordered
+}
 
 /**
  * One rule for every installed-page row: a term matches the repository entry's
