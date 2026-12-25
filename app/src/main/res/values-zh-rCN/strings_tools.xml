@@ -11,7 +11,7 @@
     <string name="ai_result_fit">适合我的手机吗</string>
     <string name="ai_result_explain">它到底是干什么的</string>
     <string name="ai_settings_title">AI 设置</string>
-    <string name="ai_settings_desc">模块页的「通俗解释」「适合我的手机吗」用这里的大模型。默认 DeepSeek，任何兼容 OpenAI 接口的服务都能填。Key 只保存在这台设备上，只会发给你填的接口地址。</string>
+    <string name="ai_settings_desc">支持 DeepSeek 和 OpenAI 兼容接口。Key 仅保存在本机，并只发送到所填接口。</string>
     <string name="ai_base_url">接口地址</string>
     <string name="ai_model">模型</string>
     <string name="ai_key_hint">API Key（留空 = 不修改）</string>
@@ -26,5 +26,5 @@
     <string name="ai_test_failed">测试失败</string>
 
     <string name="settings_starry_theme">群星星空</string>
-    <string name="settings_starry_theme_desc">群星面板同款暗色：星空壁纸、星云和流星，磨砂玻璃卡片。打开后始终是暗色</string>
+    <string name="settings_starry_theme_desc">暗色星空与磨砂玻璃卡片。</string>
 </resources>
