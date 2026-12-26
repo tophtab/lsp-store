@@ -10,6 +10,7 @@
     <string name="action_clear">Clear</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_copied">Copied</string>
     <string name="action_save">Save</string>
     <string name="action_update">Update</string>
     <string name="action_unskip">Unignore</string>
@@ -385,8 +386,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">Preparing download…</string>
     <string name="action_cancel_all">Cancel all</string>
-    <string name="detail_stats">Stats</string>
-    <string name="detail_stat_stars">Stars</string>
     <string name="detail_stat_releases">Releases</string>
     <string name="detail_stat_latest">Latest</string>
     <string name="read_more">Read more</string>

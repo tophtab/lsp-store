@@ -5,6 +5,7 @@
     <string name="action_clear">Wyczyść</string>
     <string name="action_refresh">Odśwież</string>
     <string name="action_cancel">Anuluj</string>
+    <string name="action_copied">Skopiowano</string>
     <string name="action_save">Zapisz</string>
     <string name="action_update">Aktualizuj</string>
     <string name="action_unskip">Przestań ignorować</string>
@@ -301,8 +302,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">Przygotowuję pobieranie…</string>
     <string name="action_cancel_all">Anuluj wszystko</string>
-    <string name="detail_stats">Statystyki</string>
-    <string name="detail_stat_stars">Gwiazdy</string>
     <string name="detail_stat_releases">Wydania</string>
     <string name="detail_stat_latest">Najnowszy</string>
     <string name="read_more">Przeczytaj więcej</string>

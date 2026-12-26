@@ -5,6 +5,7 @@
     <string name="action_clear">クリア</string>
     <string name="action_refresh">更新</string>
     <string name="action_cancel">キャンセル</string>
+    <string name="action_copied">コピーしました</string>
     <string name="action_save">保存</string>
     <string name="action_update">アップデート</string>
     <string name="action_unskip">無視を解除</string>
@@ -283,8 +284,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">ダウンロードを準備しています…</string>
     <string name="action_cancel_all">すべてキャンセル</string>
-    <string name="detail_stats">統計</string>
-    <string name="detail_stat_stars">スター</string>
     <string name="detail_stat_releases">リリース</string>
     <string name="detail_stat_latest">最新</string>
     <string name="read_more">続きを読む</string>

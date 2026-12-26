@@ -24,6 +24,11 @@ internal sealed interface ReadmeLazyItem {
         override val key: String,
         override val depth: Int,
     ) : ReadmeLazyItem
+    data class Gallery(
+        val images: List<ReadmeGalleryImage>,
+        override val key: String,
+        override val depth: Int,
+    ) : ReadmeLazyItem
 }
 
 /** Expanded descendants and individual table rows join the page's one LazyColumn. */
@@ -43,10 +48,22 @@ internal fun readmeLazyItems(
                     if (expanded) append(block.blocks, path, depth + 1)
                 }
                 is ReadmeBlock.Table -> {
-                    val rows = listOfNotNull(block.header) + block.rows
-                    rows.forEachIndexed { rowIndex, row ->
-                        add(ReadmeLazyItem.TableRow(row, rowIndex == 0, rowIndex == rows.lastIndex,
-                            "$key/row:${row.path.ifEmpty { rowIndex.toString() }}", depth))
+                    val gallery = block.toGalleryImages()
+                    if (gallery != null) {
+                        add(ReadmeLazyItem.Gallery(gallery, key, depth))
+                    } else {
+                        val rows = listOfNotNull(block.header) + block.rows
+                        rows.forEachIndexed { rowIndex, row ->
+                            add(
+                                ReadmeLazyItem.TableRow(
+                                    row = row,
+                                    first = rowIndex == 0,
+                                    last = rowIndex == rows.lastIndex,
+                                    key = "$key/row:${row.path.ifEmpty { rowIndex.toString() }}",
+                                    depth = depth,
+                                ),
+                            )
+                        }
                     }
                 }
                 else -> add(ReadmeLazyItem.Block(block, key, depth))

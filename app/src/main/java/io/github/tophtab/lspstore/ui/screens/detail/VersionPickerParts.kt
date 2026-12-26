@@ -2,20 +2,24 @@ package io.github.tophtab.lspstore.ui.screens.detail
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,11 +29,16 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
+import io.github.tophtab.lspstore.domain.model.formatByteSize
+import io.github.tophtab.lspstore.domain.variant.ScoredAsset
+import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.UnfoldMore
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import io.github.tophtab.lspstore.ui.variant.variantTags
 
 private val ChannelOrder = listOf(
     ReleaseChannel.STABLE,
@@ -60,39 +69,80 @@ internal fun ReleaseChannelRow(
     )
 }
 
-/** Resource and version dropdown pickers in the detail header. */
+/** Equal-height resource and version dropdown pickers in the detail header. */
 @Composable
 internal fun VersionAssetPickerRow(
     selectedRelease: Release?,
     selectedAsset: ReleaseAsset?,
+    selectedCandidate: ScoredAsset?,
     apkCount: Int,
     onOpenVersions: () -> Unit,
     onOpenAssets: () -> Unit,
 ) {
+    val recommendedLabel = stringResource(R.string.variant_recommended)
+    val assetTitle = remember(selectedAsset, selectedCandidate, apkCount, recommendedLabel) {
+        if (selectedAsset == null) {
+            null
+        } else {
+            val tags = selectedCandidate?.let { variantTags(it.traits, it.meta) }.orEmpty()
+            if (tags.isNotEmpty()) {
+                val base = tags.take(2).joinToString(" · ")
+                if (apkCount > 1 && selectedCandidate?.recommended == true) {
+                    "$base · $recommendedLabel"
+                } else {
+                    base
+                }
+            } else {
+                selectedAsset.name
+            }
+        }
+    }
+    val assetSubtitle = selectedAsset?.let { asset ->
+        when {
+            asset.downloadCount > 0 -> pluralStringResource(
+                R.plurals.detail_downloads,
+                asset.downloadCount,
+                formatByteSize(asset.size),
+                asset.downloadCount,
+            )
+            asset.size > 0L -> formatByteSize(asset.size)
+            else -> null
+        }
+    }
+    val releaseSubtitle = rememberRelativeTime(selectedRelease?.publishedAt).takeIf { it.isNotBlank() }
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PickerField(
             label = stringResource(R.string.variant_picker_title),
-            value = selectedAsset?.name ?: if (apkCount > 1) {
+            value = assetTitle ?: if (apkCount > 1) {
                 stringResource(R.string.variant_field_choose, apkCount)
             } else {
                 stringResource(R.string.detail_no_apk)
             },
+            subtitle = assetSubtitle,
             onClick = onOpenAssets,
             enabled = selectedRelease?.apkAssets?.isNotEmpty() == true,
-            modifier = Modifier.weight(0.64f),
+            showChevron = apkCount > 1,
+            modifier = Modifier
+                .weight(0.62f)
+                .fillMaxHeight(),
         )
         PickerField(
             label = stringResource(R.string.detail_releases),
             value = selectedRelease?.version?.versionName ?: selectedRelease?.tagName
                 ?: stringResource(R.string.detail_no_releases),
-            subtitle = selectedRelease?.name?.takeIf { it != selectedRelease.tagName },
+            subtitle = releaseSubtitle,
             onClick = onOpenVersions,
             enabled = true,
-            modifier = Modifier.weight(0.36f),
+            modifier = Modifier
+                .weight(0.38f)
+                .fillMaxHeight(),
         )
     }
 }
@@ -105,6 +155,7 @@ internal fun PickerField(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    showChevron: Boolean = true,
 ) {
     KomiSurface(
         modifier = modifier.alpha(if (enabled) 1f else 0.5f),
@@ -140,20 +191,23 @@ internal fun PickerField(
                 subtitle?.let {
                     KomiText(
                         text = it,
-                        role = KomiTextRole.Body,
-                        fontSize = 12.sp,
+                        role = KomiTextRole.Label,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 1.dp),
                     )
                 }
             }
-            Icon(
-                imageVector = Icons.Filled.UnfoldMore,
-                contentDescription = label,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
+            if (showChevron) {
+                Icon(
+                    imageVector = Icons.Filled.UnfoldMore,
+                    contentDescription = label,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

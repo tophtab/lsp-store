@@ -5,6 +5,7 @@
     <string name="action_clear">Temizle</string>
     <string name="action_refresh">Yenile</string>
     <string name="action_cancel">İptal</string>
+    <string name="action_copied">Kopyalandı</string>
     <string name="action_save">Kaydet</string>
     <string name="action_update">Güncelle</string>
     <string name="action_unskip">Yoksaymayı bırak</string>
@@ -289,8 +290,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">İndirmeye hazırlanıyor…</string>
     <string name="action_cancel_all">Tümünü iptal et</string>
-    <string name="detail_stats">İstatistikler</string>
-    <string name="detail_stat_stars">Yıldızlar</string>
     <string name="detail_stat_releases">Bültenler</string>
     <string name="detail_stat_latest">En sonuncu</string>
     <string name="read_more">Devamını oku</string>

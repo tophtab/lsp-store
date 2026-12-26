@@ -7,6 +7,7 @@
     <string name="action_clear">清除</string>
     <string name="action_refresh">重新整理</string>
     <string name="action_cancel">取消</string>
+    <string name="action_copied">已複製</string>
     <string name="action_save">儲存</string>
     <string name="action_update">更新</string>
     <string name="action_unskip">取消忽略</string>
@@ -323,8 +324,6 @@
     <string name="download_notification_unknown">正在準備下載…</string>
     <string name="action_cancel_all">全部取消</string>
     <string name="installed_search_hint">搜尋已安裝的模組</string>
-    <string name="detail_stats">統計</string>
-    <string name="detail_stat_stars">星標</string>
     <string name="detail_stat_releases">發佈</string>
     <string name="detail_stat_latest">最新</string>
     <string name="read_more">展開閱讀</string>

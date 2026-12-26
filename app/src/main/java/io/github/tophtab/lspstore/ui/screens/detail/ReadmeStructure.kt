@@ -29,7 +29,7 @@ internal data class ReadmeHtmlNode(
 
 internal data class ReadmeStructure(val nodes: List<ReadmeHtmlNode>, val scannedTags: Int)
 
-private val BLOCK_TAGS = setOf("img", "pre", "blockquote", "table", "details", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4", "h5", "h6")
+private val BLOCK_TAGS = setOf("img", "picture", "pre", "blockquote", "table", "details", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4", "h5", "h6")
 private val VOID_TAGS = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
 private val OPAQUE_TAGS = setOf("pre", "script", "style", "svg", "textarea")
 

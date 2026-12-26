@@ -5,6 +5,7 @@
     <string name="action_clear">साफ़ करें</string>
     <string name="action_refresh">रीफ़्रेश करें</string>
     <string name="action_cancel">रद्द करें</string>
+    <string name="action_copied">कॉपी किया गया</string>
     <string name="action_save">सहेजें</string>
     <string name="action_update">अपडेट करें</string>
     <string name="action_unskip">अनदेखा करना बंद करें</string>
@@ -289,8 +290,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">डाउनलोड की तैयारी की जा रही है…</string>
     <string name="action_cancel_all">सभी रद्द करें</string>
-    <string name="detail_stats">आँकड़े</string>
-    <string name="detail_stat_stars">सितारे</string>
     <string name="detail_stat_releases">विज्ञप्ति</string>
     <string name="detail_stat_latest">नवीनतम</string>
     <string name="read_more">और पढ़ें</string>

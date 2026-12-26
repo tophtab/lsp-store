@@ -5,6 +5,7 @@
     <string name="action_clear">Очистить</string>
     <string name="action_refresh">Обновить</string>
     <string name="action_cancel">Отмена</string>
+    <string name="action_copied">Скопировано</string>
     <string name="action_save">Сохранить</string>
     <string name="action_update">Обновить</string>
     <string name="action_unskip">Не игнорировать</string>
@@ -301,8 +302,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">Подготовка загрузки…</string>
     <string name="action_cancel_all">Отменить все</string>
-    <string name="detail_stats">Статистика</string>
-    <string name="detail_stat_stars">Звезды</string>
     <string name="detail_stat_releases">Релизы</string>
     <string name="detail_stat_latest">Последний</string>
     <string name="read_more">Читать далее</string>

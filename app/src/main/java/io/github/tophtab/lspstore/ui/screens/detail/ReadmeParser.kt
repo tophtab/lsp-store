@@ -8,16 +8,65 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.fromHtml
 
+internal enum class ReadmeAlertKind(val defaultTitle: String) {
+    NOTE("Note"),
+    TIP("Tip"),
+    IMPORTANT("Important"),
+    WARNING("Warning"),
+    CAUTION("Caution"),
+}
+
+internal data class ReadmeBadge(
+    val imageUrl: String,
+    val linkUrl: String? = null,
+)
+
+internal data class ReadmeGalleryImage(
+    val url: String,
+    val caption: String = "",
+)
+
 internal sealed interface ReadmeBlock {
     val path: String
-    data class Text(val annotated: AnnotatedString, override val path: String = "") : ReadmeBlock
-    data class Heading(val level: Int, val annotated: AnnotatedString, override val path: String = "") : ReadmeBlock
+    data class Text(
+        val annotated: AnnotatedString,
+        override val path: String = "",
+        val centered: Boolean = false,
+    ) : ReadmeBlock
+    data class Heading(
+        val level: Int,
+        val annotated: AnnotatedString,
+        override val path: String = "",
+        val centered: Boolean = false,
+    ) : ReadmeBlock
     data class Code(val text: String, override val path: String = "") : ReadmeBlock
-    data class Bullet(val annotated: AnnotatedString, override val path: String = "", val depth: Int = 0) : ReadmeBlock
+    data class Bullet(
+        val annotated: AnnotatedString,
+        override val path: String = "",
+        val depth: Int = 0,
+        val checked: Boolean? = null,
+    ) : ReadmeBlock
     data class Ordered(val number: Int, val annotated: AnnotatedString, override val path: String = "", val depth: Int = 0) : ReadmeBlock
     data class Quote(val blocks: List<ReadmeBlock>, override val path: String = "") : ReadmeBlock
-    data class Image(val url: String, override val path: String = "") : ReadmeBlock
-    data class Badges(val urls: List<String>, override val path: String = "") : ReadmeBlock
+    data class Alert(
+        val kind: ReadmeAlertKind,
+        val title: String,
+        val blocks: List<ReadmeBlock>,
+        override val path: String = "",
+    ) : ReadmeBlock
+    data class Image(
+        val url: String,
+        override val path: String = "",
+        val linkUrl: String? = null,
+        val centered: Boolean = false,
+    ) : ReadmeBlock
+    data class Badges(
+        val badges: List<ReadmeBadge>,
+        override val path: String = "",
+        val centered: Boolean = false,
+    ) : ReadmeBlock {
+        val urls: List<String> get() = badges.map { it.imageUrl }
+    }
     data class Table(val header: ReadmeTableRow?, val rows: List<ReadmeTableRow>, override val path: String = "") : ReadmeBlock
     data class Details(val title: String, val blocks: List<ReadmeBlock>, override val path: String = "") : ReadmeBlock
     data class Divider(override val path: String = "") : ReadmeBlock
@@ -30,6 +79,32 @@ internal val ReadmeTableCell.captionText: String
     get() = annotated.text.filterNot { it == '\uFFFC' }.trim()
 
 internal data class ReadmeTableRow(val cells: List<ReadmeTableCell>, val isHeader: Boolean, val path: String = "")
+
+/**
+ * Pure screenshot layout tables (2+ non-badge images with no text-only rows or
+ * text headers) render as a frameless horizontal gallery instead of a grid box.
+ */
+internal fun ReadmeBlock.Table.toGalleryImages(): List<ReadmeGalleryImage>? {
+    val headerImages = header?.let { row ->
+        val nonBlank = row.cells.filter { it.imageUrl != null || it.annotated.text.isNotBlank() }
+        if (nonBlank.isEmpty()) {
+            emptyList()
+        } else if (nonBlank.all { it.imageUrl != null && !isBadgeUrl(it.imageUrl) }) {
+            nonBlank.map { ReadmeGalleryImage(it.imageUrl!!, it.captionText) }
+        } else {
+            return null
+        }
+    }.orEmpty()
+    val bodyImages = mutableListOf<ReadmeGalleryImage>()
+    for (row in rows) {
+        val nonBlank = row.cells.filter { it.imageUrl != null || it.annotated.text.isNotBlank() }
+        if (nonBlank.isEmpty()) continue
+        if (!nonBlank.all { it.imageUrl != null && !isBadgeUrl(it.imageUrl) }) return null
+        nonBlank.forEach { bodyImages += ReadmeGalleryImage(it.imageUrl!!, it.captionText) }
+    }
+    val all = headerImages + bodyImages
+    return all.takeIf { it.size >= 2 }
+}
 
 internal class ReadmeLinks(val styles: TextLinkStyles, val listener: LinkInteractionListener?, val inlineCodeBackground: Color)
 
@@ -48,9 +123,11 @@ internal fun parseReadme(
     fun table(node: ReadmeHtmlNode): ReadmeBlock.Table {
         val rows = node.descendants(setOf("table")).filter { it.tag == "tr" }.map { row ->
             val cells = row.children.filter { it.tag == "td" || it.tag == "th" }.map { cell ->
-                val image = cell.descendants().filter { it.tag == "img" }.firstNotNullOfOrNull {
-                    it.attributes["src"]?.let { src -> resolveReadmeUrl(src, baseUrl, dark) }
-                }
+                val picture = cell.descendants(setOf("table")).firstOrNull { it.tag == "picture" }
+                val image = picture?.let { resolvePictureUrl(it, baseUrl, dark) }
+                    ?: cell.descendants(setOf("table")).filter { it.tag == "img" }.firstNotNullOfOrNull {
+                        it.attributes["src"]?.let { src -> resolveReadmeUrl(src, baseUrl, dark) }
+                    }
                 ReadmeTableCell(annotate(inline(cell.children)), image, cell.tag == "th")
             }
             val isHeaderRow = cells.isNotEmpty() && cells.all { it.isHeader }
@@ -59,14 +136,19 @@ internal fun parseReadme(
         val header = rows.firstOrNull { it.isHeader }
         return ReadmeBlock.Table(header, if (header == null) rows else rows.filterNot { it === header }, node.path)
     }
-    fun blocks(nodes: List<ReadmeHtmlNode>, listDepth: Int = 0): List<ReadmeBlock> {
+    fun blocks(
+        nodes: List<ReadmeHtmlNode>,
+        listDepth: Int = 0,
+        centered: Boolean = false,
+        activeLink: String? = null,
+    ): List<ReadmeBlock> {
         val output = mutableListOf<ReadmeBlock>()
         val text = StringBuilder()
         var textPath = ""
         fun flush() {
             if (text.isNotEmpty()) {
                 val value = annotate(text.toString())
-                if (value.text.isNotBlank()) output += ReadmeBlock.Text(value, textPath)
+                if (value.text.isNotBlank()) output += ReadmeBlock.Text(value, textPath, centered = centered)
                 text.clear()
             }
         }
@@ -75,21 +157,53 @@ internal fun parseReadme(
             text.append(inlineReadmeHtml(node, baseUrl, dark))
         }
         fun listItem(node: ReadmeHtmlNode, number: Int?) {
-            val nested = node.children.filter { it.hasBlocks }
-            val value = annotate(inline(node.children.filterNot { it in nested }))
+            val (checked, cleanedChildren) = extractTaskCheckbox(node.children)
+            val nested = cleanedChildren.filter { it.hasBlocks }
+            val value = annotate(inline(cleanedChildren.filterNot { it in nested }))
             if (value.text.isNotBlank()) {
-                output += if (number == null) ReadmeBlock.Bullet(value, node.path, listDepth)
-                else ReadmeBlock.Ordered(number, value, node.path, listDepth)
+                output += if (number == null || checked != null) {
+                    ReadmeBlock.Bullet(value, node.path, listDepth, checked = checked)
+                } else {
+                    ReadmeBlock.Ordered(number, value, node.path, listDepth)
+                }
             }
-            output += blocks(nested, listDepth + 1)
+            output += blocks(nested, listDepth + 1, centered = false, activeLink = activeLink)
         }
         for (node in nodes) {
+            val nodeCentered = centered || node.isCentered
             when {
                 node.tag in setOf("script", "style", "svg") -> flush()
                 node.tag == "aside" && node.attributes["class"].orEmpty().split(' ').any { it.startsWith("ad-slot") } -> flush()
+                node.tag == "div" && alertKindFromClass(node.attributes["class"]) != null -> {
+                    flush()
+                    val kind = alertKindFromClass(node.attributes["class"])!!
+                    val titleNode = node.children.firstOrNull { child ->
+                        "markdown-alert-title" in child.attributes["class"].orEmpty().split(' ')
+                    }
+                    val title = titleNode?.let { annotate(inline(it.children)).text.trim() }
+                        .orEmpty().ifBlank { kind.defaultTitle }
+                    val bodyNodes = node.children.filterNot { it === titleNode }
+                    val bodyBlocks = blocks(bodyNodes, listDepth, centered = false, activeLink = activeLink)
+                    if (bodyBlocks.isNotEmpty() || title.isNotBlank()) {
+                        output += ReadmeBlock.Alert(kind, title, bodyBlocks, node.path)
+                    }
+                }
+                node.tag == "picture" -> {
+                    flush()
+                    resolvePictureUrl(node, baseUrl, dark)?.let {
+                        output += ReadmeBlock.Image(it, node.path, linkUrl = activeLink, centered = nodeCentered)
+                    }
+                }
                 node.tag == "img" -> {
                     flush()
-                    node.attributes["src"]?.let { resolveReadmeUrl(it, baseUrl, dark) }?.let { output += ReadmeBlock.Image(it, node.path) }
+                    node.attributes["src"]?.let { resolveReadmeUrl(it, baseUrl, dark) }?.let {
+                        output += ReadmeBlock.Image(it, node.path, linkUrl = activeLink, centered = nodeCentered)
+                    }
+                }
+                node.tag == "a" && node.hasBlocks -> {
+                    flush()
+                    val href = node.attributes["href"]?.let { resolveReadmeLink(it, baseUrl) }
+                    output += blocks(node.children, listDepth, centered = nodeCentered, activeLink = href ?: activeLink)
                 }
                 node.tag == "pre" -> {
                     flush()
@@ -99,12 +213,16 @@ internal fun parseReadme(
                 node.tag in setOf("h1", "h2", "h3", "h4", "h5", "h6") -> {
                     flush()
                     val value = annotate(inline(node.children))
-                    if (value.text.isNotBlank()) output += ReadmeBlock.Heading(node.tag.last().digitToInt(), value, node.path)
+                    if (value.text.isNotBlank()) {
+                        output += ReadmeBlock.Heading(node.tag.last().digitToInt(), value, node.path, centered = nodeCentered)
+                    }
                 }
                 node.tag == "blockquote" -> {
                     flush()
-                    val quoted = blocks(node.children, listDepth)
-                    if (quoted.isNotEmpty()) output += ReadmeBlock.Quote(quoted, node.path)
+                    val quoted = blocks(node.children, listDepth, centered = false, activeLink = activeLink)
+                    if (quoted.isNotEmpty()) {
+                        output += quoteOrAlert(quoted, node.path)
+                    }
                 }
                 node.tag == "table" -> { flush(); output += table(node) }
                 node.tag == "details" -> {
@@ -126,9 +244,9 @@ internal fun parseReadme(
                 }
                 node.tag == "li" -> { flush(); listItem(node, null) }
                 node.tag == "hr" -> { flush(); output += ReadmeBlock.Divider(node.path) }
-                node.tag in setOf("p", "div", "section", "article") || node.hasBlocks -> {
+                node.tag in setOf("p", "div", "section", "article", "center") || node.hasBlocks -> {
                     flush()
-                    output += blocks(node.children, listDepth)
+                    output += blocks(node.children, listDepth, centered = nodeCentered, activeLink = activeLink)
                 }
                 else -> append(node)
             }
@@ -139,9 +257,86 @@ internal fun parseReadme(
     return blocks(structure.nodes)
 }
 
+private val ReadmeHtmlNode.isCentered: Boolean
+    get() = tag == "center" || attributes["align"].equals("center", ignoreCase = true)
+
+private fun alertKindFromClass(classAttr: String?): ReadmeAlertKind? {
+    if (classAttr.isNullOrBlank()) return null
+    val classes = classAttr.split(' ')
+    return when {
+        "markdown-alert-note" in classes -> ReadmeAlertKind.NOTE
+        "markdown-alert-tip" in classes -> ReadmeAlertKind.TIP
+        "markdown-alert-important" in classes -> ReadmeAlertKind.IMPORTANT
+        "markdown-alert-warning" in classes -> ReadmeAlertKind.WARNING
+        "markdown-alert-caution" in classes -> ReadmeAlertKind.CAUTION
+        else -> null
+    }
+}
+
+private val BLOCKQUOTE_ALERT_PREFIX = Regex("^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)]\\s*", RegexOption.IGNORE_CASE)
+
+private fun quoteOrAlert(blocks: List<ReadmeBlock>, path: String): ReadmeBlock {
+    val first = blocks.firstOrNull() as? ReadmeBlock.Text ?: return ReadmeBlock.Quote(blocks, path)
+    val match = BLOCKQUOTE_ALERT_PREFIX.find(first.annotated.text) ?: return ReadmeBlock.Quote(blocks, path)
+    val kind = ReadmeAlertKind.valueOf(match.groupValues[1].uppercase())
+    val remainderStart = match.range.last + 1
+    val tail = if (remainderStart < first.annotated.length) {
+        first.annotated.subSequence(remainderStart, first.annotated.length)
+    } else {
+        AnnotatedString("")
+    }
+    val remainingBlocks = buildList {
+        if (tail.text.isNotBlank()) add(first.copy(annotated = tail))
+        addAll(blocks.drop(1))
+    }
+    return ReadmeBlock.Alert(kind, kind.defaultTitle, remainingBlocks, path)
+}
+
+private fun extractTaskCheckbox(children: List<ReadmeHtmlNode>): Pair<Boolean?, List<ReadmeHtmlNode>> {
+    val directIdx = children.indexOfFirst { it.tag == "input" && it.attributes["type"].equals("checkbox", ignoreCase = true) }
+    if (directIdx >= 0) {
+        val checked = "checked" in children[directIdx].attributes
+        return checked to children.filterIndexed { i, _ -> i != directIdx }
+    }
+    // Loose task lists wrap `<input type="checkbox">` inside the first `<p>`.
+    val firstParagraphIdx = children.indexOfFirst { it.tag == "p" }
+    if (firstParagraphIdx >= 0) {
+        val paragraph = children[firstParagraphIdx]
+        val nestedIdx = paragraph.children.indexOfFirst {
+            it.tag == "input" && it.attributes["type"].equals("checkbox", ignoreCase = true)
+        }
+        if (nestedIdx >= 0) {
+            val checked = "checked" in paragraph.children[nestedIdx].attributes
+            val trimmedParagraph = paragraph.copy(children = paragraph.children.filterIndexed { i, _ -> i != nestedIdx })
+            return checked to children.mapIndexed { i, child -> if (i == firstParagraphIdx) trimmedParagraph else child }
+        }
+    }
+    return null to children
+}
+
+internal fun resolvePictureUrl(node: ReadmeHtmlNode, baseUrl: String?, dark: Boolean): String? {
+    val targetScheme = if (dark) "dark" else "light"
+    val matchingSource = node.children.firstOrNull { child ->
+        child.tag == "source" &&
+            child.attributes["media"]?.lowercase()?.contains("prefers-color-scheme") == true &&
+            child.attributes["media"]?.lowercase()?.contains(targetScheme) == true
+    }
+    val sourceUrl = matchingSource?.attributes?.get("srcset")
+        ?.trim()
+        ?.split(SRCSET_SPLIT)
+        ?.firstOrNull { it.isNotBlank() }
+        ?.let { resolveReadmeUrl(it, baseUrl, dark) }
+    if (sourceUrl != null) return sourceUrl
+    return node.children.firstOrNull { it.tag == "img" }
+        ?.attributes?.get("src")
+        ?.let { resolveReadmeUrl(it, baseUrl, dark) }
+}
+
+private val SRCSET_SPLIT = Regex("[\\s,]+")
+
 /** Link attributes are rewritten from scanned nodes, without scanning the HTML again. */
 private fun inlineReadmeHtml(node: ReadmeHtmlNode, baseUrl: String?, dark: Boolean): String {
-    if (node.tag in setOf("script", "style", "svg")) return ""
+    if (node.tag in setOf("script", "style", "svg", "input")) return ""
     if (node.children.isEmpty()) return node.html
     val inner = node.children.joinToString("") { inlineReadmeHtml(it, baseUrl, dark) }
     if (node.tag == "a") {
@@ -183,22 +378,30 @@ internal fun extractPreCode(rawInnerHtml: String): String {
 
 private val HIGHLIGHT_SPAN_TAG = Regex("</?span(?:\\s+[^>]*)?>", RegexOption.IGNORE_CASE)
 
-/** Runs of consecutive badge images share a row. */
+/** Runs of consecutive badge images with matching alignment share a row. */
 internal fun groupBadges(blocks: List<ReadmeBlock>): List<ReadmeBlock> {
     val grouped = mutableListOf<ReadmeBlock>()
-    val pending = mutableListOf<String>()
+    val pending = mutableListOf<ReadmeBadge>()
     var path = ""
+    var centered = false
     fun flush() {
         if (pending.isNotEmpty()) {
-            grouped += ReadmeBlock.Badges(pending.toList(), path)
+            grouped += ReadmeBlock.Badges(pending.toList(), path, centered = centered)
             pending.clear()
         }
     }
     blocks.forEach { block ->
         if (block is ReadmeBlock.Image && isBadgeUrl(block.url)) {
-            if (pending.isEmpty()) path = block.path
-            pending += block.url
-        } else { flush(); grouped += block }
+            if (pending.isNotEmpty() && block.centered != centered) flush()
+            if (pending.isEmpty()) {
+                path = block.path
+                centered = block.centered
+            }
+            pending += ReadmeBadge(block.url, block.linkUrl)
+        } else {
+            flush()
+            grouped += block
+        }
     }
     flush()
     return grouped
@@ -212,6 +415,22 @@ internal fun isBadgeUrl(url: String): Boolean {
     if (path.endsWith(".svg")) return true
     val host = lower.removePrefix("https://").removePrefix("http://").substringBefore('/')
     return host in BADGE_HOSTS || "/badge" in path || "/badges/" in path
+}
+
+private val IMAGE_EXTENSIONS = setOf(".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
+
+/**
+ * GitHub wraps standalone screenshots in an `<a href="...same-asset...">`; only
+ * treat an image's enclosing link as an external destination when it points to
+ * a webpage rather than directly to an image asset.
+ */
+internal fun isExternalImageLink(imageUrl: String, linkUrl: String?): Boolean {
+    if (linkUrl.isNullOrBlank() || linkUrl == imageUrl) return false
+    val lower = linkUrl.lowercase()
+    val path = lower.substringBefore('?').substringBefore('#')
+    if (IMAGE_EXTENSIONS.any { path.endsWith(it) }) return false
+    if ("user-images.githubusercontent.com" in lower || "/user-attachments/assets/" in path) return false
+    return true
 }
 
 internal fun htmlToAnnotated(html: String, links: ReadmeLinks?): AnnotatedString =

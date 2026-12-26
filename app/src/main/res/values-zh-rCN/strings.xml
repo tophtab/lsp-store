@@ -7,6 +7,7 @@
     <string name="action_clear">清除</string>
     <string name="action_refresh">刷新</string>
     <string name="action_cancel">取消</string>
+    <string name="action_copied">已复制</string>
     <string name="action_save">保存</string>
     <string name="action_update">更新</string>
     <string name="action_unskip">取消忽略</string>
@@ -324,8 +325,6 @@
     <string name="download_notification_unknown">正在准备下载…</string>
     <string name="action_cancel_all">全部取消</string>
     <string name="installed_search_hint">搜索已安装的模块</string>
-    <string name="detail_stats">统计</string>
-    <string name="detail_stat_stars">星标</string>
     <string name="detail_stat_releases">发布</string>
     <string name="detail_stat_latest">最新</string>
     <string name="read_more">展开阅读</string>

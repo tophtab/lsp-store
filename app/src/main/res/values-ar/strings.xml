@@ -5,6 +5,7 @@
     <string name="action_clear">مسح</string>
     <string name="action_refresh">إعادة التحميل</string>
     <string name="action_cancel">إلغاء</string>
+    <string name="action_copied">تم النسخ</string>
     <string name="action_save">حفظ</string>
     <string name="action_update">تحديث</string>
     <string name="action_unskip">إلغاء التجاهل</string>
@@ -313,8 +314,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">جارٍ التحضير للتنزيل…</string>
     <string name="action_cancel_all">إلغاء الكل</string>
-    <string name="detail_stats">احصائيات</string>
-    <string name="detail_stat_stars">النجوم</string>
     <string name="detail_stat_releases">الإصدارات</string>
     <string name="detail_stat_latest">أحدث</string>
     <string name="read_more">اقرأ المزيد</string>

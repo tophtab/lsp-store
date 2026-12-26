@@ -5,6 +5,7 @@
     <string name="action_clear">সাফ করুন</string>
     <string name="action_refresh">রিফ্রেশ করুন</string>
     <string name="action_cancel">বাতিল</string>
+    <string name="action_copied">কপি করা হয়েছে</string>
     <string name="action_save">সংরক্ষণ</string>
     <string name="action_update">আপডেট</string>
     <string name="action_unskip">উপেক্ষা বন্ধ করুন</string>
@@ -289,8 +290,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">ডাউনলোডের প্রস্তুতি চলছে…</string>
     <string name="action_cancel_all">সব বাতিল করুন</string>
-    <string name="detail_stats">পরিসংখ্যান</string>
-    <string name="detail_stat_stars">তারা</string>
     <string name="detail_stat_releases">মুক্তি দেয়</string>
     <string name="detail_stat_latest">সর্বশেষ</string>
     <string name="read_more">আরও পড়ুন</string>

@@ -5,7 +5,11 @@ import io.github.tophtab.lspstore.data.install.ModuleInstallRun
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
+import io.github.tophtab.lspstore.ui.screens.detail.AiBodyLine
+import io.github.tophtab.lspstore.ui.screens.detail.AiBodySection
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
+import io.github.tophtab.lspstore.ui.screens.detail.isInstalledRelease
+import io.github.tophtab.lspstore.ui.screens.detail.parseAiBody
 import io.github.tophtab.lspstore.ui.screens.detail.releaseLine
 import io.github.tophtab.lspstore.ui.screens.detail.withoutProgress
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
@@ -102,5 +106,45 @@ class UiStateHelpersTest {
         assertEquals(3, detailPages.size)
         assertEquals("finished", detailPages.last().message)
         assertEquals(listOf("ready"), detailPages[1].installLogs)
+    }
+
+    @Test
+    fun parseAiBodyExtractsBracketSectionsAndBullets() {
+        val raw = """
+            【一句话】用来去除开屏广告
+            【为什么】
+            · 当前手机已安装目标应用
+            - 与其他模块无冲突
+            【如果要装】
+            勾选目标应用后重启
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                AiBodySection("一句话", listOf(AiBodyLine("用来去除开屏广告", isBullet = false))),
+                AiBodySection(
+                    "为什么",
+                    listOf(
+                        AiBodyLine("当前手机已安装目标应用", isBullet = true),
+                        AiBodyLine("与其他模块无冲突", isBullet = true),
+                    ),
+                ),
+                AiBodySection("如果要装", listOf(AiBodyLine("勾选目标应用后重启", isBullet = false))),
+            ),
+            parseAiBody(raw),
+        )
+        assertEquals(
+            listOf(AiBodySection(null, listOf(AiBodyLine("普通纯文本", isBullet = false)))),
+            parseAiBody("普通纯文本"),
+        )
+    }
+
+    @Test
+    fun isInstalledReleaseMatchesCodeAndNormalizedVersionName() {
+        val r = uiRelease("100-v1.2.0")
+        assertTrue(isInstalledRelease(r, 100L, "1.2.0"))
+        assertTrue(isInstalledRelease(r, 100L, "v1.2.0"))
+        assertTrue(isInstalledRelease(r, 100L, null))
+        assertFalse(isInstalledRelease(r, 101L, "1.2.0"))
+        assertFalse(isInstalledRelease(r, 100L, "1.2.1"))
     }
 }
