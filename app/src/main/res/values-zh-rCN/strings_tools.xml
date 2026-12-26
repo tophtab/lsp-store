@@ -13,7 +13,12 @@
     <string name="ai_settings_title">AI 设置</string>
     <string name="ai_base_url">接口地址</string>
     <string name="ai_model">模型</string>
-    <string name="ai_key_hint">API Key（留空不修改）</string>
+    <string name="ai_key_hint">API Key</string>
+    <string name="ai_model_pick">选择模型</string>
+    <string name="ai_base_url_required">请填写接口地址</string>
+    <string name="ai_key_required">请填写 API Key</string>
+    <string name="ai_model_list_failed">获取模型失败</string>
+    <string name="ai_no_models">没有可用模型</string>
     <string name="ai_save">保存</string>
     <string name="ai_save_test">保存并测试</string>
     <string name="ai_saved">已保存</string>

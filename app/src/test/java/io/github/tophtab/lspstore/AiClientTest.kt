@@ -34,6 +34,35 @@ class AiClientTest {
     }
 
     @Test
+    fun listModelsReadsOpenAiShapeAndUsesDraftEndpoint() = runBlocking {
+        var path: String? = null
+        var authorization: String? = null
+        LoopbackHttpServer { exchange ->
+            path = exchange.requestURI.path
+            authorization = exchange.requestHeaders.getFirst("Authorization")
+            exchange.respondText(
+                200,
+                """{"data":[{"id":"deepseek-chat"},{"id":"deepseek-reasoner"},{"id":"deepseek-chat"}]}""",
+            )
+        }.use { server ->
+            val http = createAiHttpClient(createSharedOkHttpClient())
+            try {
+                val client = AiClient(
+                    loadConfig = { AiConfigStore.Config("http://127.0.0.1:${server.port}/v1", "test", "unused") },
+                    client = http,
+                )
+                val models = client.listModels("http://127.0.0.1:${server.port}/v1/", "sk-draft")
+                assertEquals(listOf("deepseek-chat", "deepseek-reasoner"), models)
+                assertEquals("/v1/models", path)
+                assertEquals("Bearer sk-draft", authorization)
+            } finally {
+                http.dispatcher.executorService.shutdown()
+                http.connectionPool.evictAll()
+            }
+        }
+    }
+
+    @Test
     fun streamReadFailureIsWrappedInAiException() = runBlocking {
         val socket = ServerSocket(0)
         val server = Thread {
