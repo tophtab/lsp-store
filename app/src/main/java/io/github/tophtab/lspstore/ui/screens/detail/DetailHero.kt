@@ -2,8 +2,13 @@
 
 package io.github.tophtab.lspstore.ui.screens.detail
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,73 +25,86 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
+import io.github.tophtab.lspstore.domain.model.formatByteSize
 import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
+import io.github.tophtab.lspstore.ui.design.ContentCopy
+import io.github.tophtab.lspstore.ui.design.History
+import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiInfoChip
+import io.github.tophtab.lspstore.ui.design.KomiStarValue
+import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.compactCount
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
-import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
-import io.github.tophtab.lspstore.ui.theme.LocalIsStarryTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val SCOPE_COLLAPSED_LIMIT = 6
+
+internal fun copyToClipboard(context: Context, label: String, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, context.getString(R.string.action_copied), Toast.LENGTH_SHORT).show()
+}
 
 /**
- * The hero card: soft tonal gradient with author handle, title (up to 2 lines
- * with ellipsis), summary, status pill and scope tags.
+ * The hero card: clean flat KomiSurface with author handle, title, copyable
+ * package name, summary, version status pill, and a compact metadata strip.
  */
 @Composable
 internal fun DetailHero(
-    module: io.github.tophtab.lspstore.domain.model.Module,
+    module: Module,
+    installed: InstalledModule?,
     summary: String,
-    scope: List<String>,
     collaborators: List<String>,
+    totalReleaseCount: Int,
+    selectedAssetSize: Long?,
     pending: Boolean,
     updateAvailable: Boolean,
     latestVersion: ModuleVersion?,
     onOpenAuthor: (String) -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
-    val starry = LocalIsStarryTheme.current
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.large
-    val topColor = colors.surfaceContainerLow
-    val bottomColor = if (starry) {
-        colors.surfaceContainer
-    } else {
-        lerp(colors.surfaceContainerLow, colors.primaryContainer, if (dark) 0.24f else 0.35f)
+    val otherCollaborators = remember(collaborators, module.contributor) {
+        collaborators.filterNot { it.equals(module.contributor, ignoreCase = true) }.take(8)
     }
-    val borderColor = if (starry) {
-        colors.outlineVariant
-    } else {
-        colors.primary.copy(alpha = if (dark) 0.20f else 0.16f)
-    }
+    val updatedRelative = rememberRelativeTime(module.lastPublishedAt)
+    val hasMeta = module.stars > 0 || totalReleaseCount > 0 || (selectedAssetSize != null && selectedAssetSize > 0) || updatedRelative.isNotBlank()
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-            .border(0.75.dp, borderColor, shape),
+    KomiSurface(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(18.dp),
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 KomiText(
@@ -102,43 +121,68 @@ internal fun DetailHero(
                             module.contributor?.let(onOpenAuthor)
                         },
                 )
+                if (installed != null && !updateAvailable && !pending) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.surfaceContainerHigh,
+                        contentColor = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        val installedText = listOfNotNull(
+                            stringResource(R.string.label_installed),
+                            installed.versionName?.takeIf { it.isNotBlank() },
+                        ).joinToString(" ")
+                        KomiText(
+                            text = installedText,
+                            role = KomiTextRole.Label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        )
+                    }
+                }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
 
             KomiText(
                 text = module.title,
                 role = KomiTextRole.Display,
-                fontSize = 26.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            module.lastPublishedAt?.let { updated ->
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.History,
-                        contentDescription = null,
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    KomiText(
-                        text = stringResource(
-                            R.string.module_updated_relative,
-                            rememberRelativeTime(updated),
-                        ),
-                        role = KomiTextRole.Label,
-                        fontSize = 12.5.sp,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
+            Spacer(Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { copyToClipboard(context, module.title, module.packageName) }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                KomiText(
+                    text = module.packageName,
+                    role = KomiTextRole.Mono,
+                    fontSize = 11.5.sp,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = stringResource(R.string.diagnostics_copy),
+                    tint = colors.onSurfaceVariant.copy(alpha = 0.75f),
+                    modifier = Modifier.size(12.dp),
+                )
             }
 
             if (summary.isNotBlank()) {
@@ -152,58 +196,88 @@ internal fun DetailHero(
             }
 
             if (pending || updateAvailable) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(11.dp))
                 HeroStatusPill(
                     pending = pending,
+                    installedVersion = installed?.versionName,
                     latestVersion = latestVersion?.versionName,
                     latestCode = latestVersion?.versionCode,
                 )
             }
 
-            if (scope.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                KomiText(
-                    text = stringResource(R.string.detail_scope),
-                    role = KomiTextRole.Label,
-                    color = colors.onSurfaceVariant,
+            if (hasMeta) {
+                KomiDivider(
+                    modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
+                    color = colors.outlineVariant.copy(alpha = 0.65f),
                 )
-                Spacer(Modifier.height(6.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    scope.forEach { KomiInfoChip(label = it) }
+                    if (module.stars > 0) {
+                        KomiStarValue(module.stars)
+                    }
+                    if (totalReleaseCount > 0) {
+                        KomiText(
+                            text = "${compactCount(totalReleaseCount)} ${stringResource(R.string.detail_stat_releases)}",
+                            role = KomiTextRole.Label,
+                            fontSize = 12.5.sp,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    if (selectedAssetSize != null && selectedAssetSize > 0L) {
+                        KomiText(
+                            text = formatByteSize(selectedAssetSize),
+                            role = KomiTextRole.Label,
+                            fontSize = 12.5.sp,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    if (updatedRelative.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.History,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            KomiText(
+                                text = stringResource(R.string.module_updated_relative, updatedRelative),
+                                role = KomiTextRole.Label,
+                                fontSize = 12.5.sp,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
 
-            if (collaborators.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                KomiText(
-                    text = stringResource(R.string.detail_contributors),
-                    role = KomiTextRole.Label,
-                    color = colors.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
+            if (otherCollaborators.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                 ) {
-                    collaborators.take(8).forEach { collaborator ->
-                        val isPrimary = collaborator.equals(module.contributor, ignoreCase = true)
+                    KomiText(
+                        text = stringResource(R.string.detail_contributors),
+                        role = KomiTextRole.Label,
+                        fontSize = 11.5.sp,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.8f),
+                    )
+                    otherCollaborators.forEach { collaborator ->
                         KomiText(
                             text = collaborator,
                             role = KomiTextRole.Label,
-                            color = if (isPrimary) colors.primary else colors.onSurfaceVariant,
+                            color = colors.onSurfaceVariant,
                             fontSize = 12.sp,
-                            fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = if (isPrimary) {
-                                Modifier.clickable { onOpenAuthor(collaborator) }
-                            } else {
-                                Modifier
-                            },
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
                     }
@@ -217,13 +291,15 @@ internal fun DetailHero(
 @Composable
 internal fun HeroStatusPill(
     pending: Boolean,
+    installedVersion: String?,
     latestVersion: String?,
     latestCode: Long?,
 ) {
-    val label = if (pending) {
-        stringResource(R.string.pending_install)
-    } else {
-        stringResource(
+    val label = when {
+        pending -> stringResource(R.string.pending_install)
+        !installedVersion.isNullOrBlank() && !latestVersion.isNullOrBlank() ->
+            stringResource(R.string.installed_version_arrow, installedVersion, latestVersion)
+        else -> stringResource(
             R.string.detail_update_available,
             latestVersion ?: "?",
             latestCode ?: 0L,
@@ -234,15 +310,140 @@ internal fun HeroStatusPill(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        KomiText(
-            text = label,
-            role = KomiTextRole.Label,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            KomiText(
+                text = label,
+                role = KomiTextRole.Label,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+internal data class ResolvedScopeItem(
+    val packageName: String,
+    val label: String,
+    val installed: Boolean,
+)
+
+/**
+ * Collapsible scope section below the install controls. Installed target apps
+ * are resolved to their app labels and lifted first with a subtle accent dot so
+ * users immediately see which targets exist on this device.
+ */
+@Composable
+internal fun ScopeSection(scope: List<String>) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    var expanded by rememberSaveable(scope) { mutableStateOf(false) }
+    val resolved by produceState(
+        initialValue = scope.map { ResolvedScopeItem(it, it, installed = it == "android" || it == "system") },
+        key1 = scope,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            scope.map { pkg ->
+                if (pkg == "android" || pkg == "system") {
+                    ResolvedScopeItem(pkg, pkg, installed = true)
+                } else {
+                    val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+                    if (info != null) {
+                        val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrNull()
+                            ?.takeIf { it.isNotBlank() } ?: pkg
+                        ResolvedScopeItem(pkg, label, installed = true)
+                    } else {
+                        ResolvedScopeItem(pkg, pkg, installed = false)
+                    }
+                }
+            }.sortedByDescending { it.installed }
+        }
+    }
+    val hasOverflow = resolved.size > SCOPE_COLLAPSED_LIMIT
+    val visibleItems = if (expanded || !hasOverflow) resolved else resolved.take(SCOPE_COLLAPSED_LIMIT)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+    ) {
+        SectionHeading(
+            title = "${stringResource(R.string.detail_scope)} (${scope.size})",
+            modifier = Modifier.padding(bottom = 10.dp),
         )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            visibleItems.forEach { item ->
+                if (item.installed) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.surfaceContainerLow,
+                        contentColor = colors.onSurface,
+                        border = BorderStroke(0.75.dp, colors.primary.copy(alpha = 0.25f)),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primary),
+                            )
+                            KomiText(
+                                text = item.label,
+                                role = KomiTextRole.Label,
+                                color = colors.onSurface,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    KomiInfoChip(label = item.label)
+                }
+            }
+            if (hasOverflow) {
+                Surface(
+                    onClick = { expanded = !expanded },
+                    shape = RoundedCornerShape(8.dp),
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                ) {
+                    KomiText(
+                        text = if (expanded) {
+                            stringResource(R.string.show_less)
+                        } else {
+                            "+${resolved.size - SCOPE_COLLAPSED_LIMIT}"
+                        },
+                        role = KomiTextRole.Label,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onPrimaryContainer,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
     }
 }

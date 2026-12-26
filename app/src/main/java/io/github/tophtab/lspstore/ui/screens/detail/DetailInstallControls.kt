@@ -1,7 +1,12 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +20,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,25 +32,104 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.InstallStage
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
+import kotlinx.coroutines.flow.Flow
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.formatByteSize
 import io.github.tophtab.lspstore.domain.model.installAction
+import io.github.tophtab.lspstore.ui.design.Download
+import io.github.tophtab.lspstore.ui.design.KomiExtendedFab
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.OpenInNew
+import io.github.tophtab.lspstore.ui.design.Stop
+import io.github.tophtab.lspstore.ui.design.SystemUpdate
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+
+internal data class InstallButtonModel(
+    val label: String,
+    val fabLabel: String,
+    val subtitle: String?,
+    val progress: Float?,
+    val active: Boolean,
+    val cancellable: Boolean,
+    val enabled: Boolean,
+    val action: InstallAction?,
+)
+
+@Composable
+internal fun rememberInstallButtonModel(
+    state: ModuleDetailUiState,
+    run: ModuleInstallRun?,
+    targetVersion: ModuleVersion?,
+    target: ResolvedInstallTarget?,
+    installEnabled: Boolean,
+): InstallButtonModel {
+    val queued = run?.takeIf { it.stage == InstallStage.QUEUED || it.stage == InstallStage.PREPARING }
+    val downloading = run?.takeIf { it.stage == InstallStage.DOWNLOADING }
+    val installing = run?.stage == InstallStage.INSTALLING || run?.stage == InstallStage.WAITING_TO_INSTALL
+    val pending = state.pendingInstall != null || run?.stage == InstallStage.PENDING_CONFIRMATION
+    val active = queued != null || downloading != null || installing || pending
+    val cancellable = queued != null || downloading != null
+    val action = target?.let { installAction(it, state.installed, state.variantState) }
+
+    val label = when {
+        pending -> stringResource(R.string.pending_install)
+        run?.stage == InstallStage.PREPARING -> stringResource(R.string.installed_state_preparing)
+        run?.stage == InstallStage.WAITING_TO_INSTALL -> stringResource(R.string.installed_state_waiting)
+        queued != null -> stringResource(R.string.detail_queued)
+        downloading != null -> stringResource(R.string.detail_downloading)
+        installing -> stringResource(R.string.detail_installing)
+        target == null -> stringResource(R.string.detail_no_release)
+        else -> {
+            val versionName = target.apkVersionName ?: targetVersion?.versionName ?: target.asset.name
+            when (action!!) {
+                InstallAction.INSTALL -> stringResource(R.string.detail_install, versionName)
+                InstallAction.UPDATE -> stringResource(R.string.detail_update_to, versionName)
+                InstallAction.REINSTALL -> stringResource(R.string.detail_reinstall, versionName)
+                InstallAction.DOWNGRADE -> stringResource(R.string.detail_downgrade, versionName)
+            }
+        }
+    }
+    val fabLabel = when {
+        downloading?.progress != null -> "${(downloading.progress.coerceIn(0f, 1f) * 100).toInt()}%"
+        else -> label
+    }
+    val subtitle = downloading?.let {
+        stringResource(
+            R.string.download_progress,
+            formatByteSize(it.downloaded),
+            formatByteSize(it.total),
+        ) + " · " + stringResource(R.string.download_tap_to_cancel)
+    }
+
+    return InstallButtonModel(
+        label = label,
+        fabLabel = fabLabel,
+        subtitle = subtitle,
+        progress = downloading?.progress,
+        active = active,
+        cancellable = cancellable,
+        enabled = cancellable || (!active && installEnabled),
+        action = action,
+    )
+}
 
 /**
  * Primary install button whose background fills with download progress and
- * doubles as the cancel control while a transfer is running.
+ * doubles as the cancel control while a transfer is running. When the module
+ * is installed and exposes a launcher activity, a paired Open button sits
+ * beside it.
  */
 @Composable
 internal fun InstallControls(
@@ -58,48 +142,45 @@ internal fun InstallControls(
     onInstall: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val queued = run?.takeIf { it.stage == InstallStage.QUEUED || it.stage == InstallStage.PREPARING }
-    val downloading = run?.takeIf { it.stage == InstallStage.DOWNLOADING }
-    val installing = run?.stage == InstallStage.INSTALLING || run?.stage == InstallStage.WAITING_TO_INSTALL
-    val pending = state.pendingInstall != null || run?.stage == InstallStage.PENDING_CONFIRMATION
-    val active = queued != null || downloading != null || installing || pending
+    val context = LocalContext.current
+    val model = rememberInstallButtonModel(
+        state = state,
+        run = run,
+        targetVersion = targetVersion,
+        target = target,
+        installEnabled = installEnabled,
+    )
+    val launchIntent = remember(state.installed?.packageName, state.installed?.versionCode) {
+        state.installed?.packageName?.let { context.packageManager.getLaunchIntentForPackage(it) }
+    }
+    val leadingIcon = when {
+        model.active -> null
+        model.action == InstallAction.UPDATE -> Icons.Filled.SystemUpdate
+        else -> Icons.Filled.Download
+    }
 
     Column {
-        val buttonLabel = when {
-            pending -> stringResource(R.string.pending_install)
-            run?.stage == InstallStage.PREPARING -> stringResource(R.string.installed_state_preparing)
-            run?.stage == InstallStage.WAITING_TO_INSTALL -> stringResource(R.string.installed_state_waiting)
-            queued != null -> stringResource(R.string.detail_queued)
-            downloading != null -> stringResource(R.string.detail_downloading)
-            installing -> stringResource(R.string.detail_installing)
-            target == null -> stringResource(R.string.detail_no_release)
-            else -> {
-                val versionName = target.apkVersionName ?: targetVersion?.versionName ?: target.asset.name
-                when (installAction(target, state.installed, state.variantState)) {
-                    InstallAction.INSTALL -> stringResource(R.string.detail_install, versionName)
-                    InstallAction.UPDATE -> stringResource(R.string.detail_update_to, versionName)
-                    InstallAction.REINSTALL -> stringResource(R.string.detail_reinstall, versionName)
-                    InstallAction.DOWNGRADE -> stringResource(R.string.detail_downgrade, versionName)
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            InstallActionButton(
+                label = model.label,
+                subtitle = model.subtitle,
+                progress = model.progress,
+                active = model.active,
+                enabled = model.enabled,
+                leadingIcon = leadingIcon,
+                onClick = if (model.cancellable) onCancel else onInstall,
+                modifier = Modifier.weight(1f),
+            )
+            if (launchIntent != null && !model.active) {
+                OpenAppActionButton(
+                    onClick = { runCatching { context.startActivity(launchIntent) } },
+                )
             }
         }
-        val buttonSubtitle = downloading?.let {
-            stringResource(
-                R.string.download_progress,
-                formatByteSize(it.downloaded),
-                formatByteSize(it.total),
-            ) + " · " + stringResource(R.string.download_tap_to_cancel)
-        }
-
-        InstallActionButton(
-            label = buttonLabel,
-            subtitle = buttonSubtitle,
-            progress = downloading?.progress,
-            active = active,
-            enabled = queued != null || downloading != null || (!active && installEnabled),
-            leadingIcon = if (active) null else Icons.Filled.Download,
-            onClick = if (queued != null || downloading != null) onCancel else onInstall,
-        )
 
         if (notApplicableReason != null) {
             KomiText(
@@ -108,6 +189,91 @@ internal fun InstallControls(
                 color = MaterialTheme.colorScheme.error,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Floating install/update button shown in the bottom-right corner once the
+ * inline install button scrolls out of view, matching InstalledScreen's FAB.
+ */
+@Composable
+internal fun DetailInstallFab(
+    visible: Boolean,
+    state: ModuleDetailUiState,
+    installProgress: Flow<ModuleInstallRun?>,
+    targetVersion: ModuleVersion?,
+    target: ResolvedInstallTarget?,
+    installEnabled: Boolean,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val show = visible && (state.activeInstall != null || state.pendingInstall != null || installEnabled)
+    AnimatedVisibility(
+        visible = show,
+        enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.88f),
+        exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.88f),
+        modifier = modifier,
+    ) {
+        val run by installProgress.collectAsStateWithLifecycle(initialValue = state.activeInstall)
+        val model = rememberInstallButtonModel(
+            state = state,
+            run = run,
+            targetVersion = targetVersion,
+            target = target,
+            installEnabled = installEnabled,
+        )
+        val icon = when {
+            model.cancellable -> Icons.Filled.Stop
+            model.active -> null
+            model.action == InstallAction.UPDATE -> Icons.Filled.SystemUpdate
+            else -> Icons.Filled.Download
+        }
+        KomiExtendedFab(
+            onClick = {
+                when {
+                    model.cancellable -> onCancel()
+                    !model.active && installEnabled -> onInstall()
+                }
+            },
+            label = model.fabLabel,
+            icon = icon,
+        )
+    }
+}
+
+@Composable
+private fun OpenAppActionButton(onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    Box(
+        modifier = Modifier
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .background(colors.primaryContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                tint = colors.onPrimaryContainer,
+                modifier = Modifier.size(17.dp),
+            )
+            KomiText(
+                text = stringResource(R.string.detail_open_app),
+                role = KomiTextRole.Title,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = colors.onPrimaryContainer,
+                maxLines = 1,
             )
         }
     }

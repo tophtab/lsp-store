@@ -2,6 +2,7 @@
 
 package io.github.tophtab.lspstore.ui.screens.detail
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,13 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,13 +33,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
-import kotlinx.coroutines.flow.Flow
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
@@ -52,20 +56,21 @@ import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.htmlToPlainText
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
 import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 import io.github.tophtab.lspstore.ui.variant.variantReasonText
+import kotlinx.coroutines.flow.Flow
 
-/** Regular sections keep a 24 dp gap; README items supply their own spacing. */
-private fun LazyListScope.detailItem(key: String, bottomSpace: Dp = 24.dp, content: @Composable () -> Unit) {
+/** Regular sections keep a 20 dp gap; headings pass 10 dp so they hug their content. */
+private fun LazyListScope.detailItem(key: String, bottomSpace: Dp = 20.dp, content: @Composable () -> Unit) {
     item(key = key) { Box(Modifier.padding(bottom = bottomSpace)) { content() } }
 }
 
 /**
- * One scrolling page, following komi's detail block order: hero, channel + resource
- * pickers, install controls, stats, What's new, About this app. Release and APK
- * selection use komi's dropdown pickers in the header instead of a release
- * history list. Sections that need GitHub-only data (forks/issues/license) are
- * synthesised from the fields the repository does expose.
+ * One scrolling page: hero (with compact metadata strip), channel + resource
+ * pickers, install controls, collapsible scope, AI, What's new, and README.
+ * Once the inline install button scrolls out of view, a bottom-right floating
+ * action button mirrors it.
  */
 @Composable
 internal fun DetailContent(
@@ -86,6 +91,11 @@ internal fun DetailContent(
 ) {
     val releases = detail.releasesFor(state.channel)
     val latestRelease = detail.latestReleaseFor(state.channel)
+    val totalReleaseCount = remember(detail) {
+        (detail.releases + detail.betaReleases + detail.snapshotReleases)
+            .mapTo(HashSet()) { it.tagName }.size
+    }
+    val hasMultipleChannels = detail.module.hasPreReleases || detail.snapshotReleases.isNotEmpty()
     // The release and asset are kept by name, not by object: the lists are
     // rebuilt whenever the detail or the probes change, and a saved object
     // would not survive the trip through the saved-state registry.
@@ -129,6 +139,9 @@ internal fun DetailContent(
         default = decision?.defaultAsset(),
         userPickedName = userPickedAssetName,
     )
+    val selectedCandidate = remember(candidates, selectedAsset) {
+        selectedAsset?.let { asset -> candidates.firstOrNull { it.asset.name == asset.name } }
+    }
     val selectedTarget = if (selectedRelease != null && selectedAsset != null) {
         ResolvedInstallTarget.of(selectedRelease, selectedAsset, userPickedAssetName.isNotBlank()).let { target ->
             val meta = probes[selectedAsset.name]
@@ -143,9 +156,22 @@ internal fun DetailContent(
         ?.let { context.variantReasonText(it.reason) }
     var versionSheetVisible by rememberSaveable { mutableStateOf(false) }
     var assetSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var previewImageUrl by remember { mutableStateOf<String?>(null) }
     val currentRelease = selectedRelease
     var whatsNewExpanded by rememberSaveable(currentRelease?.tagName) { mutableStateOf(false) }
     val notesText = remember(currentRelease?.descriptionHtml) { htmlToPlainText(currentRelease?.descriptionHtml) }
+    val dark = LocalIsDarkTheme.current
+    val accent = MaterialTheme.colorScheme.primary
+    val inlineCode = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    val notesRichBlocks = remember(currentRelease?.descriptionHtml, detail.module.url, dark, accent, inlineCode) {
+        val html = currentRelease?.descriptionHtml?.takeIf { it.isNotBlank() } ?: return@remember null
+        val links = ReadmeLinks(
+            styles = TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)),
+            listener = null,
+            inlineCodeBackground = inlineCode,
+        )
+        parseReadme(scanReadmeStructure(html), detail.module.url, links, dark).takeIf { it.isNotEmpty() }
+    }
     val readme = if (state.showTranslation) state.translatedReadmeHtml ?: detail.readmeHtml else detail.readmeHtml
     val readmeBlocks = rememberReadmeBlocks(readme, detail.module.url, readmeDocument)
     val documentId = remember(readme, detail.module.url) { readmeDocumentId(readme, detail.module.url) }
@@ -153,8 +179,9 @@ internal fun DetailContent(
     val readmeItems = remember(readmeBlocks, documentId, expandedPaths) {
         readmeLazyItems(readmeBlocks.orEmpty(), documentId, expandedPaths)
     }
-    val readmeStyle = LocalKomiType.current.styleFor(KomiTextRole.Body).copy(fontSize = 14.sp)
-    val afterReadme = if (state.installLogs.isEmpty()) 0.dp else 12.dp
+    val tableScrollStates = remember(documentId) { mutableMapOf<String, ScrollState>() }
+    val readmeStyle = LocalKomiType.current.styleFor(KomiTextRole.Body).copy(fontSize = 14.sp, lineHeight = 22.5.sp)
+    val afterReadme = if (state.installLogs.isEmpty()) 0.dp else 20.dp
     // The page knows which release is selected, so it asks for that release's
     // notes translation. A manual translate request is handled once for the
     // release on screen; only the auto-translate setting keeps translating new
@@ -178,147 +205,189 @@ internal fun DetailContent(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
-        detailItem(key = "hero") {
-            DetailHero(
-                module = detail.module,
-                summary = if (state.showTranslation) state.translatedSummary ?: detail.module.summary.orEmpty() else detail.module.summary.orEmpty(),
-                scope = detail.scope,
-                collaborators = detail.collaborators,
-                pending = state.pendingInstall != null,
-                updateAvailable = state.updateAvailable,
-                latestVersion = state.latestVersion,
-                onOpenAuthor = onOpenAuthor,
-            )
+    val installScrolledAway by remember(listState) {
+        derivedStateOf {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) return@derivedStateOf false
+            if (visible.any { it.key == "install" }) return@derivedStateOf false
+            val firstKey = visible.first().key
+            firstKey != "hero" && firstKey != "pickers"
         }
+    }
 
-        detailItem(key = "pickers") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // komi's order: stream buttons first, then the resource/version
-                // pickers they filter. A module without pre-releases greys the
-                // pre-release button out instead of hiding it.
-                ReleaseChannelRow(
-                    channel = state.channel,
-                    hasPreReleases = detail.module.hasPreReleases,
-                    onSelect = onSelectChannel,
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 84.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            detailItem(key = "hero", bottomSpace = 14.dp) {
+                DetailHero(
+                    module = detail.module,
+                    installed = state.installed,
+                    summary = if (state.showTranslation) state.translatedSummary ?: detail.module.summary.orEmpty() else detail.module.summary.orEmpty(),
+                    collaborators = detail.collaborators,
+                    totalReleaseCount = totalReleaseCount,
+                    selectedAssetSize = selectedAsset?.size,
+                    pending = state.pendingInstall != null,
+                    updateAvailable = state.updateAvailable,
+                    latestVersion = state.latestVersion,
+                    onOpenAuthor = onOpenAuthor,
                 )
-                VersionAssetPickerRow(
-                    selectedRelease = selectedRelease,
-                    selectedAsset = selectedAsset,
-                    apkCount = selectedRelease?.apkAssets?.size ?: 0,
-                    onOpenVersions = { versionSheetVisible = true },
-                    onOpenAssets = {
-                        assetSheetVisible = true
-                        selectedRelease?.let { onProbeAssets(it, true) }
+            }
+
+            detailItem(key = "pickers", bottomSpace = 10.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hasMultipleChannels) {
+                        ReleaseChannelRow(
+                            channel = state.channel,
+                            hasPreReleases = detail.module.hasPreReleases,
+                            onSelect = onSelectChannel,
+                        )
+                    }
+                    VersionAssetPickerRow(
+                        selectedRelease = selectedRelease,
+                        selectedAsset = selectedAsset,
+                        selectedCandidate = selectedCandidate,
+                        apkCount = selectedRelease?.apkAssets?.size ?: 0,
+                        onOpenVersions = { versionSheetVisible = true },
+                        onOpenAssets = {
+                            assetSheetVisible = true
+                            selectedRelease?.let { onProbeAssets(it, true) }
+                        },
+                    )
+                }
+            }
+
+            detailItem(key = "install", bottomSpace = 20.dp) {
+                val run by installProgress.collectAsStateWithLifecycle(initialValue = state.activeInstall)
+                InstallControls(
+                    run = run,
+                    state = state,
+                    targetVersion = selectedRelease?.version,
+                    target = selectedTarget,
+                    installEnabled = selectedTarget != null,
+                    notApplicableReason = when {
+                        selectedRelease == null && selectedReleaseTag.isNotBlank() -> stringResource(R.string.detail_resources_unavailable)
+                        selectedRelease == null || selectedRelease.apkAssets.isEmpty() -> stringResource(R.string.detail_latest_unavailable)
+                        else -> notApplicableReason
                     },
+                    onInstall = {
+                        // The button is only enabled with a selected asset, and the
+                        // resource row above already shows which one it installs;
+                        // changing it is one tap away.
+                        selectedTarget?.let(onInstallAsset)
+                    },
+                    onCancel = onCancel,
                 )
             }
-        }
 
-        detailItem(key = "install") {
-            val run by installProgress.collectAsStateWithLifecycle(initialValue = state.activeInstall)
-            InstallControls(
-                run = run,
-                state = state,
-                targetVersion = selectedRelease?.version,
-                target = selectedTarget,
-                installEnabled = selectedTarget != null,
-                notApplicableReason = when {
-                    selectedRelease == null && selectedReleaseTag.isNotBlank() -> stringResource(R.string.detail_resources_unavailable)
-                    selectedRelease == null || selectedRelease.apkAssets.isEmpty() -> stringResource(R.string.detail_latest_unavailable)
-                    else -> notApplicableReason
-                },
-                onInstall = {
-                    // The button is only enabled with a selected asset, and the
-                    // resource row above already shows which one it installs;
-                    // changing it is one tap away.
-                    selectedTarget?.let(onInstallAsset)
-                },
-                onCancel = onCancel,
-            )
-        }
-
-        detailItem(key = "stats") {
-            StatsSection(detail = detail)
-        }
-
-        // No model configured means no AI buttons, not an empty AI block.
-        if (aiConfig.ready) {
-            detailItem(key = "ai") {
-                ModuleAiSection(
-                    explain = state.aiExplain,
-                    analyze = state.aiAnalyze,
-                    onRunExplain = onRunAiExplain,
-                    onRunAnalyze = onRunAiAnalyze,
-                )
-            }
-        }
-
-        if (notesText != null && currentRelease != null) {
-            detailItem(key = "whats_new_header") {
-                SectionHeading(stringResource(R.string.detail_whats_new))
-            }
-            detailItem(key = "whats_new") {
-                val displayedNotes = if (state.showTranslation) {
-                    state.translatedNotes[currentRelease.tagName] ?: notesText
-                } else {
-                    notesText
-                }
-                WhatsNewCard(
-                    release = currentRelease,
-                    notes = displayedNotes,
-                    expanded = whatsNewExpanded,
-                    onToggleExpanded = { whatsNewExpanded = !whatsNewExpanded },
-                )
-            }
-        }
-
-        detailItem(key = "about_header") {
-            SectionHeading(stringResource(R.string.detail_about))
-        }
-        when {
-            readmeBlocks == null -> detailItem(key = "about_loading", bottomSpace = afterReadme + 12.dp) {
-                Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.CenterStart) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            if (detail.scope.isNotEmpty()) {
+                detailItem(key = "scope", bottomSpace = 20.dp) {
+                    ScopeSection(scope = detail.scope)
                 }
             }
-            readmeBlocks.isEmpty() -> detailItem(key = "about", bottomSpace = afterReadme + 12.dp) {
-                KomiText(
-                    stringResource(R.string.detail_no_readme),
-                    role = KomiTextRole.Body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+
+            // No model configured means no AI buttons, not an empty AI block.
+            if (aiConfig.ready) {
+                detailItem(key = "ai", bottomSpace = 20.dp) {
+                    ModuleAiSection(
+                        explain = state.aiExplain,
+                        analyze = state.aiAnalyze,
+                        onRunExplain = onRunAiExplain,
+                        onRunAnalyze = onRunAiAnalyze,
+                    )
+                }
             }
-            else -> items(
-                items = readmeItems,
-                key = { it.key },
-                contentType = { when (it) {
-                    is ReadmeLazyItem.Block -> it.block::class
-                    is ReadmeLazyItem.Details -> ReadmeLazyItem.Details::class
-                    is ReadmeLazyItem.TableRow -> ReadmeLazyItem.TableRow::class
-                } },
-            ) { item ->
-                ReadmeLazyItemView(
-                    item, readmeStyle,
-                    onToggle = { path -> expandedPaths = if (path in expandedPaths) expandedPaths - path else expandedPaths + path },
-                    modifier = Modifier.padding(bottom = if (item.key == readmeItems.lastOrNull()?.key) afterReadme else 0.dp),
-                )
+
+            if (notesText != null && currentRelease != null) {
+                detailItem(key = "whats_new_header", bottomSpace = 10.dp) {
+                    SectionHeading(stringResource(R.string.detail_whats_new))
+                }
+                detailItem(key = "whats_new", bottomSpace = 20.dp) {
+                    val translated = if (state.showTranslation) state.translatedNotes[currentRelease.tagName] else null
+                    WhatsNewCard(
+                        release = currentRelease,
+                        notes = translated ?: notesText,
+                        richBlocks = if (translated == null) notesRichBlocks else null,
+                        expanded = whatsNewExpanded,
+                        onToggleExpanded = { whatsNewExpanded = !whatsNewExpanded },
+                        onImageClick = { previewImageUrl = it },
+                    )
+                }
+            }
+
+            detailItem(key = "about_header", bottomSpace = 10.dp) {
+                SectionHeading(stringResource(R.string.detail_about))
+            }
+            when {
+                readmeBlocks == null -> detailItem(key = "about_loading", bottomSpace = afterReadme + 12.dp) {
+                    Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.CenterStart) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
+                }
+                readmeBlocks.isEmpty() -> detailItem(key = "about", bottomSpace = afterReadme + 12.dp) {
+                    KomiText(
+                        stringResource(R.string.detail_no_readme),
+                        role = KomiTextRole.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> itemsIndexed(
+                    items = readmeItems,
+                    key = { _, item -> item.key },
+                    contentType = { _, item ->
+                        when (item) {
+                            is ReadmeLazyItem.Block -> item.block::class
+                            is ReadmeLazyItem.Details -> ReadmeLazyItem.Details::class
+                            is ReadmeLazyItem.TableRow -> ReadmeLazyItem.TableRow::class
+                            is ReadmeLazyItem.Gallery -> ReadmeLazyItem.Gallery::class
+                        }
+                    },
+                ) { index, item ->
+                    val tableScroll = if (item is ReadmeLazyItem.TableRow && item.row.cells.size > 3) {
+                        val tableKey = item.key.substringBefore("/row:")
+                        tableScrollStates.getOrPut(tableKey) { ScrollState(0) }
+                    } else {
+                        null
+                    }
+                    ReadmeLazyItemView(
+                        item = item,
+                        bodyStyle = readmeStyle,
+                        onToggle = { path -> expandedPaths = if (path in expandedPaths) expandedPaths - path else expandedPaths + path },
+                        isFirst = index == 0,
+                        isLast = index == readmeItems.lastIndex,
+                        tableScrollState = tableScroll,
+                        onImageClick = { previewImageUrl = it },
+                        modifier = Modifier.padding(bottom = if (index == readmeItems.lastIndex) afterReadme else 0.dp),
+                    )
+                }
+            }
+
+            if (state.installLogs.isNotEmpty()) {
+                detailItem(key = "logs_header", bottomSpace = 10.dp) {
+                    SectionHeading(stringResource(R.string.detail_logs))
+                }
+                detailItem(key = "logs", bottomSpace = 0.dp) {
+                    InstallLogCard(lines = state.installLogs)
+                }
             }
         }
 
-        if (state.installLogs.isNotEmpty()) {
-            detailItem(key = "logs_header") {
-                SectionHeading(stringResource(R.string.detail_logs))
-            }
-            detailItem(key = "logs", bottomSpace = 0.dp) {
-                InstallLogCard(lines = state.installLogs)
-            }
-        }
+        DetailInstallFab(
+            visible = installScrolledAway,
+            state = state,
+            installProgress = installProgress,
+            targetVersion = selectedRelease?.version,
+            target = selectedTarget,
+            installEnabled = selectedTarget != null,
+            onInstall = { selectedTarget?.let(onInstallAsset) },
+            onCancel = onCancel,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        )
     }
 
     if (versionSheetVisible) {
@@ -327,6 +396,8 @@ internal fun DetailContent(
                 releases = releases,
                 selectedRelease = selectedRelease,
                 latestRelease = latestRelease,
+                installedVersionCode = state.installed?.versionCode,
+                installedVersionName = state.installed?.versionName,
                 onSelect = { release ->
                     selectedReleaseTag = release.tagName
                     versionSheetVisible = false
@@ -346,5 +417,12 @@ internal fun DetailContent(
                 },
             )
         }
+    }
+
+    previewImageUrl?.let { url ->
+        ReadmeImageLightbox(
+            imageUrl = url,
+            onDismiss = { previewImageUrl = null },
+        )
     }
 }

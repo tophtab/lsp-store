@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,8 @@ internal fun VersionSheetContent(
     releases: List<Release>,
     selectedRelease: Release?,
     latestRelease: Release?,
+    installedVersionCode: Long? = null,
+    installedVersionName: String? = null,
     onSelect: (Release) -> Unit,
 ) {
     val lines = remember(releases) {
@@ -106,10 +109,12 @@ internal fun VersionSheetContent(
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
                 items(visibleReleases, key = { it.tagName.ifBlank { it.hashCode().toString() } }) { release ->
+                    val isInstalled = isInstalledRelease(release, installedVersionCode, installedVersionName)
                     VersionRow(
                         release = release,
                         isSelected = release.tagName == selectedRelease?.tagName,
                         isLatest = release.tagName == latestRelease?.tagName,
+                        isInstalled = isInstalled,
                         onClick = { onSelect(release) },
                     )
                     KomiDivider(
@@ -132,11 +137,27 @@ internal fun releaseLine(release: Release): String? {
     return "v$major.x"
 }
 
+internal fun isInstalledRelease(
+    release: Release,
+    installedVersionCode: Long?,
+    installedVersionName: String?,
+): Boolean {
+    val v = release.version ?: return false
+    if (installedVersionCode == null || v.versionCode != installedVersionCode) return false
+    if (installedVersionName.isNullOrBlank()) return true
+    val releaseNorm = io.github.tophtab.lspstore.domain.model.normalizeVersionName(v.versionName)
+        .removePrefix("v").removePrefix("V")
+    val installedNorm = io.github.tophtab.lspstore.domain.model.normalizeVersionName(installedVersionName)
+        .removePrefix("v").removePrefix("V")
+    return releaseNorm == installedNorm
+}
+
 @Composable
 internal fun VersionRow(
     release: Release,
     isSelected: Boolean,
     isLatest: Boolean,
+    isInstalled: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -162,6 +183,9 @@ internal fun VersionRow(
                 )
                 if (isLatest) {
                     VersionBadge(stringResource(R.string.detail_stat_latest))
+                }
+                if (isInstalled) {
+                    VersionBadge(stringResource(R.string.label_installed), filled = true)
                 }
                 if (release.isPrerelease) {
                     VersionBadge(stringResource(R.string.label_beta))
@@ -198,17 +222,34 @@ internal fun VersionRow(
 }
 
 @Composable
-internal fun VersionBadge(text: String) {
+internal fun VersionBadge(text: String, filled: Boolean = false) {
     val shape = MaterialTheme.shapes.small
-    KomiText(
-        text = text,
-        role = KomiTextRole.Label,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), shape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    )
+    if (filled) {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            KomiText(
+                text = text,
+                role = KomiTextRole.Label,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    } else {
+        KomiText(
+            text = text,
+            role = KomiTextRole.Label,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(shape)
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), shape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
 }

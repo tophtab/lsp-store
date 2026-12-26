@@ -5,6 +5,7 @@
     <string name="action_clear">지우기</string>
     <string name="action_refresh">새로 고침</string>
     <string name="action_cancel">취소</string>
+    <string name="action_copied">복사됨</string>
     <string name="action_save">저장</string>
     <string name="action_update">업데이트</string>
     <string name="action_unskip">무시 해제</string>
@@ -283,8 +284,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">다운로드 준비 중…</string>
     <string name="action_cancel_all">모두 취소</string>
-    <string name="detail_stats">통계</string>
-    <string name="detail_stat_stars">별</string>
     <string name="detail_stat_releases">릴리스</string>
     <string name="detail_stat_latest">최신</string>
     <string name="read_more">더 읽어보세요</string>

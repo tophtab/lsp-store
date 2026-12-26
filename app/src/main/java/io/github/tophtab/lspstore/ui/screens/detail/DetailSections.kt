@@ -5,27 +5,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
 import io.github.tophtab.lspstore.ui.design.KomiButton
@@ -34,8 +39,8 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.design.compactCount
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 
 @Composable
 internal fun SectionHeading(title: String, modifier: Modifier = Modifier) {
@@ -67,73 +72,17 @@ internal fun InstallLogCard(lines: List<String>) {
 }
 
 @Composable
-internal fun StatsSection(detail: ModuleDetail) {
-    val module = detail.module
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeading(stringResource(R.string.detail_stats))
-        Row(
-            modifier = Modifier.height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatItem(
-                label = stringResource(R.string.detail_stat_stars),
-                stat = module.stars.toLong(),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            StatItem(
-                label = stringResource(R.string.detail_stat_releases),
-                stat = detail.releases.size.toLong(),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            StatItem(
-                label = stringResource(R.string.detail_scope),
-                stat = detail.scope.size.toLong(),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun StatItem(label: String, stat: Long, modifier: Modifier = Modifier) {
-    KomiSurface(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Column {
-            KomiText(
-                text = label,
-                role = KomiTextRole.Label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            KomiText(
-                text = compactCount(stat.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()),
-                role = KomiTextRole.Title,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun WhatsNewCard(
     release: Release,
     notes: String,
+    richBlocks: List<ReadmeBlock>? = null,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    onImageClick: ((String) -> Unit)? = null,
 ) {
-    val needsExpansion = notes.length > 320
-    val collapsedHeight = 200.dp
     val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val bodyStyle = LocalKomiType.current.styleFor(KomiTextRole.Body).copy(fontSize = 13.5.sp)
+    var overflows by remember(release.tagName, notes, richBlocks) { mutableStateOf(false) }
 
     KomiSurface(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
@@ -166,21 +115,23 @@ internal fun WhatsNewCard(
             }
             KomiDivider(modifier = Modifier.padding(vertical = 10.dp))
             Box {
-                Box(
-                    modifier = if (!expanded && needsExpansion) {
-                        Modifier.height(collapsedHeight).clipToBounds()
-                    } else {
-                        Modifier
-                    },
+                CollapsibleOverflowBox(
+                    expanded = expanded,
+                    maxCollapsedHeight = 180.dp,
+                    onOverflowChanged = { if (overflows != it) overflows = it },
                 ) {
-                    KomiText(
-                        text = notes,
-                        role = KomiTextRole.Body,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.5.sp,
-                    )
+                    if (!richBlocks.isNullOrEmpty()) {
+                        WhatsNewBlocks(richBlocks, bodyStyle, onImageClick)
+                    } else {
+                        KomiText(
+                            text = notes,
+                            role = KomiTextRole.Body,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.5.sp,
+                        )
+                    }
                 }
-                if (!expanded && needsExpansion) {
+                if (!expanded && overflows) {
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -194,7 +145,7 @@ internal fun WhatsNewCard(
                     )
                 }
             }
-            if (needsExpansion) {
+            if (overflows) {
                 Spacer(Modifier.height(10.dp))
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     KomiButton(
@@ -205,6 +156,71 @@ internal fun WhatsNewCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WhatsNewBlocks(
+    blocks: List<ReadmeBlock>,
+    bodyStyle: TextStyle,
+    onImageClick: ((String) -> Unit)?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        blocks.forEach { block ->
+            when (block) {
+                is ReadmeBlock.Details -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    block.blocks.forEach { ReadmeBlockView(it, bodyStyle, onImageClick) }
+                }
+                is ReadmeBlock.Table -> {
+                    val rows = listOfNotNull(block.header) + block.rows
+                    Column {
+                        rows.forEachIndexed { index, row ->
+                            ReadmeTableRowPanel(
+                                ReadmeLazyItem.TableRow(
+                                    row = row,
+                                    first = index == 0,
+                                    last = index == rows.lastIndex,
+                                    key = "",
+                                    depth = 0,
+                                ),
+                                onImageClick = onImageClick,
+                            )
+                        }
+                    }
+                }
+                else -> ReadmeBlockView(block, bodyStyle, onImageClick)
+            }
+        }
+    }
+}
+
+/**
+ * Measures content at its natural height and caps it to [maxCollapsedHeight]
+ * only when it genuinely overflows, avoiding both awkward empty space on short
+ * Chinese notes and missed collapses on dense bullet lists.
+ */
+@Composable
+private fun CollapsibleOverflowBox(
+    expanded: Boolean,
+    maxCollapsedHeight: Dp,
+    onOverflowChanged: (Boolean) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = Modifier.fillMaxWidth().clipToBounds(),
+    ) { measurables, constraints ->
+        val maxCollapsedPx = maxCollapsedHeight.roundToPx()
+        val placeable = measurables.firstOrNull()?.measure(
+            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+        )
+        val fullHeight = placeable?.height ?: 0
+        val overflows = fullHeight > maxCollapsedPx
+        onOverflowChanged(overflows)
+        val layoutHeight = if (!expanded && overflows) maxCollapsedPx else fullHeight
+        layout(constraints.maxWidth, layoutHeight) {
+            placeable?.placeRelative(0, 0)
         }
     }
 }

@@ -291,4 +291,57 @@ class ReadmeStructureTest {
         assertSame(fresh, raceDoc.cached(key("fresh")))
         assertNull(raceDoc.cached(key("old")))
     }
+
+    @Test
+    fun githubAlertsTaskListsPictureAlignmentAndClickableBadgesParseCleanly() {
+        val alertHtml = """
+            <div class="markdown-alert markdown-alert-warning">
+              <p class="markdown-alert-title"><svg></svg>Warning</p>
+              <p>Requires reboot.</p>
+            </div>
+            <blockquote><p>[!TIP] Enable scope first</p></blockquote>
+        """.trimIndent()
+        val alerts = blocks(alertHtml)
+        val warn = alerts[0] as ReadmeBlock.Alert
+        assertEquals(ReadmeAlertKind.WARNING, warn.kind)
+        assertEquals("Warning", warn.title)
+        assertEquals("Requires reboot.", (warn.blocks.single() as ReadmeBlock.Text).annotated.text)
+        val tip = alerts[1] as ReadmeBlock.Alert
+        assertEquals(ReadmeAlertKind.TIP, tip.kind)
+        assertEquals("Enable scope first", (tip.blocks.single() as ReadmeBlock.Text).annotated.text)
+
+        val tasks = blocks("<ul><li><input type=\"checkbox\" checked disabled> Done</li><li><input type=\"checkbox\" disabled> Todo</li></ul>")
+        assertEquals(true, (tasks[0] as ReadmeBlock.Bullet).checked)
+        assertEquals("Done", (tasks[0] as ReadmeBlock.Bullet).annotated.text)
+        assertEquals(false, (tasks[1] as ReadmeBlock.Bullet).checked)
+        assertEquals("Todo", (tasks[1] as ReadmeBlock.Bullet).annotated.text)
+
+        val centeredBadges = blocks(
+            """<div align="center"><h1>Title</h1><a href="https://t.me/demo"><img src="https://img.shields.io/badge/tg-join-blue"></a></div>""",
+        )
+        val heading = centeredBadges[0] as ReadmeBlock.Heading
+        assertTrue(heading.centered)
+        val badgeRow = centeredBadges[1] as ReadmeBlock.Badges
+        assertTrue(badgeRow.centered)
+        assertEquals("https://t.me/demo", badgeRow.badges.single().linkUrl)
+
+        val picHtml = """<picture><source media="(prefers-color-scheme: dark)" srcset="dark.png"><source media="(prefers-color-scheme: light)" srcset="light.png"><img src="fallback.png"></picture>"""
+        assertTrue((blocks(picHtml, dark = true).single() as ReadmeBlock.Image).url.endsWith("/dark.png"))
+        assertTrue((blocks(picHtml, dark = false).single() as ReadmeBlock.Image).url.endsWith("/light.png"))
+
+        assertTrue(isExternalImageLink("https://example.com/banner.png", "https://t.me/group"))
+        assertFalse(isExternalImageLink("https://example.com/a.png", "https://example.com/a.png"))
+        assertFalse(isExternalImageLink("https://example.com/a.png", "https://github.com/user-attachments/assets/abc-123"))
+    }
+
+    @Test
+    fun pureScreenshotTablesBecomeFramelessGallery() {
+        val html = """
+            <h2>Features</h2>
+            <table><tr><td><img src="images/1.png">Home</td><td><img src="images/2.png">Settings</td></tr></table>
+        """.trimIndent()
+        val items = readmeLazyItems(blocks(html), "doc", emptySet())
+        val gallery = items.filterIsInstance<ReadmeLazyItem.Gallery>().single()
+        assertEquals(listOf("Home", "Settings"), gallery.images.map { it.caption })
+    }
 }

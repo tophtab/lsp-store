@@ -5,6 +5,7 @@
     <string name="action_clear">Effacer</string>
     <string name="action_refresh">Actualiser</string>
     <string name="action_cancel">Annuler</string>
+    <string name="action_copied">Copié</string>
     <string name="action_save">Enregistrer</string>
     <string name="action_update">Mettre à jour</string>
     <string name="action_unskip">Ne plus ignorer</string>
@@ -295,8 +296,6 @@
     <string name="download_notification_text">%1$s / %2$s</string>
     <string name="download_notification_unknown">Préparation du téléchargement…</string>
     <string name="action_cancel_all">Tout annuler</string>
-    <string name="detail_stats">Statistiques</string>
-    <string name="detail_stat_stars">Étoiles</string>
     <string name="detail_stat_releases">Sorties</string>
     <string name="detail_stat_latest">Dernier</string>
     <string name="read_more">En savoir plus</string>

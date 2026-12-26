@@ -46,6 +46,12 @@ private val blockIcon by lazy {
         "M12,2C6.48,2,2,6.48,2,12s4.48,10,10,10s10,-4.48,10,-10S17.52,2,12,2ZM4,12c0,-4.42,3.58,-8,8,-8c1.85,0,3.55,0.63,4.9,1.69L5.69,16.9C4.63,15.55,4,13.85,4,12ZM12,20c-1.85,0,-3.55,-0.63,-4.9,-1.69L18.31,7.1C19.37,8.45,20,10.15,20,12c0,4.42,-3.58,8,-8,8Z",
     )
 }
+private val contentCopyIcon by lazy {
+    materialVector(
+        "Filled.ContentCopy",
+        "M16,1H4c-1.1,0,-2,0.9,-2,2v14h2V3h12V1ZM19,5H8c-1.1,0,-2,0.9,-2,2v14c0,1.1,0.9,2,2,2h11c1.1,0,2,-0.9,2,-2V7c0,-1.1,-0.9,-2,-2,-2ZM19,21H8V7h11v14Z",
+    )
+}
 private val downloadFilledIcon by lazy {
     materialVector("Filled.Download", "M5,20h14v-2H5V20ZM19,9h-4V3H9v6H5l7,7L19,9Z")
 }
@@ -191,6 +197,7 @@ private val translateOutlinedIcon by lazy {
 internal val Icons.AutoMirrored.Filled.OpenInNew: ImageVector get() = openInNewIcon
 internal val Icons.Filled.Apps: ImageVector get() = appsIcon
 internal val Icons.Filled.Block: ImageVector get() = blockIcon
+internal val Icons.Filled.ContentCopy: ImageVector get() = contentCopyIcon
 internal val Icons.Filled.Download: ImageVector get() = downloadFilledIcon
 internal val Icons.Filled.ExpandLess: ImageVector get() = expandLessIcon
 internal val Icons.Filled.ExpandMore: ImageVector get() = expandMoreIcon
