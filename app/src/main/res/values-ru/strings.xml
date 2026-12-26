@@ -213,7 +213,6 @@
     <string name="licenses_intro">Это приложение создано на основе этих проектов с открытым исходным кодом.</string>
     <string name="licenses_app">Сам LSP Store имеет открытый исходный код.</string>
     <string name="mirror_title">Исходный код модуля</string>
-    <string name="mirror_desc">Выберите источник или автопереключение при сбое.</string>
     <string name="mirror_auto">Автоматически</string>
     <string name="mirror_auto_desc">Источник по умолчанию; автоматическое переключение при сбое.</string>
     <string name="mirror_saved">Настройки зеркала сохранены.</string>
@@ -435,8 +434,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">Синхронизация WebDAV</string>
-    <string name="settings_webdav_connection">Подключение WebDAV</string>
-    <string name="settings_webdav_connection_desc">Синхронизация библиотеки, настроек и ключей через HTTPS WebDAV.</string>
     <string name="settings_webdav_server">URL сервера</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">Имя пользователя</string>
@@ -445,17 +442,12 @@
     <string name="settings_webdav_save">Сохранить подключение</string>
     <string name="settings_webdav_saved">Подключение WebDAV сохранено</string>
     <string name="settings_webdav_auto">Синхронизация в фоне</string>
-    <string name="settings_webdav_auto_desc">Синхронизация изменений по расписанию.</string>
     <string name="settings_webdav_interval">Интервал синхронизации</string>
     <string name="settings_webdav_interval_value">%1$d ч</string>
     <string name="settings_webdav_interval_title">Интервал синхронизации</string>
-    <string name="settings_webdav_interval_desc">Целое число часов (1–168).</string>
-    <string name="settings_webdav_interval_invalid">Введите число от 1 до 168.</string>
+    <string name="settings_webdav_interval_invalid">Введите целое число не меньше 1.</string>
     <string name="settings_webdav_interval_hours">Часы</string>
     <string name="settings_webdav_sync_now">Синхронизировать</string>
-    <string name="settings_webdav_sync_now_desc">Обмен новыми изменениями с сервером.</string>
-    <string name="settings_webdav_not_configured">Сначала сохраните подключение.</string>
-    <string name="settings_webdav_save_first">Сначала сохраните изменённое подключение.</string>
     <string name="settings_webdav_status">Последняя синхронизация</string>
     <string name="settings_webdav_never">Никогда</string>
     <string name="settings_webdav_last_success">Успешно в %1$s</string>

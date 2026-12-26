@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +117,12 @@ fun KomiSettingsRow(
                 }
                 Box {
                     if (trailing != null) {
-                        trailing()
+                        // The settings row already carries >= 56dp vertical padding/touch area;
+                        // drop M3's 48dp touch-target inflation on Switch/TextButton so single-line
+                        // rows match segmented rows (56dp) instead of bloating to 72dp.
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                            trailing()
+                        }
                     } else if (onClick != null) {
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -138,7 +145,8 @@ fun KomiSettingsRow(
             val leadingSpace = if (leadingPlaceable != null) leadingPlaceable.width + gapPx else 0
             val trailingSpace = if (trailingPlaceable != null) trailingPlaceable.width + gapPx else 0
             val sideTitleMax = (maxW - leadingSpace - trailingSpace).coerceAtLeast(0)
-            val stack = trailing != null && trailingPlaceable != null && sideTitleMax < minTitlePx
+            val neededTitlePx = minOf(minTitlePx, titleMeasurable.maxIntrinsicWidth(Int.MAX_VALUE))
+            val stack = trailing != null && trailingPlaceable != null && sideTitleMax < neededTitlePx
             if (stack) {
                 val titleMax = (maxW - leadingSpace).coerceAtLeast(0)
                 val titlePlaceable = titleMeasurable.measure(

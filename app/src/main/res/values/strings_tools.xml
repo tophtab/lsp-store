@@ -5,6 +5,7 @@
     <string name="ai_section">AI</string>
     <string name="ai_title">AI settings</string>
     <string name="ai_ready">Configured</string>
+    <string name="ai_disabled">Off</string>
     <string name="ai_not_ready">Not configured</string>
     <string name="ai_explain">Explain simply</string>
     <string name="ai_explain_again">Explain again</string>
@@ -13,10 +14,13 @@
     <string name="ai_result_fit">Does my phone need this</string>
     <string name="ai_result_explain">What it actually does</string>
     <string name="ai_settings_title">AI settings</string>
+    <string name="ai_enable">Enable AI</string>
     <string name="ai_base_url">Base URL</string>
     <string name="ai_model">Model</string>
     <string name="ai_key_hint">API key</string>
     <string name="ai_model_pick">Choose a model</string>
+    <string name="ai_model_search">Search or enter a model</string>
+    <string name="ai_model_use_custom">Use \"%1$s\"</string>
     <string name="ai_base_url_required">Enter the base URL</string>
     <string name="ai_key_required">Enter the API key</string>
     <string name="ai_model_list_failed">Failed to load models</string>

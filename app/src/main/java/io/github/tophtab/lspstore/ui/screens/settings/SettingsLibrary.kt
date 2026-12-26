@@ -62,9 +62,7 @@ internal fun StorageAndBackupSettingsGroup(
         )
         KomiSettingsRow(
             title = stringResource(R.string.settings_webdav),
-            subtitle = state.webDavStoredServerUrl.ifBlank {
-                stringResource(R.string.settings_webdav_connection_desc)
-            },
+            subtitle = state.webDavStoredServerUrl.takeIf { it.isNotBlank() },
             onClick = onOpenWebDav,
             last = true,
         )

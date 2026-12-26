@@ -13,13 +13,12 @@ object WebDavSyncScheduler {
 
     const val DEFAULT_INTERVAL_HOURS = WebDavSettings.DEFAULT_INTERVAL_HOURS
     const val MIN_INTERVAL_HOURS = WebDavSettings.MIN_INTERVAL_HOURS
-    const val MAX_INTERVAL_HOURS = WebDavSettings.MAX_INTERVAL_HOURS
 
     fun parseIntervalHours(raw: String): Int? =
-        raw.trim().toIntOrNull()?.takeIf { it in MIN_INTERVAL_HOURS..MAX_INTERVAL_HOURS }
+        raw.trim().toIntOrNull()?.takeIf { it >= MIN_INTERVAL_HOURS }
 
     internal fun buildWorkRequest(intervalHours: Int): PeriodicWorkRequest =
-        buildHourlyPeriodicRequest<WebDavSyncWorker>(intervalHours, MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS)
+        buildHourlyPeriodicRequest<WebDavSyncWorker>(intervalHours, MIN_INTERVAL_HOURS)
 
     fun sync(context: Context, enabled: Boolean, intervalHours: Int, reset: Boolean) =
         syncPeriodicWork(context, WORK_NAME, enabled = enabled, reset = reset) {

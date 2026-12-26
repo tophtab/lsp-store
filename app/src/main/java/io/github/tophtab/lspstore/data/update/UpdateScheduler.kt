@@ -15,10 +15,10 @@ import java.util.concurrent.TimeUnit
 internal inline fun <reified W : ListenableWorker> buildHourlyPeriodicRequest(
     intervalHours: Int,
     minHours: Int,
-    maxHours: Int,
+    maxHours: Int? = null,
     wifiOnly: Boolean = false,
 ): PeriodicWorkRequest {
-    val clamped = intervalHours.coerceIn(minHours, maxHours).toLong()
+    val clamped = (if (maxHours != null) intervalHours.coerceIn(minHours, maxHours) else intervalHours.coerceAtLeast(minHours)).toLong()
     return PeriodicWorkRequestBuilder<W>(clamped, TimeUnit.HOURS)
         .setInitialDelay(clamped, TimeUnit.HOURS)
         .setConstraints(

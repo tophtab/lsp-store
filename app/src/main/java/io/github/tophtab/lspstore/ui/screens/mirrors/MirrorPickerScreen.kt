@@ -1,7 +1,9 @@
 package io.github.tophtab.lspstore.ui.screens.mirrors
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,7 +35,6 @@ import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
-import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
@@ -92,18 +93,12 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .consumeWindowInsets(innerPadding)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                KomiText(
-                    text = stringResource(R.string.mirror_desc),
-                    role = KomiTextRole.Body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                KomiSettingsSectionHead(stringResource(R.string.mirror_title))
                 KomiSettingsGroup {
                     MirrorRow(
                         title = stringResource(R.string.mirror_auto),
@@ -134,9 +129,9 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
                 KomiButton(
                     onClick = { if (!testing) testTick++ },
                     label = stringResource(if (testing) R.string.mirror_testing else R.string.mirror_test_all),
-                    modifier = Modifier.padding(top = 14.dp),
                     enabled = !testing,
                     loading = testing,
+                    fullWidth = true,
                 )
             }
         }
@@ -183,8 +178,8 @@ private fun MirrorRow(
         }
         if (!last) {
             KomiDivider(
-                modifier = Modifier.padding(start = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             )
         }
     }

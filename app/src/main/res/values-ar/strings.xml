@@ -219,7 +219,6 @@
     <string name="licenses_intro">تم بناء هذا التطبيق على هذه المشاريع مفتوحة المصدر.</string>
     <string name="licenses_app">LSP Store نفسه مفتوح المصدر.</string>
     <string name="mirror_title">مصدر الوحدة</string>
-    <string name="mirror_desc">اختر مصدرًا أو بدّل تلقائيًا عند الفشل.</string>
     <string name="mirror_auto">تلقائي</string>
     <string name="mirror_auto_desc">المصدر الافتراضي؛ مع التبديل تلقائيًا عند الفشل</string>
     <string name="mirror_saved">تم حفظ تفضيلات المرآة</string>
@@ -471,8 +470,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">مزامنة WebDAV</string>
-    <string name="settings_webdav_connection">اتصال WebDAV</string>
-    <string name="settings_webdav_connection_desc">زامن المكتبة والإعدادات والمفاتيح عبر HTTPS WebDAV.</string>
     <string name="settings_webdav_server">عنوان الخادم</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">اسم المستخدم</string>
@@ -481,17 +478,12 @@
     <string name="settings_webdav_save">حفظ الاتصال</string>
     <string name="settings_webdav_saved">تم حفظ اتصال WebDAV</string>
     <string name="settings_webdav_auto">المزامنة في الخلفية</string>
-    <string name="settings_webdav_auto_desc">زامن التغييرات وفق جدول زمني.</string>
     <string name="settings_webdav_interval">فاصل المزامنة</string>
     <string name="settings_webdav_interval_value">%1$d س</string>
     <string name="settings_webdav_interval_title">فاصل المزامنة</string>
-    <string name="settings_webdav_interval_desc">ساعات كاملة (1–168)</string>
-    <string name="settings_webdav_interval_invalid">أدخل رقمًا من 1 إلى 168.</string>
+    <string name="settings_webdav_interval_invalid">أدخل عددًا صحيحًا لا يقل عن 1.</string>
     <string name="settings_webdav_interval_hours">ساعات</string>
     <string name="settings_webdav_sync_now">زامن الآن</string>
-    <string name="settings_webdav_sync_now_desc">انقل التغييرات الأحدث مع الخادم.</string>
-    <string name="settings_webdav_not_configured">احفظ الاتصال أولًا.</string>
-    <string name="settings_webdav_save_first">احفظ الاتصال المعدّل أولًا.</string>
     <string name="settings_webdav_status">آخر مزامنة</string>
     <string name="settings_webdav_never">أبدًا</string>
     <string name="settings_webdav_last_success">نجحت في %1$s</string>

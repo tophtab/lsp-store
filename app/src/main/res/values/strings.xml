@@ -216,8 +216,6 @@
 
     <!-- WebDAV sync -->
     <string name="settings_webdav">WebDAV sync</string>
-    <string name="settings_webdav_connection">WebDAV connection</string>
-    <string name="settings_webdav_connection_desc">Sync library, settings and keys via HTTPS WebDAV.</string>
     <string name="settings_webdav_server">Server URL</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">Username</string>
@@ -226,17 +224,12 @@
     <string name="settings_webdav_save">Save connection</string>
     <string name="settings_webdav_saved">WebDAV connection saved</string>
     <string name="settings_webdav_auto">Sync in the background</string>
-    <string name="settings_webdav_auto_desc">Sync changes on a schedule.</string>
     <string name="settings_webdav_interval">Sync interval</string>
     <string name="settings_webdav_interval_value">%1$d h</string>
     <string name="settings_webdav_interval_title">Sync interval</string>
-    <string name="settings_webdav_interval_desc">Whole hours (1–168).</string>
-    <string name="settings_webdav_interval_invalid">Enter a number from 1 to 168.</string>
+    <string name="settings_webdav_interval_invalid">Enter a whole number of at least 1.</string>
     <string name="settings_webdav_interval_hours">Hours</string>
     <string name="settings_webdav_sync_now">Sync now</string>
-    <string name="settings_webdav_sync_now_desc">Transfer newer changes with the server.</string>
-    <string name="settings_webdav_not_configured">Save the connection first.</string>
-    <string name="settings_webdav_save_first">Save the changed connection first.</string>
     <string name="settings_webdav_status">Last sync</string>
     <string name="settings_webdav_never">Never</string>
     <string name="settings_webdav_last_success">Succeeded at %1$s</string>
@@ -288,7 +281,6 @@
 
     <!-- Mirrors -->
     <string name="mirror_title">Module source</string>
-    <string name="mirror_desc">Choose a source or switch automatically on failure.</string>
     <string name="mirror_auto">Automatic</string>
     <string name="mirror_auto_desc">Default source; switch automatically on failure.</string>
     <string name="mirror_saved">Mirror preference saved</string>

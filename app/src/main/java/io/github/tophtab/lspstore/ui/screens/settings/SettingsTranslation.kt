@@ -141,7 +141,13 @@ internal fun TranslationAndAiSettingsGroup(
         )
         KomiSettingsRow(
             title = stringResource(R.string.ai_title),
-            subtitle = stringResource(if (aiConfig.ready) R.string.ai_ready else R.string.ai_not_ready),
+            subtitle = stringResource(
+                when {
+                    aiConfig.ready -> R.string.ai_ready
+                    aiConfig.configured -> R.string.ai_disabled
+                    else -> R.string.ai_not_ready
+                },
+            ),
             onClick = onOpenAiSettings,
             last = true,
         )

@@ -219,7 +219,6 @@
 
     <!-- Mirrors -->
     <string name="mirror_title">模組來源</string>
-    <string name="mirror_desc">選擇來源，或在失敗時自動切換。</string>
     <string name="mirror_auto">自動</string>
     <string name="mirror_auto_desc">使用預設來源，失敗時自動切換。</string>
     <string name="mirror_saved">映象偏好已儲存</string>
@@ -417,8 +416,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">WebDAV 同步</string>
-    <string name="settings_webdav_connection">WebDAV 連線</string>
-    <string name="settings_webdav_connection_desc">透過 HTTPS WebDAV 同步資料庫、設定和金鑰。</string>
     <string name="settings_webdav_server">伺服器位址</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">使用者名稱</string>
@@ -427,17 +424,12 @@
     <string name="settings_webdav_save">儲存連線</string>
     <string name="settings_webdav_saved">WebDAV 連線已儲存</string>
     <string name="settings_webdav_auto">背景同步</string>
-    <string name="settings_webdav_auto_desc">依排程同步變更。</string>
     <string name="settings_webdav_interval">同步間隔</string>
     <string name="settings_webdav_interval_value">%1$d 小時</string>
     <string name="settings_webdav_interval_title">同步間隔</string>
-    <string name="settings_webdav_interval_desc">整數小時（1–168）。</string>
-    <string name="settings_webdav_interval_invalid">請輸入 1 到 168 之間的數字。</string>
+    <string name="settings_webdav_interval_invalid">請輸入至少為 1 的整數。</string>
     <string name="settings_webdav_interval_hours">小時</string>
     <string name="settings_webdav_sync_now">立即同步</string>
-    <string name="settings_webdav_sync_now_desc">與伺服器互傳較新的變更。</string>
-    <string name="settings_webdav_not_configured">請先儲存連線。</string>
-    <string name="settings_webdav_save_first">請先儲存修改後的連線。</string>
     <string name="settings_webdav_status">上次同步</string>
     <string name="settings_webdav_never">從未</string>
     <string name="settings_webdav_last_success">成功於 %1$s</string>

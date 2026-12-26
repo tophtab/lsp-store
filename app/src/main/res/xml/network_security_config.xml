@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<network-security-config>
-    <!-- Match komi-store: all repository, download and translation traffic is HTTPS. -->
-    <base-config cleartextTrafficPermitted="false">
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <!-- AI settings can point at local or LAN OpenAI-compatible proxies over plain HTTP;
+         repository, download, WebDAV and built-in translation endpoints stay HTTPS in code. -->
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
