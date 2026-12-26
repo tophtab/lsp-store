@@ -4,8 +4,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="ai_section">AI</string>
     <string name="ai_title">AI settings</string>
-    <string name="ai_ready">DeepSeek configured: explain and fit analysis are available on module pages</string>
-    <string name="ai_not_ready">Not configured: add a DeepSeek key to enable explain and fit analysis</string>
+    <string name="ai_ready">Configured</string>
+    <string name="ai_not_ready">Not configured</string>
     <string name="ai_explain">Explain simply</string>
     <string name="ai_explain_again">Explain again</string>
     <string name="ai_fit">Does my phone need this?</string>
@@ -13,17 +13,12 @@
     <string name="ai_result_fit">Does my phone need this</string>
     <string name="ai_result_explain">What it actually does</string>
     <string name="ai_settings_title">AI settings</string>
-    <string name="ai_settings_desc">DeepSeek or any OpenAI-compatible endpoint. Key stays on this device and is sent only there.</string>
     <string name="ai_base_url">Base URL</string>
     <string name="ai_model">Model</string>
-    <string name="ai_key_hint">API key (blank = keep current)</string>
+    <string name="ai_key_hint">API key (blank = unchanged)</string>
     <string name="ai_save">Save</string>
     <string name="ai_save_test">Save and test</string>
-    <string name="ai_status_unconfigured">Not configured</string>
-    <string name="ai_status_configured">Configured: %1$s</string>
-    <string name="ai_status_saved">Saved: %1$s</string>
-    <string name="ai_status_saved_no_key">Saved (no key yet)</string>
-    <string name="ai_testing">Testing…</string>
+    <string name="ai_saved">Saved</string>
     <string name="ai_test_ok">Works (%1$d ms)</string>
     <string name="ai_test_failed">Test failed</string>
 
