@@ -58,7 +58,7 @@ class AiClientTest {
                 assertEquals(listOf("/v1/models", "/v1/models"), paths)
                 assertEquals("Bearer sk-draft", authorization)
                 val ex = assertThrows(AiException::class.java) {
-                    runBlocking { client.listModels("127.0.0.1:${server.port}/v1", "sk-draft") }
+                    runBlocking { client.listModels("not a url", "sk-draft") }
                 }
                 assertTrue(ex.message.orEmpty().isNotBlank())
             } finally {
@@ -66,6 +66,16 @@ class AiClientTest {
                 http.connectionPool.evictAll()
             }
         }
+    }
+
+    @Test
+    fun schemeLessBaseUrlDefaultsToHttps() {
+        assertEquals("https://api.deepseek.com/v1", AiConfigStore.normalizeBaseUrl(" api.deepseek.com/v1/ "))
+        assertEquals("https://api.deepseek.com", AiConfigStore.normalizeBaseUrl("api.deepseek.com"))
+        assertEquals("https://proxy.example.com/v1", AiConfigStore.normalizeBaseUrl("https://proxy.example.com/v1/"))
+        assertEquals("http://192.168.1.10:8080/v1", AiConfigStore.normalizeBaseUrl("http://192.168.1.10:8080/v1"))
+        assertEquals("https://host/v1", AiConfigStore.normalizeBaseUrl("//host/v1"))
+        assertEquals("", AiConfigStore.normalizeBaseUrl("   "))
     }
 
     @Test
