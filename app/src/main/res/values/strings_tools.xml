@@ -15,7 +15,12 @@
     <string name="ai_settings_title">AI settings</string>
     <string name="ai_base_url">Base URL</string>
     <string name="ai_model">Model</string>
-    <string name="ai_key_hint">API key (blank = unchanged)</string>
+    <string name="ai_key_hint">API key</string>
+    <string name="ai_model_pick">Choose a model</string>
+    <string name="ai_base_url_required">Enter the base URL</string>
+    <string name="ai_key_required">Enter the API key</string>
+    <string name="ai_model_list_failed">Failed to load models</string>
+    <string name="ai_no_models">No models available</string>
     <string name="ai_save">Save</string>
     <string name="ai_save_test">Save and test</string>
     <string name="ai_saved">Saved</string>

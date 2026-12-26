@@ -41,8 +41,7 @@ class AiConfigStore(
     }
 
     data class Config(val baseUrl: String, val model: String, val key: String) {
-        val ready: Boolean get() = key.isNotBlank()
-        val maskedKey: String get() = if (key.length <= 10) "••••" else key.take(5) + "••••" + key.takeLast(4)
+        val ready: Boolean get() = baseUrl.isNotBlank() && key.isNotBlank()
     }
 
     private fun readConfig(): Config = Config(
@@ -98,6 +97,12 @@ private data class ChatResponse(val choices: List<Choice> = emptyList()) {
     data class Choice(val message: ChatMessage? = null)
 }
 
+@Serializable
+private data class ModelListResponse(val data: List<Model> = emptyList()) {
+    @Serializable
+    data class Model(val id: String = "")
+}
+
 /** OpenAI-compatible chat completions (DeepSeek by default; any compatible host works). */
 class AiClient internal constructor(
     private val loadConfig: suspend () -> AiConfigStore.Config,
@@ -125,13 +130,41 @@ class AiClient internal constructor(
                 maxTokens = maxTokens,
             ),
         )
-        val url = config.baseUrl.trimEnd('/').let { if (it.endsWith("/chat/completions")) it else "$it/chat/completions" }
+        val request = Request.Builder()
+            .url(endpoint(config.baseUrl, "chat/completions"))
+            .header("Authorization", "Bearer ${config.key}")
+            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val text = send(request)
+        val content = runCatching { json.decodeFromString(ChatResponse.serializer(), text) }
+            .getOrNull()?.choices?.firstOrNull()?.message?.content?.trim()
+        if (content.isNullOrBlank()) throw AiException("AI 没有返回内容")
+        return content
+    }
+
+    /** Lists the models the configured endpoint offers for chat completions. */
+    suspend fun listModels(baseUrl: String, key: String): List<String> {
+        val request = Request.Builder()
+            .url(endpoint(baseUrl, "models"))
+            .header("Authorization", "Bearer $key")
+            .get()
+            .build()
+        val text = send(request)
+        return runCatching { json.decodeFromString(ModelListResponse.serializer(), text) }
+            .getOrNull()?.data
+            ?.map { it.id.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            .orEmpty()
+    }
+
+    private fun endpoint(baseUrl: String, path: String): String {
+        val root = baseUrl.trim().trimEnd('/').removeSuffix("/chat/completions").trimEnd('/')
+        return "$root/$path"
+    }
+
+    private suspend fun send(request: Request): String {
         val (statusCode, text) = try {
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer ${config.key}")
-                .post(body.toRequestBody(JSON_MEDIA_TYPE))
-                .build()
             client.executeCancellable(request) { response ->
                 response.code to response.body?.string().orEmpty()
             }
@@ -149,10 +182,7 @@ class AiClient internal constructor(
             }
             throw AiException("AI 服务出错（$hint）：${text.take(160)}")
         }
-        val content = runCatching { json.decodeFromString(ChatResponse.serializer(), text) }
-            .getOrNull()?.choices?.firstOrNull()?.message?.content?.trim()
-        if (content.isNullOrBlank()) throw AiException("AI 没有返回内容")
-        return content
+        return text
     }
 
     companion object {
