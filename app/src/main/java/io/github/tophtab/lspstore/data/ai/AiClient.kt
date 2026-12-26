@@ -59,7 +59,7 @@ class AiConfigStore(
             key.isNotBlank()
         }
         return Config(
-            baseUrl = prefs.getString(KEY_BASE, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE,
+            baseUrl = prefs.getString(KEY_BASE, null)?.takeIf { it.isNotBlank() }?.let(::normalizeBaseUrl) ?: DEFAULT_BASE,
             model = prefs.getString(KEY_MODEL, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL,
             key = key,
             enabled = enabled,
@@ -76,7 +76,7 @@ class AiConfigStore(
 
     fun save(config: Config) {
         val normalized = Config(
-            baseUrl = config.baseUrl.trim().trimEnd('/'),
+            baseUrl = normalizeBaseUrl(config.baseUrl),
             model = config.model.trim(),
             key = config.key.trim(),
             enabled = config.enabled,
@@ -99,6 +99,23 @@ class AiConfigStore(
         const val DEFAULT_BASE = "https://api.deepseek.com"
         const val DEFAULT_MODEL = "deepseek-chat"
         private val DEFAULT_CONFIG = Config(baseUrl = DEFAULT_BASE, model = DEFAULT_MODEL, key = "", enabled = false)
+
+        /**
+         * Fills in the scheme a user omitted: a bare host such as
+         * `api.deepseek.com/v1` becomes `https://api.deepseek.com/v1`. An explicit
+         * `http://` or `https://` is kept as written so plaintext LAN proxies keep
+         * working; any other scheme is left for the URL check to reject.
+         */
+        internal fun normalizeBaseUrl(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return trimmed
+            val withScheme = when {
+                trimmed.startsWith("//") -> "https:$trimmed"
+                "://" in trimmed -> trimmed
+                else -> "https://$trimmed"
+            }
+            return withScheme.trimEnd('/')
+        }
     }
 }
 
@@ -185,7 +202,7 @@ class AiClient internal constructor(
     }
 
     private fun endpoint(baseUrl: String, path: String): String {
-        val root = baseUrl.trim().trimEnd('/')
+        val root = AiConfigStore.normalizeBaseUrl(baseUrl)
             .removeSuffix("/chat/completions")
             .removeSuffix("/models")
             .trimEnd('/')
