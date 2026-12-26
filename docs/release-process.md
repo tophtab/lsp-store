@@ -63,13 +63,11 @@ bot 会建好 `Xposed-Modules-Repo/io.github.tophtab.lspstore` 并邀请你为 m
 | `assets/icon.png` | `assets/icon.png` | 512×512 应用图标 |
 | `assets/screenshots/*.png` | `assets/screenshots/*.png` | README 里的三张截图 |
 
-两条容易踩的坑：
+容易踩的坑：
 
 - README 里引用的图片必须写成 `assets/...`，并且由 `tools/sync_module_repo.sh`
   一并同步。索引仓库没有 `fastlane/` 目录，也不共享源仓库的其他文件；漏同步就是
   一张裂图（图标和截图都踩过）。
-- `SUMMARY` 里必须写明"无需激活模块即可使用全部功能"，否则用户会去 Manager 里
-  对着一个空模块找设置。
 
 图标和商店包装图都从 APK 自己用的图标（`app/src/main/res/drawable-xxxhdpi/`）
 导出，别再另外画一张：
