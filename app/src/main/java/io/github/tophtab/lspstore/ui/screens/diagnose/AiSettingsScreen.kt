@@ -27,19 +27,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.ai.AiConfigStore
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiSecureTextField
-import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
-import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.toAiErrorMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,8 +56,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     // The stored key is never shown; an empty field keeps it.
     val keyState = rememberTextFieldState()
     var edited by rememberSaveable { mutableStateOf(false) }
-    val unconfiguredText = stringResource(R.string.ai_status_unconfigured)
-    var statusText by rememberSaveable { mutableStateOf(unconfiguredText) }
+    var message by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -67,11 +64,6 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         if (!edited) {
             base = loaded.baseUrl
             model = loaded.model
-            statusText = if (loaded.ready) {
-                resources.getString(R.string.ai_status_configured, loaded.maskedKey)
-            } else {
-                resources.getString(R.string.ai_status_unconfigured)
-            }
         }
     }
 
@@ -80,7 +72,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             .collect { filled -> if (filled) edited = true }
     }
 
-    suspend fun persistDraft(updateStatus: Boolean = true) {
+    suspend fun persistDraft() {
         val config = withContext(Dispatchers.IO) {
             val current = store.load()
             AiConfigStore.Config(
@@ -93,14 +85,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         model = config.model
         keyState.clearText()
         edited = false
-        if (updateStatus) {
-            statusText = if (config.ready) {
-                resources.getString(R.string.ai_status_saved, config.maskedKey)
-            } else {
-                resources.getString(R.string.ai_status_saved_no_key)
-            }
-        }
     }
+
+    ToastMessageEffect(message = message, onConsumed = { message = null })
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -122,13 +109,6 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                KomiText(
-                    text = stringResource(R.string.ai_settings_desc),
-                    role = KomiTextRole.Body,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                KomiText(text = statusText, role = KomiTextRole.Label)
                 KomiTextField(
                     value = base,
                     onValueChange = { edited = true; base = it },
@@ -148,7 +128,12 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KomiButton(
-                        onClick = { if (!testing) scope.launch { persistDraft() } },
+                        onClick = {
+                            if (!testing) scope.launch {
+                                persistDraft()
+                                message = resources.getString(R.string.ai_saved)
+                            }
+                        },
                         label = stringResource(R.string.ai_save),
                         enabled = !testing,
                     )
@@ -156,17 +141,16 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                         onClick = {
                             if (testing) return@KomiButton
                             testing = true
-                            statusText = resources.getString(R.string.ai_testing)
                             scope.launch {
                                 try {
-                                    persistDraft(updateStatus = false)
+                                    persistDraft()
                                     val started = System.currentTimeMillis()
                                     runCatchingCancellable {
                                         aiClient.chat("You are a connectivity check. Reply with OK.", "ping", maxTokens = 8)
                                     }.onSuccess {
-                                        statusText = resources.getString(R.string.ai_test_ok, System.currentTimeMillis() - started)
+                                        message = resources.getString(R.string.ai_test_ok, System.currentTimeMillis() - started)
                                     }.onFailure { error ->
-                                        statusText = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
+                                        message = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
                                     }
                                 } finally {
                                     testing = false
