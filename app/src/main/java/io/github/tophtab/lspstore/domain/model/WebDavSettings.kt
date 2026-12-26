@@ -27,8 +27,7 @@ data class WebDavSettings(
         /** Automatic sync cadence until the user picks another whole hour count. */
         const val DEFAULT_INTERVAL_HOURS = 6
 
-        /** Bounds of a custom interval; the repository clamps stored values to them. */
+        /** Lower bound of a custom interval; the repository clamps stored values to at least this. */
         const val MIN_INTERVAL_HOURS = 1
-        const val MAX_INTERVAL_HOURS = 168
     }
 }

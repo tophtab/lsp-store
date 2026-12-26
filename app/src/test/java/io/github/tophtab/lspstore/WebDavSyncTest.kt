@@ -340,17 +340,19 @@ class WebDavSyncTest {
 
     @Test
     fun `webdav scheduler parses bounds and delays first run by interval`() {
-        listOf("1" to 1, "6" to 6, "168" to 168, "007" to 7, " 12 " to 12).forEach { (raw, exp) ->
+        listOf("1" to 1, "6" to 6, "168" to 168, "720" to 720, "007" to 7, " 12 " to 12).forEach { (raw, exp) ->
             assertEquals(exp, WebDavSyncScheduler.parseIntervalHours(raw))
         }
-        listOf("", "   ", "0", "169", "-5", "1.5", "12h", "999").forEach {
+        listOf("", "   ", "0", "-5", "1.5", "12h").forEach {
             assertNull(it, WebDavSyncScheduler.parseIntervalHours(it))
         }
         val req = WebDavSyncScheduler.buildWorkRequest(6)
         assertEquals(TimeUnit.HOURS.toMillis(6), req.workSpec.intervalDuration)
         assertEquals(TimeUnit.HOURS.toMillis(6), req.workSpec.initialDelay)
         assertEquals(NetworkType.CONNECTED, req.workSpec.constraints.requiredNetworkType)
-        val clamped = WebDavSyncScheduler.buildWorkRequest(999)
-        assertEquals(TimeUnit.HOURS.toMillis(WebDavSettings.MAX_INTERVAL_HOURS.toLong()), clamped.workSpec.intervalDuration)
+        val large = WebDavSyncScheduler.buildWorkRequest(999)
+        assertEquals(TimeUnit.HOURS.toMillis(999), large.workSpec.intervalDuration)
+        val clampedLow = WebDavSyncScheduler.buildWorkRequest(0)
+        assertEquals(TimeUnit.HOURS.toMillis(WebDavSettings.MIN_INTERVAL_HOURS.toLong()), clampedLow.workSpec.intervalDuration)
     }
 }

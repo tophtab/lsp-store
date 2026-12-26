@@ -35,14 +35,14 @@ class AiClientTest {
 
     @Test
     fun listModelsReadsOpenAiShapeAndUsesDraftEndpoint() = runBlocking {
-        var path: String? = null
+        val paths = mutableListOf<String>()
         var authorization: String? = null
         LoopbackHttpServer { exchange ->
-            path = exchange.requestURI.path
+            paths += exchange.requestURI.path
             authorization = exchange.requestHeaders.getFirst("Authorization")
             exchange.respondText(
                 200,
-                """{"data":[{"id":"deepseek-chat"},{"id":"deepseek-reasoner"},{"id":"deepseek-chat"}]}""",
+                """{"object":"list","data":[{"id":"deepseek-chat","object":"model","created":1700000000,"owned_by":"proxy","context_length":1000000},{"id":"deepseek-reasoner"},{"id":"deepseek-chat"}]}""",
             )
         }.use { server ->
             val http = createAiHttpClient(createSharedOkHttpClient())
@@ -52,13 +52,38 @@ class AiClientTest {
                     client = http,
                 )
                 val models = client.listModels("http://127.0.0.1:${server.port}/v1/", "sk-draft")
+                val fromModelsPath = client.listModels("http://127.0.0.1:${server.port}/v1/models", "sk-draft")
                 assertEquals(listOf("deepseek-chat", "deepseek-reasoner"), models)
-                assertEquals("/v1/models", path)
+                assertEquals(models, fromModelsPath)
+                assertEquals(listOf("/v1/models", "/v1/models"), paths)
                 assertEquals("Bearer sk-draft", authorization)
+                val ex = assertThrows(AiException::class.java) {
+                    runBlocking { client.listModels("127.0.0.1:${server.port}/v1", "sk-draft") }
+                }
+                assertTrue(ex.message.orEmpty().isNotBlank())
             } finally {
                 http.dispatcher.executorService.shutdown()
                 http.connectionPool.evictAll()
             }
+        }
+    }
+
+    @Test
+    fun disabledConfigIsNotReadyAndBlocksChat() {
+        val disabled = AiConfigStore.Config("https://api.example.com/v1", "gpt-5", "sk-test", enabled = false)
+        assertTrue(disabled.configured)
+        assertFalse(disabled.ready)
+
+        val http = createAiHttpClient(createSharedOkHttpClient())
+        try {
+            val client = AiClient(loadConfig = { disabled }, client = http)
+            val ex = assertThrows(AiException::class.java) {
+                runBlocking { client.chat("sys", "user") }
+            }
+            assertEquals(AiClient.DISABLED, ex.message)
+        } finally {
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
         }
     }
 

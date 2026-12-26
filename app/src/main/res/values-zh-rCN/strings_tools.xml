@@ -3,6 +3,7 @@
     <string name="ai_section">AI</string>
     <string name="ai_title">AI 设置</string>
     <string name="ai_ready">已配置</string>
+    <string name="ai_disabled">已关闭</string>
     <string name="ai_not_ready">未配置</string>
     <string name="ai_explain">通俗解释</string>
     <string name="ai_explain_again">重新解释</string>
@@ -11,10 +12,13 @@
     <string name="ai_result_fit">适合我的手机吗</string>
     <string name="ai_result_explain">它到底是干什么的</string>
     <string name="ai_settings_title">AI 设置</string>
+    <string name="ai_enable">启用 AI</string>
     <string name="ai_base_url">接口地址</string>
     <string name="ai_model">模型</string>
     <string name="ai_key_hint">API Key</string>
     <string name="ai_model_pick">选择模型</string>
+    <string name="ai_model_search">搜索或输入模型</string>
+    <string name="ai_model_use_custom">使用「%1$s」</string>
     <string name="ai_base_url_required">请填写接口地址</string>
     <string name="ai_key_required">请填写 API Key</string>
     <string name="ai_model_list_failed">获取模型失败</string>

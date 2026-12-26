@@ -368,7 +368,7 @@ class SettingsRepositoryImpl internal constructor(
 
     override suspend fun setWebDavIntervalHours(hours: Int) = write(
         Keys.WEBDAV_INTERVAL_HOURS,
-        hours.coerceIn(WebDavSettings.MIN_INTERVAL_HOURS, WebDavSettings.MAX_INTERVAL_HOURS),
+        hours.coerceAtLeast(WebDavSettings.MIN_INTERVAL_HOURS),
     )
 
     override suspend fun setWebDavSyncState(state: WebDavSyncState) {
@@ -449,7 +449,7 @@ class SettingsRepositoryImpl internal constructor(
 
     private fun webDavInterval(prefs: Preferences): Int =
         (prefs[Keys.WEBDAV_INTERVAL_HOURS] ?: WebDavSettings.DEFAULT_INTERVAL_HOURS)
-            .coerceIn(WebDavSettings.MIN_INTERVAL_HOURS, WebDavSettings.MAX_INTERVAL_HOURS)
+            .coerceAtLeast(WebDavSettings.MIN_INTERVAL_HOURS)
 
     private fun readWebDavSyncState(prefs: Preferences): WebDavSyncState = WebDavSyncState(
         configFingerprint = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty(),

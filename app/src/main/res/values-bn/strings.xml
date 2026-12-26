@@ -207,7 +207,6 @@
     <string name="licenses_intro">এই অ্যাপটি এই ওপেন সোর্স প্রকল্পগুলির উপর নির্মিত।</string>
     <string name="licenses_app">LSP Store নিজেই ওপেন সোর্স।</string>
     <string name="mirror_title">মডিউল উৎস</string>
-    <string name="mirror_desc">উৎস বেছে নিন, অথবা ব্যর্থতায় স্বয়ংক্রিয়ভাবে বদলান।</string>
     <string name="mirror_auto">স্বয়ংক্রিয়</string>
     <string name="mirror_auto_desc">ডিফল্ট উৎস; ব্যর্থ হলে স্বয়ংক্রিয়ভাবে বদলাবে।</string>
     <string name="mirror_saved">মিরর পছন্দ সংরক্ষিত</string>
@@ -399,8 +398,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">WebDAV সিঙ্ক</string>
-    <string name="settings_webdav_connection">WebDAV সংযোগ</string>
-    <string name="settings_webdav_connection_desc">HTTPS WebDAV দিয়ে লাইব্রেরি, সেটিংস ও কী সিঙ্ক করুন।</string>
     <string name="settings_webdav_server">সার্ভার URL</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">ব্যবহারকারীর নাম</string>
@@ -409,17 +406,12 @@
     <string name="settings_webdav_save">সংযোগ সংরক্ষণ করুন</string>
     <string name="settings_webdav_saved">WebDAV সংযোগ সংরক্ষিত হয়েছে</string>
     <string name="settings_webdav_auto">ব্যাকগ্রাউন্ডে সিঙ্ক করুন</string>
-    <string name="settings_webdav_auto_desc">সময়সূচি অনুযায়ী পরিবর্তন সিঙ্ক করুন।</string>
     <string name="settings_webdav_interval">সিঙ্কের বিরতি</string>
     <string name="settings_webdav_interval_value">%1$d ঘণ্টা</string>
     <string name="settings_webdav_interval_title">সিঙ্কের বিরতি</string>
-    <string name="settings_webdav_interval_desc">পূর্ণ ঘণ্টা (১–১৬৮)।</string>
-    <string name="settings_webdav_interval_invalid">১ থেকে ১৬৮ পর্যন্ত একটি সংখ্যা লিখুন।</string>
+    <string name="settings_webdav_interval_invalid">কমপক্ষে ১ একটি পূর্ণ সংখ্যা লিখুন।</string>
     <string name="settings_webdav_interval_hours">ঘণ্টা</string>
     <string name="settings_webdav_sync_now">এখনই সিঙ্ক করুন</string>
-    <string name="settings_webdav_sync_now_desc">সার্ভারের সঙ্গে নতুন পরিবর্তন স্থানান্তর করুন।</string>
-    <string name="settings_webdav_not_configured">আগে সংযোগ সংরক্ষণ করুন।</string>
-    <string name="settings_webdav_save_first">আগে পরিবর্তিত সংযোগ সংরক্ষণ করুন।</string>
     <string name="settings_webdav_status">শেষ সিঙ্ক</string>
     <string name="settings_webdav_never">কখনও নয়</string>
     <string name="settings_webdav_last_success">%1$s-এ সফল</string>

@@ -207,7 +207,6 @@
     <string name="licenses_intro">Bu uygulama bu açık kaynaklı projeler üzerine inşa edilmiştir.</string>
     <string name="licenses_app">LSP Store\'un kendisi açık kaynaktır.</string>
     <string name="mirror_title">Modül kaynağı</string>
-    <string name="mirror_desc">Kaynak seçin veya hata durumunda otomatik geçiş yapın.</string>
     <string name="mirror_auto">Otomatik</string>
     <string name="mirror_auto_desc">Varsayılan kaynak; hata durumunda otomatik geçiş yapar.</string>
     <string name="mirror_saved">Ayna tercihi kaydedildi</string>
@@ -399,8 +398,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">WebDAV eşitleme</string>
-    <string name="settings_webdav_connection">WebDAV bağlantısı</string>
-    <string name="settings_webdav_connection_desc">Kitaplığı, ayarları ve anahtarları HTTPS WebDAV ile eşitleyin.</string>
     <string name="settings_webdav_server">Sunucu URL\'si</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">Kullanıcı adı</string>
@@ -409,17 +406,12 @@
     <string name="settings_webdav_save">Bağlantıyı kaydet</string>
     <string name="settings_webdav_saved">WebDAV bağlantısı kaydedildi</string>
     <string name="settings_webdav_auto">Arka planda eşitle</string>
-    <string name="settings_webdav_auto_desc">Değişiklikleri zamanlamaya göre eşitleyin.</string>
     <string name="settings_webdav_interval">Eşitleme aralığı</string>
     <string name="settings_webdav_interval_value">%1$d sa</string>
     <string name="settings_webdav_interval_title">Eşitleme aralığı</string>
-    <string name="settings_webdav_interval_desc">Tam saat sayısı (1–168).</string>
-    <string name="settings_webdav_interval_invalid">1 ile 168 arasında bir sayı girin.</string>
+    <string name="settings_webdav_interval_invalid">En az 1 olan bir tam sayı girin.</string>
     <string name="settings_webdav_interval_hours">Saat</string>
     <string name="settings_webdav_sync_now">Şimdi eşitle</string>
-    <string name="settings_webdav_sync_now_desc">Sunucuyla daha yeni değişiklikleri aktarın.</string>
-    <string name="settings_webdav_not_configured">Önce bağlantıyı kaydedin.</string>
-    <string name="settings_webdav_save_first">Önce değiştirilen bağlantıyı kaydedin.</string>
     <string name="settings_webdav_status">Son eşitleme</string>
     <string name="settings_webdav_never">Hiçbir zaman</string>
     <string name="settings_webdav_last_success">%1$s tarihinde başarılı</string>

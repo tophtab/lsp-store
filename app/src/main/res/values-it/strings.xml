@@ -210,7 +210,6 @@
     <string name="licenses_intro">Questa app è basata su questi progetti open source.</string>
     <string name="licenses_app">Lo stesso LSP Store è open source.</string>
     <string name="mirror_title">Sorgente del modulo</string>
-    <string name="mirror_desc">Scegli una sorgente o cambia automaticamente in caso di errore.</string>
     <string name="mirror_auto">Automatico</string>
     <string name="mirror_auto_desc">Sorgente predefinita; passa automaticamente se fallisce.</string>
     <string name="mirror_saved">Preferenza specchio salvata</string>
@@ -417,8 +416,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">Sincronizzazione WebDAV</string>
-    <string name="settings_webdav_connection">Connessione WebDAV</string>
-    <string name="settings_webdav_connection_desc">Sincronizza libreria, impostazioni e chiavi tramite WebDAV HTTPS.</string>
     <string name="settings_webdav_server">URL del server</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">Nome utente</string>
@@ -427,17 +424,12 @@
     <string name="settings_webdav_save">Salva connessione</string>
     <string name="settings_webdav_saved">Connessione WebDAV salvata</string>
     <string name="settings_webdav_auto">Sincronizza in background</string>
-    <string name="settings_webdav_auto_desc">Sincronizza le modifiche secondo una pianificazione.</string>
     <string name="settings_webdav_interval">Intervallo di sincronizzazione</string>
     <string name="settings_webdav_interval_value">%1$d h</string>
     <string name="settings_webdav_interval_title">Intervallo di sincronizzazione</string>
-    <string name="settings_webdav_interval_desc">Ore intere (1–168).</string>
-    <string name="settings_webdav_interval_invalid">Inserisci un numero da 1 a 168.</string>
+    <string name="settings_webdav_interval_invalid">Inserisci un numero intero di almeno 1.</string>
     <string name="settings_webdav_interval_hours">Ore</string>
     <string name="settings_webdav_sync_now">Sincronizza ora</string>
-    <string name="settings_webdav_sync_now_desc">Trasferisce le modifiche più recenti con il server.</string>
-    <string name="settings_webdav_not_configured">Salva prima la connessione.</string>
-    <string name="settings_webdav_save_first">Salva prima la connessione modificata.</string>
     <string name="settings_webdav_status">Ultima sincronizzazione</string>
     <string name="settings_webdav_never">Mai</string>
     <string name="settings_webdav_last_success">Riuscita alle %1$s</string>

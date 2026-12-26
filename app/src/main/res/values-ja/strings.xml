@@ -204,7 +204,6 @@
     <string name="licenses_intro">このアプリは、これらのオープンソース プロジェクトに基づいて構築されています。</string>
     <string name="licenses_app">LSP Store 自体はオープンソースです。</string>
     <string name="mirror_title">モジュールソース</string>
-    <string name="mirror_desc">ソースを選択するか、失敗時に自動で切り替えます。</string>
     <string name="mirror_auto">自動</string>
     <string name="mirror_auto_desc">既定のソースを使用し、失敗時は自動的に切り替えます。</string>
     <string name="mirror_saved">ミラー設定が保存されました</string>
@@ -381,8 +380,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">WebDAV 同期</string>
-    <string name="settings_webdav_connection">WebDAV 接続</string>
-    <string name="settings_webdav_connection_desc">HTTPS WebDAVでライブラリ、設定、キーを同期します。</string>
     <string name="settings_webdav_server">サーバー URL</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">ユーザー名</string>
@@ -391,17 +388,12 @@
     <string name="settings_webdav_save">接続を保存</string>
     <string name="settings_webdav_saved">WebDAV 接続を保存しました</string>
     <string name="settings_webdav_auto">バックグラウンドで同期</string>
-    <string name="settings_webdav_auto_desc">変更を定期的に同期します。</string>
     <string name="settings_webdav_interval">同期間隔</string>
     <string name="settings_webdav_interval_value">%1$d 時間</string>
     <string name="settings_webdav_interval_title">同期間隔</string>
-    <string name="settings_webdav_interval_desc">1～168 時間の整数で指定してください。</string>
-    <string name="settings_webdav_interval_invalid">1 から 168 までの数値を入力してください。</string>
+    <string name="settings_webdav_interval_invalid">1 以上の整数を入力してください。</string>
     <string name="settings_webdav_interval_hours">時間</string>
     <string name="settings_webdav_sync_now">今すぐ同期</string>
-    <string name="settings_webdav_sync_now_desc">端末とサーバー間で新しい変更を転送します。</string>
-    <string name="settings_webdav_not_configured">先に接続を保存してください。</string>
-    <string name="settings_webdav_save_first">先に変更した接続を保存してください。</string>
     <string name="settings_webdav_status">最終同期</string>
     <string name="settings_webdav_never">なし</string>
     <string name="settings_webdav_last_success">%1$s に成功</string>

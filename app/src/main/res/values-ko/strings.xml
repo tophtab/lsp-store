@@ -204,7 +204,6 @@
     <string name="licenses_intro">이 앱은 이러한 오픈 소스 프로젝트를 기반으로 구축되었습니다.</string>
     <string name="licenses_app">LSP Store 자체는 오픈 소스입니다.</string>
     <string name="mirror_title">모듈 소스</string>
-    <string name="mirror_desc">소스를 선택하거나 실패 시 자동으로 전환합니다.</string>
     <string name="mirror_auto">자동</string>
     <string name="mirror_auto_desc">기본 소스를 사용하고 실패 시 자동으로 전환합니다.</string>
     <string name="mirror_saved">미러 환경설정이 저장되었습니다.</string>
@@ -381,8 +380,6 @@
     </plurals>
     <!-- WebDAV sync -->
     <string name="settings_webdav">WebDAV 동기화</string>
-    <string name="settings_webdav_connection">WebDAV 연결</string>
-    <string name="settings_webdav_connection_desc">HTTPS WebDAV로 라이브러리, 설정, 키를 동기화합니다.</string>
     <string name="settings_webdav_server">서버 URL</string>
     <string name="settings_webdav_server_hint">https://dav.example.com/dav/</string>
     <string name="settings_webdav_username">사용자 이름</string>
@@ -391,17 +388,12 @@
     <string name="settings_webdav_save">연결 저장</string>
     <string name="settings_webdav_saved">WebDAV 연결이 저장되었습니다</string>
     <string name="settings_webdav_auto">백그라운드에서 동기화</string>
-    <string name="settings_webdav_auto_desc">정기적으로 변경 사항을 동기화합니다.</string>
     <string name="settings_webdav_interval">동기화 간격</string>
     <string name="settings_webdav_interval_value">%1$d시간</string>
     <string name="settings_webdav_interval_title">동기화 간격</string>
-    <string name="settings_webdav_interval_desc">1~168 사이의 정수 시간을 입력하세요.</string>
-    <string name="settings_webdav_interval_invalid">1에서 168 사이의 숫자를 입력하세요.</string>
+    <string name="settings_webdav_interval_invalid">1 이상의 정수를 입력하세요.</string>
     <string name="settings_webdav_interval_hours">시간</string>
     <string name="settings_webdav_sync_now">지금 동기화</string>
-    <string name="settings_webdav_sync_now_desc">기기와 서버 간에 새 변경 사항을 전송합니다.</string>
-    <string name="settings_webdav_not_configured">먼저 연결을 저장하세요.</string>
-    <string name="settings_webdav_save_first">먼저 변경한 연결을 저장하세요.</string>
     <string name="settings_webdav_status">마지막 동기화</string>
     <string name="settings_webdav_never">없음</string>
     <string name="settings_webdav_last_success">%1$s에 성공</string>

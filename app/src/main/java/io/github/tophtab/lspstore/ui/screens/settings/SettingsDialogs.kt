@@ -33,9 +33,10 @@ internal fun CustomIntervalDialog(
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
     title: String = stringResource(R.string.settings_check_interval_custom_title),
-    description: String = stringResource(R.string.settings_check_interval_custom_desc),
+    description: String? = stringResource(R.string.settings_check_interval_custom_desc),
     hourLabel: String = stringResource(R.string.settings_check_interval_hours_label),
     invalidMessage: String = stringResource(R.string.settings_check_interval_custom_invalid),
+    maxDigits: Int = 3,
 ) {
     var input by rememberSaveable(initialHours) { mutableStateOf(initialHours.toString()) }
     var invalid by rememberSaveable { mutableStateOf(false) }
@@ -56,16 +57,18 @@ internal fun CustomIntervalDialog(
         onDismiss = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            KomiText(
-                text = description,
-                role = KomiTextRole.Body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-            )
+            description?.let {
+                KomiText(
+                    text = it,
+                    role = KomiTextRole.Body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
             KomiTextField(
                 value = input,
                 onValueChange = { value ->
-                    input = value.filter(Char::isDigit).take(3)
+                    input = value.filter(Char::isDigit).take(maxDigits)
                     invalid = false
                 },
                 label = hourLabel,

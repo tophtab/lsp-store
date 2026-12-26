@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -40,28 +41,51 @@ class AiConfigStore(
         }
     }
 
-    data class Config(val baseUrl: String, val model: String, val key: String) {
-        val ready: Boolean get() = baseUrl.isNotBlank() && key.isNotBlank()
+    data class Config(
+        val baseUrl: String,
+        val model: String,
+        val key: String,
+        val enabled: Boolean = true,
+    ) {
+        val configured: Boolean get() = baseUrl.isNotBlank() && key.isNotBlank()
+        val ready: Boolean get() = enabled && configured
     }
 
-    private fun readConfig(): Config = Config(
-        baseUrl = prefs.getString(KEY_BASE, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE,
-        model = prefs.getString(KEY_MODEL, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL,
-        key = prefs.getString(KEY_KEY, null).orEmpty().trim(),
-    )
+    private fun readConfig(): Config {
+        val key = prefs.getString(KEY_KEY, null).orEmpty().trim()
+        val enabled = if (prefs.contains(KEY_ENABLED)) {
+            prefs.getBoolean(KEY_ENABLED, false)
+        } else {
+            key.isNotBlank()
+        }
+        return Config(
+            baseUrl = prefs.getString(KEY_BASE, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE,
+            model = prefs.getString(KEY_MODEL, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL,
+            key = key,
+            enabled = enabled,
+        )
+    }
 
     fun load(): Config = readConfig().also { _config.value = it }
+
+    fun setEnabled(enabled: Boolean) {
+        val updated = readConfig().copy(enabled = enabled)
+        prefs.edit { putBoolean(KEY_ENABLED, enabled) }
+        _config.value = updated
+    }
 
     fun save(config: Config) {
         val normalized = Config(
             baseUrl = config.baseUrl.trim().trimEnd('/'),
             model = config.model.trim(),
             key = config.key.trim(),
+            enabled = config.enabled,
         )
         prefs.edit {
             putString(KEY_BASE, normalized.baseUrl)
             putString(KEY_MODEL, normalized.model)
             putString(KEY_KEY, normalized.key)
+            putBoolean(KEY_ENABLED, normalized.enabled)
         }
         _config.value = normalized
     }
@@ -71,9 +95,10 @@ class AiConfigStore(
         const val KEY_KEY = "ds_key"
         const val KEY_MODEL = "ds_model"
         const val KEY_BASE = "ds_base"
+        const val KEY_ENABLED = "ds_enabled"
         const val DEFAULT_BASE = "https://api.deepseek.com"
         const val DEFAULT_MODEL = "deepseek-chat"
-        private val DEFAULT_CONFIG = Config(baseUrl = DEFAULT_BASE, model = DEFAULT_MODEL, key = "")
+        private val DEFAULT_CONFIG = Config(baseUrl = DEFAULT_BASE, model = DEFAULT_MODEL, key = "", enabled = false)
     }
 }
 
@@ -121,7 +146,8 @@ class AiClient internal constructor(
 
     suspend fun chat(system: String, user: String, maxTokens: Int = 1200): String {
         val config = loadConfig()
-        if (!config.ready) throw AiException(NOT_CONFIGURED)
+        if (!config.enabled) throw AiException(DISABLED)
+        if (!config.configured) throw AiException(NOT_CONFIGURED)
         val body = json.encodeToString(
             ChatRequest.serializer(),
             ChatRequest(
@@ -159,8 +185,13 @@ class AiClient internal constructor(
     }
 
     private fun endpoint(baseUrl: String, path: String): String {
-        val root = baseUrl.trim().trimEnd('/').removeSuffix("/chat/completions").trimEnd('/')
-        return "$root/$path"
+        val root = baseUrl.trim().trimEnd('/')
+            .removeSuffix("/chat/completions")
+            .removeSuffix("/models")
+            .trimEnd('/')
+        val url = "$root/$path"
+        if (url.toHttpUrlOrNull() == null) throw AiException("接口地址格式不对")
+        return url
     }
 
     private suspend fun send(request: Request): String {
@@ -186,6 +217,7 @@ class AiClient internal constructor(
     }
 
     companion object {
+        const val DISABLED = "AI 功能已关闭：请到 设置 → AI 设置 开启"
         const val NOT_CONFIGURED = "还没配置 AI：请到 设置 → AI 设置 填写 API Key"
     }
 }
