@@ -160,6 +160,14 @@
     <string name="settings_root_detected">تم اكتشاف su، ويتم تثبيت ملفات APK بصمت</string>
     <string name="settings_root_unavailable">su غير متوفر على هذا الجهاز</string>
     <string name="settings_root_desc">ثبّت ملفات APK وحدّثها باستخدام root.</string>
+    <string name="settings_install_users">مستخدمو التثبيت المستهدفون</string>
+    <string name="settings_install_users_desc">اختر مساحات المستخدمين التي يتم تثبيت ملفات APK فيها أثناء التثبيت الصامت.</string>
+    <string name="settings_install_users_current">المستخدم الحالي فقط (ID %1$d)</string>
+    <string name="settings_install_users_loading">جارٍ اكتشاف مساحات المستخدمين…</string>
+    <string name="settings_install_users_empty">اختر مساحة مستخدم واحدة على الأقل.</string>
+    <string name="settings_install_user_fallback">المستخدم %1$d</string>
+    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
+    <string name="settings_install_user_entry_current">%1$s (ID %2$d، الحالي)</string>
     <string name="import_link">رابط إلى وحدة نمطية</string>
     <string name="import_unlink">إلغاء الربط</string>
     <string name="import_linked">الوحدة مرتبطة</string>

@@ -108,7 +108,12 @@ class SystemInstallSerializerTest {
         var handedOff = false
         val d2 = object : io.github.tophtab.lspstore.data.install.ApkInstallDriver {
             override val canLaunchUi: Boolean get() = fg2.isResumed
-            override suspend fun install(file: File, useRoot: Boolean, allowUi: Boolean): InstallOutcome {
+            override suspend fun install(
+                file: File,
+                useRoot: Boolean,
+                allowUi: Boolean,
+                targetUserIds: Set<Int>,
+            ): InstallOutcome {
                 handedOff = true
                 return InstallOutcome.DelegatedToSystem
             }

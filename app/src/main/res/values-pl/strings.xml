@@ -154,6 +154,14 @@
     <string name="settings_root_detected">su, pliki APK instalują się w trybie cichym</string>
     <string name="settings_root_unavailable">su nie jest dostępne na tym urządzeniu</string>
     <string name="settings_root_desc">Instaluj i aktualizuj APK z root.</string>
+    <string name="settings_install_users">Docelowi użytkownicy</string>
+    <string name="settings_install_users_desc">Wybierz przestrzenie użytkowników, w których mają być instalowane pliki APK.</string>
+    <string name="settings_install_users_current">Tylko bieżący użytkownik (ID %1$d)</string>
+    <string name="settings_install_users_loading">Wykrywanie przestrzeni użytkowników…</string>
+    <string name="settings_install_users_empty">Wybierz co najmniej jedną przestrzeń użytkownika.</string>
+    <string name="settings_install_user_fallback">Użytkownik %1$d</string>
+    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
+    <string name="settings_install_user_entry_current">%1$s (ID %2$d, bieżący)</string>
     <string name="import_link">Link do modułu</string>
     <string name="import_unlink">Odłącz</string>
     <string name="import_linked">Moduł połączony</string>

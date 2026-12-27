@@ -53,6 +53,7 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
     var translationExpanded by rememberSaveable { mutableStateOf(false) }
     var hideIconConfirm by rememberSaveable { mutableStateOf(false) }
+    var installUsersOpen by rememberSaveable { mutableStateOf(false) }
     var customIntervalOpen by rememberSaveable { mutableStateOf(false) }
     var customIntervalInitial by rememberSaveable { mutableIntStateOf(UpdateScheduler.DEFAULT_INTERVAL_HOURS) }
     val context = LocalContext.current
@@ -140,6 +141,10 @@ fun SettingsScreen(
                     onMaxDownloadsChange = viewModel::setMaxConcurrentDownloads,
                     onRetentionChange = viewModel::setDownloadRetentionWeeks,
                     onRootInstallChange = viewModel::setRootInstall,
+                    onPickInstallUsers = {
+                        viewModel.refreshUserProfiles()
+                        installUsersOpen = true
+                    },
                 )
                 UpdateSettingsGroup(
                     state = state,
@@ -207,6 +212,20 @@ fun SettingsScreen(
 
     state.pendingImport?.let { backup ->
         LibraryImportDialog(backup, viewModel::applyImport, viewModel::dismissImport)
+    }
+
+    if (installUsersOpen) {
+        InstallUsersDialog(
+            availableUsers = state.availableUsers,
+            selectedUserIds = state.installTargetUsers,
+            currentUserId = state.currentUserId,
+            loading = state.loadingUsers,
+            onConfirm = { selected ->
+                installUsersOpen = false
+                viewModel.setInstallTargetUsers(selected)
+            },
+            onDismiss = { installUsersOpen = false },
+        )
     }
 
     if (hideIconConfirm) {

@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.install.resolveInstallTargetUsers
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
@@ -28,6 +29,7 @@ internal fun DownloadsAndInstallSettingsGroup(
     onMaxDownloadsChange: (Int) -> Unit,
     onRetentionChange: (Int) -> Unit,
     onRootInstallChange: (Boolean) -> Unit,
+    onPickInstallUsers: () -> Unit,
 ) {
     KomiSettingsSectionHead(stringResource(R.string.settings_install_downloads))
     KomiSettingsGroup {
@@ -95,8 +97,26 @@ internal fun DownloadsAndInstallSettingsGroup(
             },
             checked = state.rootInstall,
             onCheckedChange = onRootInstallChange,
-            last = true,
+            last = !state.rootInstall,
         )
+        if (state.rootInstall) {
+            val effectiveIds = resolveInstallTargetUsers(state.installTargetUsers, state.currentUserId)
+            val userMap = state.availableUsers.associateBy { it.id }
+            val usersSummary = if (effectiveIds == listOf(state.currentUserId)) {
+                stringResource(R.string.settings_install_users_current, state.currentUserId)
+            } else {
+                effectiveIds.map { id ->
+                    val name = userMap[id]?.name?.takeIf { it.isNotBlank() }
+                    if (name != null) "$name ($id)" else stringResource(R.string.settings_install_user_fallback, id)
+                }.joinToString(", ")
+            }
+            KomiSettingsRow(
+                title = stringResource(R.string.settings_install_users),
+                subtitle = usersSummary,
+                onClick = onPickInstallUsers,
+                last = true,
+            )
+        }
     }
 }
 

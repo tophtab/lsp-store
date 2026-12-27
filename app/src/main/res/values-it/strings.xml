@@ -151,6 +151,14 @@
     <string name="settings_root_detected">su rilevato, gli APK vengono installati in modalità silenziosa</string>
     <string name="settings_root_unavailable">su non disponibile su questo dispositivo</string>
     <string name="settings_root_desc">Installa e aggiorna gli APK con root.</string>
+    <string name="settings_install_users">Utenti di destinazione</string>
+    <string name="settings_install_users_desc">Scegli in quali spazi utente installare gli APK con l\'installazione silenziosa.</string>
+    <string name="settings_install_users_current">Solo utente corrente (ID %1$d)</string>
+    <string name="settings_install_users_loading">Rilevamento spazi utente…</string>
+    <string name="settings_install_users_empty">Seleziona almeno uno spazio utente.</string>
+    <string name="settings_install_user_fallback">Utente %1$d</string>
+    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
+    <string name="settings_install_user_entry_current">%1$s (ID %2$d, corrente)</string>
     <string name="import_link">Collegamento a un modulo</string>
     <string name="import_unlink">Scollega</string>
     <string name="import_linked">Modulo collegato</string>

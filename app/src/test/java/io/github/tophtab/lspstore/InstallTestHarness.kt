@@ -48,12 +48,19 @@ internal class FakeApkDriver(
     val files = mutableListOf<File>()
     val invalidated = mutableListOf<ReleaseAsset>()
     val attempts = mutableListOf<Pair<Boolean, Boolean>>()
+    val targetUserSets = mutableListOf<Set<Int>>()
     override var canLaunchUi: Boolean = true
     var onAwaitForeground: suspend () -> Unit = {}
 
-    override suspend fun install(file: File, useRoot: Boolean, allowUi: Boolean): InstallOutcome {
+    override suspend fun install(
+        file: File,
+        useRoot: Boolean,
+        allowUi: Boolean,
+        targetUserIds: Set<Int>,
+    ): InstallOutcome {
         files += file
         attempts += useRoot to allowUi
+        targetUserSets += targetUserIds
         return onInstall(file, useRoot, allowUi)
     }
 
@@ -81,6 +88,7 @@ internal class FakeInstallHistory : InstallHistoryRepository {
 internal class InstallPipelineHarness(
     val driver: FakeApkDriver = FakeApkDriver(),
     rootInstall: Boolean = false,
+    installTargetUsers: Set<Int> = emptySet(),
     val history: FakeInstallHistory? = null,
     val clock: () -> Long = { 5_000L },
     onSettled: suspend (PendingInstall) -> Unit = {},
@@ -97,8 +105,11 @@ internal class InstallPipelineHarness(
     var installedLookup: (String) -> InstalledModule? = readInstalled
 
     val settings: SettingsRepository = strictProxy(SettingsRepository::class.java) { name, _ ->
-        check(name == "getRootInstall") { "Unexpected settings call $name" }
-        flowOf(rootInstall)
+        when (name) {
+            "getRootInstall" -> flowOf(rootInstall)
+            "getInstallTargetUsers" -> flowOf(installTargetUsers)
+            else -> error("Unexpected settings call $name")
+        }
     }
     val library: LibraryRepository = strictProxy(LibraryRepository::class.java) { name, args ->
         when (name) {

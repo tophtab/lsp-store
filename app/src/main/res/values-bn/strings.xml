@@ -148,6 +148,14 @@
     <string name="settings_root_detected">su সনাক্ত করা হয়েছে, APK গুলি নিঃশব্দে ইনস্টল হয়৷</string>
     <string name="settings_root_unavailable">su এই ডিভাইসে উপলব্ধ নয়</string>
     <string name="settings_root_desc">root দিয়ে APK ইনস্টল ও আপডেট করুন।</string>
+    <string name="settings_install_users">ইনস্টলের লক্ষ্য ব্যবহারকারী</string>
+    <string name="settings_install_users_desc">সাইলেন্ট রুট ইনস্টলের সময় কোন ব্যবহারকারী স্পেসে APK ইনস্টল হবে তা নির্বাচন করুন।</string>
+    <string name="settings_install_users_current">শুধুমাত্র বর্তমান ব্যবহারকারী (ID %1$d)</string>
+    <string name="settings_install_users_loading">ব্যবহারকারী স্পেস শনাক্ত করা হচ্ছে…</string>
+    <string name="settings_install_users_empty">অন্তত একটি ব্যবহারকারী স্পেস নির্বাচন করুন।</string>
+    <string name="settings_install_user_fallback">ব্যবহারকারী %1$d</string>
+    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
+    <string name="settings_install_user_entry_current">%1$s (ID %2$d, বর্তমান)</string>
     <string name="import_link">একটি মডিউল লিঙ্ক</string>
     <string name="import_unlink">লিঙ্ক সরান</string>
     <string name="import_linked">মডিউল সংযুক্ত</string>

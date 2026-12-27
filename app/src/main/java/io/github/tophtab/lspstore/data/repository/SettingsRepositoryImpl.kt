@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,8 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
 interface SettingsRepository {
     val rootInstall: Flow<Boolean>
+    /** User IDs targeted by silent root install; empty means only the current user. */
+    val installTargetUsers: Flow<Set<Int>>
     val themeMode: Flow<ThemeMode>
     val themePalette: Flow<ThemePalette>
     val amoled: Flow<Boolean>
@@ -96,6 +99,7 @@ interface SettingsRepository {
     val webDavEncryptedPassword: Flow<String>
 
     suspend fun setRootInstall(enabled: Boolean)
+    suspend fun setInstallTargetUsers(userIds: Set<Int>)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setThemePalette(palette: ThemePalette)
     suspend fun setAmoled(enabled: Boolean)
@@ -172,6 +176,7 @@ class SettingsRepositoryImpl internal constructor(
 
     private object Keys {
         val ROOT_INSTALL = booleanPreferencesKey("root_install")
+        val INSTALL_TARGET_USERS = stringSetPreferencesKey("install_target_users")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val STARRY_THEME = booleanPreferencesKey("starry_theme")
@@ -224,6 +229,13 @@ class SettingsRepositoryImpl internal constructor(
     }
 
     override val rootInstall: Flow<Boolean> = pref(Keys.ROOT_INSTALL, false)
+    override val installTargetUsers: Flow<Set<Int>> = pref { prefs ->
+        prefs[Keys.INSTALL_TARGET_USERS]
+            .orEmpty()
+            .mapNotNull(String::toIntOrNull)
+            .filter { it >= 0 }
+            .toSet()
+    }
     override val themeMode: Flow<ThemeMode> = pref(::readThemeMode)
     override val themePalette: Flow<ThemePalette> = pref(::readThemePalette).flowOn(Dispatchers.IO)
     override val amoled: Flow<Boolean> = pref(Keys.AMOLED, true)
@@ -272,6 +284,8 @@ class SettingsRepositoryImpl internal constructor(
     override val translationSettings: Flow<TranslationSettings> = pref(::readTranslation)
 
     override suspend fun setRootInstall(enabled: Boolean) = write(Keys.ROOT_INSTALL, enabled)
+    override suspend fun setInstallTargetUsers(userIds: Set<Int>) =
+        write(Keys.INSTALL_TARGET_USERS, userIds.filter { it >= 0 }.map(Int::toString).toSet())
     override suspend fun setThemeMode(mode: ThemeMode) = write(Keys.THEME_MODE, mode.name)
 
     override suspend fun setThemePalette(palette: ThemePalette) {

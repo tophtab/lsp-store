@@ -148,6 +148,14 @@
     <string name="settings_root_detected">सु का पता चला, APK चुपचाप इंस्टॉल हो जाते हैं</string>
     <string name="settings_root_unavailable">su इस डिवाइस पर उपलब्ध नहीं है</string>
     <string name="settings_root_desc">root से APK इंस्टॉल और अपडेट करें।</string>
+    <string name="settings_install_users">इंस्टॉल लक्ष्य उपयोगकर्ता</string>
+    <string name="settings_install_users_desc">चुनें कि साइलेंट रूट इंस्टॉल के दौरान किन उपयोगकर्ता स्पेस में APK इंस्टॉल होंगे।</string>
+    <string name="settings_install_users_current">केवल वर्तमान उपयोगकर्ता (ID %1$d)</string>
+    <string name="settings_install_users_loading">उपयोगकर्ता स्पेस खोजे जा रहे हैं…</string>
+    <string name="settings_install_users_empty">कम से कम एक उपयोगकर्ता स्पेस चुनें।</string>
+    <string name="settings_install_user_fallback">उपयोगकर्ता %1$d</string>
+    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
+    <string name="settings_install_user_entry_current">%1$s (ID %2$d, वर्तमान)</string>
     <string name="import_link">किसी मॉड्यूल से लिंक करें</string>
     <string name="import_unlink">लिंक हटाएँ</string>
     <string name="import_linked">मॉड्यूल जुड़ा हुआ है</string>

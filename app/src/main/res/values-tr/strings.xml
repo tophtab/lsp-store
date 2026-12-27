@@ -148,6 +148,14 @@
     <string name="settings_root_detected">su algılandı, APK\'lar sessizce yükleniyor</string>
     <string name="settings_root_unavailable">su bu cihazda mevcut değil</string>
     <string name="settings_root_desc">APK\'ları root ile yükleyin ve güncelleyin.</string>
+    <string name="settings_install_users">Hedef kullanıcı alanları</string>
+    <string name="settings_install_users_desc">Sessiz root kurulumunda APK\'ların hangi kullanıcı alanlarına yükleneceğini seçin.</string>
+    <string name="settings_install_users_current">Yalnızca geçerli kullanıcı (ID %1$d)</string>
+    <string name="settings_install_users_loading">Kullanıcı alanları algılanıyor…</string>
+    <string name="settings_install_users_empty">En az bir kullanıcı alanı seçin.</string>
+    <string name="settings_install_user_fallback">Kullanıcı %1$d</string>
+    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
+    <string name="settings_install_user_entry_current">%1$s (ID %2$d, geçerli)</string>
     <string name="import_link">Bir modüle bağlantı</string>
     <string name="import_unlink">Bağlantıyı kaldır</string>
     <string name="import_linked">Modül bağlantılı</string>
