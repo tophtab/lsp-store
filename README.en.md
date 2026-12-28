@@ -41,8 +41,8 @@ An updater and browser for LSPosed modules
 
 ### Features
 
-- Updating modules
-- Browsing modules
+- **Updating modules**: update all, background updates, permanently ignore updates
+- **Browsing modules**: translation, keyword filtering
 
 ---
 
