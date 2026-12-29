@@ -1,16 +1,19 @@
 package io.github.tophtab.lspstore
 
+import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import io.github.tophtab.lspstore.data.install.buildSilentInstallCommand
 import io.github.tophtab.lspstore.data.install.installerCommandSucceeded
 import io.github.tophtab.lspstore.domain.model.runProcess
 
@@ -65,5 +68,18 @@ class InstallerCommandTest {
         }
         assertTrue(command.isCancelled)
         assertTrue(temporaryFolder.root.listFiles().orEmpty().all { it == started })
+    }
+
+    @Test
+    fun silentInstallTargetsCurrentUserAndQuotesPath() {
+        val apk = File("/data/local/tmp/module's.apk")
+        assertEquals(
+            listOf("su", "-c", "pm install -r -d --user 0 '${apk.absolutePath.replace("'", "'\\''")}'"),
+            buildSilentInstallCommand(apk, userId = 0),
+        )
+        assertEquals(
+            listOf("su", "-c", "pm install -r -d --user 999 '${apk.absolutePath.replace("'", "'\\''")}'"),
+            buildSilentInstallCommand(apk, userId = 999),
+        )
     }
 }

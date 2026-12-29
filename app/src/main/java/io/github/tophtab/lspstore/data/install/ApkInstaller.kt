@@ -49,6 +49,14 @@ internal suspend fun installerCommandSucceeded(
     return result.exitCode == 0 || result.output.lineSequence().any { it.trim().equals("Success", ignoreCase = true) }
 }
 
+/** Builds the su/pm install command targeting one specific Android user ID. */
+internal fun buildSilentInstallCommand(
+    file: File,
+    userId: Int,
+): List<String> = listOf("su", "-c", "pm install -r -d --user $userId ${shellQuote(file.absolutePath)}")
+
+private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
 interface ApkInstallDriver {
     val canLaunchUi: Boolean get() = true
     suspend fun install(file: File, useRoot: Boolean, allowUi: Boolean = true): InstallOutcome
@@ -162,22 +170,22 @@ class ApkInstaller(
         context.startActivity(intent)
     }
 
+    private fun currentUserId(): Int = Process.myUid() / PER_USER_RANGE
+
     private suspend fun installSilently(file: File): Boolean = installerCommandSucceeded(
-        command = listOf("su", "-c", "pm install -r -d ${shellQuote(file.absolutePath)}"),
+        command = buildSilentInstallCommand(file, currentUserId()),
         logDirectory = context.cacheDir,
     )
 
     private suspend fun uninstallSilently(packageName: String): Boolean {
         // The installed list is scanned for the calling user, so removal is
         // scoped to that user's copy as well.
-        val userId = Process.myUid() / PER_USER_RANGE
+        val userId = currentUserId()
         return installerCommandSucceeded(
             command = listOf("su", "-c", "pm uninstall --user $userId ${shellQuote(packageName)}"),
             logDirectory = context.cacheDir,
         )
     }
-
-    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     override suspend fun invalidateDownload(asset: ReleaseAsset) {
         downloadManager.invalidate(downloadManager.keyOf(asset))
