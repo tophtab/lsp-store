@@ -69,15 +69,9 @@ bot 会建好 `Xposed-Modules-Repo/io.github.tophtab.lspstore` 并邀请你为 m
   一并同步。索引仓库没有 `fastlane/` 目录，也不共享源仓库的其他文件；漏同步就是
   一张裂图（图标和截图都踩过）。
 
-图标和商店包装图都从 APK 自己用的图标（`app/src/main/res/drawable-xxxhdpi/`）
-导出，别再另外画一张：
-
-```bash
-convert app/src/main/res/drawable-xxxhdpi/ic_launcher_icon.png \
-  -filter Lanczos -resize 512x512 -strip assets/icon.png
-```
-
-`assets/icon.png` 就是 fastlane 的 `images/icon.png`，两份必须一致。
+图标和商店包装图都从 APK 自己用的图标（`app/src/main/res/drawable/ic_launcher_icon.xml`）
+派生，别再另外画一张；`assets/icon.png` 就是 fastlane 的 `images/icon.png`（512×512），
+两份必须一致。
 
 索引仓库的仓库描述**不要动**：索引网站和 LSPosed Manager 把它当作模块在列表里
 显示的名称，所以它必须是应用名 `LSP Store`。它也确实只有组织管理员能改
