@@ -17,32 +17,6 @@ import java.io.File
 internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 private const val TAG = "LspStoreInstall"
 private const val PER_USER_RANGE = 100_000
-private val USER_INFO_REGEX = Regex("""UserInfo\{(\d+):(.*):([0-9a-fA-F]+)\}(.*)""")
-
-/** One Android user profile parsed from `pm list users`. */
-data class AndroidUserProfile(
-    val id: Int,
-    val name: String,
-    val running: Boolean = true,
-)
-
-internal fun parsePmListUsers(output: String): List<AndroidUserProfile> =
-    output.lineSequence()
-        .mapNotNull { line ->
-            val match = USER_INFO_REGEX.find(line) ?: return@mapNotNull null
-            val id = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
-            val name = match.groupValues[2].trim()
-            val running = match.groupValues[4].contains("running", ignoreCase = true)
-            AndroidUserProfile(id = id, name = name, running = running)
-        }
-        .distinctBy { it.id }
-        .sortedBy { it.id }
-        .toList()
-
-internal fun resolveInstallTargetUsers(
-    selectedUserIds: Set<Int>,
-    currentUserId: Int,
-): List<Int> = if (selectedUserIds.isEmpty()) listOf(currentUserId) else selectedUserIds.sorted()
 
 /** Result of an install or uninstall request. */
 sealed interface InstallOutcome {
@@ -81,16 +55,11 @@ internal fun buildSilentInstallCommand(
     userId: Int,
 ): List<String> = listOf("su", "-c", "pm install -r -d --user $userId ${shellQuote(file.absolutePath)}")
 
-internal fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
 interface ApkInstallDriver {
     val canLaunchUi: Boolean get() = true
-    suspend fun install(
-        file: File,
-        useRoot: Boolean,
-        allowUi: Boolean = true,
-        targetUserIds: Set<Int> = emptySet(),
-    ): InstallOutcome
+    suspend fun install(file: File, useRoot: Boolean, allowUi: Boolean = true): InstallOutcome
     suspend fun invalidateDownload(asset: ReleaseAsset)
     suspend fun awaitForeground() {}
 }
@@ -106,17 +75,8 @@ class ApkInstaller(
     val installedPackages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val packageChanges = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
-    fun currentUserId(): Int = Process.myUid() / PER_USER_RANGE
-
     suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean =
         runProcess(listOf("su", "-c", "id"), timeoutMs)?.output?.contains("uid=0") == true
-
-    suspend fun listUserProfiles(timeoutMs: Long = 15_000L): List<AndroidUserProfile> {
-        val current = currentUserId()
-        val result = runProcess(listOf("su", "-c", "pm list users"), timeoutMs)
-        val parsed = result?.takeIf { it.exitCode == 0 }?.output?.let(::parsePmListUsers).orEmpty()
-        return parsed.ifEmpty { listOf(AndroidUserProfile(id = current, name = "", running = true)) }
-    }
 
     /**
      * Hands [file] to the privileged path or the device's installer app.
@@ -133,11 +93,10 @@ class ApkInstaller(
         file: File,
         useRoot: Boolean,
         allowUi: Boolean,
-        targetUserIds: Set<Int>,
     ): InstallOutcome {
         // Privileged path (komi's InstallerType.ROOT): su installs the APK without
         // any system confirmation UI.
-        if (useRoot && installSilently(file, targetUserIds)) {
+        if (useRoot && installSilently(file)) {
             return InstallOutcome.Completed
         }
         if (!allowUi) {
@@ -211,15 +170,12 @@ class ApkInstaller(
         context.startActivity(intent)
     }
 
-    private suspend fun installSilently(file: File, targetUserIds: Set<Int>): Boolean {
-        val targets = resolveInstallTargetUsers(targetUserIds, currentUserId())
-        return targets.all { userId ->
-            installerCommandSucceeded(
-                command = buildSilentInstallCommand(file, userId),
-                logDirectory = context.cacheDir,
-            )
-        }
-    }
+    private fun currentUserId(): Int = Process.myUid() / PER_USER_RANGE
+
+    private suspend fun installSilently(file: File): Boolean = installerCommandSucceeded(
+        command = buildSilentInstallCommand(file, currentUserId()),
+        logDirectory = context.cacheDir,
+    )
 
     private suspend fun uninstallSilently(packageName: String): Boolean {
         // The installed list is scanned for the calling user, so removal is

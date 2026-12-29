@@ -145,14 +145,6 @@
     <string name="settings_root_detected">su が検出され、APK がサイレントにインストールされます</string>
     <string name="settings_root_unavailable">このデバイスでは su を利用できません</string>
     <string name="settings_root_desc">root で APK をインストール・更新します。</string>
-    <string name="settings_install_users">インストール先のユーザー空間</string>
-    <string name="settings_install_users_desc">サイレントインストール時に APK をインストールするユーザー空間を選択します。</string>
-    <string name="settings_install_users_current">現在のユーザーのみ (ID %1$d)</string>
-    <string name="settings_install_users_loading">ユーザー空間を検出中…</string>
-    <string name="settings_install_users_empty">少なくとも 1 つのユーザー空間を選択してください。</string>
-    <string name="settings_install_user_fallback">ユーザー %1$d</string>
-    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
-    <string name="settings_install_user_entry_current">%1$s (ID %2$d・現在)</string>
     <string name="import_link">モジュールへのリンク</string>
     <string name="import_unlink">リンク解除</string>
     <string name="import_linked">モジュールリンク済み</string>

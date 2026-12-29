@@ -70,9 +70,6 @@ class PreferenceFlowsTest {
         val modes = mutableListOf<ThemeMode>()
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repo.themeMode.collect { modes += it } }
         repo.setRootInstall(true)
-        assertEquals(emptySet<Int>(), repo.installTargetUsers.first())
-        repo.setInstallTargetUsers(setOf(0, 10, -1))
-        assertEquals(setOf(0, 10), repo.installTargetUsers.first())
         repo.setMaxConcurrentDownloads(4)
         assertEquals(listOf(ThemeMode.SYSTEM), modes)
         repo.setThemeMode(ThemeMode.DARK)

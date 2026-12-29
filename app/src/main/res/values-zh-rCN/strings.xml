@@ -154,14 +154,6 @@
     <string name="settings_root_detected">检测到 su，APK 将静默安装</string>
     <string name="settings_root_unavailable">此设备没有 su</string>
     <string name="settings_root_desc">通过 Root 安装和更新 APK。</string>
-    <string name="settings_install_users">安装目标用户空间</string>
-    <string name="settings_install_users_desc">选择静默安装时要将 APK 安装到哪些用户空间。</string>
-    <string name="settings_install_users_current">仅当前用户空间（ID %1$d）</string>
-    <string name="settings_install_users_loading">正在检测用户空间…</string>
-    <string name="settings_install_users_empty">请至少选择一个用户空间。</string>
-    <string name="settings_install_user_fallback">用户 %1$d</string>
-    <string name="settings_install_user_entry">%1$s（ID %2$d）</string>
-    <string name="settings_install_user_entry_current">%1$s（ID %2$d，当前）</string>
     <string name="import_link">关联到模块</string>
     <string name="import_unlink">取消关联</string>
     <string name="import_linked">已关联模块</string>

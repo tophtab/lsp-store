@@ -145,14 +145,6 @@
     <string name="settings_root_detected">감지됨, APK가 자동으로 설치됨</string>
     <string name="settings_root_unavailable">이 장치에서는 su를 사용할 수 없습니다</string>
     <string name="settings_root_desc">root로 APK를 설치하고 업데이트합니다.</string>
-    <string name="settings_install_users">설치 대상 사용자 공간</string>
-    <string name="settings_install_users_desc">무음 루트 설치 시 APK를 설치할 사용자 공간을 선택합니다.</string>
-    <string name="settings_install_users_current">현재 사용자만 (ID %1$d)</string>
-    <string name="settings_install_users_loading">사용자 공간 감지 중…</string>
-    <string name="settings_install_users_empty">하나 이상의 사용자 공간을 선택하세요.</string>
-    <string name="settings_install_user_fallback">사용자 %1$d</string>
-    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
-    <string name="settings_install_user_entry_current">%1$s (ID %2$d, 현재)</string>
     <string name="import_link">모듈에 연결</string>
     <string name="import_unlink">연결 해제</string>
     <string name="import_linked">모듈이 연결됨</string>

@@ -11,7 +11,6 @@ import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.LibraryBackupException
 import io.github.tophtab.lspstore.data.backup.LibraryRestoreMode
 import io.github.tophtab.lspstore.data.device.LauncherIcon
-import io.github.tophtab.lspstore.data.install.AndroidUserProfile
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
@@ -37,10 +36,6 @@ import java.time.LocalDate
 
 data class SettingsUiState(
     val rootInstall: Boolean = false,
-    val installTargetUsers: Set<Int> = emptySet(),
-    val availableUsers: List<AndroidUserProfile> = emptyList(),
-    val currentUserId: Int = 0,
-    val loadingUsers: Boolean = false,
     val rootAvailable: Boolean? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePalette: ThemePalette = ThemePalette.TEAL,
@@ -80,7 +75,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     /** Count of local translation writes still queued, so DataStore emissions do not overwrite active edits. */
     private var pendingTranslationWrites = 0
 
-    private val _state = MutableStateFlow(SettingsUiState(currentUserId = installer.currentUserId()))
+    private val _state = MutableStateFlow(SettingsUiState())
     val state = _state.asStateFlow()
     private val settingsWriter = ImmediateSettingsWriter(viewModelScope)
 
@@ -144,16 +139,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                     )
                 }
             }.collect { apply -> _state.update(apply) }
-        }
-        viewModelScope.launch {
-            settingsRepository.installTargetUsers.collect { users ->
-                _state.update { it.copy(installTargetUsers = users) }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.rootInstall.collect { enabled ->
-                if (enabled) refreshUserProfiles()
-            }
         }
         viewModelScope.launch {
             settingsRepository.translationSettings.collect { stored ->
@@ -264,22 +249,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             if (previousMode == UpdateMode.AUTO_ROOT) {
                 settingsRepository.setUpdateMode(UpdateMode.NOTIFY)
             }
-        }
-    }
-
-    fun refreshUserProfiles() {
-        viewModelScope.launch {
-            _state.update { it.copy(loadingUsers = true) }
-            val users = withContext(Dispatchers.IO) { installer.listUserProfiles() }
-            _state.update { it.copy(availableUsers = users, loadingUsers = false) }
-        }
-    }
-
-    fun setInstallTargetUsers(userIds: Set<Int>) {
-        val current = _state.value.currentUserId
-        val normalized = if (userIds.isEmpty() || userIds == setOf(current)) emptySet() else userIds
-        settingsWriter.save(settingsRepository.installTargetUsers, normalized) {
-            settingsRepository.setInstallTargetUsers(normalized)
         }
     }
 

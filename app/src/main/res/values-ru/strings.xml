@@ -154,14 +154,6 @@
     <string name="settings_root_detected">su обнаружен, APK устанавливаются автоматически</string>
     <string name="settings_root_unavailable">su недоступен на этом устройстве</string>
     <string name="settings_root_desc">Установка и обновление APK через root.</string>
-    <string name="settings_install_users">Целевые пользователи</string>
-    <string name="settings_install_users_desc">Выберите пространства пользователей для тихой установки APK через root.</string>
-    <string name="settings_install_users_current">Только текущий пользователь (ID %1$d)</string>
-    <string name="settings_install_users_loading">Поиск пространств пользователей…</string>
-    <string name="settings_install_users_empty">Выберите хотя бы одно пространство пользователя.</string>
-    <string name="settings_install_user_fallback">Пользователь %1$d</string>
-    <string name="settings_install_user_entry">%1$s (ID %2$d)</string>
-    <string name="settings_install_user_entry_current">%1$s (ID %2$d, текущий)</string>
     <string name="import_link">Ссылка на модуль</string>
     <string name="import_unlink">Отвязать</string>
     <string name="import_linked">Модуль связан</string>

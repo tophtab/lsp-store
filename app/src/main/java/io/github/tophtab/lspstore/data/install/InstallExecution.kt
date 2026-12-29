@@ -55,11 +55,8 @@ class InstallExecution(
         var previousReleaseTag: String? = null
         var delegated = false
         try {
-            val useRoot = settings.rootInstall.first()
-            val targetUserIds = if (useRoot) settings.installTargetUsers.first() else emptySet()
             val outcome = installWithSlot(
-                installer, serializer, file, actual, useRoot, allowUi,
-                targetUserIds = targetUserIds,
+                installer, serializer, file, actual, settings.rootInstall.first(), allowUi,
                 taskId = taskId,
                 beforeInstall = {
                     if (!registry.owns(taskId)) throw kotlinx.coroutines.CancellationException("Installation task was released")
@@ -184,7 +181,6 @@ suspend fun installWithSlot(
     packageName: String,
     useRoot: Boolean,
     allowUi: Boolean,
-    targetUserIds: Set<Int> = emptySet(),
     taskId: String? = null,
     beforeInstall: suspend () -> Unit = {},
     onRootFallback: suspend () -> Unit = {},
@@ -200,12 +196,7 @@ suspend fun installWithSlot(
             var delegated = false
             try {
                 beforeInstall()
-                val outcome = installer.install(
-                    file,
-                    root,
-                    ui,
-                    targetUserIds = if (root) targetUserIds else emptySet(),
-                )
+                val outcome = installer.install(file, root, ui)
                 delegated = outcome == InstallOutcome.DelegatedToSystem
                 return outcome
             } finally {
