@@ -1,5 +1,13 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRRORS
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_AUTO
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_CUSTOM
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DEFAULT
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DIRECT
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorSettings
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorTester
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.MIRRORS
 import io.github.tophtab.lspstore.data.remote.Mirror
@@ -8,6 +16,9 @@ import io.github.tophtab.lspstore.data.remote.MirrorTester
 import io.github.tophtab.lspstore.data.remote.RepoEndpoint
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
+import io.github.tophtab.lspstore.data.remote.isThirdPartyDownloadMirror
+import io.github.tophtab.lspstore.data.remote.normalizeCustomMirrorTemplate
+import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -15,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -109,6 +121,117 @@ class MirrorStateTest {
                 listOf("modules.lsposed.org", "backup.modules.lsposed.org", "modules.lsposed.org", "backup.modules.lsposed.org"),
                 hosts,
             )
+        }
+    }
+
+    @Test
+    fun downloadMirrorTemplateNormalizationAndThirdPartyFlag() {
+        assertEquals("https://mirror.example/{url}", normalizeCustomMirrorTemplate("https://mirror.example"))
+        assertEquals("https://mirror.example/{url}", normalizeCustomMirrorTemplate("  HTTPS://mirror.example/  "))
+        assertEquals("https://mirror.example/p/{url}", normalizeCustomMirrorTemplate("https://mirror.example/p/{url}"))
+        assertNull(normalizeCustomMirrorTemplate(""))
+        assertNull(normalizeCustomMirrorTemplate("http://mirror.example/"))
+        assertNull(normalizeCustomMirrorTemplate("https://mirror.example/{url}/{url}"))
+        assertNull(normalizeCustomMirrorTemplate("https://mirror.example/ bad"))
+        assertNull(normalizeCustomMirrorTemplate("https:///path"))
+
+        assertFalse(isThirdPartyDownloadMirror(DOWNLOAD_MIRROR_DEFAULT))
+        assertFalse(isThirdPartyDownloadMirror(DOWNLOAD_MIRROR_DIRECT))
+        assertTrue(isThirdPartyDownloadMirror(DOWNLOAD_MIRROR_AUTO))
+        assertTrue(isThirdPartyDownloadMirror(DOWNLOAD_MIRROR_CUSTOM))
+        assertTrue(isThirdPartyDownloadMirror(DOWNLOAD_MIRRORS.first().id))
+    }
+
+    @Test
+    fun downloadMirrorUrlResolutionRankingAndCooldown() = runBlocking {
+        val cdn = "https://assets.lsposed.org/Xposed-Modules-Repo/pkg/releases/download/1/app.apk?sign=abc"
+        val gh = "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/app.apk"
+        val asset = ReleaseAsset("app.apk", cdn, gh, 1024L, 1, "application/vnd.android.package-archive")
+
+        var now = 1_000L
+        val state = DownloadMirrorState(initiallyLoaded = false, clock = { now })
+        val done = AtomicBoolean(false)
+        val waiter = launch(Dispatchers.Default) { state.awaitLoaded(); done.set(true) }
+        delay(30)
+        assertFalse(done.get())
+
+        state.update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_DEFAULT))
+        waiter.join()
+        assertTrue(done.get())
+        assertEquals(listOf(cdn, gh), state.resolveAssetUrls(asset))
+
+        state.update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_DIRECT))
+        assertEquals(listOf(gh, cdn), state.resolveAssetUrls(asset))
+
+        val preset = DOWNLOAD_MIRRORS.first()
+        state.update(DownloadMirrorSettings(selectedId = preset.id))
+        assertEquals(
+            listOf(preset.template.replace("{url}", gh), cdn, gh),
+            state.resolveAssetUrls(asset),
+        )
+
+        state.update(
+            DownloadMirrorSettings(
+                selectedId = DOWNLOAD_MIRROR_CUSTOM,
+                customTemplate = "https://my-proxy.example/",
+            ),
+        )
+        assertEquals(
+            listOf("https://my-proxy.example/$gh", cdn, gh),
+            state.resolveAssetUrls(asset),
+        )
+
+        // Auto mode follows ranked order, includes valid custom mirror, and skips recently failed mirrors.
+        val second = DOWNLOAD_MIRRORS[1]
+        state.update(
+            DownloadMirrorSettings(
+                selectedId = DOWNLOAD_MIRROR_AUTO,
+                customTemplate = "https://my-proxy.example/{url}",
+                rankedIds = listOf(DOWNLOAD_MIRROR_CUSTOM, second.id),
+            ),
+        )
+        val autoUrls = state.resolveAssetUrls(asset)
+        assertEquals("https://my-proxy.example/$gh", autoUrls[0])
+        assertEquals(second.template.replace("{url}", gh), autoUrls[1])
+        assertEquals(listOf(cdn, gh), autoUrls.takeLast(2))
+
+        state.markUrlFailed("https://my-proxy.example/$gh")
+        val afterFail = state.resolveAssetUrls(asset)
+        assertFalse("https://my-proxy.example/$gh" in afterFail)
+        assertEquals(second.template.replace("{url}", gh), afterFail[0])
+
+        // Cooldown expires after 10 minutes.
+        now += 10 * 60 * 1000L + 1L
+        assertEquals("https://my-proxy.example/$gh", state.resolveAssetUrls(asset)[0])
+    }
+
+    @Test
+    fun downloadMirrorTesterChecksRangeAndZipMagic() = runBlocking {
+        val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
+        var mode = "ok"
+        LoopbackHttpServer { ex ->
+            when (mode) {
+                "ok" -> {
+                    ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
+                    ex.responseHeaders.add("Content-Range", "bytes 0-${zipBytes.lastIndex}/${zipBytes.size}")
+                    ex.sendResponseHeaders(206, zipBytes.size.toLong())
+                    ex.responseBody.use { it.write(zipBytes) }
+                }
+                "html" -> {
+                    val html = "<html>blocked</html>".toByteArray()
+                    ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+                    ex.sendResponseHeaders(206, html.size.toLong())
+                    ex.responseBody.use { it.write(html) }
+                }
+                else -> ex.respond(404)
+            }
+        }.use { server ->
+            val tester = DownloadMirrorTester(createHttpClient(), probeAssetUrl = server.url("/module.apk"))
+            assertTrue(tester.test(null).isSuccess)
+            mode = "html"
+            assertTrue(tester.test(null).isFailure)
+            mode = "404"
+            assertTrue(tester.test(null).isFailure)
         }
     }
 }

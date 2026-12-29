@@ -45,6 +45,9 @@ interface SettingsRepository {
     val themeSettings: Flow<ThemeSettings>
     val onboardingComplete: Flow<Boolean>
     val preferredMirror: Flow<String>
+    val downloadMirror: Flow<String>
+    val customDownloadMirror: Flow<String>
+    val downloadMirrorOrder: Flow<List<String>>
     val translationSettings: Flow<TranslationSettings>
 
     /** APK transfers allowed to run at once, shared by batches and module pages. */
@@ -103,6 +106,9 @@ interface SettingsRepository {
     suspend fun setOnboardingComplete(complete: Boolean)
     suspend fun setTranslationSettings(settings: TranslationSettings)
     suspend fun setPreferredMirror(host: String)
+    suspend fun setDownloadMirror(id: String)
+    suspend fun setCustomDownloadMirror(template: String)
+    suspend fun setDownloadMirrorOrder(ids: List<String>)
     suspend fun setMaxConcurrentDownloads(count: Int)
     suspend fun setDownloadRetentionWeeks(weeks: Int)
     suspend fun setUpdateMode(mode: UpdateMode)
@@ -186,6 +192,9 @@ class SettingsRepositoryImpl internal constructor(
         val MICROSOFT_KEY = stringPreferencesKey("microsoft_key")
         val MICROSOFT_REGION = stringPreferencesKey("microsoft_region")
         val PREFERRED_MIRROR = stringPreferencesKey("preferred_mirror")
+        val DOWNLOAD_MIRROR = stringPreferencesKey("download_mirror")
+        val CUSTOM_DOWNLOAD_MIRROR = stringPreferencesKey("custom_download_mirror")
+        val DOWNLOAD_MIRROR_ORDER = stringPreferencesKey("download_mirror_order")
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val DOWNLOAD_RETENTION_WEEKS = intPreferencesKey("download_retention_weeks")
         val BACKGROUND_CHECK = booleanPreferencesKey("background_check_enabled")
@@ -238,6 +247,15 @@ class SettingsRepositoryImpl internal constructor(
     }.flowOn(Dispatchers.IO)
     override val onboardingComplete: Flow<Boolean> = pref(Keys.ONBOARDING_DONE, false)
     override val preferredMirror: Flow<String> = pref(Keys.PREFERRED_MIRROR, "")
+    override val downloadMirror: Flow<String> = pref(Keys.DOWNLOAD_MIRROR, "")
+    override val customDownloadMirror: Flow<String> = pref(Keys.CUSTOM_DOWNLOAD_MIRROR, "")
+    override val downloadMirrorOrder: Flow<List<String>> = pref { prefs ->
+        prefs[Keys.DOWNLOAD_MIRROR_ORDER]
+            .orEmpty()
+            .split(',')
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+    }
     override val maxConcurrentDownloads: Flow<Int> = pref {
         (it[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT).coerceIn(1, DownloadSlots.MAX_LIMIT)
     }
@@ -299,6 +317,14 @@ class SettingsRepositoryImpl internal constructor(
     }
 
     override suspend fun setPreferredMirror(host: String) = write(Keys.PREFERRED_MIRROR, host)
+
+    override suspend fun setDownloadMirror(id: String) = write(Keys.DOWNLOAD_MIRROR, id.trim())
+
+    override suspend fun setCustomDownloadMirror(template: String) =
+        write(Keys.CUSTOM_DOWNLOAD_MIRROR, template.trim())
+
+    override suspend fun setDownloadMirrorOrder(ids: List<String>) =
+        write(Keys.DOWNLOAD_MIRROR_ORDER, ids.map(String::trim).filter(String::isNotEmpty).distinct().joinToString(","))
 
     override suspend fun setMaxConcurrentDownloads(count: Int) =
         write(Keys.MAX_CONCURRENT_DOWNLOADS, count.coerceIn(1, DownloadSlots.MAX_LIMIT))
@@ -487,6 +513,8 @@ class SettingsRepositoryImpl internal constructor(
             amoled = prefs[Keys.AMOLED] ?: true,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             preferredMirror = prefs[Keys.PREFERRED_MIRROR].orEmpty(),
+            downloadMirror = prefs[Keys.DOWNLOAD_MIRROR].orEmpty(),
+            customDownloadMirror = prefs[Keys.CUSTOM_DOWNLOAD_MIRROR].orEmpty(),
             translation = readTranslation(prefs),
             maxConcurrentDownloads = prefs[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT,
             downloadRetentionWeeks = prefs[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS,
@@ -514,6 +542,8 @@ class SettingsRepositoryImpl internal constructor(
         prefs[Keys.AMOLED] = backup.amoled
         prefs[Keys.DYNAMIC_COLOR] = backup.dynamicColor
         prefs[Keys.PREFERRED_MIRROR] = backup.preferredMirror
+        prefs[Keys.DOWNLOAD_MIRROR] = backup.downloadMirror
+        prefs[Keys.CUSTOM_DOWNLOAD_MIRROR] = backup.customDownloadMirror
         prefs[Keys.TRANSLATION_PROVIDER] = backup.translation.provider.name
         prefs[Keys.TRANSLATION_AUTO] = backup.translation.autoTranslate
         prefs[Keys.DEEPL_KEY] = backup.translation.deeplKey

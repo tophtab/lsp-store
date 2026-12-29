@@ -141,7 +141,12 @@ internal class DownloadRetry(
  */
 internal class HttpStatusException(val code: Int) : IOException("HTTP $code")
 
+/** A mirror/proxy answered with an HTML page (e.g. error or rate-limit notice) instead of the asset. */
+internal class UnexpectedContentTypeException(contentType: String) :
+    IOException("Unexpected content type: $contentType")
+
 internal fun isTransientDownloadError(error: Throwable): Boolean = when (error) {
+    is UnexpectedContentTypeException -> false
     is HttpStatusException -> error.code == 408 || error.code == 429 || error.code >= 500
     // Socket resets, timeouts, DNS while a network comes up, dropped TLS.
     is IOException -> true
@@ -195,6 +200,10 @@ private fun writeResponse(
         transferContext.ensureActive()
         if (response.code == 416 && resumeFrom > 0) return null
         if (!response.isSuccessful) throw HttpStatusException(response.code)
+        val contentType = response.header("Content-Type").orEmpty()
+        if (contentType.startsWith("text/html", ignoreCase = true)) {
+            throw UnexpectedContentTypeException(contentType)
+        }
 
         val body = response.body ?: throw IOException("Empty response")
         val appending = response.code == 206 && resumeFrom > 0

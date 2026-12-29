@@ -4,6 +4,7 @@ package io.github.tophtab.lspstore.data.probe
 
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.device.ModuleMarker
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
 import io.github.tophtab.lspstore.data.remote.executeCancellable
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
@@ -107,12 +108,19 @@ class RangeProbe(
     private val cacheFile: File,
     private val json: Json,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val mirrorState: DownloadMirrorState = DownloadMirrorState(),
 ) : ApkProbe {
 
-    constructor(client: OkHttpClient, cacheDir: File, json: Json) : this(
+    constructor(
+        client: OkHttpClient,
+        cacheDir: File,
+        json: Json,
+        mirrorState: DownloadMirrorState = DownloadMirrorState(),
+    ) : this(
         source = HttpRangeSource(client),
         cacheFile = File(cacheDir, CACHE_FILE),
         json = json,
+        mirrorState = mirrorState,
     )
 
     private val mutex = Mutex()
@@ -131,10 +139,8 @@ class RangeProbe(
         val key = cacheKey(asset)
         cacheGet(key)?.let { return it }
         if (failedRecently(key)) return null
-        val urls = listOfNotNull(
-            asset.downloadUrl.takeIf { it.isNotBlank() },
-            asset.fallbackUrl?.takeIf { it.isNotBlank() },
-        ).distinct()
+        mirrorState.awaitLoaded()
+        val urls = mirrorState.resolveAssetUrls(asset)
         val meta = semaphore.withPermit {
             withTimeoutOrNull(TIMEOUT_MS) {
                 urls.firstNotNullOfOrNull { url ->

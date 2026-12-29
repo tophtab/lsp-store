@@ -89,6 +89,8 @@ data class SettingsBackup(
     val amoled: Boolean = true,
     val dynamicColor: Boolean = false,
     val preferredMirror: String = "",
+    val downloadMirror: String = "",
+    val customDownloadMirror: String = "",
     val translation: TranslationSettings = TranslationSettings(),
     val maxConcurrentDownloads: Int = DownloadSlots.DEFAULT_LIMIT,
     val downloadRetentionWeeks: Int = DownloadRetention.DEFAULT_WEEKS,
@@ -111,6 +113,8 @@ data class SettingsBackup(
     fun normalized(): SettingsBackup {
         val mode = updateMode
         return copy(
+            downloadMirror = downloadMirror.trim(),
+            customDownloadMirror = customDownloadMirror.trim(),
             translation = translation.copy(
                 deeplKey = translation.deeplKey.trim(),
                 libreUrl = translation.libreUrl.trim(),
