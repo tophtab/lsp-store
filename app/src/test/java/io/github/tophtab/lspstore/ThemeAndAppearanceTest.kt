@@ -32,6 +32,21 @@ class ThemeAndAppearanceTest {
     }
 
     @Test
+    fun `default teal palette matches fish-tag light and dark colour tokens`() {
+        val light = paletteColorScheme(ThemePalette.TEAL, dark = false, amoled = false)
+        assertEquals(0xFF006950L, light.primary.value.toLong() ushr 32)
+        assertEquals(0xFFA43E16L, light.secondary.value.toLong() ushr 32)
+        assertEquals(0xFFF5F8F3L, light.background.value.toLong() ushr 32)
+        assertEquals(0xFFFFFFFFL, light.surface.value.toLong() ushr 32)
+
+        val dark = paletteColorScheme(ThemePalette.TEAL, dark = true, amoled = false)
+        assertEquals(0xFF6CE4BBL, dark.primary.value.toLong() ushr 32)
+        assertEquals(0xFFFF9965L, dark.secondary.value.toLong() ushr 32)
+        assertEquals(0xFF0D1817L, dark.background.value.toLong() ushr 32)
+        assertEquals(0xFF162624L, dark.surface.value.toLong() ushr 32)
+    }
+
+    @Test
     fun `starry palette disables theme mode and amoled while dynamic color can still override it`() {
         val starryCaps = appearanceCapabilities(
             palette = ThemePalette.STARRY,
