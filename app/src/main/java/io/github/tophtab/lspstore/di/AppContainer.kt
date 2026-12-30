@@ -64,6 +64,7 @@ import io.github.tophtab.lspstore.data.translation.TranslationRepository
 import io.github.tophtab.lspstore.data.update.UpdateNotifier
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
+import io.github.tophtab.lspstore.data.webdav.CredentialStore
 import io.github.tophtab.lspstore.data.webdav.OkHttpWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
@@ -120,7 +121,8 @@ class AppContainer(context: Context) {
         ModuleRepositoryImpl(appContext, LsposedRepoApi(httpClient, mirrorState, json), json)
     }
     val installedRepository: InstalledModulesRepository by lazy { InstalledModulesRepositoryImpl(appContext, json) }
-    val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
+    private val credentialStore: CredentialStore = AndroidWebDavCredentialStore()
+    val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext, credentialStore)
 
     /** True while InstalledViewModel is running a foreground batch update. */
     val batchInstallRunning: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -150,7 +152,6 @@ class AppContainer(context: Context) {
 
     /** WebDAV keeps its own client: no disk cache and no automatic redirects. */
     private val webDavHttpClient: OkHttpClient by lazy { createWebDavHttpClient(sharedOkHttpClient) }
-    private val webDavCredentialStore by lazy { AndroidWebDavCredentialStore() }
 
     /**
      * Manual, launch, worker, configuration and conflict-resolution triggers all
@@ -160,7 +161,7 @@ class AppContainer(context: Context) {
         WebDavSyncCoordinator(
             settings = settingsRepository,
             library = libraryRepository,
-            credentials = webDavCredentialStore,
+            credentials = credentialStore,
             clientFactory = { endpoint -> OkHttpWebDavClient(endpoint, webDavHttpClient) },
             applyRestoredSettings = ::applyRestoredSettings,
         )
@@ -204,7 +205,7 @@ class AppContainer(context: Context) {
     private val installScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val appScope: CoroutineScope get() = installScope
 
-    val aiConfig: AiConfigStore by lazy { AiConfigStore(appContext, installScope) }
+    val aiConfig: AiConfigStore by lazy { AiConfigStore(appContext, installScope, credentialStore) }
     val aiClient: AiClient by lazy { AiClient(aiConfig, sharedOkHttpClient, storageJson) }
     val moduleAi: ModuleAiService by lazy {
         ModuleAiService(

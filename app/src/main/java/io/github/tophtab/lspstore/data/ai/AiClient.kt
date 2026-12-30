@@ -1,11 +1,17 @@
 package io.github.tophtab.lspstore.data.ai
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.tophtab.lspstore.data.remote.JSON_MEDIA_TYPE
 import io.github.tophtab.lspstore.data.remote.createAiHttpClient
 import io.github.tophtab.lspstore.data.remote.createStorageJson
 import io.github.tophtab.lspstore.data.remote.executeCancellable
+import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
+import io.github.tophtab.lspstore.data.webdav.CredentialStore
+import io.github.tophtab.lspstore.data.webdav.decryptSecret
+import io.github.tophtab.lspstore.data.webdav.encryptSecret
+import io.github.tophtab.lspstore.data.webdav.isLegacyPlaintextSecret
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,16 +28,26 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * Where the AI settings live: a plain SharedPreferences file, edited from the
- * AI settings page. The key never leaves the device except to the configured
- * endpoint.
+ * Where the AI settings live: a SharedPreferences file, edited from the
+ * AI settings page. The API key is encrypted at rest via [CredentialStore]
+ * and never leaves the device except to the configured endpoint.
  */
-class AiConfigStore(
-    context: Context,
+class AiConfigStore internal constructor(
+    private val prefsProvider: () -> SharedPreferences,
     scope: CoroutineScope? = null,
+    private val credentials: CredentialStore = AndroidWebDavCredentialStore(),
 ) {
-    private val appContext = context.applicationContext
-    private val prefs by lazy { appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    constructor(
+        context: Context,
+        scope: CoroutineScope? = null,
+        credentials: CredentialStore = AndroidWebDavCredentialStore(),
+    ) : this(
+        prefsProvider = { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) },
+        scope = scope,
+        credentials = credentials,
+    )
+
+    private val prefs by lazy { prefsProvider() }
     private val _config = MutableStateFlow(DEFAULT_CONFIG)
     val configFlow: StateFlow<Config> = _config.asStateFlow()
 
@@ -52,7 +68,14 @@ class AiConfigStore(
     }
 
     private fun readConfig(): Config {
-        val key = prefs.getString(KEY_KEY, null).orEmpty().trim()
+        val rawKey = prefs.getString(KEY_KEY, null).orEmpty().trim()
+        val key = if (isLegacyPlaintextSecret(rawKey)) {
+            runCatching { credentials.encryptSecret(rawKey) }
+                .onSuccess { encrypted -> prefs.edit { putString(KEY_KEY, encrypted) } }
+            rawKey
+        } else {
+            credentials.decryptSecret(rawKey)
+        }
         val enabled = if (prefs.contains(KEY_ENABLED)) {
             prefs.getBoolean(KEY_ENABLED, false)
         } else {
@@ -81,10 +104,11 @@ class AiConfigStore(
             key = config.key.trim(),
             enabled = config.enabled,
         )
+        val storedKey = credentials.encryptSecret(normalized.key)
         prefs.edit {
             putString(KEY_BASE, normalized.baseUrl)
             putString(KEY_MODEL, normalized.model)
-            putString(KEY_KEY, normalized.key)
+            putString(KEY_KEY, storedKey)
             putBoolean(KEY_ENABLED, normalized.enabled)
         }
         _config.value = normalized
