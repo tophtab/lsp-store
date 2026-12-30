@@ -269,7 +269,7 @@ internal fun DetailHero(
                         text = stringResource(R.string.detail_contributors),
                         role = KomiTextRole.Label,
                         fontSize = 11.5.sp,
-                        color = colors.onSurfaceVariant.copy(alpha = 0.8f),
+                        color = colors.onSurfaceVariant,
                     )
                     otherCollaborators.forEach { collaborator ->
                         KomiText(

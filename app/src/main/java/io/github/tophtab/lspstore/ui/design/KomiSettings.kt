@@ -215,7 +215,7 @@ fun KomiSettingsSwitchRow(
                     checkedTrackColor = colors.primary,
                     uncheckedThumbColor = colors.outline,
                     uncheckedTrackColor = colors.surfaceContainerHigh,
-                    uncheckedBorderColor = colors.outline.copy(alpha = 0.65f),
+                    uncheckedBorderColor = colors.outline,
                     disabledCheckedThumbColor = colors.onPrimary.copy(alpha = 0.6f),
                     disabledCheckedTrackColor = colors.primary.copy(alpha = 0.3f),
                     disabledUncheckedThumbColor = colors.outline.copy(alpha = 0.4f),

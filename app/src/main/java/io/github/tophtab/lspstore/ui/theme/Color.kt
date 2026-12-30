@@ -11,7 +11,7 @@ import io.github.tophtab.lspstore.domain.model.ThemePalette
  * Refined Brand Teal ("深海青" — default):
  * Crisp neutral cool-alabaster canvas (#F5F7F8), pure white elevated cards (#FFFFFF),
  * deep high-contrast oceanic teal primary (#0B7278), soft airy cyan container (#D6F2F0)
- * echoing the icon's background, and rose-coral tertiary (#C95074) echoing the icon's
+ * echoing the icon's background, and rose-coral tertiary (#C6476D) echoing the icon's
  * accent triangle.
  */
 val TealLightScheme = lightColorScheme(
@@ -23,11 +23,11 @@ val TealLightScheme = lightColorScheme(
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFDCEAEB),
     onSecondaryContainer = Color(0xFF122D30),
-    tertiary = Color(0xFFC95074),
+    tertiary = Color(0xFFC6476D),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFFFE4EC),
     onTertiaryContainer = Color(0xFF6B1733),
-    error = Color(0xFFD93025),
+    error = Color(0xFFC02A21),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
@@ -36,8 +36,8 @@ val TealLightScheme = lightColorScheme(
     surface = Color(0xFFF5F7F8),
     onSurface = Color(0xFF11181C),
     surfaceVariant = Color(0xFFE7EDEF),
-    onSurfaceVariant = Color(0xFF5B6B73),
-    outline = Color(0xFF8B9BA3),
+    onSurfaceVariant = Color(0xFF58676F),
+    outline = Color(0xFF71848E),
     outlineVariant = Color(0xFFE2E8EC),
     inverseSurface = Color(0xFF222A2E),
     inverseOnSurface = Color(0xFFF0F4F6),
@@ -76,7 +76,7 @@ val TealDarkScheme = darkColorScheme(
     onSurface = Color(0xFFEBF0F3),
     surfaceVariant = Color(0xFF222B31),
     onSurfaceVariant = Color(0xFF94A3AC),
-    outline = Color(0xFF62737D),
+    outline = Color(0xFF6E818C),
     outlineVariant = Color(0xFF232D33),
     inverseSurface = Color(0xFFEBF0F3),
     inverseOnSurface = Color(0xFF1B2226),
@@ -124,7 +124,7 @@ val TealAmoledScheme = TealDarkScheme.toAmoled(
  * indigo-violet tertiary accents.
  */
 val CobaltLightScheme = lightColorScheme(
-    primary = Color(0xFF2563EB),
+    primary = Color(0xFF1557E6),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFDCE8FF),
     onPrimaryContainer = Color(0xFF0F2D75),
@@ -136,7 +136,7 @@ val CobaltLightScheme = lightColorScheme(
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFEDE9FE),
     onTertiaryContainer = Color(0xFF4C1D95),
-    error = Color(0xFFDC2626),
+    error = Color(0xFFC31F1F),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFEE2E2),
     onErrorContainer = Color(0xFF7F1D1D),
@@ -146,13 +146,13 @@ val CobaltLightScheme = lightColorScheme(
     onSurface = Color(0xFF111622),
     surfaceVariant = Color(0xFFE6EBF4),
     onSurfaceVariant = Color(0xFF5A6478),
-    outline = Color(0xFF8C96AA),
+    outline = Color(0xFF748098),
     outlineVariant = Color(0xFFE2E7F0),
     inverseSurface = Color(0xFF212735),
     inverseOnSurface = Color(0xFFF0F3FA),
     inversePrimary = Color(0xFF78A6FF),
     scrim = Color(0xFF000000),
-    surfaceTint = Color(0xFF2563EB),
+    surfaceTint = Color(0xFF1557E6),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceDim = Color(0xFFE4E9F2),
     surfaceContainerLowest = Color(0xFFFFFFFF),
@@ -185,11 +185,11 @@ val CobaltDarkScheme = darkColorScheme(
     onSurface = Color(0xFFEAEFF7),
     surfaceVariant = Color(0xFF222A38),
     onSurfaceVariant = Color(0xFF94A0B8),
-    outline = Color(0xFF606C84),
+    outline = Color(0xFF717E98),
     outlineVariant = Color(0xFF242C3B),
     inverseSurface = Color(0xFFEAEFF7),
     inverseOnSurface = Color(0xFF1B202B),
-    inversePrimary = Color(0xFF2563EB),
+    inversePrimary = Color(0xFF1557E6),
     scrim = Color(0xFF000000),
     surfaceTint = Color(0xFF78A6FF),
     surfaceBright = Color(0xFF2C3546),
@@ -223,11 +223,11 @@ val MonochromeLightScheme = lightColorScheme(
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFECEEF1),
     onSecondaryContainer = Color(0xFF1D1F24),
-    tertiary = Color(0xFF0D9488),
+    tertiary = Color(0xFF0C8378),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFCCFBF1),
     onTertiaryContainer = Color(0xFF115E59),
-    error = Color(0xFFDC2626),
+    error = Color(0xFFC01F1F),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFEE2E2),
     onErrorContainer = Color(0xFF7F1D1D),
@@ -236,8 +236,8 @@ val MonochromeLightScheme = lightColorScheme(
     surface = Color(0xFFF6F6F7),
     onSurface = Color(0xFF141518),
     surfaceVariant = Color(0xFFE8E9EC),
-    onSurfaceVariant = Color(0xFF666972),
-    outline = Color(0xFF91949E),
+    onSurfaceVariant = Color(0xFF5F626A),
+    outline = Color(0xFF7B7E8A),
     outlineVariant = Color(0xFFE4E5E9),
     inverseSurface = Color(0xFF202126),
     inverseOnSurface = Color(0xFFF3F4F6),
@@ -276,7 +276,7 @@ val MonochromeDarkScheme = darkColorScheme(
     onSurface = Color(0xFFF2F3F5),
     surfaceVariant = Color(0xFF24262B),
     onSurfaceVariant = Color(0xFF9A9DA6),
-    outline = Color(0xFF666972),
+    outline = Color(0xFF767A84),
     outlineVariant = Color(0xFF26282E),
     inverseSurface = Color(0xFFF2F3F5),
     inverseOnSurface = Color(0xFF1A1B1F),
@@ -327,7 +327,7 @@ fun paletteSwatchBrush(palette: ThemePalette, dark: Boolean): Brush = when (pale
     }
 
     ThemePalette.COBALT -> {
-        val c = if (dark) Color(0xFF78A6FF) else Color(0xFF2563EB)
+        val c = if (dark) Color(0xFF78A6FF) else Color(0xFF1557E6)
         Brush.linearGradient(listOf(c, c))
     }
 
