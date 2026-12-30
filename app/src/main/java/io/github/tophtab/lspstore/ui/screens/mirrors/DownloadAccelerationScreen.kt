@@ -101,14 +101,16 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             val savedCustom = normalizeCustomMirrorTemplate(
                 container.settingsRepository.customDownloadMirror.first(),
             )
-            val targets = buildList<Pair<String, String?>> {
-                add(DOWNLOAD_MIRROR_DIRECT to null)
-                DOWNLOAD_MIRRORS.forEach { add(it.id to it.template) }
-                if (savedCustom != null) add(DOWNLOAD_MIRROR_CUSTOM to savedCustom)
-            }
             val results = coroutineScope {
-                targets.map { (id, template) ->
-                    async { id to container.downloadMirrorTester.test(template) }
+                buildList {
+                    add(async { DOWNLOAD_MIRROR_DEFAULT to container.downloadMirrorTester.testOfficialCdn() })
+                    add(async { DOWNLOAD_MIRROR_DIRECT to container.downloadMirrorTester.test(null) })
+                    DOWNLOAD_MIRRORS.forEach { mirror ->
+                        add(async { mirror.id to container.downloadMirrorTester.test(mirror.template) })
+                    }
+                    if (savedCustom != null) {
+                        add(async { DOWNLOAD_MIRROR_CUSTOM to container.downloadMirrorTester.test(savedCustom) })
+                    }
                 }.awaitAll()
             }
             val measured = results.mapNotNull { (id, result) -> result.getOrNull()?.let { id to it } }.toMap()
@@ -146,11 +148,8 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
         }
     }
 
-    val fastestThirdPartyId = remember(latencies) {
-        latencies.entries
-            .filter { (id, _) -> isThirdPartyDownloadMirror(id) }
-            .minByOrNull { it.value }
-            ?.key
+    val fastestId = remember(latencies) {
+        latencies.minByOrNull { it.value }?.key
     }
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
@@ -180,8 +179,14 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                         title = stringResource(R.string.download_mirror_default),
                         subtitle = stringResource(R.string.download_mirror_default_desc),
                         selected = selectedId == DOWNLOAD_MIRROR_DEFAULT,
-                        status = null,
-                        statusError = false,
+                        status = statusLabel(
+                            id = DOWNLOAD_MIRROR_DEFAULT,
+                            latencies = latencies,
+                            failures = failures,
+                            testing = testing,
+                            fastestId = fastestId,
+                        ),
+                        statusError = DOWNLOAD_MIRROR_DEFAULT in failures,
                         onSelect = { select(DOWNLOAD_MIRROR_DEFAULT) },
                     )
                     DownloadMirrorRow(
@@ -193,7 +198,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                             latencies = latencies,
                             failures = failures,
                             testing = testing,
-                            fastestId = null,
+                            fastestId = fastestId,
                         ),
                         statusError = DOWNLOAD_MIRROR_DIRECT in failures,
                         onSelect = { select(DOWNLOAD_MIRROR_DIRECT) },
@@ -221,7 +226,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                                 latencies = latencies,
                                 failures = failures,
                                 testing = testing,
-                                fastestId = fastestThirdPartyId,
+                                fastestId = fastestId,
                             ),
                             statusError = mirror.id in failures,
                             onSelect = { select(mirror.id) },
@@ -237,7 +242,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                                 latencies = latencies,
                                 failures = failures,
                                 testing = testing,
-                                fastestId = fastestThirdPartyId,
+                                fastestId = fastestId,
                             )
                         } else {
                             null

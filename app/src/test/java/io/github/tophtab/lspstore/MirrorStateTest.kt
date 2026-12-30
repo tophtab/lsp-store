@@ -234,4 +234,64 @@ class MirrorStateTest {
             assertTrue(tester.test(null).isFailure)
         }
     }
+
+    @Test
+    fun downloadMirrorTesterProbesOfficialCdnFromSignedDetail() = runBlocking {
+        val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
+        var cdnUrl = ""
+        var detailMode = "signed"
+        var cdnStatus = 206
+        LoopbackHttpServer { ex ->
+            when (ex.requestURI.path) {
+                "/detail.json" -> {
+                    val downloadUrl = when (detailMode) {
+                        "signed" -> cdnUrl
+                        else -> "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/app.apk"
+                    }
+                    ex.respondText(
+                        200,
+                        """
+                        {
+                          "name": "io.github.tophtab.lspstore",
+                          "releases": [
+                            {
+                              "releaseAssets": [
+                                {"name": "SHA256SUMS", "downloadUrl": "${cdnUrl.replace("/cdn.apk", "/checksum")}"},
+                                {"name": "app.apk", "downloadUrl": "$downloadUrl"}
+                              ]
+                            }
+                          ]
+                        }
+                        """.trimIndent(),
+                    )
+                }
+                "/cdn.apk" -> {
+                    assertEquals("sign=abc", ex.requestURI.query)
+                    if (cdnStatus == 206) {
+                        ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
+                        ex.responseHeaders.add("Content-Range", "bytes 0-${zipBytes.lastIndex}/${zipBytes.size}")
+                        ex.sendResponseHeaders(206, zipBytes.size.toLong())
+                        ex.responseBody.use { it.write(zipBytes) }
+                    } else {
+                        ex.respond(cdnStatus)
+                    }
+                }
+                else -> ex.respond(404)
+            }
+        }.use { server ->
+            cdnUrl = server.url("/cdn.apk?sign=abc")
+            val tester = DownloadMirrorTester(
+                createHttpClient(),
+                officialDetailUrl = server.url("/detail.json"),
+            )
+            assertTrue(tester.testOfficialCdn().isSuccess)
+
+            cdnStatus = 403
+            assertTrue(tester.testOfficialCdn().isFailure)
+
+            cdnStatus = 206
+            detailMode = "github_only"
+            assertTrue(tester.testOfficialCdn().isFailure)
+        }
+    }
 }

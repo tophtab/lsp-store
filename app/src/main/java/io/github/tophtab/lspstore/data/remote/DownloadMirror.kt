@@ -1,7 +1,12 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package io.github.tophtab.lspstore.data.remote
 
+import io.github.tophtab.lspstore.data.remote.dto.OnlineModuleDto
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -232,13 +237,15 @@ class DownloadMirrorState(
 }
 
 /**
- * Probes GitHub direct / mirrors with a 64 KB Range request against a real release APK.
- * Reading 64 KB verifies release-asset proxying, HTTP 206 Range support, non-HTML payload,
- * and exposes severely throttled proxies that look fast on a tiny ping.
+ * Probes official CDN, GitHub direct, and mirrors with a 64 KB Range request against a real
+ * release APK. Reading 64 KB verifies release-asset proxying, HTTP 206 Range support, non-HTML
+ * payload, and exposes severely throttled proxies that look fast on a tiny ping.
  */
 class DownloadMirrorTester(
     client: OkHttpClient,
+    private val json: Json = createJson(),
     private val probeAssetUrl: String = PROBE_ASSET_URL,
+    private val officialDetailUrl: String = OFFICIAL_PROBE_DETAIL_URL,
 ) {
     private val probeClient: OkHttpClient = client.newBuilder()
         .cache(null)
@@ -253,6 +260,44 @@ class DownloadMirrorTester(
             "{url}" in urlTemplate -> urlTemplate.replace("{url}", probeAssetUrl)
             else -> return Result.failure(IllegalArgumentException("Invalid mirror template"))
         }
+        return probeUrl(targetUrl)
+    }
+
+    /**
+     * Fetches a fresh signed asset URL from the official repository metadata, then times
+     * only the 64 KB CDN Range transfer so latency stays comparable with direct/mirror probes.
+     */
+    suspend fun testOfficialCdn(): Result<Long> {
+        val cdnUrl = try {
+            resolveOfficialCdnUrl()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (t: Throwable) {
+            return Result.failure(t)
+        }
+        return probeUrl(cdnUrl)
+    }
+
+    private suspend fun resolveOfficialCdnUrl(): String {
+        val request = Request.Builder()
+            .url(officialDetailUrl)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val module = probeClient.executeCancellable(request) { response ->
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
+            val body = response.body ?: throw IOException("Empty response")
+            json.decodeFromStream(OnlineModuleDto.serializer(), body.byteStream())
+        }
+        return module.releases.asSequence()
+            .flatMap { it.releaseAssets.asSequence() }
+            .filter { it.name.orEmpty().endsWith(".apk", ignoreCase = true) }
+            .mapNotNull { it.downloadUrl?.trim()?.takeIf(String::isNotBlank) }
+            .firstOrNull { !isGitHubAssetUrl(it) }
+            ?: throw IOException("No official CDN probe URL")
+    }
+
+    private suspend fun probeUrl(targetUrl: String): Result<Long> {
         val request = Request.Builder()
             .url(targetUrl)
             .header("Range", "bytes=0-${PROBE_BYTES - 1}")
@@ -305,5 +350,7 @@ class DownloadMirrorTester(
         const val PROBE_BYTES = 64 * 1024
         const val PROBE_ASSET_URL =
             "https://github.com/Xposed-Modules-Repo/io.github.tophtab.lspstore/releases/download/11502-1.15.2/LSP-Store-1.15.2.apk"
+        const val OFFICIAL_PROBE_DETAIL_URL =
+            "https://modules.lsposed.org/module/io.github.tophtab.lspstore.json"
     }
 }
