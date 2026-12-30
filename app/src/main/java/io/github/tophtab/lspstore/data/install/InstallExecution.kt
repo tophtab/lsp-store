@@ -16,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.zip.ZipFile
 
 /** Shared execution and bookkeeping for detail, single, batch and silent updates. */
@@ -162,15 +164,32 @@ class InstallExecution(
 /** Optional bookkeeping only. An unreadable manifest never prevents installation. */
 data class InstallIdentity(val packageName: String?, val versionCode: Long?, val versionName: String?)
 
+internal const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+
 suspend fun readInstallIdentity(file: File): InstallIdentity? = withContext(Dispatchers.IO) {
     runCatching {
         ZipFile(file).use { zip ->
             val entry = zip.getEntry("AndroidManifest.xml") ?: return@use null
-            val facts = zip.getInputStream(entry).use { AxmlParser.parse(it.readBytes()) }
+            if (entry.size > MAX_MANIFEST_BYTES) return@use null
+            val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_MANIFEST_BYTES) }
                 ?: return@use null
+            val facts = AxmlParser.parse(bytes) ?: return@use null
             InstallIdentity(facts.packageName, facts.versionCode, facts.versionName)
         }
     }.getOrNull()
+}
+
+private fun readBounded(stream: InputStream, maxBytes: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var total = 0
+    while (true) {
+        val read = stream.read(buffer)
+        if (read == -1) return out.toByteArray()
+        if (read > maxBytes - total) return null
+        out.write(buffer, 0, read)
+        total += read
+    }
 }
 
 /** Release a failed root attempt before waiting to launch its interactive fallback. */

@@ -1,8 +1,11 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.install.InstallIdentity
 import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.install.InstallStage
+import io.github.tophtab.lspstore.data.install.MAX_MANIFEST_BYTES
 import io.github.tophtab.lspstore.data.install.assetCacheKey
+import io.github.tophtab.lspstore.data.install.readInstallIdentity
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.PendingInstall
@@ -21,6 +24,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 class InstallConfirmationTest {
@@ -267,5 +271,64 @@ class InstallConfirmationTest {
         assertEquals(assetCacheKey(asset), h4.markedPending.single().downloadKey)
         assertTrue(h4.links.isEmpty())
         assertTrue(h4.results.isEmpty())
+    }
+
+    @Test
+    fun readInstallIdentityParsesSmallAndExactLimitManifestsAndRejectsOversized() = runTest {
+        val small = apkWithManifest(RangeProbeTest.ManifestFixture("com.example.canary", versionCode = 42, versionName = "1.0.0"))
+        assertEquals(InstallIdentity("com.example.canary", 42L, "1.0.0"), readInstallIdentity(small))
+
+        val base = RangeProbeTest.ManifestFixture("com.example.exact", versionCode = 7, versionName = "2.0").bytes()
+        val exactLimit = apkWithRawManifest(base.copyOf(MAX_MANIFEST_BYTES))
+        assertEquals(InstallIdentity("com.example.exact", 7L, "2.0"), readInstallIdentity(exactLimit))
+
+        val overByOne = apkWithRawManifest(base.copyOf(MAX_MANIFEST_BYTES + 1))
+        assertNull(readInstallIdentity(overByOne))
+    }
+
+    @Test
+    fun readInstallIdentityRejectsZipBombWithDeclaredAndSpoofedSizes() = runTest {
+        val bomb = tempFolder.newFile("bomb.apk")
+        ZipOutputStream(bomb.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            val zeros = ByteArray(64 * 1024)
+            repeat(32 * 1024 * 1024 / zeros.size) { zip.write(zeros) }
+            zip.closeEntry()
+        }
+        assertTrue("expected ~32 KiB compressed bomb, got ${bomb.length()}", bomb.length() < 64 * 1024)
+        assertNull(readInstallIdentity(bomb))
+
+        // Spoof central directory uncompressed size to 100 bytes so entry.size passes the fast check
+        // and the streaming read loop must abort once decompressed output exceeds MAX_MANIFEST_BYTES.
+        val spoofed = tempFolder.newFile("bomb-spoofed.apk")
+        val bytes = bomb.readBytes()
+        patchCentralDirUncompressedSize(bytes, 100)
+        spoofed.writeBytes(bytes)
+        assertEquals(100L, ZipFile(spoofed).use { it.getEntry("AndroidManifest.xml").size })
+        assertNull(readInstallIdentity(spoofed))
+    }
+
+    private fun apkWithRawManifest(manifestBytes: ByteArray): File =
+        tempFolder.newFile("raw-${System.nanoTime()}.apk").also { file ->
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zip.write(manifestBytes)
+                zip.closeEntry()
+            }
+        }
+
+    private fun patchCentralDirUncompressedSize(zipBytes: ByteArray, newSize: Int) {
+        for (i in 0..zipBytes.size - 28) {
+            if (zipBytes[i] == 0x50.toByte() && zipBytes[i + 1] == 0x4b.toByte() &&
+                zipBytes[i + 2] == 0x01.toByte() && zipBytes[i + 3] == 0x02.toByte()
+            ) {
+                zipBytes[i + 24] = (newSize and 0xFF).toByte()
+                zipBytes[i + 25] = ((newSize ushr 8) and 0xFF).toByte()
+                zipBytes[i + 26] = ((newSize ushr 16) and 0xFF).toByte()
+                zipBytes[i + 27] = ((newSize ushr 24) and 0xFF).toByte()
+                return
+            }
+        }
+        fail("Central directory header not found")
     }
 }
