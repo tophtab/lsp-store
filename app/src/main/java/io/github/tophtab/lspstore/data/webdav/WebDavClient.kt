@@ -11,7 +11,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okhttp3.internal.EMPTY_REQUEST
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -209,7 +208,7 @@ class OkHttpWebDavClient(
         val request = Request.Builder()
             .url(collectionUrl)
             .header("Authorization", authorization)
-            .method("MKCOL", EMPTY_REQUEST)
+            .method("MKCOL", ByteArray(0).toRequestBody(null))
             .build()
         execute(request) { response ->
             when (response.code) {
