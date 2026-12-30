@@ -154,6 +154,7 @@ internal fun HttpExchange.respondTruncated(
     headers.forEach { (k, v) -> responseHeaders.add(k, v) }
     responseHeaders.add("Connection", "close")
     sendResponseHeaders(status, advertisedLength)
+    responseBody.flush()
     beforeBody()
     if (body.isNotEmpty()) {
         responseBody.write(body)

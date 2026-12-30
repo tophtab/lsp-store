@@ -439,7 +439,7 @@ class ResumableFetchTest {
                             )
                         }
                     }
-                    assertEquals(302, error.code)
+                    assertEquals(302, error.statusCode)
                     assertEquals(0, httpHits.get())
 
                     val okTarget = tempFile("redirected.apk")

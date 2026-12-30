@@ -202,8 +202,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                     },
                     onOpenLicenses = onOpenLicenses,
                 )
-            }
-        }
     }
 }
 
@@ -284,7 +282,7 @@ private fun AboutDiagnostics(
         KomiSettingsSectionHead(stringResource(R.string.licenses_title))
         KomiSettingsGroup {
             KomiSettingsRow(
-                title = stringResource(R.string.about_open_source_licenses),
+                title = stringResource(R.string.licenses_title),
                 subtitle = stringResource(R.string.licenses_intro),
                 onClick = onOpenLicenses,
                 last = true,
