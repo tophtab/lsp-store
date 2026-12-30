@@ -141,7 +141,7 @@ export KEYSTORE_FILE=~/lsp-store-signing/release.keystore.jks \
    ```
 
    发版任务会**复用** master 那次跑出来、已经验过的那个 APK，不再编译：整条发布链
-   （下载 → 校验版本/签名 → 建 Release → 镜像）大约 1 分钟。
+   （下载 → 校验版本/签名 → 生成构建来源证明 → 建 Release → 镜像）大约 1 分钟。
    如果 tag 推得太早、同一提交的 build 还没跑完，找不到产物，就直接从源码构建一次
    （约 3–4 分钟）——代码一样，只是没省下这次编译。tag 打在很早、已经被清理（30 天）
    的提交上也是同样的回退路径。
@@ -151,7 +151,8 @@ export KEYSTORE_FILE=~/lsp-store-signing/release.keystore.jks \
    `lintVitalRelease`，它按项目的 error 策略把关，见下一条；单测和 `lintVitalRelease`
    只在构建文件里有版本号以外的改动时才跑——版本号提交只改 `versionCode`/`versionName`，
    代码树和 PR checks 验过的一样，不重复编译 debug 变体，整步约 2–3 分钟）→ 校验签名与
-   APK 信息 →
+   APK 信息 → 为 `LSP-Store-<version>.apk` 生成 GitHub 构建来源证明（`actions/attest-build-provenance`，
+   仅 tag push 执行，失败会阻止后续发布）→
    建 GitHub Release（APK + `SHA256SUMS`）→ 若配置了 `XPOSED_REPO_TOKEN`，再往组织仓库
    发一份 `versionCode-versionName` 的 release（先建 draft、传完 APK 再发布，否则索引
    bot 看不到，见「坑」）。tag 与 APK 的 `versionName` 必须一致，否则任务在发布前失败。
@@ -177,18 +178,21 @@ Manager 里的展示都正常，再依赖自动化。
 
 ## 怎么判断这次发版成了
 
-只有两件事算数：
+只有三件事算数：
 
 1. `tophtab/lsp-store` 上该 tag 的 GitHub Release 已发布，`LSP-Store-<version>.apk`
    和 `SHA256SUMS` 就位；
-2. 索引仓库里 `<versionCode>-<versionName>` 那个 release 是 `draft=false`。
+2. 该版本 APK 的 GitHub 构建来源证明已生成，对下载的 APK 执行
+   `gh attestation verify LSP-Store-<version>.apk --repo tophtab/lsp-store` 校验通过；
+3. 索引仓库里 `<versionCode>-<versionName>` 那个 release 是 `draft=false`。
 
-两件都由 CI 自己判定：发版 job 会校验 tag 与 APK 的 `versionName`、签名，上传后断言
-asset 字节数，发布后等 30 秒再查一次 `draft`——被 bot 退回就让 job 失败。
+三件都由 CI 自己判定：发版 job 会校验 tag 与 APK 的 `versionName`、签名，生成构建来源证明，
+上传后断言 asset 字节数，发布后等 30 秒再查一次 `draft`——任一步失败或被 bot 退回都会让
+job 失败。
 
 **不需要去盯 `modules.lsposed.org` 的 `latestRelease`。** 那份 JSON 是定时全量重建的
 （5–60 分钟）并且 CDN 再缓存一层，它晚一点刷出来不代表发版有问题；反过来，它没刷出来
-也很难说明是哪一步坏了。看上面两件事就够了，多盯没有额外信息。
+也很难说明是哪一步坏了。看上面三件事就够了，多盯没有额外信息。
 
 ## 应用自身的更新
 
@@ -227,4 +231,5 @@ asset 字节数，发布后等 30 秒再查一次 `draft`——被 bot 退回就
   `platforms;android-37.1`；`targetSdk` 仍是 36。
 - libxposed 的 api / service 版本要和 `module.prop` 里的 min/target 保持一致
   （现在都是 102）；升其中一个就要升全部。
-- `SHA256SUMS` 是给手动下载校验用的；应用内更新由模块索引提供，两者是同一份 APK。
+- `SHA256SUMS` 与 GitHub 构建来源证明（`gh attestation verify LSP-Store-<version>.apk --repo tophtab/lsp-store`）
+  供手动下载校验用；应用内更新由模块索引提供，两者是同一份 APK。

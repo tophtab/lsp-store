@@ -37,6 +37,12 @@ LSPosed 模块的更新与浏览工具
 
 [GitHub Releases](https://github.com/tophtab/lsp-store/releases/latest)
 
+发布版 APK 附带 GitHub 构建来源证明（build provenance attestation），可使用 [GitHub CLI](https://cli.github.com/) 校验下载的 APK：
+
+```bash
+gh attestation verify LSP-Store-<version>.apk --repo tophtab/lsp-store
+```
+
 ---
 
 ### 功能
