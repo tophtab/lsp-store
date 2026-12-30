@@ -37,12 +37,6 @@ An updater and browser for LSPosed modules
 
 [GitHub Releases](https://github.com/tophtab/lsp-store/releases/latest)
 
-Release APKs include GitHub build provenance attestations. Verify a downloaded APK with the [GitHub CLI](https://cli.github.com/):
-
-```bash
-gh attestation verify LSP-Store-<version>.apk --repo tophtab/lsp-store
-```
-
 ---
 
 ### Features
