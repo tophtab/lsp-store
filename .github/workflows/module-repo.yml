@@ -17,6 +17,9 @@ on:
       - .github/workflows/module-repo.yml
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: module-repo
   cancel-in-progress: true
@@ -25,7 +28,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Sync metadata to Xposed-Modules-Repo
         env:
           GH_TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
