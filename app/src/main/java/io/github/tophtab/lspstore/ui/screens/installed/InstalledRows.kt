@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,8 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -175,8 +179,8 @@ internal fun InstalledRow(
     // actions and uninstall.
     // Key on versionCode too so an update that adds/removes a launcher is picked
     // up without leaving and re-entering the screen.
-    val launchIntent = remember(module.packageName, module.versionCode) {
-        context.packageManager.getLaunchIntentForPackage(module.packageName)
+    val launchIntent by produceState<Intent?>(initialValue = null, module.packageName, module.versionCode) {
+        value = resolveLaunchIntent { context.packageManager.getLaunchIntentForPackage(module.packageName) }
     }
 
     val content: @Composable () -> Unit = {
@@ -258,3 +262,6 @@ internal fun InstalledRow(
         )
     }
 }
+
+internal suspend fun <T> resolveLaunchIntent(lookup: () -> T?): T? =
+    withContext(Dispatchers.IO) { runCatching(lookup).getOrNull() }

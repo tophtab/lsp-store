@@ -209,4 +209,69 @@ class TranslationLogicTest {
             }
         }
     }
+
+    @Test
+    fun `translateHtml parallelizes multi-chunk requests with bounded concurrency, preserves order, and cancels siblings on error`() = runBlocking {
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val totalCalls = AtomicInteger(0)
+        val overlapBarrier = CountDownLatch(2)
+        var failSecondChunk = false
+        LoopbackHttpServer(threaded = true) { ex ->
+            val body = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            val active = inFlight.incrementAndGet()
+            peakInFlight.accumulateAndGet(active, ::maxOf)
+            totalCalls.incrementAndGet()
+            try {
+                overlapBarrier.countDown()
+                overlapBarrier.await(3, TimeUnit.SECONDS)
+                if (failSecondChunk && body.contains("CHUNK2")) {
+                    ex.respondText(500, """{"error":"boom"}""")
+                    return@LoopbackHttpServer
+                }
+                Thread.sleep(30)
+                val q = kotlinx.serialization.json.Json.parseToJsonElement(body)
+                    .let { (it as kotlinx.serialization.json.JsonObject)["q"] }
+                    ?.let { (it as kotlinx.serialization.json.JsonPrimitive).content }
+                    .orEmpty()
+                val responseJson = kotlinx.serialization.json.JsonObject(
+                    mapOf("translatedText" to kotlinx.serialization.json.JsonPrimitive("[$q]")),
+                ).toString()
+                ex.respondText(200, responseJson)
+            } finally {
+                inFlight.decrementAndGet()
+            }
+        }.use { server ->
+            val settings = MutableStateFlow(
+                TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = server.url()),
+            )
+            val settingsRepo = strictProxy(SettingsRepository::class.java) { name, _ ->
+                check(name == "getTranslationSettings") { "Unexpected $name" }
+                settings
+            }
+            val client = OkHttpClient()
+            try {
+                val repo = TranslationRepository(client, settingsRepo, allowHttp = true)
+                val html = (1..4).joinToString("") { idx ->
+                    "<p>CHUNK$idx " + "x".repeat(3_400) + "</p>\n"
+                } + "\n\n\n"
+                val translated = repo.translateHtml(html).getOrThrow()
+                assertEquals(4, totalCalls.get())
+                assertTrue("peak=${peakInFlight.get()}", peakInFlight.get() in 2..3)
+                assertTrue(translated.indexOf("CHUNK1") < translated.indexOf("CHUNK2"))
+                assertTrue(translated.indexOf("CHUNK2") < translated.indexOf("CHUNK3"))
+                assertTrue(translated.indexOf("CHUNK3") < translated.indexOf("CHUNK4"))
+                assertTrue(translated.contains("<p>") && translated.contains("</p>"))
+
+                failSecondChunk = true
+                val errHtml = (1..4).joinToString("") { idx ->
+                    "<p>ERR_CHUNK$idx " + "y".repeat(3_400) + "</p>\n"
+                }
+                assertTrue(repo.translateHtml(errHtml).isFailure)
+            } finally {
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
+            }
+        }
+    }
 }

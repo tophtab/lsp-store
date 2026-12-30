@@ -231,7 +231,7 @@ internal fun CatalogBrowseScaffold(
                             CatalogModuleGrid(
                                 exit = searchExit,
                                 gridState = searchGridState,
-                                gridKey = searchQuery to resolvedTab,
+                                gridKey = resolvedTab,
                                 isRefreshing = isRefreshing,
                                 onRefresh = onRefresh,
                                 onOpenModule = { module -> onOpenModule(module, true) },
@@ -294,9 +294,9 @@ private fun CatalogModuleGrid(
         modifier = modifier,
     ) {
         ModuleListExit(exit, Modifier.fillMaxSize()) { displayed ->
-            // Reset the staggered grid and its item animator across shelf/query
-            // switches, and clip before LazyStaggeredGrid attaches its animator
-            // node so disappearing layers cannot paint over the header above.
+            // Reset the staggered grid and its item animator on shelf switches only,
+            // and clip before LazyStaggeredGrid attaches its animator node so
+            // disappearing layers cannot paint over the header above.
             key(gridKey, gridState) {
                 LazyVerticalStaggeredGrid(
                     state = gridState,

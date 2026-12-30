@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CompletableDeferred
@@ -208,7 +209,7 @@ class RangeProbeTest {
         val prop = entries.single { it.name == "META-INF/xposed/module.prop" }
         var unavailable = true
         val source = ByteRangeSource { _, start, finish ->
-            if (unavailable && start == prop.localHeaderOffset && finish == start + 29) null
+            if (unavailable && start == prop.localHeaderOffset) null
             else apk.copyOfRange(start.toInt(), finish.toInt() + 1)
         }
         val directory = java.nio.file.Files.createTempDirectory("probe-partial").toFile()
@@ -345,6 +346,121 @@ class RangeProbeTest {
         cache.record("new")
         assertEquals(1, cache.size)
         assertFalse(cache.contains("old"))
+    }
+
+    @Test
+    fun coalescedRangeProbeUsesFourReadsAndParallelizesEntriesWithFallbacks() = runBlocking {
+        // 1. Standard APK with >70KB incompressible payload so entries are outside tail, CD fits inside tail -> 4 reads
+        val standardApk = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.setLevel(0)
+                fun put(name: String, data: ByteArray) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(data)
+                    zip.closeEntry()
+                }
+                put("AndroidManifest.xml", ManifestFixture().bytes())
+                put("META-INF/xposed/module.prop", "minApiVersion=102\ntargetApiVersion=102\n".toByteArray())
+                put("META-INF/xposed/scope.list", "com.android.systemui\n".toByteArray())
+                put("assets/padding.bin", ByteArray(90_000) { (it * 31).toByte() })
+            }
+        }.toByteArray()
+        assertTrue(standardApk.size > 70_000)
+        val countingSource = FakeRangeSource(standardApk)
+        val standardMeta = probe(countingSource).fetch(asset(standardApk))
+        assertNotNull(standardMeta)
+        assertEquals(102, standardMeta!!.minApiVersion)
+        assertEquals(listOf("com.android.systemui"), standardMeta.scope)
+        assertEquals(4, countingSource.reads)
+
+        // 2. Entry reads run concurrently (suspending barrier on all 3 entry reads after tail read)
+        val tailStart = (standardApk.size - 70_000).coerceAtLeast(0).toLong()
+        assertTrue(tailStart > 0L)
+        val entryArrived = AtomicInteger(0)
+        val allEntriesStarted = CompletableDeferred<Unit>()
+        val parallelSource = ByteRangeSource { _, start, end ->
+            if (start < tailStart) {
+                if (entryArrived.incrementAndGet() == 3) allEntriesStarted.complete(Unit)
+                allEntriesStarted.await()
+            }
+            standardApk.copyOfRange(start.toInt(), end.toInt() + 1)
+        }
+        val parallelMeta = probe(parallelSource).fetch(asset(standardApk, "https://example.invalid/parallel.apk"))
+        assertNotNull(parallelMeta)
+        assertEquals("com.example.module", parallelMeta!!.packageName)
+        assertEquals(3, entryArrived.get())
+
+        // 3. Fallback when local extra field exceeds 256 bytes
+        val extraApk = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                val manifestEntry = ZipEntry("AndroidManifest.xml").apply { extra = ByteArray(400) { 1 } }
+                zip.putNextEntry(manifestEntry)
+                zip.write(ManifestFixture(packageName = "com.example.extra").bytes())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("META-INF/xposed/module.prop"))
+                zip.write("minApiVersion=101\ntargetApiVersion=101\n".toByteArray())
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        val extraSource = FakeRangeSource(extraApk)
+        val extraMeta = probe(extraSource).fetch(asset(extraApk, "https://example.invalid/extra.apk"))
+        assertNotNull(extraMeta)
+        assertEquals("com.example.extra", extraMeta!!.packageName)
+        assertEquals(101, extraMeta.minApiVersion)
+        // 1 tail + 2 coalesced entry reads + 1 fallback read for >256B local extra field
+        assertEquals(4, extraSource.reads)
+
+        // 4. Fallback when central directory exceeds 70KB tail window
+        val bigCdApk = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zip.write(ManifestFixture(packageName = "com.example.bigcd").bytes())
+                zip.closeEntry()
+                // ~1000 entries with 80-char names => >120KB central directory
+                for (i in 0 until 1000) {
+                    val name = "res/drawable-xxhdpi-v4/icon_placeholder_asset_padding_name_${i.toString().padStart(6, '0')}.png"
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+        val bigCdSource = FakeRangeSource(bigCdApk)
+        val bigCdMeta = probe(bigCdSource).fetch(asset(bigCdApk, "https://example.invalid/bigcd.apk"))
+        assertNotNull(bigCdMeta)
+        assertEquals("com.example.bigcd", bigCdMeta!!.packageName)
+        // 1 tail + 1 remote CD read + 1 manifest read
+        assertEquals(3, bigCdSource.reads)
+    }
+
+    @Test
+    fun coalescedAsyncPersistBatchesConcurrentProbesAcrossRestart() = runBlocking {
+        val dir = Files.createTempDirectory("coalesced-persist").toFile()
+        try {
+            val cacheFile = File(dir, "variant-cache.json")
+            val apk = apkBytes(ManifestFixture().bytes())
+            val assets = (1..5).map { i ->
+                asset(apk, "https://example.invalid/module-$i.apk").copy(name = "module-$i.apk")
+            }
+            val source = ByteRangeSource { _, start, end ->
+                apk.copyOfRange(start.toInt(), end.toInt() + 1)
+            }
+            val firstProbe = RangeProbe(source, cacheFile, json)
+            val results = assets.map { item -> async { firstProbe.fetch(item) } }.map { it.await() }
+            assertTrue(results.all { it != null })
+            assertTrue(assets.all { firstProbe.cached(it) != null })
+
+            firstProbe.awaitPendingPersist()
+            assertTrue(cacheFile.exists())
+
+            val restarted = RangeProbe(
+                ByteRangeSource { _, _, _ -> throw AssertionError("should not read network on cache hit") },
+                cacheFile,
+                json,
+            )
+            assertTrue(assets.all { restarted.cached(it)?.packageName == "com.example.module" })
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     /** Minimal AXML encoder for a manifest with the attributes the probe reads. */

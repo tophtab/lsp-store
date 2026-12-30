@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.assetCacheKey
 import io.github.tophtab.lspstore.data.install.exportedApkName
+import io.github.tophtab.lspstore.data.install.groupWorkingFiles
 import io.github.tophtab.lspstore.data.install.invalidateCachedDownload
 import io.github.tophtab.lspstore.data.install.pruneWorkingDownloads
 import io.github.tophtab.lspstore.data.install.shouldDeleteExportedApk
@@ -108,5 +109,38 @@ class DownloadStorageTest {
         invalidateCachedDownload(finiteDir, protectedKey)
         assertFalse(kept.exists())
         assertTrue(fresh.exists())
+    }
+
+    @Test
+    fun bulkWorkingFileGroupingUsesSingleDirectoryScan() {
+        val rawDir = tempFolder.newFolder("bulk-working")
+        var listCalls = 0
+        val countingDir = object : File(rawDir.absolutePath) {
+            override fun listFiles(): Array<File>? {
+                listCalls++
+                return super.listFiles()
+            }
+        }
+        val protectedKey = "%016x".format(0)
+        repeat(200) { i ->
+            val key = "%016x".format(i)
+            File(rawDir, "$key-mod-$i.apk").writeBytes(ByteArray(8))
+        }
+        val orphan = File(rawDir, "orphan.tmp").apply { writeBytes(ByteArray(8)) }
+        val subdir = File(rawDir, "nested").apply { mkdir() }
+
+        val groups = groupWorkingFiles(countingDir)
+        assertEquals(1, listCalls)
+        assertEquals(200, groups.keyed.size)
+        assertEquals(setOf(orphan.name, subdir.name), groups.unkeyed.map { it.name }.toSet())
+
+        groups.unkeyed.forEach { it.deleteRecursively() }
+        groups.keyed.forEach { (key, files) ->
+            if (key != protectedKey) files.forEach { it.delete() }
+        }
+        assertEquals(1, listCalls)
+        assertTrue(File(rawDir, "$protectedKey-mod-0.apk").exists())
+        assertFalse(orphan.exists() || subdir.exists())
+        assertEquals(1, rawDir.listFiles()!!.size)
     }
 }
