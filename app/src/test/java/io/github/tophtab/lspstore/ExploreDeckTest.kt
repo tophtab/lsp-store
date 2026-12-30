@@ -4,6 +4,7 @@ import io.github.tophtab.lspstore.data.repository.ExploreRepositoryImpl
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreDeck
 import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.Module
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -219,5 +220,32 @@ class ExploreDeckTest {
             listOf("dev.a", "dev.b", "dev.c"),
             ExploreRepositoryImpl.decodeSnapshotPackages("$rawSnapshot\n\ndev.b"),
         )
+    }
+
+    @Test
+    fun `resolveSnapshot reuses prebuilt byPackage map without scanning index`() {
+        val now = 1_800_000_000_000L
+        val a = module("A", "2026-03-10T00:00:00Z", stars = 10)
+        val b = module("B", "2026-03-01T00:00:00Z", stars = 500)
+        val byPackage = mapOf(a.packageName to a, b.packageName to b)
+        val uniterableIndex = object : AbstractList<Module>() {
+            override val size: Int get() = throw AssertionError("index should not be scanned when byPackage is supplied")
+            override fun get(index: Int): Module = throw AssertionError("index should not be scanned when byPackage is supplied")
+        }
+
+        val shelves = ExploreDeck.resolveSnapshot(
+            index = uniterableIndex,
+            snapshotPackages = listOf(a.packageName, b.packageName),
+            hidden = HiddenModules(),
+            installedPackages = emptySet(),
+            favouritePackages = emptySet(),
+            seenAtMillis = emptyMap(),
+            cooldownDays = 7,
+            nowMillis = now,
+            byPackage = byPackage,
+        )
+
+        assertEquals(listOf(a, b), shelves.recentlyUpdated)
+        assertEquals(listOf(b, a), shelves.mostStarred)
     }
 }

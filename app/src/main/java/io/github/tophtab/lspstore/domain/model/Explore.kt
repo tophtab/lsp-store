@@ -121,11 +121,12 @@ object ExploreDeck {
         sessionKeptPackages: Set<String> = emptySet(),
         cooldownDays: Int,
         nowMillis: Long,
+        byPackage: Map<String, Module>? = null,
     ): ExploreShelves {
-        val byPackage = index.associateBy { it.packageName }
+        val lookup = byPackage ?: index.associateBy { it.packageName }
         val recentlyUpdated = buildList {
             for (pkg in snapshotPackages) {
-                val module = byPackage[pkg] ?: continue
+                val module = lookup[pkg] ?: continue
                 if (hidden.hides(module)) continue
                 val keepForSession = pkg in sessionKeptPackages
                 if (

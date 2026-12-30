@@ -10,7 +10,12 @@ import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.sha256Hex
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -50,11 +55,22 @@ class TranslationRepository(
     suspend fun translateHtml(html: String): Result<String> =
         translateCached("html", html) { settings, target ->
             val protected = HtmlTranslation.protect(html)
-            val translated = buildString {
-                HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
-                    .forEach { chunk ->
-                        append(if (chunk.isBlank()) chunk else translateWith(settings, chunk, target))
-                    }
+            val chunks = HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
+            val translated = if (chunks.size <= 1) {
+                chunks.firstOrNull()?.let { chunk ->
+                    if (chunk.isBlank()) chunk else translateWith(settings, chunk, target)
+                }.orEmpty()
+            } else {
+                coroutineScope {
+                    val semaphore = Semaphore(MAX_CONCURRENT_CHUNKS)
+                    chunks.map { chunk ->
+                        if (chunk.isBlank()) {
+                            async { chunk }
+                        } else {
+                            async { semaphore.withPermit { translateWith(settings, chunk, target) } }
+                        }
+                    }.awaitAll().joinToString("")
+                }
             }
             HtmlTranslation.restore(translated, protected.tokens) ?: error("Translation lost markup")
         }
@@ -243,6 +259,7 @@ class TranslationRepository(
          * providers.
          */
         const val HTML_CHUNK_CHARS = 3_500
+        const val MAX_CONCURRENT_CHUNKS = 3
     }
 }
 

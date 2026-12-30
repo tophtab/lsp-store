@@ -1,6 +1,12 @@
 package io.github.tophtab.lspstore.data.device
 
 import io.github.tophtab.lspstore.domain.model.InstalledModule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
@@ -51,14 +57,36 @@ internal class InstalledPackageScanner(private val source: InstalledPackageSourc
     fun fingerprints(): Map<String, PackageFingerprint> =
         entries.entries.associate { (pkg, entry) -> pkg to entry.fingerprint }
 
-    fun scan(): List<InstalledModule> {
+    suspend fun scan(): List<InstalledModule> {
         val packages = source.allPackages()
         val seen = HashSet<String>(packages.size)
-        val modules = packages.mapNotNull { candidate ->
-            if (seen.add(candidate.packageName)) read(candidate) else null
+        val unique = ArrayList<InstalledPackageCandidate>(packages.size)
+        for (candidate in packages) {
+            if (seen.add(candidate.packageName)) unique += candidate
+        }
+        val results = arrayOfNulls<InstalledModule>(unique.size)
+        val uncached = mutableListOf<Pair<Int, InstalledPackageCandidate>>()
+        for (index in unique.indices) {
+            val candidate = unique[index]
+            val hit = entries[candidate.packageName]?.takeIf { it.fingerprint == candidate.fingerprint }
+            if (hit != null) {
+                results[index] = hit.module
+            } else {
+                uncached += index to candidate
+            }
+        }
+        if (uncached.isNotEmpty()) {
+            coroutineScope {
+                val semaphore = Semaphore(MAX_SCAN_CONCURRENCY)
+                uncached.map { (index, candidate) ->
+                    async(Dispatchers.IO) {
+                        results[index] = semaphore.withPermit { readUncached(candidate) }
+                    }
+                }.awaitAll()
+            }
         }
         entries.keys.retainAll(seen)
-        return modules
+        return results.map { it!! }
     }
 
     /** Always checks the current package, independently of the full-list TTL. */
@@ -75,6 +103,10 @@ internal class InstalledPackageScanner(private val source: InstalledPackageSourc
         entries[candidate.packageName]?.let {
             if (it.fingerprint == candidate.fingerprint) return it.module
         }
+        return readUncached(candidate)
+    }
+
+    private fun readUncached(candidate: InstalledPackageCandidate): InstalledModule {
         entries.remove(candidate.packageName)
         val result = try {
             candidate.read()
@@ -87,5 +119,9 @@ internal class InstalledPackageScanner(private val source: InstalledPackageSourc
             entries[candidate.packageName] = Entry(candidate.fingerprint, result.module)
         }
         return result.module
+    }
+
+    internal companion object {
+        const val MAX_SCAN_CONCURRENCY = 4
     }
 }

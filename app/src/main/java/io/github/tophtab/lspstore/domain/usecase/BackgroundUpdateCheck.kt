@@ -73,7 +73,7 @@ class BackgroundUpdateCheck(
         }
 
         val index = try {
-            moduleRepository.getIndex(force = true)
+            moduleRepository.revalidateIndex()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Throwable) {

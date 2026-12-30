@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.device.InstalledPackageCandidate
 import io.github.tophtab.lspstore.data.device.InstalledPackageRead
+import io.github.tophtab.lspstore.data.device.InstalledPackageScanner
 import io.github.tophtab.lspstore.data.device.InstalledPackageSource
 import io.github.tophtab.lspstore.data.device.PackageFingerprint
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepositoryImpl
@@ -10,6 +11,7 @@ import io.github.tophtab.lspstore.domain.model.InstalledModule
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -189,6 +191,7 @@ class InstalledPackageCacheTest {
         val source = Source()
         val first = InstalledModulesRepositoryImpl(file, json, source)
         first.getInstalledModules(force = true)
+        first.awaitPendingWrite()
         assertEquals(1, source.items.getValue("direct").reads)
 
         val restarted = InstalledModulesRepositoryImpl(file, json, source)
@@ -217,5 +220,59 @@ class InstalledPackageCacheTest {
         releaseScan.countDown()
         val afterScan = scanJob.await()
         assertEquals(99L, afterScan.first { it.packageName == "direct" }.versionCode)
+    }
+
+    @Test
+    fun `uncached package scan runs concurrently up to bound and preserves order`() = runBlocking {
+        val packageCount = 12
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val overlapBarrier = CountDownLatch(2)
+        val fp = PackageFingerprint(1, "1", 100, "/base.apk", emptyList(), "36:en", 29, 36, 0, "/lib/arm64")
+        val concurrentSource = object : InstalledPackageSource {
+            override val environmentKey = "36:en"
+            override fun allPackages(): List<InstalledPackageCandidate> =
+                (0 until packageCount).map { i ->
+                    val pkg = "pkg.$i"
+                    val fallback = InstalledModule(pkg, 1L, "1", pkg, false, null, lastUpdateTime = 100L)
+                    InstalledPackageCandidate(pkg, fp, fallback) {
+                        val active = inFlight.incrementAndGet()
+                        peakInFlight.accumulateAndGet(active, ::maxOf)
+                        try {
+                            overlapBarrier.countDown()
+                            assertTrue("expected concurrent reads", overlapBarrier.await(3, TimeUnit.SECONDS))
+                            Thread.sleep(15)
+                            InstalledPackageRead(fallback.copy(isXposedModule = true), reusable = true)
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
+                    }
+                }
+            override fun packageNamed(packageName: String): InstalledPackageCandidate? = null
+        }
+
+        val scanner = InstalledPackageScanner(concurrentSource)
+        val result = scanner.scan()
+        assertEquals((0 until packageCount).map { "pkg.$it" }, result.map { it.packageName })
+        assertTrue("peak=${peakInFlight.get()}", peakInFlight.get() >= 2)
+        assertTrue("peak=${peakInFlight.get()}", peakInFlight.get() <= InstalledPackageScanner.MAX_SCAN_CONCURRENCY)
+    }
+
+    @Test
+    fun `async cache persistence skips stale snapshot when single-package lookup mutates state`() = runBlocking {
+        val file = directory.newFile()
+        val json = Json { ignoreUnknownKeys = true }
+        val source = Source()
+        val repo = InstalledModulesRepositoryImpl(file, json, source)
+        val modules = repo.getInstalledModules(force = true)
+        assertEquals(2, modules.size)
+        repo.awaitPendingWrite()
+        assertTrue(file.readText().contains("direct"))
+
+        // Mutating via single-package lookup immediately after a scan works without blocking on disk.
+        source.items.getValue("direct").fingerprint =
+            source.items.getValue("direct").fingerprint.copy(versionCode = 42)
+        assertEquals(42L, repo.getInstalledModule("direct")!!.versionCode)
+        repo.awaitPendingWrite()
     }
 }

@@ -154,22 +154,26 @@ class DownloadManager(
                 if (tasks.value[key]?.status?.isTerminal != false) job.join()
             }
             val pending = pendingKeys()
+            val expiredUnkeyed = mutableListOf<File>()
+            val expiredKeyed = linkedMapOf<String, MutableList<File>>()
             forEachExpiredWorkingFile(workingDir, weeks, nowMillis) { file, key ->
-                if (key == null) {
-                    runCatching { file.delete() }
-                } else {
-                    deleteKeyFilesOffLock(
-                        key = key,
-                        canDeleteLocked = {
-                            key !in pending && key !in activeKeys() && !isKeyBusyLocked(key)
-                        },
-                        onScheduledLocked = {
-                            if (tasks.value[key]?.status?.isTerminal != false) {
-                                taskStore.remove(key)
-                            }
-                        },
-                    )
-                }
+                if (key == null) expiredUnkeyed += file
+                else expiredKeyed.getOrPut(key) { mutableListOf() } += file
+            }
+            expiredUnkeyed.forEach { runCatching { it.delete() } }
+            expiredKeyed.forEach { (key, keyFiles) ->
+                deleteKeyFilesOffLock(
+                    key = key,
+                    canDeleteLocked = {
+                        key !in pending && key !in activeKeys() && !isKeyBusyLocked(key)
+                    },
+                    onScheduledLocked = {
+                        if (tasks.value[key]?.status?.isTerminal != false) {
+                            taskStore.remove(key)
+                        }
+                    },
+                    files = keyFiles,
+                )
             }
         }
         notifyStorageChanged()
@@ -439,18 +443,15 @@ class DownloadManager(
                 tasks.value.keys.filterNot { it in activeKeys }.forEach { taskStore.remove(it) }
             }
         }
-        val files = workingDir.listFiles().orEmpty()
-        for (file in files) {
-            val key = if (file.isFile) workingApkKey(file.name) else null
-            if (key == null) {
-                runCatching { file.deleteRecursively() }
-            } else {
-                deleteKeyFilesOffLock(
-                    key = key,
-                    canDeleteLocked = { !isKeyBusyLocked(key) },
-                    onScheduledLocked = { taskStore.remove(key) },
-                )
-            }
+        val groups = groupWorkingFiles(workingDir)
+        groups.unkeyed.forEach { runCatching { it.deleteRecursively() } }
+        groups.keyed.forEach { (key, keyFiles) ->
+            deleteKeyFilesOffLock(
+                key = key,
+                canDeleteLocked = { !isKeyBusyLocked(key) },
+                onScheduledLocked = { taskStore.remove(key) },
+                files = keyFiles,
+            )
         }
         exporter.deleteAll()
         notifyStorageChanged()
@@ -465,6 +466,7 @@ class DownloadManager(
         key: String,
         canDeleteLocked: () -> Boolean,
         onScheduledLocked: () -> Unit = {},
+        files: List<File>? = null,
     ): Boolean {
         val gate = CompletableDeferred<Unit>()
         val scheduled = synchronized(this@DownloadManager) {
@@ -478,7 +480,11 @@ class DownloadManager(
         }
         if (!scheduled) return false
         try {
-            invalidateCachedDownload(workingDir, key)
+            if (files != null) {
+                files.forEach { runCatching { it.delete() } }
+            } else {
+                invalidateCachedDownload(workingDir, key)
+            }
         } finally {
             jobs.remove(key, gate)
             gate.complete(Unit)
@@ -614,6 +620,22 @@ internal fun workingApkKey(fileName: String): String? {
     val dash = fileName.indexOf('-')
     if (dash != 16) return null
     return fileName.substring(0, dash).takeIf(::isAssetCacheKey)
+}
+
+internal data class WorkingFileGroups(
+    val unkeyed: List<File>,
+    val keyed: Map<String, List<File>>,
+)
+
+/** Partitions a single directory listing into unkeyed entries and files grouped by cache key. */
+internal fun groupWorkingFiles(directory: File): WorkingFileGroups {
+    val unkeyed = mutableListOf<File>()
+    val keyed = linkedMapOf<String, MutableList<File>>()
+    for (file in directory.listFiles().orEmpty()) {
+        val key = if (file.isFile) workingApkKey(file.name) else null
+        if (key == null) unkeyed += file else keyed.getOrPut(key) { mutableListOf() } += file
+    }
+    return WorkingFileGroups(unkeyed, keyed)
 }
 
 internal inline fun forEachExpiredWorkingFile(

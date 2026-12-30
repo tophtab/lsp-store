@@ -39,6 +39,35 @@ class AiClientTest {
     }
 
     @Test
+    fun readCachedAnswerRunsCacheDirResolutionAndReadOffCallerThread() = runBlocking {
+        val callerThread = Thread.currentThread()
+        val dir = tempFolder.newFolder("starry_ai_io")
+        val file = ModuleAiService.cacheFileFor(dir, ModuleAiService.Kind.EXPLAIN, "com.example.module")
+        file.writeText("expected-hash\nCached explanation")
+
+        var resolveThread: Thread? = null
+        val answer = ModuleAiService.readCachedAnswerOnIo(
+            resolveDir = {
+                resolveThread = Thread.currentThread()
+                dir
+            },
+            kind = ModuleAiService.Kind.EXPLAIN,
+            packageName = "com.example.module",
+            expectedHash = "expected-hash",
+        )
+        assertEquals("Cached explanation", answer)
+        assertNotEquals(callerThread, resolveThread)
+
+        val mismatch = ModuleAiService.readCachedAnswerOnIo(
+            resolveDir = { dir },
+            kind = ModuleAiService.Kind.EXPLAIN,
+            packageName = "com.example.module",
+            expectedHash = "wrong-hash",
+        )
+        assertEquals(null, mismatch)
+    }
+
+    @Test
     fun listModelsReadsOpenAiShapeAndUsesDraftEndpoint() = runBlocking {
         val paths = mutableListOf<String>()
         var authorization: String? = null

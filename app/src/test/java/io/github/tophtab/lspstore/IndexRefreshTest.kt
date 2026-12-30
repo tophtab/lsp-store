@@ -596,4 +596,64 @@ class IndexRefreshTest {
             assertFalse("/module-list/5.json" in second.requests)
         }
     }
+
+    @Test
+    fun `cold-start revalidateIndex uses 1 request on unchanged etag, stops at watermark, calibrates after 72h, and throws on error`() = runBlocking {
+        val file = directory.newFile()
+        var now = 10_000_000L
+        var version = 1
+        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+            val body = if (version == 1) {
+                val ts = "2026-12-1${9 - page}T10:00:00Z"
+                """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
+            } else {
+                when (page) {
+                    1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-new","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T12:00:00Z"},{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-18T09:00:00Z"}]}"""
+                    else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
+                }
+            }
+            body to if (page == 1) mapOf("ETag" to """W/"bg-etag-v$version"""") else emptyMap()
+        }
+
+        // Seed cache on initial full sync (5 requests).
+        Fixture(file, pageHandler = handler, clock = { now }).use { seed ->
+            assertEquals(5, seed.repository.revalidateIndex().size)
+            assertEquals(5, seed.requests.size)
+        }
+
+        // Cold worker start with unchanged ETag: 1 request (down from 5) and no disk rewrite.
+        now += 60 * 60 * 1000L
+        val mtimeBefore = file.lastModified()
+        Fixture(file, pageHandler = handler, clock = { now }).use { unchanged ->
+            val modules = unchanged.repository.revalidateIndex()
+            assertEquals(5, modules.size)
+            assertEquals(listOf("/module-list/1.json"), unchanged.requests)
+            assertEquals(mtimeBefore, file.lastModified())
+        }
+
+        // Cold worker start with new release whose page 1 tail predates watermark: 1 request and persisted before return.
+        version = 2
+        now += 60 * 60 * 1000L
+        Fixture(file, pageHandler = handler, clock = { now }).use { incremental ->
+            val modules = incremental.repository.revalidateIndex()
+            assertEquals(listOf("/module-list/1.json"), incremental.requests)
+            assertTrue(modules.any { it.packageName == "mod-new" })
+            assertTrue(file.readText().contains("mod-new"))
+        }
+
+        // Cold worker start after 72h calibration window: full 5-page sync.
+        now += 73 * 60 * 60 * 1000L
+        Fixture(file, pageHandler = handler, clock = { now }).use { calibrated ->
+            assertEquals(6, calibrated.repository.revalidateIndex().size)
+            assertEquals(5, calibrated.requests.size)
+        }
+
+        // Network failure during background revalidation must throw instead of returning stale cache.
+        now += 60 * 60 * 1000L
+        Fixture(file, pageHandler = handler, clock = { now }).use { offline ->
+            offline.beforeRequest = { throw IOException("offline") }
+            val result = runCatching { offline.repository.revalidateIndex() }
+            assertTrue(result.isFailure)
+        }
+    }
 }

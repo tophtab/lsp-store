@@ -1,7 +1,11 @@
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -43,8 +47,13 @@ class InstalledModulesRepositoryImpl internal constructor(
     /** Serializes full PackageManager scans, not single-package lookups or cache reads. */
     private val scanMutex = Mutex()
 
-    /** Serializes the on-disk cache read/write. */
+    /** Serializes in-memory cache updates and cold-start reads. */
     private val cacheMutex = Mutex()
+
+    /** Serializes background writes of installed_modules.json off [cacheMutex]. */
+    private val persistMutex = Mutex()
+    private val cacheWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var pendingWriteJob: Job? = null
 
     @Volatile
     private var cached: List<InstalledModule>? = null
@@ -101,13 +110,22 @@ class InstalledModulesRepositoryImpl internal constructor(
                     cached = modules
                     scannedAt = clock()
                     scannedEnvironment = environment
-                    writeCache(snapshot)
+                    pendingWriteJob = cacheWriteScope.launch {
+                        persistMutex.withLock {
+                            val stillCurrent = cacheMutex.withLock { mutationSeq == startSeq }
+                            if (stillCurrent) writeCache(snapshot)
+                        }
+                    }
                     modules
                 } else {
                     cached ?: modules
                 }
             }
         }
+    }
+
+    internal suspend fun awaitPendingWrite() {
+        pendingWriteJob?.join()
     }
 
     override suspend fun getInstalledModule(packageName: String): InstalledModule? {

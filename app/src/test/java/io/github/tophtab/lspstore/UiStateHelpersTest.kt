@@ -13,6 +13,7 @@ import io.github.tophtab.lspstore.ui.screens.detail.parseAiBody
 import io.github.tophtab.lspstore.ui.screens.detail.releaseLine
 import io.github.tophtab.lspstore.ui.screens.detail.withoutProgress
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
+import io.github.tophtab.lspstore.ui.screens.installed.resolveLaunchIntent
 import io.github.tophtab.lspstore.ui.screens.installed.withoutProgress
 import io.github.tophtab.lspstore.ui.screens.library.PinnedHistoryHeader
 import io.github.tophtab.lspstore.ui.screens.library.VisibleHistorySlot
@@ -22,10 +23,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,5 +149,20 @@ class UiStateHelpersTest {
         assertTrue(isInstalledRelease(r, 100L, null))
         assertFalse(isInstalledRelease(r, 101L, "1.2.0"))
         assertFalse(isInstalledRelease(r, 100L, "1.2.1"))
+    }
+
+    @Test
+    fun resolveLaunchIntentRunsOffCallerThreadAndReturnsNullOnFailure() = runBlocking {
+        val callerThread = Thread.currentThread()
+        var lookupThread: Thread? = null
+        val resolved = resolveLaunchIntent {
+            lookupThread = Thread.currentThread()
+            "launch-intent"
+        }
+        assertEquals("launch-intent", resolved)
+        assertNotEquals(callerThread, lookupThread)
+
+        val failed = resolveLaunchIntent<String> { throw SecurityException("removed") }
+        assertNull(failed)
     }
 }

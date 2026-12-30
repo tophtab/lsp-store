@@ -34,6 +34,7 @@ import kotlin.coroutines.cancellation.CancellationException
 interface ModuleRepository {
     suspend fun getCachedIndex(): List<Module>?
     suspend fun getIndex(force: Boolean = false): List<Module>
+    suspend fun revalidateIndex(): List<Module> = getIndex(force = true)
     suspend fun refreshIndexIfNeeded(
         force: Boolean,
         onPartial: (suspend (List<Module>) -> Unit)? = null,
@@ -176,6 +177,28 @@ class ModuleRepositoryImpl internal constructor(
     }
 
     /**
+     * Revalidates the index against the network for periodic background checks:
+     * loads cached disk metadata on cold starts, uses ETag/watermark incremental
+     * sync within the calibration window, bypasses local HTTP cache, propagates
+     * network errors for WorkManager retry, and awaits disk persistence.
+     */
+    override suspend fun revalidateIndex(): List<Module> {
+        val ticket = cacheState
+        val source = api.awaitPrefersFullIndex()
+        return refreshMutex.withLock {
+            completedSince(ticket, source)?.let { return@withLock it }
+            if (cacheState.modules == null) getCachedIndex()
+            fetchAndCache(
+                source = source,
+                epoch = ticket.epoch,
+                allowIncremental = true,
+                awaitPersist = true,
+                forceNetwork = true,
+            )
+        }
+    }
+
+    /**
      * Refreshes the index unless this process already refreshed it or the cached
      * index is still within the short freshness window. Non-forced refreshes on
      * the official paginated source use ETag/watermark incremental sync; multi-page
@@ -285,12 +308,13 @@ class ModuleRepositoryImpl internal constructor(
         epoch: Long,
         allowIncremental: Boolean,
         awaitPersist: Boolean,
+        forceNetwork: Boolean = !allowIncremental,
         onPartial: (suspend (List<Module>) -> Unit)? = null,
     ): List<Module> {
         val now = clock()
         val existingModules = cacheState.modules
         val base = if (allowIncremental && !source) incrementalBase(cacheState, now) else null
-        val outcome = fetchAll(source, base, existingModules, onPartial, forceNetwork = !allowIncremental)
+        val outcome = fetchAll(source, base, existingModules, onPartial, forceNetwork = forceNetwork)
         val dtos: List<ModuleListItemDto>
         val modules: List<Module>
         val fullSyncedAt: Long
@@ -348,7 +372,7 @@ class ModuleRepositoryImpl internal constructor(
                     current.completed
                 },
             )
-            if (valid) {
+            if (valid && outcome !is FetchOutcome.Unchanged) {
                 val payload = IndexCache(
                     savedAt = now,
                     modules = dtos,

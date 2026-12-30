@@ -10,7 +10,17 @@ import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.Inflater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -170,22 +180,31 @@ class RangeProbe(
         val end = ZipDirectory.findEndRecord(tail) ?: return null
         if (end.directorySize <= 0L || end.directorySize > MAX_DIRECTORY_BYTES) return null
         if (end.directoryOffset < 0L || end.directoryOffset > size - end.directorySize) return null
-        val directory = source.read(
-            url,
-            end.directoryOffset,
-            end.directoryOffset + end.directorySize - 1,
-        ) ?: return fullProbe(url, size)
-        var traffic = tail.size.toLong() + directory.size
-        if (traffic > MAX_TRAFFIC) return null
+        val directoryEnd = end.directoryOffset + end.directorySize
+        val directory: ByteArray
+        val initialTraffic: Long
+        if (end.directoryOffset >= tailStart && directoryEnd <= size) {
+            directory = tail.copyOfRange(
+                (end.directoryOffset - tailStart).toInt(),
+                (directoryEnd - tailStart).toInt(),
+            )
+            initialTraffic = tail.size.toLong()
+        } else {
+            directory = source.read(url, end.directoryOffset, directoryEnd - 1) ?: return fullProbe(url, size)
+            initialTraffic = tail.size.toLong() + directory.size
+        }
+        if (initialTraffic > MAX_TRAFFIC) return null
         val (entries, abis) = ZipDirectory.scanApkDirectory(directory, end.entryCount, PROBE_ENTRY_NAMES)
         if (entries.isEmpty()) return null
+        val traffic = AtomicLong(initialTraffic)
+        val anyReadSucceeded = AtomicBoolean(false)
 
         return buildMeta(entries, abis) { entry ->
             readRemoteEntry(url, size, entry) { bytes ->
-                traffic += bytes
-                traffic <= MAX_TRAFFIC
+                anyReadSucceeded.set(true)
+                traffic.addAndGet(bytes.toLong()) <= MAX_TRAFFIC
             }
-        }
+        } ?: if (!anyReadSucceeded.get()) fullProbe(url, size) else null
     }
 
     private suspend fun readRemoteEntry(
@@ -197,12 +216,23 @@ class RangeProbe(
         if (entry.uncompressedSize == 0L) return byteArrayOf()
         if (entry.compressedSize <= 0L || entry.compressedSize > MAX_ENTRY_BYTES) return null
         if (entry.localHeaderOffset < 0L || entry.localHeaderOffset > size - 30L) return null
-        val header = source.read(url, entry.localHeaderOffset, entry.localHeaderOffset + 29) ?: return null
-        val dataOffset = ZipDirectory.dataOffset(header) ?: return null
+        val nameBytes = entry.name.toByteArray(Charsets.UTF_8).size.toLong()
+        val fetchEnd = minOf(
+            size - 1L,
+            entry.localHeaderOffset + 30L + nameBytes + LOCAL_EXTRA_MARGIN + entry.compressedSize - 1L,
+        )
+        val chunk = source.read(url, entry.localHeaderOffset, fetchEnd) ?: return null
+        if (chunk.size < 30 || !acceptBytes(chunk.size)) return null
+        val dataOffset = ZipDirectory.dataOffset(chunk) ?: return null
         val start = entry.localHeaderOffset + dataOffset
         if (start < entry.localHeaderOffset || start > size - entry.compressedSize) return null
-        val data = source.read(url, start, start + entry.compressedSize - 1) ?: return null
-        if (!acceptBytes(header.size + data.size)) return null
+        val data = if (dataOffset + entry.compressedSize <= chunk.size.toLong()) {
+            chunk.copyOfRange(dataOffset.toInt(), (dataOffset + entry.compressedSize).toInt())
+        } else {
+            val payload = source.read(url, start, start + entry.compressedSize - 1) ?: return null
+            if (!acceptBytes(payload.size)) return null
+            payload
+        }
         return decompress(entry, data)
     }
 
@@ -257,23 +287,29 @@ class RangeProbe(
         ) {
             return null
         }
-        val manifestBytes = readEntry(manifest) ?: return null
-        val facts = AxmlParser.parse(manifestBytes) ?: return null
-
-        val moduleProp = if (propEntry != null &&
+        val readProp = propEntry != null &&
             propEntry.uncompressedSize <= MAX_PROP_BYTES &&
             propEntry.compressedSize <= MAX_PROP_BYTES
-        ) {
-            val bytes = readEntry(propEntry) ?: return null
+        val readScope = scopeEntry != null &&
+            scopeEntry.uncompressedSize in 1..MAX_PROP_BYTES &&
+            scopeEntry.compressedSize in 1..MAX_PROP_BYTES
+        val (manifestBytes, propBytes, scopeBytes) = coroutineScope {
+            val manifestDeferred = async { readEntry(manifest) }
+            val propDeferred = if (readProp) async { readEntry(propEntry) } else null
+            val scopeDeferred = if (readScope) async { readEntry(scopeEntry) } else null
+            Triple(manifestDeferred.await(), propDeferred?.await(), scopeDeferred?.await())
+        }
+        if (manifestBytes == null) return null
+        val facts = AxmlParser.parse(manifestBytes) ?: return null
+
+        val moduleProp = if (readProp) {
+            val bytes = propBytes ?: return null
             parseProperties(bytes)
         } else {
             emptyMap()
         }
-        val scope = if (scopeEntry != null &&
-            scopeEntry.uncompressedSize in 1..MAX_PROP_BYTES &&
-            scopeEntry.compressedSize in 1..MAX_PROP_BYTES
-        ) {
-            readEntry(scopeEntry)
+        val scope = if (readScope) {
+            scopeBytes
                 ?.let { String(it, Charsets.UTF_8) }
                 ?.lineSequence()
                 ?.map { it.trim() }
@@ -347,34 +383,85 @@ class RangeProbe(
         }
     }
 
+    private val loadMutex = Mutex()
     private val persistMutex = Mutex()
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingBeforeLoad = LinkedHashMap<String, ApkMeta>()
+    private var cacheVersion = 0L
+    private var persistedVersion = 0L
+    private var persistJob: Job? = null
 
-    private suspend fun cacheGet(key: String): ApkMeta? = mutex.withLock { loadCache()[key] }
+    private suspend fun cacheGet(key: String): ApkMeta? {
+        val loaded = loadCache()
+        return mutex.withLock { loaded[key] }
+    }
 
     private suspend fun cachePut(key: String, meta: ApkMeta) {
         mutex.withLock {
             failures.remove(key)
-            loadCache()[key] = meta
+            val target = cache ?: pendingBeforeLoad
+            target[key] = meta
+            cacheVersion++
+            if (persistJob == null) {
+                persistJob = persistScope.launch { drainPersist() }
+            }
         }
-        persist()
     }
 
     private suspend fun loadCache(): LinkedHashMap<String, ApkMeta> {
-        cache?.let { return it }
-        val stored = readJsonCache(cacheFile, json, ProbeCache.serializer()) ?: ProbeCache()
-        val map = object : LinkedHashMap<String, ApkMeta>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ApkMeta>): Boolean =
-                size > MAX_CACHE_ENTRIES
+        mutex.withLock { cache?.let { return it } }
+        return loadMutex.withLock {
+            mutex.withLock { cache?.let { return@withLock it } }
+            val stored = readJsonCache(cacheFile, json, ProbeCache.serializer()) ?: ProbeCache()
+            mutex.withLock {
+                cache?.let { return@withLock it }
+                val map = object : LinkedHashMap<String, ApkMeta>(16, 0.75f, true) {
+                    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ApkMeta>): Boolean =
+                        size > MAX_CACHE_ENTRIES
+                }
+                map.putAll(stored.entries)
+                if (pendingBeforeLoad.isNotEmpty()) {
+                    map.putAll(pendingBeforeLoad)
+                    pendingBeforeLoad.clear()
+                }
+                cache = map
+                map
+            }
         }
-        map.putAll(stored.entries)
-        cache = map
-        return map
     }
 
-    private suspend fun persist() {
+    private suspend fun drainPersist() {
+        delay(PERSIST_COALESCE_MS)
         persistMutex.withLock {
-            val latest = mutex.withLock { cache?.toMap() } ?: return@withLock
-            writeJsonCache(cacheFile, json, ProbeCache.serializer(), ProbeCache(latest))
+            while (true) {
+                val loaded = loadCache()
+                val snapshot = mutex.withLock {
+                    if (persistedVersion == cacheVersion) {
+                        persistJob = null
+                        return@withLock null
+                    }
+                    cacheVersion to loaded.toMap()
+                } ?: break
+                val (version, latest) = snapshot
+                writeJsonCache(cacheFile, json, ProbeCache.serializer(), ProbeCache(latest))
+                val done = mutex.withLock {
+                    persistedVersion = version
+                    if (persistedVersion == cacheVersion) {
+                        persistJob = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (done) break
+            }
+        }
+    }
+
+    internal suspend fun awaitPendingPersist() {
+        while (true) {
+            val job = mutex.withLock { persistJob } ?: break
+            job.join()
         }
     }
 
@@ -403,6 +490,8 @@ class RangeProbe(
             ModuleMarker.LEGACY_INIT,
         )
         const val TAIL_BYTES = 70_000L
+        const val LOCAL_EXTRA_MARGIN = 256L
+        const val PERSIST_COALESCE_MS = 150L
         const val MAX_TRAFFIC = 1_500_000L
         const val MAX_FULL_BYTES = 8L * 1024 * 1024
         const val MAX_DIRECTORY_BYTES = 1_000_000L
