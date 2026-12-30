@@ -52,3 +52,4 @@ An updater and browser for LSPosed modules
 - [LSPosed](https://github.com/LSPosed/LSPosed) — the module framework and the public repository behind every module in the store
 - [ScopeView](https://github.com/Xposed-Modules-Repo/io.github.zhongjitianqianguai.scopeview) — a similar project; iron sharpens iron
 - [LINUX DO 社区](https://linux.do/) — 学AI，上L站
+- Coolapk: [隆一_RONN](https://www.coolapk.com/u/1359424), [爱吃一品鸽蛋的寻梦人](https://www.coolapk.com/u/20016293), [湛江幼儿师范专科学校图书馆](https://www.coolapk.com/u/1920819), [果核智能](https://www.coolapk.com/u/42331456) — promotion and recommendations; includes but is not limited to the above, updated from time to time
