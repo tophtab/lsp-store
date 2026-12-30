@@ -2,9 +2,6 @@ package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
-import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.ModuleDetail
-import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import io.github.tophtab.lspstore.domain.usecase.resolveHistoryChangelogs
@@ -20,46 +17,31 @@ class ResolveHistoryChangelogsTest {
         day: Int,
         prerelease: Boolean = false,
         tag: String = "$code-$versionName",
-    ) = Release(
-        tagName = tag,
-        name = versionName,
-        url = null,
+    ) = uiRelease(
+        tag = tag,
+        names = emptyList(),
         isPrerelease = prerelease,
         publishedAt = Instant.parse("2026-11-${day.toString().padStart(2, '0')}T00:00:00Z"),
         descriptionHtml = "<p>Changes in $versionName</p>",
-        version = ModuleVersion(code, versionName, "$code-$versionName"),
-        assets = emptyList(),
+        name = versionName,
     )
 
     private fun detail(
         stable: List<Release> = emptyList(),
         beta: List<Release> = emptyList(),
         snapshots: List<Release> = emptyList(),
-    ) = ModuleDetail(
-        module = Module(
+    ) = uiDetail(
+        module = uiModule(
             packageName = "io.example.mod",
             title = "Example",
-            summary = null,
-            url = null,
-            homepageUrl = null,
-            sourceUrl = null,
-            updatedAt = null,
             stars = 10,
-            contributor = null,
-            contributorAvatarUrl = null,
-            latestRelease = stable.firstOrNull()?.version,
-            latestBetaRelease = beta.firstOrNull()?.version,
-            latestSnapshotRelease = snapshots.firstOrNull()?.version,
-            latestReleaseTime = null,
+            latest = stable.firstOrNull()?.version?.raw,
+            latestBeta = beta.firstOrNull()?.version?.raw,
+            latestSnapshot = snapshots.firstOrNull()?.version?.raw,
         ),
-        readmeHtml = null,
-        collaborators = emptyList(),
-        scope = emptyList(),
         releases = stable,
         betaReleases = beta,
         snapshotReleases = snapshots,
-        sourceUrl = null,
-        homepageUrl = null,
     )
 
     private fun historyEntry(

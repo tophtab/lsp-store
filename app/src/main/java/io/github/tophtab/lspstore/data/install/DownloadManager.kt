@@ -630,19 +630,3 @@ internal inline fun forEachExpiredWorkingFile(
         action(file, workingApkKey(file.name))
     }
 }
-
-/**
- * Deletes expired private working APKs in [directory], skipping any file whose
- * cache key is in [protectedKeys]. Returns the cache keys of removed files.
- */
-internal fun pruneWorkingDownloads(
-    directory: File,
-    weeks: Int,
-    nowMillis: Long,
-    protectedKeys: Set<String> = emptySet(),
-): Set<String> = buildSet {
-    forEachExpiredWorkingFile(directory, weeks, nowMillis) { file, key ->
-        if (key != null && key in protectedKeys) return@forEachExpiredWorkingFile
-        if (file.delete() && key != null) add(key)
-    }
-}

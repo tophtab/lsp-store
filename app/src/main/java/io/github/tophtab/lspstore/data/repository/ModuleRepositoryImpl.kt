@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
@@ -20,10 +18,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
+import io.github.tophtab.lspstore.data.cache.readJsonCache
+import io.github.tophtab.lspstore.data.cache.writeJsonCache
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
-import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListItemDto
 import io.github.tophtab.lspstore.data.remote.toDetail
 import io.github.tophtab.lspstore.data.remote.toModule
@@ -31,9 +28,7 @@ import io.github.tophtab.lspstore.data.remote.toModuleListItem
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileInputStream
 import kotlin.coroutines.cancellation.CancellationException
 
 interface ModuleRepository {
@@ -629,23 +624,11 @@ class ModuleRepositoryImpl internal constructor(
     private fun cleanDtos(items: List<ModuleListItemDto>): List<ModuleListItemDto> =
         items.filter { it.name.isNotBlank() }.distinctBy { it.name }
 
-    private suspend fun readCache(): IndexCache? = withContext(Dispatchers.IO) {
-        runCatchingCancellable {
-            if (!cacheFile.exists()) return@runCatchingCancellable null
-            BufferedInputStream(FileInputStream(cacheFile)).use {
-                json.decodeFromStream(IndexCache.serializer(), it)
-            }
-        }.getOrNull()
-    }
+    private suspend fun readCache(): IndexCache? =
+        readJsonCache(cacheFile, json, IndexCache.serializer())
 
     private suspend fun writeCache(cache: IndexCache) =
-        withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                writeCacheAtomically(cacheFile) { output ->
-                    json.encodeToStream(IndexCache.serializer(), cache, output)
-                }
-            }
-        }
+        writeJsonCache(cacheFile, json, IndexCache.serializer(), cache)
 
     private data class ReleaseSortKey(
         val releaseTime: String,

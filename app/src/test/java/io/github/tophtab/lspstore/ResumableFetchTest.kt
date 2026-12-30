@@ -2,8 +2,6 @@ package io.github.tophtab.lspstore
 
 import java.io.File
 import java.io.IOException
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -24,11 +22,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.data.install.DownloadRetry
-import io.github.tophtab.lspstore.data.install.HttpStatusException
 import io.github.tophtab.lspstore.data.install.contentRangeStart
 import io.github.tophtab.lspstore.data.install.contentRangeTotal
 import io.github.tophtab.lspstore.data.install.fetchResumable
 import io.github.tophtab.lspstore.data.install.resumeOffset
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 
 /**
@@ -58,77 +56,36 @@ class ResumableFetchTest {
         val beforeBody: (() -> Unit)? = null,
     )
 
-    /**
-     * Minimal loopback HTTP/1.1 server (the unit-test classpath has no mock web
-     * server) that records the `Range` header of every request.
-     */
+    /** Loopback HTTP server wrapper recording the `Range` header of every request. */
     private class TestServer(private val handler: (String?) -> Response) : AutoCloseable {
         val ranges = CopyOnWriteArrayList<String?>()
-        private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
-        private val worker = Thread(::acceptLoop, "test-http").apply {
-            isDaemon = true
-            start()
+        private val server = LoopbackHttpServer(threaded = true) { exchange ->
+            val range = exchange.requestHeaders.getFirst("Range")?.trim()
+            ranges += range
+            val response = handler(range)
+            val body = response.body
+            if (body != null && (response.truncateAt != null || response.beforeBody != null)) {
+                val slice = response.truncateAt?.let { body.copyOf(it.coerceAtMost(body.size)) } ?: body
+                exchange.respondTruncated(
+                    status = response.code,
+                    body = slice,
+                    advertisedLength = body.size.toLong(),
+                    headers = response.headers,
+                    beforeBody = response.beforeBody ?: {},
+                )
+            } else {
+                exchange.respond(
+                    status = response.code,
+                    body = body ?: ByteArray(0),
+                    headers = response.headers,
+                )
+            }
         }
 
         val url: String
-            get() = "http://127.0.0.1:${socket.localPort}/module.apk"
+            get() = server.url("/module.apk")
 
-        private fun acceptLoop() {
-            while (!socket.isClosed) {
-                val client = try {
-                    socket.accept()
-                } catch (_: IOException) {
-                    return
-                }
-                try {
-                    client.use { serve(it) }
-                } catch (_: IOException) {
-                    // Cancellation may close the client before the body is sent.
-                }
-            }
-        }
-
-        private fun serve(client: java.net.Socket) {
-            val input = client.getInputStream().buffered()
-            val head = StringBuilder()
-            while (!head.endsWith("\r\n\r\n")) {
-                val byte = input.read()
-                if (byte < 0) return
-                head.append(byte.toChar())
-            }
-            val range = head.lineSequence()
-                .drop(1)
-                .firstOrNull { it.startsWith("Range:", ignoreCase = true) }
-                ?.substringAfter(':')
-                ?.trim()
-            ranges += range
-
-            val response = handler(range)
-            val reason = when (response.code) {
-                206 -> "Partial Content"
-                416 -> "Range Not Satisfiable"
-                else -> "OK"
-            }
-            val headers = buildString {
-                append("HTTP/1.1 ${response.code} $reason\r\n")
-                response.headers.forEach { (name, value) -> append("$name: $value\r\n") }
-                append("Content-Length: ${response.body?.size ?: 0}\r\n")
-                append("Connection: close\r\n\r\n")
-            }
-            val output = client.getOutputStream()
-            output.write(headers.toByteArray())
-            output.flush()
-            response.beforeBody?.invoke()
-            response.body?.let { body ->
-                output.write(body, 0, response.truncateAt?.coerceAtMost(body.size) ?: body.size)
-            }
-            output.flush()
-        }
-
-        override fun close() {
-            socket.close()
-            worker.join(2_000)
-        }
+        override fun close() = server.close()
     }
 
     private fun tempFile(name: String, prefix: ByteArray = ByteArray(0)): File {
@@ -341,7 +298,7 @@ class ResumableFetchTest {
                 runBlocking { download(server, target) }
             }
 
-            assertEquals(404, error.code)
+            assertEquals(404, error.statusCode)
             assertEquals(1, server.ranges.size)
         }
     }
@@ -482,7 +439,7 @@ class ResumableFetchTest {
                             )
                         }
                     }
-                    assertEquals(302, error.code)
+                    assertEquals(302, error.statusCode)
                     assertEquals(0, httpHits.get())
 
                     val okTarget = tempFile("redirected.apk")

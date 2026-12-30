@@ -65,7 +65,7 @@ class DeviceProfileProvider(private val context: Context) {
         .maxOrNull()
 
     private fun managerVersionName(context: Context, packageName: String): String? = runCatching {
-        context.packageManager.getPackageInfo(packageName, 0).versionName
+        context.packageManager.getPackageInfoCompat(packageName).versionName
     }.getOrNull()
 
     private companion object {

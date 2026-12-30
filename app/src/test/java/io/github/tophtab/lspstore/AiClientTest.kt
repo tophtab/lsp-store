@@ -20,7 +20,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 
 class AiClientTest {
@@ -105,34 +104,26 @@ class AiClientTest {
 
     @Test
     fun streamReadFailureIsWrappedInAiException() = runBlocking {
-        val socket = ServerSocket(0)
-        val server = Thread {
-            runCatching {
-                socket.accept().use { conn ->
-                    conn.getInputStream().read(ByteArray(4096))
-                    conn.getOutputStream().apply {
-                        write(
-                            ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
-                                "Content-Length: 1000\r\nConnection: close\r\n\r\n{\"choices\":").toByteArray(),
-                        )
-                        flush()
-                    }
-                }
-            }
-        }.apply { start() }
-        val http = createAiHttpClient(createSharedOkHttpClient())
-        try {
-            val client = AiClient(
-                loadConfig = { AiConfigStore.Config("http://127.0.0.1:${socket.localPort}", "test", "sk-test") },
-                client = http,
+        LoopbackHttpServer { exchange ->
+            exchange.respondTruncated(
+                status = 200,
+                body = """{"choices":""".toByteArray(),
+                advertisedLength = 1000L,
+                contentType = "application/json",
             )
-            val ex = assertThrows(AiException::class.java) { runBlocking { client.chat("sys", "user") } }
-            assertTrue(ex.message.orEmpty().isNotBlank())
-        } finally {
-            http.dispatcher.executorService.shutdown()
-            http.connectionPool.evictAll()
-            socket.close()
-            server.join(2_000)
+        }.use { server ->
+            val http = createAiHttpClient(createSharedOkHttpClient())
+            try {
+                val client = AiClient(
+                    loadConfig = { AiConfigStore.Config(server.url(""), "test", "sk-test") },
+                    client = http,
+                )
+                val ex = assertThrows(AiException::class.java) { runBlocking { client.chat("sys", "user") } }
+                assertTrue(ex.message.orEmpty().isNotBlank())
+            } finally {
+                http.dispatcher.executorService.shutdown()
+                http.connectionPool.evictAll()
+            }
         }
     }
 

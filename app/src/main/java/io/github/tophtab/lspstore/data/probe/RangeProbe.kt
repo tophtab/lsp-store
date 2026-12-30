@@ -1,30 +1,23 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-
 package io.github.tophtab.lspstore.data.probe
 
-import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
+import io.github.tophtab.lspstore.data.cache.readJsonCache
+import io.github.tophtab.lspstore.data.cache.writeJsonCache
 import io.github.tophtab.lspstore.data.device.ModuleMarker
 import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
 import io.github.tophtab.lspstore.data.remote.executeCancellable
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.InputStream
 import java.util.zip.Inflater
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -368,14 +361,7 @@ class RangeProbe(
 
     private suspend fun loadCache(): LinkedHashMap<String, ApkMeta> {
         cache?.let { return it }
-        val stored = withContext(Dispatchers.IO) {
-            runCatching {
-                if (!cacheFile.exists()) return@runCatching null
-                BufferedInputStream(FileInputStream(cacheFile)).use {
-                    json.decodeFromStream(ProbeCache.serializer(), it)
-                }
-            }.getOrNull()
-        } ?: ProbeCache()
+        val stored = readJsonCache(cacheFile, json, ProbeCache.serializer()) ?: ProbeCache()
         val map = object : LinkedHashMap<String, ApkMeta>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ApkMeta>): Boolean =
                 size > MAX_CACHE_ENTRIES
@@ -388,14 +374,7 @@ class RangeProbe(
     private suspend fun persist() {
         persistMutex.withLock {
             val latest = mutex.withLock { cache?.toMap() } ?: return@withLock
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    cacheFile.parentFile?.mkdirs()
-                    writeCacheAtomically(cacheFile) { output ->
-                        json.encodeToStream(ProbeCache.serializer(), ProbeCache(latest), output)
-                    }
-                }
-            }
+            writeJsonCache(cacheFile, json, ProbeCache.serializer(), ProbeCache(latest))
         }
     }
 
