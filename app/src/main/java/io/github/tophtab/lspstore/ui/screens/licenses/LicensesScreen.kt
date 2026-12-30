@@ -2,14 +2,12 @@ package io.github.tophtab.lspstore.ui.screens.licenses
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -20,10 +18,12 @@ import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 data class LicenseEntry(
@@ -49,8 +49,7 @@ private val libraries = listOf(
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.licenses_title),
@@ -59,10 +58,11 @@ fun LicensesScreen(onBack: () -> Unit) {
             )
         },
     ) { innerPadding ->
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val insets = innerPadding.splitScaffoldPadding()
+        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(insets.containerPadding)) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(bottom = 28.dp),
+                contentPadding = insets.scrollContentPadding(bottom = 28.dp),
             ) {
                 item {
                     KomiText(

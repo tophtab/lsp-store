@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -19,7 +21,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -37,10 +38,12 @@ import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -48,8 +51,7 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
     val viewModel = appViewModel(::IgnoredModulesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.library_ignored_modules),
@@ -66,6 +68,7 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
             )
         },
     ) { innerPadding ->
+        val insets = innerPadding.splitScaffoldPadding()
         val nothingYet = !state.isLoading && state.error == null &&
             state.items.isEmpty() && state.keywords.isEmpty()
         if (nothingYet) {
@@ -77,13 +80,17 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
             )
         } else {
             KomiConstrainedContent(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(insets.containerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding(),
                 maxWidth = 1120.dp,
             ) {
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
+                    contentPadding = insets.scrollContentPadding(start = 12.dp, end = 12.dp, bottom = 32.dp),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {

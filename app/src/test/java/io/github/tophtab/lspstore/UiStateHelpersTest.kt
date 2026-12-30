@@ -1,10 +1,14 @@
 package io.github.tophtab.lspstore
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.data.install.InstallStage
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodyLine
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodySection
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
@@ -146,5 +150,25 @@ class UiStateHelpersTest {
         assertTrue(isInstalledRelease(r, 100L, null))
         assertFalse(isInstalledRelease(r, 101L, "1.2.0"))
         assertFalse(isInstalledRelease(r, 100L, "1.2.1"))
+    }
+
+    @Test
+    fun splitScaffoldPaddingSeparatesBottomFromContainerInLtrAndRtl() {
+        val raw = PaddingValues(start = 16.dp, top = 64.dp, end = 40.dp, bottom = 24.dp)
+        val split = raw.splitScaffoldPadding()
+
+        assertEquals(24.dp, split.bottomPadding)
+        assertEquals(0.dp, split.containerPadding.calculateBottomPadding())
+        assertEquals(64.dp, split.containerPadding.calculateTopPadding())
+        assertEquals(16.dp, split.containerPadding.calculateLeftPadding(LayoutDirection.Ltr))
+        assertEquals(40.dp, split.containerPadding.calculateRightPadding(LayoutDirection.Ltr))
+        assertEquals(40.dp, split.containerPadding.calculateLeftPadding(LayoutDirection.Rtl))
+        assertEquals(16.dp, split.containerPadding.calculateRightPadding(LayoutDirection.Rtl))
+
+        val listPadding = split.scrollContentPadding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 32.dp)
+        assertEquals(12.dp, listPadding.calculateLeftPadding(LayoutDirection.Ltr))
+        assertEquals(4.dp, listPadding.calculateTopPadding())
+        assertEquals(12.dp, listPadding.calculateRightPadding(LayoutDirection.Ltr))
+        assertEquals(56.dp, listPadding.calculateBottomPadding())
     }
 }

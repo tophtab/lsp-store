@@ -7,18 +7,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +34,8 @@ import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.hasNotificationPermission
 
 @Composable
@@ -93,17 +91,15 @@ fun SettingsScreen(
         if (reselectTick > 0) scrollState.animateScrollTo(0)
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
-    ) { innerPadding ->
+    KomiScaffold { innerPadding ->
+        val insets = innerPadding.splitScaffoldPadding()
         // The scroll container spans the whole page so a drag in the empty
         // margin either side of the 640dp column still scrolls; only the
         // content itself is width-capped and centered.
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(insets.containerPadding)
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(scrollState),
@@ -113,8 +109,14 @@ fun SettingsScreen(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp, bottom = 28.dp),
+                    .padding(
+                        insets.scrollContentPadding(
+                            start = 16.dp,
+                            top = 12.dp,
+                            end = 16.dp,
+                            bottom = 28.dp,
+                        ),
+                    ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppearanceSettingsGroup(

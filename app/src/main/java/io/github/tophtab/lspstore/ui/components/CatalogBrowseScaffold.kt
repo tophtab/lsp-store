@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -28,7 +26,6 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -45,6 +42,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Module
@@ -52,10 +50,12 @@ import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -153,11 +153,10 @@ internal fun CatalogBrowseScaffold(
     )
     val resolvedTab = selectedTabIndex.coerceIn(0, segments.lastIndex)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+    KomiScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
+        val insets = innerPadding.splitScaffoldPadding()
         when {
             isLoading -> KomiLoading(Modifier.padding(innerPadding))
             error != null -> KomiError(error, onRefresh, Modifier.padding(innerPadding))
@@ -170,7 +169,7 @@ internal fun CatalogBrowseScaffold(
             else -> KomiConstrainedContent(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(insets.containerPadding),
                 maxWidth = 1120.dp,
             ) {
                 Column(
@@ -217,7 +216,7 @@ internal fun CatalogBrowseScaffold(
                         if (!searchExit.hasContent) {
                             KomiEmpty(
                                 message = stringResource(R.string.search_empty),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).padding(bottom = insets.bottomPadding),
                             )
                         } else {
                             KomiText(
@@ -241,6 +240,7 @@ internal fun CatalogBrowseScaffold(
                                 onIgnoreModule = handleIgnore,
                                 cardStatus = { module -> cardStatus(module, true) },
                                 cardDimmed = { module -> cardDimmed(module, true) },
+                                bottomContentPadding = insets.bottomPadding,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
@@ -249,7 +249,7 @@ internal fun CatalogBrowseScaffold(
                     } else if (!feedExit.hasContent) {
                         KomiEmpty(
                             message = emptyMessage,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).padding(bottom = insets.bottomPadding),
                             actionLabel = emptyActionLabel,
                             onAction = onEmptyAction,
                         )
@@ -264,6 +264,7 @@ internal fun CatalogBrowseScaffold(
                             onIgnoreModule = handleIgnore,
                             cardStatus = { module -> cardStatus(module, false) },
                             cardDimmed = { module -> cardDimmed(module, false) },
+                            bottomContentPadding = insets.bottomPadding,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
@@ -286,6 +287,7 @@ private fun CatalogModuleGrid(
     onIgnoreModule: (String) -> Unit,
     cardStatus: (Module) -> ModuleCardStatus?,
     cardDimmed: (Module) -> Boolean,
+    bottomContentPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     PullToRefreshBox(
@@ -307,7 +309,7 @@ private fun CatalogModuleGrid(
                     contentPadding = PaddingValues(
                         start = 12.dp,
                         end = 12.dp,
-                        bottom = 32.dp,
+                        bottom = 32.dp + bottomContentPadding,
                     ),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

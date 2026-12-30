@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,12 +48,14 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.versionLabel
 import kotlinx.coroutines.flow.first
@@ -120,8 +121,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.settings_about),
@@ -130,13 +130,19 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
             )
         },
     ) { innerPadding ->
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val insets = innerPadding.splitScaffoldPadding()
+        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(insets.containerPadding)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(
+                        insets.scrollContentPadding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = 28.dp,
+                        ),
+                    ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 KomiSurface(

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -57,18 +56,19 @@ fun KomiNavigationRail(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.fillMaxHeight().width(80.dp),
+        modifier = modifier.fillMaxHeight(),
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Start + WindowInsetsSides.Vertical,
                     ),
-                ),
+                )
+                .width(80.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

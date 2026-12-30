@@ -1,14 +1,12 @@
 package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -25,8 +23,10 @@ import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -34,8 +34,7 @@ fun SkippedUpdatesScreen(onBack: () -> Unit) {
     val viewModel = appViewModel(::SkippedUpdatesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.library_skipped),
@@ -54,6 +53,7 @@ fun SkippedUpdatesScreen(onBack: () -> Unit) {
             )
         },
     ) { innerPadding ->
+        val insets = innerPadding.splitScaffoldPadding()
         when {
             state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
             state.error != null && state.items.isEmpty() ->
@@ -61,13 +61,13 @@ fun SkippedUpdatesScreen(onBack: () -> Unit) {
             state.items.isEmpty() ->
                 KomiEmpty(stringResource(R.string.library_empty_skipped), Modifier.padding(innerPadding))
             else -> KomiConstrainedContent(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(insets.containerPadding),
                 maxWidth = 1120.dp,
             ) {
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
+                    contentPadding = insets.scrollContentPadding(start = 12.dp, end = 12.dp, bottom = 32.dp),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {

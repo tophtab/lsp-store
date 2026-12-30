@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,9 +33,11 @@ import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -79,8 +80,7 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.mirror_title),
@@ -89,14 +89,21 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
             )
         },
     ) { innerPadding ->
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val insets = innerPadding.splitScaffoldPadding()
+        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(insets.containerPadding)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(innerPadding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp),
+                    .padding(
+                        insets.scrollContentPadding(
+                            start = 16.dp,
+                            top = 8.dp,
+                            end = 16.dp,
+                            bottom = 28.dp,
+                        ),
+                    ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 KomiSettingsGroup {

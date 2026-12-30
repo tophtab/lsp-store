@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
@@ -52,6 +53,7 @@ internal fun InstalledList(
     fabVisible: Boolean,
     onRefresh: () -> Unit,
     actions: InstalledListActions,
+    bottomContentPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     fun isUpdateIgnored(
@@ -76,7 +78,7 @@ internal fun InstalledList(
             contentPadding = PaddingValues(
                 start = 12.dp,
                 end = 12.dp,
-                bottom = if (fabVisible) 86.dp else 22.dp,
+                bottom = (if (fabVisible) 86.dp else 22.dp) + bottomContentPadding,
             ),
         ) {
             // Permanent positive-height anchor at index 0 so LazyColumn stays

@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,8 +34,10 @@ import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiInfoChip
 import io.github.tophtab.lspstore.ui.design.KomiLoading
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitScaffoldPadding
 
 @Composable
 fun FavouritesScreen(
@@ -46,8 +47,7 @@ fun FavouritesScreen(
     val viewModel = appViewModel(::FavouritesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.library_favourites),
@@ -56,6 +56,7 @@ fun FavouritesScreen(
             )
         },
     ) { innerPadding ->
+        val insets = innerPadding.splitScaffoldPadding()
         when {
             state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
             state.error != null ->
@@ -63,13 +64,13 @@ fun FavouritesScreen(
             state.modules.isEmpty() ->
                 KomiEmpty(stringResource(R.string.library_empty_favourites), Modifier.padding(innerPadding))
             else -> KomiConstrainedContent(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(insets.containerPadding),
                 maxWidth = 1120.dp,
             ) {
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
+                    contentPadding = insets.scrollContentPadding(start = 12.dp, end = 12.dp, bottom = 32.dp),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
