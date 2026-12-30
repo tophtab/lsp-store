@@ -24,11 +24,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.data.install.DownloadRetry
-import io.github.tophtab.lspstore.data.install.HttpStatusException
 import io.github.tophtab.lspstore.data.install.contentRangeStart
 import io.github.tophtab.lspstore.data.install.contentRangeTotal
 import io.github.tophtab.lspstore.data.install.fetchResumable
 import io.github.tophtab.lspstore.data.install.resumeOffset
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 
 /**
@@ -341,7 +341,7 @@ class ResumableFetchTest {
                 runBlocking { download(server, target) }
             }
 
-            assertEquals(404, error.code)
+            assertEquals(404, error.statusCode)
             assertEquals(1, server.ranges.size)
         }
     }

@@ -8,9 +8,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.github.tophtab.lspstore.data.install.DownloadRetry
-import io.github.tophtab.lspstore.data.install.HttpStatusException
 import io.github.tophtab.lspstore.data.install.NetworkMonitor
 import io.github.tophtab.lspstore.data.install.isTransientDownloadError
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
 
 /**
  * The retry policy behind resumable downloads: transient failures retry a few
