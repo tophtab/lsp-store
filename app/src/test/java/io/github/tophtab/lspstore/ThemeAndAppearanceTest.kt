@@ -26,7 +26,6 @@ import org.junit.Test
 import kotlin.math.pow
 
 class ThemeAndAppearanceTest {
-
     @Test
     fun `standard palettes keep primary distinct from primaryContainer in light and dark`() {
         listOf(ThemePalette.TEAL, ThemePalette.COBALT, ThemePalette.MONOCHROME).forEach { palette ->
@@ -44,23 +43,25 @@ class ThemeAndAppearanceTest {
 
     @Test
     fun `starry palette disables theme mode and amoled while dynamic color can still override it`() {
-        val starryCaps = appearanceCapabilities(
-            palette = ThemePalette.STARRY,
-            themeMode = ThemeMode.DARK,
-            dynamicColor = false,
-            sdkInt = 34,
-        )
+        val starryCaps =
+            appearanceCapabilities(
+                palette = ThemePalette.STARRY,
+                themeMode = ThemeMode.DARK,
+                dynamicColor = false,
+                sdkInt = 34,
+            )
         assertTrue(starryCaps.starryActive)
         assertFalse(starryCaps.themeModeEnabled)
         assertFalse(starryCaps.amoledEnabled)
         assertTrue(starryCaps.dynamicColorVisible)
 
-        val dynamicOverride = appearanceCapabilities(
-            palette = ThemePalette.STARRY,
-            themeMode = ThemeMode.DARK,
-            dynamicColor = true,
-            sdkInt = 34,
-        )
+        val dynamicOverride =
+            appearanceCapabilities(
+                palette = ThemePalette.STARRY,
+                themeMode = ThemeMode.DARK,
+                dynamicColor = true,
+                sdkInt = 34,
+            )
         assertFalse(dynamicOverride.starryActive)
         assertTrue(dynamicOverride.themeModeEnabled)
         assertTrue(dynamicOverride.amoledEnabled)
@@ -68,12 +69,13 @@ class ThemeAndAppearanceTest {
 
     @Test
     fun `light mode disables amoled while keeping theme mode enabled`() {
-        val caps = appearanceCapabilities(
-            palette = ThemePalette.TEAL,
-            themeMode = ThemeMode.LIGHT,
-            dynamicColor = false,
-            sdkInt = 34,
-        )
+        val caps =
+            appearanceCapabilities(
+                palette = ThemePalette.TEAL,
+                themeMode = ThemeMode.LIGHT,
+                dynamicColor = false,
+                sdkInt = 34,
+            )
 
         assertFalse(caps.starryActive)
         assertTrue(caps.themeModeEnabled)
@@ -83,12 +85,13 @@ class ThemeAndAppearanceTest {
 
     @Test
     fun `dynamic color is hidden below Android 12`() {
-        val caps = appearanceCapabilities(
-            palette = ThemePalette.STARRY,
-            themeMode = ThemeMode.SYSTEM,
-            dynamicColor = true,
-            sdkInt = 30,
-        )
+        val caps =
+            appearanceCapabilities(
+                palette = ThemePalette.STARRY,
+                themeMode = ThemeMode.SYSTEM,
+                dynamicColor = true,
+                sdkInt = 30,
+            )
 
         assertFalse(caps.dynamicColorVisible)
         assertTrue(caps.starryActive)
@@ -97,46 +100,52 @@ class ThemeAndAppearanceTest {
 
     @Test
     fun `backup preserves palette including starry and defaults safely for older payloads`() {
-        val original = WebDavBackup(
-            schemaVersion = WebDavBackup.SCHEMA_VERSION,
-            exportedAt = 1L,
-            library = LibraryBackup(schemaVersion = LibraryBackup.SCHEMA_VERSION),
-            settings = SettingsBackup(
-                themeMode = ThemeMode.DARK,
-                themePalette = ThemePalette.STARRY,
-            ),
-        )
+        val original =
+            WebDavBackup(
+                schemaVersion = WebDavBackup.SCHEMA_VERSION,
+                exportedAt = 1L,
+                library = LibraryBackup(schemaVersion = LibraryBackup.SCHEMA_VERSION),
+                settings =
+                    SettingsBackup(
+                        themeMode = ThemeMode.DARK,
+                        themePalette = ThemePalette.STARRY,
+                    ),
+            )
         val restored = WebDavBackup.decode(WebDavBackup.encode(original))
         assertEquals(ThemePalette.STARRY, restored.settings.themePalette)
 
-        val legacyJson = WebDavBackup.encode(original)
-            .replace("\"themePalette\": \"STARRY\",", "")
+        val legacyJson =
+            WebDavBackup
+                .encode(original)
+                .replace("\"themePalette\": \"STARRY\",", "")
         val fromLegacy = WebDavBackup.decode(legacyJson)
         assertEquals(ThemePalette.TEAL, fromLegacy.settings.themePalette)
     }
 
     @Test
     fun `semantic roles meet WCAG AA contrast across all 10 built-in theme variants`() {
-        val variants = buildList {
-            listOf(ThemePalette.TEAL, ThemePalette.COBALT, ThemePalette.MONOCHROME).forEach { palette ->
-                add("$palette-light" to Triple(paletteColorScheme(palette, dark = false, amoled = false), false, false))
-                add("$palette-dark" to Triple(paletteColorScheme(palette, dark = true, amoled = false), true, false))
-                add("$palette-amoled" to Triple(paletteColorScheme(palette, dark = true, amoled = true), true, true))
+        val variants =
+            buildList {
+                listOf(ThemePalette.TEAL, ThemePalette.COBALT, ThemePalette.MONOCHROME).forEach { palette ->
+                    add("$palette-light" to Triple(paletteColorScheme(palette, dark = false, amoled = false), false, false))
+                    add("$palette-dark" to Triple(paletteColorScheme(palette, dark = true, amoled = false), true, false))
+                    add("$palette-amoled" to Triple(paletteColorScheme(palette, dark = true, amoled = true), true, true))
+                }
+                add("STARRY" to Triple(StarryScheme, true, false))
             }
-            add("STARRY" to Triple(StarryScheme, true, false))
-        }
         assertEquals(10, variants.size)
 
         variants.forEach { (name, entry) ->
             val (scheme, dark, amoled) = entry
             val semantic = semanticColorsFor(scheme, dark = dark, amoled = amoled)
-            val roles = listOf(
-                "positive" to semantic.positive,
-                "warning" to semantic.warning,
-                "danger" to semantic.danger,
-                "info" to semantic.info,
-                "important" to semantic.important,
-            )
+            val roles =
+                listOf(
+                    "positive" to semantic.positive,
+                    "warning" to semantic.warning,
+                    "danger" to semantic.danger,
+                    "info" to semantic.info,
+                    "important" to semantic.important,
+                )
             roles.forEach { (roleName, role) ->
                 val effectiveBg = role.container.compositeOver(scheme.background)
                 val ratio = contrastRatio(role.onContainer, effectiveBg)
@@ -167,14 +176,15 @@ class ThemeAndAppearanceTest {
 
     @Test
     fun `amoled schemes preserve surface container hierarchy, surfaceVariant alignment, and dynamic tint`() {
-        val sampleDynamic = darkColorScheme(
-            primary = Color(0xFFA0CAFD),
-            surfaceContainerLowest = Color(0xFF0C1118),
-            surfaceContainerLow = Color(0xFF141B24),
-            surfaceContainer = Color(0xFF1A222E),
-            surfaceContainerHigh = Color(0xFF242E3D),
-            surfaceContainerHighest = Color(0xFF2F3A4D),
-        )
+        val sampleDynamic =
+            darkColorScheme(
+                primary = Color(0xFFA0CAFD),
+                surfaceContainerLowest = Color(0xFF0C1118),
+                surfaceContainerLow = Color(0xFF141B24),
+                surfaceContainer = Color(0xFF1A222E),
+                surfaceContainerHigh = Color(0xFF242E3D),
+                surfaceContainerHighest = Color(0xFF2F3A4D),
+            )
         val dynamicAmoled = sampleDynamic.toDynamicAmoled()
 
         listOf(
@@ -207,8 +217,9 @@ class ThemeAndAppearanceTest {
             dynamicAmoled.surfaceContainerHigh,
             dynamicAmoled.surfaceContainerHighest,
         ).forEach { container ->
-            val chroma = maxOf(container.red, container.green, container.blue) -
-                minOf(container.red, container.green, container.blue)
+            val chroma =
+                maxOf(container.red, container.green, container.blue) -
+                    minOf(container.red, container.green, container.blue)
             assertTrue("Dynamic AMOLED container should retain chroma (was $chroma)", chroma > 0.005f)
         }
     }
@@ -221,7 +232,10 @@ class ThemeAndAppearanceTest {
         return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
     }
 
-    private fun contrastRatio(fg: Color, bg: Color): Double {
+    private fun contrastRatio(
+        fg: Color,
+        bg: Color,
+    ): Double {
         val l1 = relativeLuminance(fg)
         val l2 = relativeLuminance(bg)
         val lighter = maxOf(l1, l2)

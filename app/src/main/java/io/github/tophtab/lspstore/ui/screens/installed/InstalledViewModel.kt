@@ -6,11 +6,16 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.InstallSource
+import io.github.tophtab.lspstore.domain.model.InstalledCopies
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.RepositoryIndex
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
+import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
+import io.github.tophtab.lspstore.domain.usecase.InstalledListPreferences
+import io.github.tophtab.lspstore.domain.usecase.installedListSnapshots
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import io.github.tophtab.lspstore.ui.reportUninstallOutcome
@@ -18,25 +23,20 @@ import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
-import io.github.tophtab.lspstore.domain.model.InstalledCopies
-import io.github.tophtab.lspstore.domain.model.RepositoryIndex
-import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
-import io.github.tophtab.lspstore.domain.usecase.InstalledListPreferences
-import io.github.tophtab.lspstore.domain.usecase.installedListSnapshots
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** How often a visible screen re-checks pending installs that never landed. */
 private const val PENDING_RECONCILE_MS = 30_000L
@@ -45,8 +45,9 @@ private const val PENDING_RECONCILE_MS = 30_000L
 private const val LINK_PICKER_LIMIT = 50
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class InstalledViewModel(private val container: AppContainer) : ViewModel() {
-
+class InstalledViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
     private val catalogLoader = CatalogLoader(moduleRepository, installedRepository)
@@ -59,95 +60,105 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _state = MutableStateFlow(InstalledUiState())
     val state = _state.asStateFlow()
-    val pageState = state.map(InstalledUiState::withoutProgress).distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, InstalledUiState())
+    val pageState =
+        state
+            .map(InstalledUiState::withoutProgress)
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, InstalledUiState())
 
-    fun rowState(packageName: String) = state.map {
-        it.rowStates[packageName] ?: it.detailRuns[packageName]
-    }.distinctUntilChanged()
+    fun rowState(packageName: String) =
+        state
+            .map {
+                it.rowStates[packageName] ?: it.detailRuns[packageName]
+            }.distinctUntilChanged()
 
     private val indexModules = MutableStateFlow<List<Module>>(emptyList())
     private val installedInput = MutableStateFlow<List<InstalledModule>>(emptyList())
     private val repositoryIndex = MutableStateFlow(RepositoryIndex.build(emptyList()))
-    private val installedCopies = combine(installedInput, libraryRepository.links) { modules, links ->
-        modules to links
-    }.mapLatest { (modules, links) ->
-        withContext(Dispatchers.Default) { InstalledCopies.build(modules, links) }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, InstalledCopies.build(emptyList(), emptyMap()))
-    private val preferences = combine(
-        libraryRepository.skippedUpdates,
-        libraryRepository.preReleaseModules,
-        libraryRepository.ignoredUpdates,
-        libraryRepository.variantStates,
-        pendingRepository.pending,
-    ) { skipped, preReleases, ignored, variants, pending ->
-        InstalledListPreferences(skipped, preReleases, ignored, variants, pending)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, InstalledListPreferences())
+    private val installedCopies =
+        combine(installedInput, libraryRepository.links) { modules, links ->
+            modules to links
+        }.mapLatest { (modules, links) ->
+            withContext(Dispatchers.Default) { InstalledCopies.build(modules, links) }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, InstalledCopies.build(emptyList(), emptyMap()))
+    private val preferences =
+        combine(
+            libraryRepository.skippedUpdates,
+            libraryRepository.preReleaseModules,
+            libraryRepository.ignoredUpdates,
+            libraryRepository.variantStates,
+            pendingRepository.pending,
+        ) { skipped, preReleases, ignored, variants, pending ->
+            InstalledListPreferences(skipped, preReleases, ignored, variants, pending)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, InstalledListPreferences())
     private val preReleases get() = preferences.value.preReleases
     private val ignoredUpdates get() = preferences.value.ignoredUpdates
     private val links get() = installedCopies.value.links
     private var followedCopies: Map<String, InstalledModule> = emptyMap()
     private var loadJob: Job? = null
 
-    private val updateController = InstalledUpdateController(
-        scope = viewModelScope,
-        readState = { _state.value },
-        updateState = { transform ->
-            _state.update(transform)
-            container.batchInstallRunning.value = _state.value.batchRunning
-        },
-        batchInstall = container.batchInstallUseCase,
-        registry = container.installTaskRegistry,
-        getDetail = moduleRepository::getDetail,
-        resolveVariant = { release, state, installed ->
-            container.resolveVariantUseCase.resolve(
-                release = release,
-                state = state,
-                device = container.deviceProfile,
-                expectedPackage = installed.packageName,
-                installed = InstalledVariantHint.of(installed),
-            )
-        },
-        recordFailure = { libraryRepository.recordInstallResult(it, ok = false) },
-        recordHistoryFailure = { info, message ->
-            container.recordUpdatePrepareFailure(InstallSource.MANUAL, info, message)
-        },
-        startInstall = coordinator::start,
-        cancelInstall = coordinator::cancel,
-        reloadInstalled = ::reloadInstalled,
-        selfPackage = container.appContext.packageName,
-        text = installedUpdateText(container.appContext),
-    )
-
-    private val variantController = InstalledVariantController(
-        scope = viewModelScope,
-        readState = { _state.value },
-        updateState = { transform -> _state.update(transform) },
-        getDetail = moduleRepository::getDetail,
-        titleFor = { repoPackage ->
-            repositoryIndex.value.byPackage[repoPackage]?.title
-                ?: installedCopies.value.byPackage[repoPackage]?.label
-                ?: repoPackage
-        },
-        installedFor = { repoPackage ->
-            followedCopies[repoPackage]
-                ?: installedCopies.value.forRepo(repoPackage, preferences.value.variantStates[repoPackage]?.activePackage)
-        },
-        resolveVariant = container.resolveVariantUseCase,
-        device = { container.deviceProfile },
-        clearPreference = libraryRepository::clearVariantState,
-        savePreference = libraryRepository::setExplicitPreference,
-        startInstall = coordinator::start,
-        text = InstalledVariantText(
-            empty = { container.appContext.getString(R.string.installed_variant_empty) },
-            loadFailed = { container.appContext.getString(R.string.installed_variant_load_failed) },
-            saved = { automatic ->
-                container.appContext.getString(
-                    if (automatic) R.string.installed_variant_auto_saved else R.string.installed_variant_saved,
+    private val updateController =
+        InstalledUpdateController(
+            scope = viewModelScope,
+            readState = { _state.value },
+            updateState = { transform ->
+                _state.update(transform)
+                container.batchInstallRunning.value = _state.value.batchRunning
+            },
+            batchInstall = container.batchInstallUseCase,
+            registry = container.installTaskRegistry,
+            getDetail = moduleRepository::getDetail,
+            resolveVariant = { release, state, installed ->
+                container.resolveVariantUseCase.resolve(
+                    release = release,
+                    state = state,
+                    device = container.deviceProfile,
+                    expectedPackage = installed.packageName,
+                    installed = InstalledVariantHint.of(installed),
                 )
             },
-        ),
-    )
+            recordFailure = { libraryRepository.recordInstallResult(it, ok = false) },
+            recordHistoryFailure = { info, message ->
+                container.recordUpdatePrepareFailure(InstallSource.MANUAL, info, message)
+            },
+            startInstall = coordinator::start,
+            cancelInstall = coordinator::cancel,
+            reloadInstalled = ::reloadInstalled,
+            selfPackage = container.appContext.packageName,
+            text = installedUpdateText(container.appContext),
+        )
+
+    private val variantController =
+        InstalledVariantController(
+            scope = viewModelScope,
+            readState = { _state.value },
+            updateState = { transform -> _state.update(transform) },
+            getDetail = moduleRepository::getDetail,
+            titleFor = { repoPackage ->
+                repositoryIndex.value.byPackage[repoPackage]?.title
+                    ?: installedCopies.value.byPackage[repoPackage]?.label
+                    ?: repoPackage
+            },
+            installedFor = { repoPackage ->
+                followedCopies[repoPackage]
+                    ?: installedCopies.value.forRepo(repoPackage, preferences.value.variantStates[repoPackage]?.activePackage)
+            },
+            resolveVariant = container.resolveVariantUseCase,
+            device = { container.deviceProfile },
+            clearPreference = libraryRepository::clearVariantState,
+            savePreference = libraryRepository::setExplicitPreference,
+            startInstall = coordinator::start,
+            text =
+                InstalledVariantText(
+                    empty = { container.appContext.getString(R.string.installed_variant_empty) },
+                    loadFailed = { container.appContext.getString(R.string.installed_variant_load_failed) },
+                    saved = { automatic ->
+                        container.appContext.getString(
+                            if (automatic) R.string.installed_variant_auto_saved else R.string.installed_variant_saved,
+                        )
+                    },
+                ),
+        )
 
     init {
         viewModelScope.launch {
@@ -209,7 +220,9 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
                 // the install slot too early.
                 if (current.batchRunning ||
                     current.detailRuns.values.any { it.phase != BatchInstallPhase.PENDING_CONFIRMATION }
-                ) continue
+                ) {
+                    continue
+                }
                 container.reconcilePendingInstalls()
             }
         }
@@ -240,9 +253,10 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         // land here while PackageManager is still settling, so a failed scan
         // must not escape into viewModelScope: that would crash the app over a
         // refresh the list performs on its own. Keep the current list instead.
-        val modules = runCatchingCancellable {
-            installedRepository.getInstalledModules(force = true)
-        }.getOrNull() ?: return
+        val modules =
+            runCatchingCancellable {
+                installedRepository.getInstalledModules(force = true)
+            }.getOrNull() ?: return
         container.prunePendingInstalls(modules)
         installedInput.value = modules
     }
@@ -253,7 +267,10 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
      * screen; otherwise the system uninstaller takes over, and its confirmation
      * page is the report.
      */
-    fun uninstall(packageName: String, label: String) {
+    fun uninstall(
+        packageName: String,
+        label: String,
+    ) {
         viewModelScope.launch {
             reportUninstallOutcome(
                 outcome = container.uninstallModule(packageName),
@@ -264,8 +281,10 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun openVariantPicker(repoPackageName: String, caller: UpdateInfo? = null) =
-        variantController.openVariantPicker(repoPackageName, caller)
+    fun openVariantPicker(
+        repoPackageName: String,
+        caller: UpdateInfo? = null,
+    ) = variantController.openVariantPicker(repoPackageName, caller)
 
     fun selectVariant(assetName: String?) = variantController.selectVariant(assetName)
 
@@ -275,10 +294,11 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
     fun openLinkPicker(installedPackage: String) {
         _state.update {
             it.copy(
-                linkPicker = InstalledLinkPicker(
-                    installedPackage = installedPackage,
-                    results = linkPickerResults(""),
-                ),
+                linkPicker =
+                    InstalledLinkPicker(
+                        installedPackage = installedPackage,
+                        results = linkPickerResults(""),
+                    ),
             )
         }
     }
@@ -322,12 +342,12 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
     ): List<Module> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return modules.take(LINK_PICKER_LIMIT)
-        return modules.asSequence()
+        return modules
+            .asSequence()
             .filter {
                 it.title.contains(trimmed, ignoreCase = true) ||
                     it.packageName.contains(trimmed, ignoreCase = true)
-            }
-            .take(LINK_PICKER_LIMIT)
+            }.take(LINK_PICKER_LIMIT)
             .toList()
     }
 
@@ -341,10 +361,11 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
             libraryRepository.skipUpdate(info.module.packageName, info.latest)
             _state.update {
                 it.copy(
-                    message = container.appContext.getString(
-                        R.string.installed_update_skipped,
-                        info.module.title,
-                    ),
+                    message =
+                        container.appContext.getString(
+                            R.string.installed_update_skipped,
+                            info.module.title,
+                        ),
                 )
             }
         }
@@ -358,8 +379,9 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun togglePreReleases(repoPackageName: String) {
         val module = repositoryIndex.value.byPackage[repoPackageName] ?: return
-        val installedPackage = installedCopies.value.byPackage[repoPackageName]?.packageName
-            ?: links.entries.firstOrNull { it.value == repoPackageName }?.key
+        val installedPackage =
+            installedCopies.value.byPackage[repoPackageName]?.packageName
+                ?: links.entries.firstOrNull { it.value == repoPackageName }?.key
         val enabled = !preReleases.tracksPreReleases(installedPackage, repoPackageName)
         viewModelScope.launch {
             libraryRepository.setPreReleasesEnabled(repoPackageName, enabled)
@@ -371,14 +393,15 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
             }
             _state.update {
                 it.copy(
-                    message = container.appContext.getString(
-                        if (enabled) {
-                            R.string.installed_pre_releases_on
-                        } else {
-                            R.string.installed_pre_releases_off
-                        },
-                        module.title,
-                    ),
+                    message =
+                        container.appContext.getString(
+                            if (enabled) {
+                                R.string.installed_pre_releases_on
+                            } else {
+                                R.string.installed_pre_releases_off
+                            },
+                            module.title,
+                        ),
                 )
             }
         }
@@ -390,31 +413,34 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun toggleIgnoreUpdate(repoPackageName: String) {
         val module = repositoryIndex.value.byPackage[repoPackageName] ?: return
-        val installedPackage = installedCopies.value.byPackage[repoPackageName]?.packageName
-            ?: links.entries.firstOrNull { it.value == repoPackageName }?.key
-            ?: repoPackageName
+        val installedPackage =
+            installedCopies.value.byPackage[repoPackageName]?.packageName
+                ?: links.entries.firstOrNull { it.value == repoPackageName }?.key
+                ?: repoPackageName
         val ignored = installedPackage in ignoredUpdates || repoPackageName in ignoredUpdates
         viewModelScope.launch {
             libraryRepository.setUpdateCheckEnabled(installedPackage, enabled = ignored)
             if (repoPackageName != installedPackage) {
                 libraryRepository.setUpdateCheckEnabled(repoPackageName, enabled = ignored)
             }
-            val nextIgnored = if (ignored) {
-                ignoredUpdates - installedPackage - repoPackageName
-            } else {
-                ignoredUpdates + installedPackage
-            }
+            val nextIgnored =
+                if (ignored) {
+                    ignoredUpdates - installedPackage - repoPackageName
+                } else {
+                    ignoredUpdates + installedPackage
+                }
             _state.update {
                 it.copy(
                     ignoredUpdates = nextIgnored,
-                    message = container.appContext.getString(
-                        if (ignored) {
-                            R.string.installed_update_unignored
-                        } else {
-                            R.string.installed_update_ignored
-                        },
-                        module.title,
-                    ),
+                    message =
+                        container.appContext.getString(
+                            if (ignored) {
+                                R.string.installed_update_unignored
+                            } else {
+                                R.string.installed_update_ignored
+                            },
+                            module.title,
+                        ),
                 )
             }
         }
@@ -429,52 +455,53 @@ class InstalledViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun load(force: Boolean) {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            catalogLoader.load(
-                hasIndex = indexModules.value.isNotEmpty(),
-                forceRefresh = force,
-                forceScan = force,
-                onCache = { modules, cachedInstalled ->
-                    cachedInstalled?.let { installedInput.value = it }
-                    publishIndex(modules)
-                },
-                onLoading = { loading, refreshing ->
-                    _state.update {
-                        it.copy(isLoading = loading, isRefreshing = refreshing, error = null)
-                    }
-                },
-                onScanned = { modules ->
-                    container.prunePendingInstalls(modules)
-                    currentCoroutineContext().ensureActive()
-                    installedInput.value = modules
-                },
-                onPartial = { modules ->
-                    publishIndex(modules)
-                    _state.update { it.copy(isLoading = false, error = null) }
-                },
-                onRefreshed = { modules ->
-                    if (modules !== indexModules.value) {
+        loadJob =
+            viewModelScope.launch {
+                catalogLoader.load(
+                    hasIndex = indexModules.value.isNotEmpty(),
+                    forceRefresh = force,
+                    forceScan = force,
+                    onCache = { modules, cachedInstalled ->
+                        cachedInstalled?.let { installedInput.value = it }
                         publishIndex(modules)
-                    }
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = null,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = error?.toUserMessage(container.appContext, R.string.installed_check_failed),
-                        )
-                    }
-                },
-            )
-        }
+                    },
+                    onLoading = { loading, refreshing ->
+                        _state.update {
+                            it.copy(isLoading = loading, isRefreshing = refreshing, error = null)
+                        }
+                    },
+                    onScanned = { modules ->
+                        container.prunePendingInstalls(modules)
+                        currentCoroutineContext().ensureActive()
+                        installedInput.value = modules
+                    },
+                    onPartial = { modules ->
+                        publishIndex(modules)
+                        _state.update { it.copy(isLoading = false, error = null) }
+                    },
+                    onRefreshed = { modules ->
+                        if (modules !== indexModules.value) {
+                            publishIndex(modules)
+                        }
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = error?.toUserMessage(container.appContext, R.string.installed_check_failed),
+                            )
+                        }
+                    },
+                )
+            }
     }
 
     override fun onCleared() {

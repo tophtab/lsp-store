@@ -1,6 +1,11 @@
 package io.github.tophtab.lspstore.data.install
 
 import android.content.Context
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
+import io.github.tophtab.lspstore.data.remote.requireHttps
+import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.sha256Hex
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -17,11 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
-import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
-import io.github.tophtab.lspstore.data.remote.requireHttps
-import io.github.tophtab.lspstore.domain.model.ReleaseAsset
-import io.github.tophtab.lspstore.domain.model.sha256Hex
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -33,9 +33,10 @@ enum class DownloadStatus { RUNNING, COMPLETED, FAILED, CANCELLED }
  * only statuses it can finish on; every other status means "not there yet".
  */
 internal val DownloadStatus.isTerminal: Boolean
-    get() = this == DownloadStatus.COMPLETED ||
-        this == DownloadStatus.FAILED ||
-        this == DownloadStatus.CANCELLED
+    get() =
+        this == DownloadStatus.COMPLETED ||
+            this == DownloadStatus.FAILED ||
+            this == DownloadStatus.CANCELLED
 
 data class DownloadTask(
     val key: String,
@@ -62,13 +63,14 @@ class DownloadManager(
     baseOkHttpClient: OkHttpClient? = null,
     private val mirrorState: DownloadMirrorState = DownloadMirrorState(),
 ) {
-    internal val client = (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
-        .cache(null)
-        .followSslRedirects(false)
-        .requireHttps()
-        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-        .build()
+    internal val client =
+        (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
+            .cache(null)
+            .followSslRedirects(false)
+            .requireHttps()
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
 
     private val networkMonitor = AndroidNetworkMonitor(context)
     private val retry = DownloadRetry(network = networkMonitor)
@@ -93,24 +95,26 @@ class DownloadManager(
     fun keyOf(asset: ReleaseAsset): String = assetCacheKey(asset)
 
     /** An unsuccessful installer attempt must be able to fetch a fresh copy. */
-    suspend fun invalidate(key: String) = withContext(Dispatchers.IO) {
-        if (!isAssetCacheKey(key)) return@withContext
-        if (tasks.value[key]?.status?.isTerminal != false) {
-            jobs[key]?.join()
+    suspend fun invalidate(key: String) =
+        withContext(Dispatchers.IO) {
+            if (!isAssetCacheKey(key)) return@withContext
+            if (tasks.value[key]?.status?.isTerminal != false) {
+                jobs[key]?.join()
+            }
+            val exporting = exports[key]
+            exporting?.cancel()
+            exporting?.join()
+            val removed =
+                deleteKeyFilesOffLock(
+                    key = key,
+                    canDeleteLocked = { !isKeyBusyLocked(key) },
+                    onScheduledLocked = { taskStore.remove(key) },
+                )
+            if (removed) {
+                exporter.delete(key)
+                notifyStorageChanged()
+            }
         }
-        val exporting = exports[key]
-        exporting?.cancel()
-        exporting?.join()
-        val removed = deleteKeyFilesOffLock(
-            key = key,
-            canDeleteLocked = { !isKeyBusyLocked(key) },
-            onScheduledLocked = { taskStore.remove(key) },
-        )
-        if (removed) {
-            exporter.delete(key)
-            notifyStorageChanged()
-        }
-    }
 
     /**
      * Deletes the private working copy for [key] when no active download,
@@ -127,11 +131,12 @@ class DownloadManager(
         }
         exports[key]?.join()
         val pending = pendingKeys()
-        val removed = deleteKeyFilesOffLock(
-            key = key,
-            canDeleteLocked = { key !in pending && key !in activeKeys() && !isKeyBusyLocked(key) },
-            onScheduledLocked = { taskStore.remove(key) },
-        )
+        val removed =
+            deleteKeyFilesOffLock(
+                key = key,
+                canDeleteLocked = { key !in pending && key !in activeKeys() && !isKeyBusyLocked(key) },
+                onScheduledLocked = { taskStore.remove(key) },
+            )
         if (removed) notifyStorageChanged()
     }
 
@@ -157,8 +162,11 @@ class DownloadManager(
             val expiredUnkeyed = mutableListOf<File>()
             val expiredKeyed = linkedMapOf<String, MutableList<File>>()
             forEachExpiredWorkingFile(workingDir, weeks, nowMillis) { file, key ->
-                if (key == null) expiredUnkeyed += file
-                else expiredKeyed.getOrPut(key) { mutableListOf() } += file
+                if (key == null) {
+                    expiredUnkeyed += file
+                } else {
+                    expiredKeyed.getOrPut(key) { mutableListOf() } += file
+                }
             }
             expiredUnkeyed.forEach { runCatching { it.delete() } }
             expiredKeyed.forEach { (key, keyFiles) ->
@@ -185,7 +193,10 @@ class DownloadManager(
      * the same target file.
      */
     @Synchronized
-    fun start(asset: ReleaseAsset, useForegroundService: Boolean = true): String {
+    fun start(
+        asset: ReleaseAsset,
+        useForegroundService: Boolean = true,
+    ): String {
         val key = keyOf(asset)
         val existing = tasks.value[key]
         if (existing?.status == DownloadStatus.RUNNING) return key
@@ -217,12 +228,13 @@ class DownloadManager(
         if (file != null) {
             scope.launch {
                 running?.join()
-                val deleted = deleteKeyFilesOffLock(
-                    key = key,
-                    canDeleteLocked = {
-                        tasks.value[key]?.status == DownloadStatus.CANCELLED && !isKeyBusyLocked(key)
-                    },
-                )
+                val deleted =
+                    deleteKeyFilesOffLock(
+                        key = key,
+                        canDeleteLocked = {
+                            tasks.value[key]?.status == DownloadStatus.CANCELLED && !isKeyBusyLocked(key)
+                        },
+                    )
                 if (deleted) notifyStorageChanged()
             }
         }
@@ -256,7 +268,11 @@ class DownloadManager(
         }
     }
 
-    private fun launchDownload(key: String, asset: ReleaseAsset, useForegroundService: Boolean) {
+    private fun launchDownload(
+        key: String,
+        asset: ReleaseAsset,
+        useForegroundService: Boolean,
+    ) {
         // Keep the cancelled writer reachable until it has closed the file. A
         // restart right after a cancel must not open a second writer on it.
         val previousJob = jobs[key]
@@ -267,16 +283,17 @@ class DownloadManager(
         // write). There is nothing left to ask the network for.
         val complete = previousJob == null && asset.size > 0L && existingBytes == asset.size
 
-        val attempt = taskStore.begin(
-            DownloadTask(
-                key = key,
-                downloaded = existingBytes,
-                total = if (complete) existingBytes else asset.size,
-                status = if (complete) DownloadStatus.COMPLETED else DownloadStatus.RUNNING,
-                file = target,
-                error = null,
-            ),
-        )
+        val attempt =
+            taskStore.begin(
+                DownloadTask(
+                    key = key,
+                    downloaded = existingBytes,
+                    total = if (complete) existingBytes else asset.size,
+                    status = if (complete) DownloadStatus.COMPLETED else DownloadStatus.RUNNING,
+                    file = target,
+                    error = null,
+                ),
+            )
         if (complete) {
             exportCompleted(key, asset, target)
             return
@@ -286,81 +303,86 @@ class DownloadManager(
 
         // Register before starting so a fast completion cannot leave a finished
         // job in the map, and cancel can always find the new transfer.
-        val job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                previousJob?.join()
-                mirrorState.awaitLoaded()
-                val urls = mirrorState.resolveAssetUrls(asset)
-                var lastError: Throwable? = null
-                for ((index, url) in urls.withIndex()) {
-                    if (url.toHttpUrlOrNull()?.isHttps != true) {
-                        lastError = CleartextNotPermittedException()
-                        mirrorState.markUrlFailed(url)
-                        continue
-                    }
-                    if (index > 0) {
-                        // Discard partial bytes from a different mirror/origin
-                        // before trying the fallback so slices are never mixed.
-                        runCatching { target.delete() }
-                    }
-                    try {
-                        // Continue from whatever an earlier attempt on this URL
-                        // wrote, so a retry costs only the bytes in flight.
-                        val offset = if (target.exists()) target.length() else 0L
-                        val serverSize = fetchResumable(
-                            client = client,
-                            url = url,
-                            target = target,
-                            resumeFrom = offset,
-                            expectedSize = asset.size,
-                            onProgress = { downloaded, total ->
-                                taskStore.progress(attempt, downloaded, if (total > 0) total else asset.size)
-                            },
-                            retry = if (index < urls.lastIndex) fallbackRetry else retry,
-                        )
-                        // The server's own total wins over the index metadata, which
-                        // can be stale after an asset is re-uploaded under the same URL.
-                        val expectedSize = if (serverSize > 0) serverSize else asset.size
-                        if (expectedSize > 0 && target.length() != expectedSize) {
-                            // Do not let a fallback URL resume onto a mismatched or
-                            // truncated payload from the previous URL.
-                            val actualLength = target.length()
-                            runCatching { target.delete() }
-                            throw IOException(
-                                "Downloaded size $actualLength does not match $expectedSize",
-                            )
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    previousJob?.join()
+                    mirrorState.awaitLoaded()
+                    val urls = mirrorState.resolveAssetUrls(asset)
+                    var lastError: Throwable? = null
+                    for ((index, url) in urls.withIndex()) {
+                        if (url.toHttpUrlOrNull()?.isHttps != true) {
+                            lastError = CleartextNotPermittedException()
+                            mirrorState.markUrlFailed(url)
+                            continue
                         }
-                        if (!taskStore.complete(attempt, target)) return@launch
-                        notifyStorageChanged()
-                        // Best effort and off the critical path: the install uses
-                        // the private file, so a failed export never blocks it.
-                        exportCompleted(key, asset, target)
-                        return@launch
-                    } catch (t: Throwable) {
-                        lastError = t
-                        if (t is kotlinx.coroutines.CancellationException) throw t
-                        mirrorState.markUrlFailed(url)
+                        if (index > 0) {
+                            // Discard partial bytes from a different mirror/origin
+                            // before trying the fallback so slices are never mixed.
+                            runCatching { target.delete() }
+                        }
+                        try {
+                            // Continue from whatever an earlier attempt on this URL
+                            // wrote, so a retry costs only the bytes in flight.
+                            val offset = if (target.exists()) target.length() else 0L
+                            val serverSize =
+                                fetchResumable(
+                                    client = client,
+                                    url = url,
+                                    target = target,
+                                    resumeFrom = offset,
+                                    expectedSize = asset.size,
+                                    onProgress = { downloaded, total ->
+                                        taskStore.progress(attempt, downloaded, if (total > 0) total else asset.size)
+                                    },
+                                    retry = if (index < urls.lastIndex) fallbackRetry else retry,
+                                )
+                            // The server's own total wins over the index metadata, which
+                            // can be stale after an asset is re-uploaded under the same URL.
+                            val expectedSize = if (serverSize > 0) serverSize else asset.size
+                            if (expectedSize > 0 && target.length() != expectedSize) {
+                                // Do not let a fallback URL resume onto a mismatched or
+                                // truncated payload from the previous URL.
+                                val actualLength = target.length()
+                                runCatching { target.delete() }
+                                throw IOException(
+                                    "Downloaded size $actualLength does not match $expectedSize",
+                                )
+                            }
+                            if (!taskStore.complete(attempt, target)) return@launch
+                            notifyStorageChanged()
+                            // Best effort and off the critical path: the install uses
+                            // the private file, so a failed export never blocks it.
+                            exportCompleted(key, asset, target)
+                            return@launch
+                        } catch (t: Throwable) {
+                            lastError = t
+                            if (t is kotlinx.coroutines.CancellationException) throw t
+                            mirrorState.markUrlFailed(url)
+                        }
                     }
+                    throw lastError ?: IOException("No download URL available")
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) {
+                        // Cancelled: the caller that cancelled decides whether the
+                        // partial file stays for a later attempt.
+                        return@launch
+                    }
+                    taskStore.fail(attempt, t.message ?: "Download failed")
+                    notifyStorageChanged()
+                } finally {
+                    val self = coroutineContext[Job]
+                    if (self != null) jobs.remove(key, self) else jobs.remove(key)
                 }
-                throw lastError ?: IOException("No download URL available")
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) {
-                    // Cancelled: the caller that cancelled decides whether the
-                    // partial file stays for a later attempt.
-                    return@launch
-                }
-                taskStore.fail(attempt, t.message ?: "Download failed")
-                notifyStorageChanged()
-            } finally {
-                val self = coroutineContext[Job]
-                if (self != null) jobs.remove(key, self) else jobs.remove(key)
             }
-        }
         jobs[key] = job
         job.start()
     }
 
-    private fun targetFile(key: String, asset: ReleaseAsset): File {
+    private fun targetFile(
+        key: String,
+        asset: ReleaseAsset,
+    ): File {
         val dir = workingDir.apply { mkdirs() }
         return File(dir, "$key-${sanitizeApkFileName(asset.name, fallback = "module.apk")}")
     }
@@ -370,34 +392,42 @@ class DownloadManager(
      * scope so the caller (install chain) never waits for the copy, and is
      * idempotent for the same asset identity.
      */
-    private fun exportCompleted(key: String, asset: ReleaseAsset, file: File?) {
+    private fun exportCompleted(
+        key: String,
+        asset: ReleaseAsset,
+        file: File?,
+    ) {
         if (file == null || !file.exists()) return
-        exports.computeIfAbsent(key) {
-            // Register before starting: zero retention can finish immediately,
-            // and must not leave a completed job blocking a later re-export.
-            scope.launch(start = CoroutineStart.LAZY) {
-                val self = coroutineContext[Job]
-                try {
-                    exporter.export(file, exportedApkName(key, asset))
-                    notifyStorageChanged()
-                } finally {
-                    if (self != null) exports.remove(key, self) else exports.remove(key)
+        exports
+            .computeIfAbsent(key) {
+                // Register before starting: zero retention can finish immediately,
+                // and must not leave a completed job blocking a later re-export.
+                scope.launch(start = CoroutineStart.LAZY) {
+                    val self = coroutineContext[Job]
+                    try {
+                        exporter.export(file, exportedApkName(key, asset))
+                        notifyStorageChanged()
+                    } finally {
+                        if (self != null) exports.remove(key, self) else exports.remove(key)
+                    }
                 }
-            }
-        }.start()
+            }.start()
     }
 
     /**
      * Space used by both copies: the private working files and the exported
      * APKs in the download folder. The Settings entry clears both.
      */
-    suspend fun downloadedBytes(): Long = withContext(Dispatchers.IO) {
-        val working = workingDir.listFiles()
-            ?.filter { it.isFile }
-            ?.sumOf { it.length() }
-            ?: 0L
-        working + exporter.exportedBytes()
-    }
+    suspend fun downloadedBytes(): Long =
+        withContext(Dispatchers.IO) {
+            val working =
+                workingDir
+                    .listFiles()
+                    ?.filter { it.isFile }
+                    ?.sumOf { it.length() }
+                    ?: 0L
+            working + exporter.exportedBytes()
+        }
 
     /** Cancels every download still in flight, keeping the tasks list for history. */
     @Synchronized
@@ -416,46 +446,50 @@ class DownloadManager(
      * APKs this app exported to the download folder. Waits for in-flight exports
      * so none of them can publish a file after the cleanup query ran.
      */
-    suspend fun clearAll() = withContext(Dispatchers.IO) {
-        val runningDownloads = synchronized(this@DownloadManager) {
-            val active = jobs.entries.toList()
-            active.forEach { (key, job) ->
-                job.cancel()
-                if (tasks.value[key]?.status?.isTerminal == false) {
-                    taskStore.cancel(key)
+    suspend fun clearAll() =
+        withContext(Dispatchers.IO) {
+            val runningDownloads =
+                synchronized(this@DownloadManager) {
+                    val active = jobs.entries.toList()
+                    active.forEach { (key, job) ->
+                        job.cancel()
+                        if (tasks.value[key]?.status?.isTerminal == false) {
+                            taskStore.cancel(key)
+                        }
+                    }
+                    active
+                }
+            // Socket cancellation wakes blocked reads; joining also waits for their
+            // file handles to close before files and exported copies are removed.
+            runningDownloads.forEach { (_, job) -> job.join() }
+            val runningExports = exports.entries.toList()
+            runningExports.forEach { (_, job) -> job.cancel() }
+            runningExports.forEach { (_, job) -> job.join() }
+            synchronized(this@DownloadManager) {
+                runningDownloads.forEach { (key, job) -> jobs.remove(key, job) }
+                runningExports.forEach { (key, job) -> exports.remove(key, job) }
+                val activeKeys = busyKeysLocked()
+                if (activeKeys.isEmpty()) {
+                    taskStore.clear()
+                } else {
+                    tasks.value.keys
+                        .filterNot { it in activeKeys }
+                        .forEach { taskStore.remove(it) }
                 }
             }
-            active
-        }
-        // Socket cancellation wakes blocked reads; joining also waits for their
-        // file handles to close before files and exported copies are removed.
-        runningDownloads.forEach { (_, job) -> job.join() }
-        val runningExports = exports.entries.toList()
-        runningExports.forEach { (_, job) -> job.cancel() }
-        runningExports.forEach { (_, job) -> job.join() }
-        synchronized(this@DownloadManager) {
-            runningDownloads.forEach { (key, job) -> jobs.remove(key, job) }
-            runningExports.forEach { (key, job) -> exports.remove(key, job) }
-            val activeKeys = busyKeysLocked()
-            if (activeKeys.isEmpty()) {
-                taskStore.clear()
-            } else {
-                tasks.value.keys.filterNot { it in activeKeys }.forEach { taskStore.remove(it) }
+            val groups = groupWorkingFiles(workingDir)
+            groups.unkeyed.forEach { runCatching { it.deleteRecursively() } }
+            groups.keyed.forEach { (key, keyFiles) ->
+                deleteKeyFilesOffLock(
+                    key = key,
+                    canDeleteLocked = { !isKeyBusyLocked(key) },
+                    onScheduledLocked = { taskStore.remove(key) },
+                    files = keyFiles,
+                )
             }
+            exporter.deleteAll()
+            notifyStorageChanged()
         }
-        val groups = groupWorkingFiles(workingDir)
-        groups.unkeyed.forEach { runCatching { it.deleteRecursively() } }
-        groups.keyed.forEach { (key, keyFiles) ->
-            deleteKeyFilesOffLock(
-                key = key,
-                canDeleteLocked = { !isKeyBusyLocked(key) },
-                onScheduledLocked = { taskStore.remove(key) },
-                files = keyFiles,
-            )
-        }
-        exporter.deleteAll()
-        notifyStorageChanged()
-    }
 
     /**
      * Deletes working files without holding `synchronized(this)` across disk I/O,
@@ -469,15 +503,16 @@ class DownloadManager(
         files: List<File>? = null,
     ): Boolean {
         val gate = CompletableDeferred<Unit>()
-        val scheduled = synchronized(this@DownloadManager) {
-            if (!canDeleteLocked()) {
-                false
-            } else {
-                jobs[key] = gate
-                onScheduledLocked()
-                true
+        val scheduled =
+            synchronized(this@DownloadManager) {
+                if (!canDeleteLocked()) {
+                    false
+                } else {
+                    jobs[key] = gate
+                    onScheduledLocked()
+                    true
+                }
             }
-        }
         if (!scheduled) return false
         try {
             if (files != null) {
@@ -497,24 +532,35 @@ class DownloadManager(
             exports.containsKey(key) ||
             tasks.value[key]?.status?.isTerminal == false
 
-    private fun busyKeysLocked(): Set<String> = buildSet {
-        addAll(jobs.keys)
-        addAll(exports.keys)
-        tasks.value.forEach { (key, task) ->
-            if (!task.status.isTerminal) add(key)
+    private fun busyKeysLocked(): Set<String> =
+        buildSet {
+            addAll(jobs.keys)
+            addAll(exports.keys)
+            tasks.value.forEach { (key, task) ->
+                if (!task.status.isTerminal) add(key)
+            }
         }
-    }
 
     private fun notifyStorageChanged() {
         _storageRevision.update { it + 1L }
     }
 }
 
-internal data class DownloadAttempt(val key: String, val generation: Long)
+internal data class DownloadAttempt(
+    val key: String,
+    val generation: Long,
+)
 
 /** Keep exact bytes privately; publish progress at most once per 100 ms per task. */
-internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
-    private data class Entry(val attempt: DownloadAttempt, var latest: DownloadTask, var publishedAt: Long)
+internal class DownloadTaskStore(
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    private data class Entry(
+        val attempt: DownloadAttempt,
+        var latest: DownloadTask,
+        var publishedAt: Long,
+    )
+
     private val entries = mutableMapOf<String, Entry>()
     private val state = MutableStateFlow<Map<String, DownloadTask>>(emptyMap())
     val tasks = state.asStateFlow()
@@ -530,7 +576,11 @@ internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTi
     }
 
     @Synchronized
-    fun progress(attempt: DownloadAttempt, downloaded: Long, total: Long) {
+    fun progress(
+        attempt: DownloadAttempt,
+        downloaded: Long,
+        total: Long,
+    ) {
         val entry = running(attempt) ?: return
         entry.latest = entry.latest.copy(downloaded = downloaded, total = total)
         if (clock() - entry.publishedAt >= 100L) publish(entry)
@@ -545,17 +595,27 @@ internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTi
     }
 
     @Synchronized
-    fun complete(attempt: DownloadAttempt, file: File): Boolean {
+    fun complete(
+        attempt: DownloadAttempt,
+        file: File,
+    ): Boolean {
         val entry = running(attempt) ?: return false
-        entry.latest = entry.latest.copy(
-            status = DownloadStatus.COMPLETED, file = file, downloaded = file.length(), total = file.length(),
-        )
+        entry.latest =
+            entry.latest.copy(
+                status = DownloadStatus.COMPLETED,
+                file = file,
+                downloaded = file.length(),
+                total = file.length(),
+            )
         publish(entry)
         return true
     }
 
     @Synchronized
-    fun fail(attempt: DownloadAttempt, error: String) {
+    fun fail(
+        attempt: DownloadAttempt,
+        error: String,
+    ) {
         val entry = running(attempt) ?: return
         entry.latest = entry.latest.copy(status = DownloadStatus.FAILED, error = error)
         publish(entry)
@@ -573,9 +633,10 @@ internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTi
         state.value = emptyMap()
     }
 
-    private fun running(attempt: DownloadAttempt): Entry? = entries[attempt.key]?.takeIf {
-        it.attempt == attempt && it.latest.status == DownloadStatus.RUNNING
-    }
+    private fun running(attempt: DownloadAttempt): Entry? =
+        entries[attempt.key]?.takeIf {
+            it.attempt == attempt && it.latest.status == DownloadStatus.RUNNING
+        }
 
     private fun publish(entry: Entry) {
         entry.publishedAt = clock()
@@ -585,20 +646,23 @@ internal class DownloadTaskStore(private val clock: () -> Long = { System.nanoTi
 
 private val SAFE_FILE_CHARS = Regex("[^A-Za-z0-9._-]")
 
-internal fun sanitizeApkFileName(raw: String, fallback: String): String = raw
-    .substringAfterLast('/')
-    .substringAfterLast('\\')
-    .replace(SAFE_FILE_CHARS, "_")
-    .take(80)
-    .ifBlank { fallback }
+internal fun sanitizeApkFileName(
+    raw: String,
+    fallback: String,
+): String =
+    raw
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .replace(SAFE_FILE_CHARS, "_")
+        .take(80)
+        .ifBlank { fallback }
 
 /**
  * Cache key for an asset. The file name alone is not unique: many modules ship
  * assets called app-release.apk, and one module can reuse a name across releases.
  * Hash the download identity so two different APKs can never share a task or file.
  */
-internal fun assetCacheKey(asset: ReleaseAsset): String =
-    sha256Hex("${asset.downloadUrl}|${asset.fallbackUrl.orEmpty()}|${asset.name}|${asset.size}", byteCount = 8)
+internal fun assetCacheKey(asset: ReleaseAsset): String = sha256Hex("${asset.downloadUrl}|${asset.fallbackUrl.orEmpty()}|${asset.name}|${asset.size}", byteCount = 8)
 
 private val ASSET_CACHE_KEY = Regex("[0-9a-f]{16}")
 
@@ -609,9 +673,14 @@ private val ASSET_CACHE_KEY = Regex("[0-9a-f]{16}")
 internal fun isAssetCacheKey(key: String): Boolean = ASSET_CACHE_KEY.matches(key)
 
 /** Also works after process death, when there is no in-memory task. */
-internal fun invalidateCachedDownload(directory: File, key: String) {
+internal fun invalidateCachedDownload(
+    directory: File,
+    key: String,
+) {
     if (!isAssetCacheKey(key)) return
-    directory.listFiles()?.filter { it.isFile && it.name.startsWith("$key-") }
+    directory
+        .listFiles()
+        ?.filter { it.isFile && it.name.startsWith("$key-") }
         ?.forEach { it.delete() }
 }
 

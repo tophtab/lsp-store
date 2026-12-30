@@ -24,19 +24,21 @@ fun navPlacement(
     widthDp: Int,
     heightDp: Int,
     tabletop: Boolean,
-): NavPlacement = when {
-    widthDp < 600 -> NavPlacement.CompactBar
-    heightDp < 480 || tabletop -> NavPlacement.MediumBar
-    widthDp <= heightDp -> NavPlacement.MediumBar
-    else -> NavPlacement.Rail
-}
+): NavPlacement =
+    when {
+        widthDp < 600 -> NavPlacement.CompactBar
+        heightDp < 480 || tabletop -> NavPlacement.MediumBar
+        widthDp <= heightDp -> NavPlacement.MediumBar
+        else -> NavPlacement.Rail
+    }
 
 /** Ordered top-level routes shown in the bottom bar and navigation rail. */
-fun topLevelRoutes(exploreMode: ExploreMode): List<String> = when (exploreMode) {
-    ExploreMode.OFF -> listOf(Routes.INSTALLED, Routes.HOME, Routes.SETTINGS)
-    ExploreMode.REPLACE_REPO -> listOf(Routes.INSTALLED, Routes.EXPLORE, Routes.SETTINGS)
-    ExploreMode.ADD_TAB -> listOf(Routes.INSTALLED, Routes.HOME, Routes.EXPLORE, Routes.SETTINGS)
-}
+fun topLevelRoutes(exploreMode: ExploreMode): List<String> =
+    when (exploreMode) {
+        ExploreMode.OFF -> listOf(Routes.INSTALLED, Routes.HOME, Routes.SETTINGS)
+        ExploreMode.REPLACE_REPO -> listOf(Routes.INSTALLED, Routes.EXPLORE, Routes.SETTINGS)
+        ExploreMode.ADD_TAB -> listOf(Routes.INSTALLED, Routes.HOME, Routes.EXPLORE, Routes.SETTINGS)
+    }
 
 /**
  * The root tab that should stay highlighted while a non-root page (a module

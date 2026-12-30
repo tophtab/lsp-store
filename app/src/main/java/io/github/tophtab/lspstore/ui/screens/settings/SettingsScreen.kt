@@ -56,11 +56,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val notificationsNeeded = stringResource(R.string.settings_notifications_needed)
 
-    val notificationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) Toast.makeText(context, notificationsNeeded, Toast.LENGTH_SHORT).show()
-    }
+    val notificationPermission =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (!granted) Toast.makeText(context, notificationsNeeded, Toast.LENGTH_SHORT).show()
+        }
+
     fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !context.hasNotificationPermission()) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -69,17 +71,20 @@ fun SettingsScreen(
 
     // Both directions go through the document picker: the user decides where a
     // backup lives, and no storage permission is needed either way.
-    val backupExport = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> if (uri != null) viewModel.exportLibrary(uri) }
-    val backupImport = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) viewModel.readLibraryBackup(uri) }
+    val backupExport =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri -> if (uri != null) viewModel.exportLibrary(uri) }
+    val backupImport =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri -> if (uri != null) viewModel.readLibraryBackup(uri) }
     // The system folder picker returns a document tree; the ViewModel persists
     // its grant, so exports keep working after a restart.
-    val downloadLocationPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { uri -> if (uri != null) viewModel.setDownloadLocation(uri) }
+    val downloadLocationPicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocumentTree(),
+        ) { uri -> if (uri != null) viewModel.setDownloadLocation(uri) }
 
     ToastMessageEffect(
         message = state.message,
@@ -96,19 +101,21 @@ fun SettingsScreen(
         // margin either side of the 640dp column still scrolls; only the
         // content itself is width-capped and centered.
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(split.container)
-                .consumeWindowInsets(innerPadding)
-                .verticalScroll(scrollState),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(split.container)
+                    .consumeWindowInsets(innerPadding)
+                    .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                modifier = Modifier
-                    .widthIn(max = 640.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp, bottom = 28.dp + split.bottom),
+                modifier =
+                    Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 28.dp + split.bottom),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppearanceSettingsGroup(
@@ -118,8 +125,11 @@ fun SettingsScreen(
                     onAmoledChange = viewModel::setAmoled,
                     onDynamicColorChange = viewModel::setDynamicColor,
                     onHideIconChange = { checked ->
-                        if (checked) hideIconConfirm = true
-                        else viewModel.setHideLauncherIcon(false)
+                        if (checked) {
+                            hideIconConfirm = true
+                        } else {
+                            viewModel.setHideLauncherIcon(false)
+                        }
                     },
                 )
                 DownloadsAndInstallSettingsGroup(

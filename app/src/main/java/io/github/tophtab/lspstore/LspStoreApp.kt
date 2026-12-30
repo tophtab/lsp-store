@@ -8,12 +8,6 @@ import androidx.core.content.edit
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.data.device.LauncherIcon
 import io.github.tophtab.lspstore.data.device.PackageIconFetcher
 import io.github.tophtab.lspstore.data.device.PackageIconKeyer
@@ -27,15 +21,24 @@ import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-class LspStoreApp : Application(), ImageLoaderFactory {
-
+class LspStoreApp :
+    Application(),
+    ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
     /** Outlives any single screen/receiver; used for install bookkeeping. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val foregroundWebDavSyncStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val foregroundWebDavSyncStarted =
+        java.util.concurrent.atomic
+            .AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -96,31 +99,31 @@ class LspStoreApp : Application(), ImageLoaderFactory {
 
     /** Async package icons plus SVG support and a browser UA for CDN badges. */
     override fun newImageLoader(): ImageLoader =
-        ImageLoader.Builder(this)
+        ImageLoader
+            .Builder(this)
             .components {
                 add(SvgDecoder.Factory())
                 add(PackageIconFetcher.Factory())
                 add(PackageIconKeyer())
-            }
-            .okHttpClient {
-                container.sharedOkHttpClient.newBuilder()
+            }.okHttpClient {
+                container.sharedOkHttpClient
+                    .newBuilder()
                     .cache(null)
                     .followSslRedirects(false)
                     .requireHttps()
                     .addInterceptor { chain ->
                         chain.proceed(
-                            chain.request().newBuilder()
+                            chain
+                                .request()
+                                .newBuilder()
                                 .header("User-Agent", BROWSER_UA)
                                 .header(
                                     "Accept",
                                     "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-                                )
-                                .build(),
+                                ).build(),
                         )
-                    }
-                    .build()
-            }
-            .build()
+                    }.build()
+            }.build()
 
     private fun launchStartup(block: suspend () -> Unit) {
         appScope.launch { runCatchingCancellable { block() } }
@@ -134,21 +137,22 @@ class LspStoreApp : Application(), ImageLoaderFactory {
         val states = container.libraryRepository.variantStates.first()
         val links = container.libraryRepository.links.first()
         val now = System.currentTimeMillis()
-        val seeds = buildMap {
-            installed.filter { it.isXposedModule }.forEach { module ->
-                val repoPackage = links[module.packageName] ?: module.packageName
-                if (repoPackage !in states && repoPackage !in this) {
-                    put(
-                        repoPackage,
-                        ModuleVariantState(
-                            status = ModuleVariantState.Status.TRUSTED,
-                            signature = VariantSignature.of(module),
-                            updatedAt = now,
-                        ),
-                    )
+        val seeds =
+            buildMap {
+                installed.filter { it.isXposedModule }.forEach { module ->
+                    val repoPackage = links[module.packageName] ?: module.packageName
+                    if (repoPackage !in states && repoPackage !in this) {
+                        put(
+                            repoPackage,
+                            ModuleVariantState(
+                                status = ModuleVariantState.Status.TRUSTED,
+                                signature = VariantSignature.of(module),
+                                updatedAt = now,
+                            ),
+                        )
+                    }
                 }
             }
-        }
         container.libraryRepository.seedVariantStates(seeds)
         prefs.edit { putBoolean(KEY_VARIANT_SEED_DONE, true) }
     }

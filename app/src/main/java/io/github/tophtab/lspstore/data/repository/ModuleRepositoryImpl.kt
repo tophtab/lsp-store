@@ -1,6 +1,16 @@
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
+import io.github.tophtab.lspstore.data.cache.readJsonCache
+import io.github.tophtab.lspstore.data.cache.writeJsonCache
+import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
+import io.github.tophtab.lspstore.data.remote.dto.ModuleListItemDto
+import io.github.tophtab.lspstore.data.remote.toDetail
+import io.github.tophtab.lspstore.data.remote.toModule
+import io.github.tophtab.lspstore.data.remote.toModuleListItem
+import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.ModuleDetail
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,23 +28,16 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import io.github.tophtab.lspstore.data.cache.readJsonCache
-import io.github.tophtab.lspstore.data.cache.writeJsonCache
-import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
-import io.github.tophtab.lspstore.data.remote.dto.ModuleListItemDto
-import io.github.tophtab.lspstore.data.remote.toDetail
-import io.github.tophtab.lspstore.data.remote.toModule
-import io.github.tophtab.lspstore.data.remote.toModuleListItem
-import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.ModuleDetail
-import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
 interface ModuleRepository {
     suspend fun getCachedIndex(): List<Module>?
+
     suspend fun getIndex(force: Boolean = false): List<Module>
+
     suspend fun revalidateIndex(): List<Module> = getIndex(force = true)
+
     suspend fun refreshIndexIfNeeded(
         force: Boolean,
         onPartial: (suspend (List<Module>) -> Unit)? = null,
@@ -48,8 +51,14 @@ interface ModuleRepository {
     fun hasFetchedIndexThisSession(): Boolean
 
     suspend fun getDetail(packageName: String): ModuleDetail
-    suspend fun getDetail(packageName: String, force: Boolean): ModuleDetail = getDetail(packageName)
+
+    suspend fun getDetail(
+        packageName: String,
+        force: Boolean,
+    ): ModuleDetail = getDetail(packageName)
+
     suspend fun clearCache()
+
     fun cacheSizeBytes(): Long
 }
 
@@ -60,7 +69,9 @@ class ModuleRepositoryImpl internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ModuleRepository {
     constructor(context: Context, api: LsposedRepoApi, json: Json) : this(
-        File(context.cacheDir, "module_index.json"), api, json,
+        File(context.cacheDir, "module_index.json"),
+        api,
+        json,
     )
 
     /** Serializes network refreshes; never held while the cache is read for first paint. */
@@ -71,9 +82,15 @@ class ModuleRepositoryImpl internal constructor(
 
     /** Persists index snapshots off the UI return path; writes re-check (epoch, revision) under [cacheMutex]. */
     private val cacheWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile private var pendingWriteJob: Job? = null
 
-    private data class CompletedRefresh(val epoch: Long, val revision: Long, val modules: List<Module>)
+    private data class CompletedRefresh(
+        val epoch: Long,
+        val revision: Long,
+        val modules: List<Module>,
+    )
+
     private data class CacheState(
         val modules: List<Module>? = null,
         val dtos: List<ModuleListItemDto>? = null,
@@ -98,12 +115,17 @@ class ModuleRepositoryImpl internal constructor(
     )
 
     private sealed interface FetchOutcome {
-        data class Unchanged(val page1Etag: String?, val pageCount: Int) : FetchOutcome
+        data class Unchanged(
+            val page1Etag: String?,
+            val pageCount: Int,
+        ) : FetchOutcome
+
         data class Incremental(
             val freshDtos: List<ModuleListItemDto>,
             val page1Etag: String?,
             val pageCount: Int,
         ) : FetchOutcome
+
         data class Full(
             val dtos: List<ModuleListItemDto>,
             val page1Etag: String?,
@@ -125,15 +147,16 @@ class ModuleRepositoryImpl internal constructor(
             cacheState.modules?.let { return@withLock it }
             readCache()?.let { cache ->
                 val modules = mapModules(cache.modules)
-                cacheState = cacheState.copy(
-                    modules = modules,
-                    dtos = cache.modules,
-                    savedAt = cache.savedAt,
-                    fullSyncedAt = cache.fullSyncedAt,
-                    page1Etag = cache.page1Etag,
-                    pageCount = cache.pageCount,
-                    diskSource = cache.source,
-                )
+                cacheState =
+                    cacheState.copy(
+                        modules = modules,
+                        dtos = cache.modules,
+                        savedAt = cache.savedAt,
+                        fullSyncedAt = cache.fullSyncedAt,
+                        page1Etag = cache.page1Etag,
+                        pageCount = cache.pageCount,
+                        diskSource = cache.source,
+                    )
                 return@withLock modules
             }
             null
@@ -147,8 +170,9 @@ class ModuleRepositoryImpl internal constructor(
             completedSince(ticket, source)?.let { return@withLock it }
             val now = clock()
             val current = cacheState
-            val sourceMatches = (current.refreshedSource == null && (current.diskSource == null || current.diskSource == source)) ||
-                current.refreshedSource == source
+            val sourceMatches =
+                (current.refreshedSource == null && (current.diskSource == null || current.diskSource == source)) ||
+                    current.refreshedSource == source
             current.modules?.let {
                 if (!force && sourceMatches && now - current.savedAt in 0 until TTL_MILLIS) return@withLock it
             }
@@ -236,16 +260,22 @@ class ModuleRepositoryImpl internal constructor(
         return current.refreshedSource == source || isRecentlySynced(current, source, clock())
     }
 
-    private data class CachedDetail(val detail: ModuleDetail, val cachedAt: Long)
+    private data class CachedDetail(
+        val detail: ModuleDetail,
+        val cachedAt: Long,
+    )
 
-    private val detailCache = object : LinkedHashMap<String, CachedDetail>(DETAIL_CACHE_ENTRIES, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetail>): Boolean =
-            size > DETAIL_CACHE_ENTRIES
-    }
+    private val detailCache =
+        object : LinkedHashMap<String, CachedDetail>(DETAIL_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetail>): Boolean = size > DETAIL_CACHE_ENTRIES
+        }
 
     override suspend fun getDetail(packageName: String): ModuleDetail = getDetail(packageName, force = false)
 
-    override suspend fun getDetail(packageName: String, force: Boolean): ModuleDetail {
+    override suspend fun getDetail(
+        packageName: String,
+        force: Boolean,
+    ): ModuleDetail {
         if (!force) {
             val now = clock()
             synchronized(detailCache) {
@@ -261,18 +291,19 @@ class ModuleRepositoryImpl internal constructor(
         return fetched
     }
 
-    override suspend fun clearCache() = cacheMutex.withLock {
-        val current = cacheState
-        cacheState = CacheState(epoch = current.epoch + 1, revision = current.revision)
-        pendingWriteJob?.cancel()
-        pendingWriteJob = null
-        synchronized(detailCache) { detailCache.clear() }
-        withContext(Dispatchers.IO) {
-            api.clearHttpCache()
-            runCatchingCancellable { cacheFile.delete() }
+    override suspend fun clearCache() =
+        cacheMutex.withLock {
+            val current = cacheState
+            cacheState = CacheState(epoch = current.epoch + 1, revision = current.revision)
+            pendingWriteJob?.cancel()
+            pendingWriteJob = null
+            synchronized(detailCache) { detailCache.clear() }
+            withContext(Dispatchers.IO) {
+                api.clearHttpCache()
+                runCatchingCancellable { cacheFile.delete() }
+            }
+            Unit
         }
-        Unit
-    }
 
     internal suspend fun awaitPendingWrite() {
         pendingWriteJob?.join()
@@ -280,12 +311,19 @@ class ModuleRepositoryImpl internal constructor(
 
     override fun cacheSizeBytes(): Long = runCatching { if (cacheFile.exists()) cacheFile.length() else 0L }.getOrDefault(0L)
 
-    private fun isRecentlySynced(state: CacheState, source: Boolean, now: Long): Boolean =
+    private fun isRecentlySynced(
+        state: CacheState,
+        source: Boolean,
+        now: Long,
+    ): Boolean =
         state.modules != null &&
             state.diskSource == source &&
             now - state.savedAt in 0 until FRESH_COOLDOWN_MILLIS
 
-    private fun incrementalBase(state: CacheState, now: Long): IncrementalBase? {
+    private fun incrementalBase(
+        state: CacheState,
+        now: Long,
+    ): IncrementalBase? {
         val dtos = state.dtos?.takeIf { it.isNotEmpty() } ?: return null
         val modules = state.modules?.takeIf { it.isNotEmpty() } ?: return null
         if (state.diskSource != false) return null
@@ -330,6 +368,7 @@ class ModuleRepositoryImpl internal constructor(
                 pageCount = outcome.pageCount
                 actualSource = false
             }
+
             is FetchOutcome.Incremental -> {
                 val freshNames = outcome.freshDtos.mapTo(HashSet(outcome.freshDtos.size)) { it.name }
                 dtos = outcome.freshDtos + base!!.dtos.filterNot { it.name in freshNames }
@@ -340,6 +379,7 @@ class ModuleRepositoryImpl internal constructor(
                 pageCount = outcome.pageCount
                 actualSource = false
             }
+
             is FetchOutcome.Full -> {
                 dtos = outcome.dtos
                 modules = mapModules(dtos)
@@ -356,38 +396,42 @@ class ModuleRepositoryImpl internal constructor(
             val valid = cacheState.epoch == epoch
             val current = cacheState
             val revision = current.revision + 1
-            cacheState = current.copy(
-                modules = if (valid) modules else current.modules,
-                dtos = if (valid) dtos else current.dtos,
-                savedAt = if (valid) now else current.savedAt,
-                fullSyncedAt = if (valid) fullSyncedAt else current.fullSyncedAt,
-                page1Etag = if (valid) page1Etag else current.page1Etag,
-                pageCount = if (valid) pageCount else current.pageCount,
-                diskSource = if (valid) actualSource else current.diskSource,
-                refreshedSource = if (valid) actualSource else current.refreshedSource,
-                revision = revision,
-                completed = if (actualSource == source) {
-                    current.completed + (source to CompletedRefresh(epoch, revision, modules))
-                } else {
-                    current.completed
-                },
-            )
-            if (valid && outcome !is FetchOutcome.Unchanged) {
-                val payload = IndexCache(
-                    savedAt = now,
-                    modules = dtos,
-                    fullSyncedAt = fullSyncedAt,
-                    page1Etag = page1Etag,
-                    pageCount = pageCount,
-                    source = actualSource,
+            cacheState =
+                current.copy(
+                    modules = if (valid) modules else current.modules,
+                    dtos = if (valid) dtos else current.dtos,
+                    savedAt = if (valid) now else current.savedAt,
+                    fullSyncedAt = if (valid) fullSyncedAt else current.fullSyncedAt,
+                    page1Etag = if (valid) page1Etag else current.page1Etag,
+                    pageCount = if (valid) pageCount else current.pageCount,
+                    diskSource = if (valid) actualSource else current.diskSource,
+                    refreshedSource = if (valid) actualSource else current.refreshedSource,
+                    revision = revision,
+                    completed =
+                        if (actualSource == source) {
+                            current.completed + (source to CompletedRefresh(epoch, revision, modules))
+                        } else {
+                            current.completed
+                        },
                 )
-                writeJob = cacheWriteScope.launch {
-                    cacheMutex.withLock {
-                        if (cacheState.epoch == epoch && cacheState.revision == revision) {
-                            writeCache(payload)
+            if (valid && outcome !is FetchOutcome.Unchanged) {
+                val payload =
+                    IndexCache(
+                        savedAt = now,
+                        modules = dtos,
+                        fullSyncedAt = fullSyncedAt,
+                        page1Etag = page1Etag,
+                        pageCount = pageCount,
+                        source = actualSource,
+                    )
+                writeJob =
+                    cacheWriteScope.launch {
+                        cacheMutex.withLock {
+                            if (cacheState.epoch == epoch && cacheState.revision == revision) {
+                                writeCache(payload)
+                            }
                         }
                     }
-                }
                 pendingWriteJob = writeJob
             }
         }
@@ -396,16 +440,21 @@ class ModuleRepositoryImpl internal constructor(
     }
 
     /** Only callers that started before this source completed can share that result. */
-    private fun completedSince(ticket: CacheState, source: Boolean): List<Module>? {
+    private fun completedSince(
+        ticket: CacheState,
+        source: Boolean,
+    ): List<Module>? {
         val current = cacheState
-        return current.completed[source]?.takeIf {
-            it.epoch == ticket.epoch && it.revision > ticket.revision
-        }?.modules
+        return current.completed[source]
+            ?.takeIf {
+                it.epoch == ticket.epoch && it.revision > ticket.revision
+            }?.modules
     }
 
-    private suspend fun mapModules(dtos: List<ModuleListItemDto>): List<Module> = withContext(Dispatchers.Default) {
-        dtos.map { it.toModule() }.distinctBy { it.packageName }
-    }
+    private suspend fun mapModules(dtos: List<ModuleListItemDto>): List<Module> =
+        withContext(Dispatchers.Default) {
+            dtos.map { it.toModule() }.distinctBy { it.packageName }
+        }
 
     /**
      * The paginated module-list endpoint is the default: the official host serves it in
@@ -428,16 +477,18 @@ class ModuleRepositoryImpl internal constructor(
         onPartial: (suspend (List<Module>) -> Unit)?,
         forceNetwork: Boolean,
     ): FetchOutcome {
-        val primary: suspend () -> FetchOutcome = if (prefersFullIndex) {
-            { fetchFullIndex(forceNetwork) }
-        } else {
-            { fetchPaginated(base, existingModules, onPartial, forceNetwork) }
-        }
-        val fallback: suspend () -> FetchOutcome = if (prefersFullIndex) {
-            { fetchPaginated(base = null, existingModules = existingModules, onPartial = onPartial, forceNetwork = forceNetwork) }
-        } else {
-            { fetchFullIndex(forceNetwork) }
-        }
+        val primary: suspend () -> FetchOutcome =
+            if (prefersFullIndex) {
+                { fetchFullIndex(forceNetwork) }
+            } else {
+                { fetchPaginated(base, existingModules, onPartial, forceNetwork) }
+            }
+        val fallback: suspend () -> FetchOutcome =
+            if (prefersFullIndex) {
+                { fetchPaginated(base = null, existingModules = existingModules, onPartial = onPartial, forceNetwork = forceNetwork) }
+            } else {
+                { fetchFullIndex(forceNetwork) }
+            }
         return try {
             primary()
         } catch (cancellation: CancellationException) {
@@ -455,10 +506,12 @@ class ModuleRepositoryImpl internal constructor(
     }
 
     private suspend fun fetchFullIndex(forceNetwork: Boolean): FetchOutcome.Full {
-        val dtos = api.fullModuleIndex(forceNetwork)
-            .filter { it.name.isNotBlank() }
-            .map { it.toModuleListItem() }
-            .distinctBy { it.name }
+        val dtos =
+            api
+                .fullModuleIndex(forceNetwork)
+                .filter { it.name.isNotBlank() }
+                .map { it.toModuleListItem() }
+                .distinctBy { it.name }
         return FetchOutcome.Full(dtos = dtos, page1Etag = null, pageCount = 0, fromPaginated = false)
     }
 
@@ -488,11 +541,12 @@ class ModuleRepositoryImpl internal constructor(
         }
 
         val watermark = base?.watermark
-        val firstTail = if (watermark != null && first.response.modules.isNotEmpty()) {
-            tailSortKey(first.response.modules.last())
-        } else {
-            null
-        }
+        val firstTail =
+            if (watermark != null && first.response.modules.isNotEmpty()) {
+                tailSortKey(first.response.modules.last())
+            } else {
+                null
+            }
         if (watermark != null && firstTail != null && firstTail < watermark) {
             return FetchOutcome.Incremental(cleanDtos(items), first.etag, pageCount)
         }
@@ -543,17 +597,20 @@ class ModuleRepositoryImpl internal constructor(
         val emitter = PartialPageEmitter(pageCount, existingModules, onPartial)
         return coroutineScope {
             // Emit page 1 right away while remaining pages start downloading in parallel.
-            val page1Done = launch {
-                emitter.record(1, page1Dtos, notify = false)
-                emitter.emitIfChanged()
-            }
-            val streamJob = launch {
-                page1Done.join()
-                emitter.run()
-            }
-            val outcome = fetchRemaining { page, dtos ->
-                emitter.record(page, dtos, notify = true)
-            }
+            val page1Done =
+                launch {
+                    emitter.record(1, page1Dtos, notify = false)
+                    emitter.emitIfChanged()
+                }
+            val streamJob =
+                launch {
+                    page1Done.join()
+                    emitter.run()
+                }
+            val outcome =
+                fetchRemaining { page, dtos ->
+                    emitter.record(page, dtos, notify = true)
+                }
             page1Done.join()
             streamJob.cancelAndJoin()
             outcome
@@ -565,18 +622,18 @@ class ModuleRepositoryImpl internal constructor(
         endPage: Int,
         forceNetwork: Boolean,
         onPage: (suspend (Int, List<ModuleListItemDto>) -> Unit)? = null,
-    ): List<List<ModuleListItemDto>> = coroutineScope {
-        val semaphore = Semaphore(MAX_CONCURRENT_PAGES)
-        (startPage..endPage)
-            .map { page ->
-                async(Dispatchers.IO) {
-                    val modules = semaphore.withPermit { api.moduleList(page, forceNetwork).modules }
-                    onPage?.invoke(page, modules)
-                    modules
-                }
-            }
-            .awaitAll()
-    }
+    ): List<List<ModuleListItemDto>> =
+        coroutineScope {
+            val semaphore = Semaphore(MAX_CONCURRENT_PAGES)
+            (startPage..endPage)
+                .map { page ->
+                    async(Dispatchers.IO) {
+                        val modules = semaphore.withPermit { api.moduleList(page, forceNetwork).modules }
+                        onPage?.invoke(page, modules)
+                        modules
+                    }
+                }.awaitAll()
+        }
 
     /**
      * Merges freshly fetched pages onto the cached catalogue and coalesces rapid arrivals
@@ -593,15 +650,21 @@ class ModuleRepositoryImpl internal constructor(
         private var emittedVersion = 0
         private val signals = Channel<Unit>(Channel.CONFLATED)
 
-        suspend fun record(page: Int, dtos: List<ModuleListItemDto>, notify: Boolean) {
+        suspend fun record(
+            page: Int,
+            dtos: List<ModuleListItemDto>,
+            notify: Boolean,
+        ) {
             if (dtos.isEmpty() || page !in 1..pages.size) return
-            val mapped = withContext(Dispatchers.Default) {
-                dtos.asSequence()
-                    .filter { it.name.isNotBlank() }
-                    .map { it.toModule() }
-                    .distinctBy { it.packageName }
-                    .toList()
-            }
+            val mapped =
+                withContext(Dispatchers.Default) {
+                    dtos
+                        .asSequence()
+                        .filter { it.name.isNotBlank() }
+                        .map { it.toModule() }
+                        .distinctBy { it.packageName }
+                        .toList()
+                }
             if (mapped.isEmpty()) return
             synchronized(lock) {
                 pages[page - 1] = mapped
@@ -611,11 +674,12 @@ class ModuleRepositoryImpl internal constructor(
         }
 
         suspend fun emitIfChanged() {
-            val received = synchronized(lock) {
-                if (version == emittedVersion) return
-                emittedVersion = version
-                pages.filterNotNull()
-            }
+            val received =
+                synchronized(lock) {
+                    if (version == emittedVersion) return
+                    emittedVersion = version
+                    pages.filterNotNull()
+                }
             if (received.isEmpty()) return
             val totalFresh = received.sumOf { it.size }
             val seen = HashSet<String>(totalFresh)
@@ -625,16 +689,17 @@ class ModuleRepositoryImpl internal constructor(
                     if (seen.add(module.packageName)) fresh += module
                 }
             }
-            val snapshot = if (existingModules.isNullOrEmpty()) {
-                fresh
-            } else {
-                ArrayList<Module>(fresh.size + existingModules.size).apply {
-                    addAll(fresh)
-                    for (module in existingModules) {
-                        if (module.packageName !in seen) add(module)
+            val snapshot =
+                if (existingModules.isNullOrEmpty()) {
+                    fresh
+                } else {
+                    ArrayList<Module>(fresh.size + existingModules.size).apply {
+                        addAll(fresh)
+                        for (module in existingModules) {
+                            if (module.packageName !in seen) add(module)
+                        }
                     }
                 }
-            }
             if (snapshot.isNotEmpty()) deliver(snapshot)
         }
 
@@ -645,14 +710,11 @@ class ModuleRepositoryImpl internal constructor(
         }
     }
 
-    private fun cleanDtos(items: List<ModuleListItemDto>): List<ModuleListItemDto> =
-        items.filter { it.name.isNotBlank() }.distinctBy { it.name }
+    private fun cleanDtos(items: List<ModuleListItemDto>): List<ModuleListItemDto> = items.filter { it.name.isNotBlank() }.distinctBy { it.name }
 
-    private suspend fun readCache(): IndexCache? =
-        readJsonCache(cacheFile, json, IndexCache.serializer())
+    private suspend fun readCache(): IndexCache? = readJsonCache(cacheFile, json, IndexCache.serializer())
 
-    private suspend fun writeCache(cache: IndexCache) =
-        writeJsonCache(cacheFile, json, IndexCache.serializer(), cache)
+    private suspend fun writeCache(cache: IndexCache) = writeJsonCache(cacheFile, json, IndexCache.serializer(), cache)
 
     private data class ReleaseSortKey(
         val releaseTime: String,

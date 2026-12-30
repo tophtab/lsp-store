@@ -38,19 +38,21 @@ fun ExploreScreen(
     val searching = state.searchQuery.isNotBlank()
     val activeGridState = if (resolvedTab == 1) starredGridState else recentGridState
     val activeFeed = if (resolvedTab == 1) state.mostStarred else state.recentlyUpdated
-    val searchResults = remember(resolvedTab, state.searchResults) {
-        if (resolvedTab == 1) {
-            state.searchResults.sortedByDescending { it.stars }
-        } else {
-            state.searchResults
+    val searchResults =
+        remember(resolvedTab, state.searchResults) {
+            if (resolvedTab == 1) {
+                state.searchResults.sortedByDescending { it.stars }
+            } else {
+                state.searchResults
+            }
         }
-    }
 
     val feedExit = rememberModuleListExitState(activeFeed, key = "explore-$resolvedTab")
-    val searchExit = rememberModuleListExitState(
-        searchResults,
-        key = state.searchQuery to resolvedTab,
-    )
+    val searchExit =
+        rememberModuleListExitState(
+            searchResults,
+            key = state.searchQuery to resolvedTab,
+        )
     val latestDisplayed by rememberUpdatedState(feedExit.items)
 
     var recentAnchorReady by rememberSaveable { mutableStateOf(false) }
@@ -120,13 +122,17 @@ fun ExploreScreen(
             }
     }
 
-    fun statusFor(pkg: String, fromSearch: Boolean): ModuleCardStatus? = when {
-        pkg in state.installedPackages -> ModuleCardStatus.INSTALLED
-        fromSearch -> null
-        pkg in state.favouritePackages -> ModuleCardStatus.FAVOURITE
-        pkg in state.sessionSeenPackages -> ModuleCardStatus.SEEN
-        else -> null
-    }
+    fun statusFor(
+        pkg: String,
+        fromSearch: Boolean,
+    ): ModuleCardStatus? =
+        when {
+            pkg in state.installedPackages -> ModuleCardStatus.INSTALLED
+            fromSearch -> null
+            pkg in state.favouritePackages -> ModuleCardStatus.FAVOURITE
+            pkg in state.sessionSeenPackages -> ModuleCardStatus.SEEN
+            else -> null
+        }
 
     CatalogBrowseScaffold(
         isLoading = state.isLoading,
@@ -138,11 +144,12 @@ fun ExploreScreen(
         searchExit = searchExit,
         feedGridState = activeGridState,
         searchGridState = searchGridState,
-        emptyMessage = pluralStringResource(
-            R.plurals.explore_empty,
-            state.cooldownDays,
-            state.cooldownDays,
-        ),
+        emptyMessage =
+            pluralStringResource(
+                R.plurals.explore_empty,
+                state.cooldownDays,
+                state.cooldownDays,
+            ),
         emptyActionLabel = stringResource(R.string.explore_reset_seen),
         onEmptyAction = viewModel::resetSeen,
         onSearchQueryChange = viewModel::onSearchQueryChange,
@@ -152,11 +159,12 @@ fun ExploreScreen(
         onOpenFavourites = onOpenFavourites,
         onOpenIgnoredModules = onOpenIgnoredModules,
         onOpenModule = { module, fromSearch ->
-            val anchor = if (!fromSearch && activeAnchorReady) {
-                latestDisplayed.getOrNull(activeGridState.firstVisibleItemIndex)?.packageName
-            } else {
-                null
-            }
+            val anchor =
+                if (!fromSearch && activeAnchorReady) {
+                    latestDisplayed.getOrNull(activeGridState.firstVisibleItemIndex)?.packageName
+                } else {
+                    null
+                }
             if (!fromSearch) {
                 viewModel.onOpenModule(module, resolvedTab, visibleAnchorPackage = anchor)
             }

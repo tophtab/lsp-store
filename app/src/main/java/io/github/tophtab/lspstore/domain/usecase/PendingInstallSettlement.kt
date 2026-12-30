@@ -53,7 +53,10 @@ fun pendingInstallLanded(
     return installedAfterHandOff(pending, installedLastUpdateTime)
 }
 
-private fun installedAfterHandOff(pending: PendingInstall, installedLastUpdateTime: Long?): Boolean {
+private fun installedAfterHandOff(
+    pending: PendingInstall,
+    installedLastUpdateTime: Long?,
+): Boolean {
     val updated = installedLastUpdateTime ?: return false
     // PackageInfo.lastUpdateTime is truncated to whole seconds on some filesystems/ROMs.
     val minCreatedAt = (pending.createdAt / 1_000L) * 1_000L
@@ -97,16 +100,25 @@ internal suspend fun checkPendingInstalls(
     abandonAfterMs: Long,
     allowAbandonment: Boolean,
 ): List<PendingInstallCheck> {
-    val observations = pending.map { it.packageName }.distinct().associateWith { name ->
-        runCatchingCancellable { readInstalled(name) }
-    }
+    val observations =
+        pending.map { it.packageName }.distinct().associateWith { name ->
+            runCatchingCancellable { readInstalled(name) }
+        }
     return pending.map { entry ->
         val observation = observations.getValue(entry.packageName)
         PendingInstallCheck(
             entry,
-            if (observation.isFailure) PendingSettlement.PENDING else settlePendingInstall(
-                entry, observation.getOrNull(), now, abandonAfterMs, allowAbandonment,
-            ),
+            if (observation.isFailure) {
+                PendingSettlement.PENDING
+            } else {
+                settlePendingInstall(
+                    entry,
+                    observation.getOrNull(),
+                    now,
+                    abandonAfterMs,
+                    allowAbandonment,
+                )
+            },
             readable = observation.isSuccess,
         )
     }

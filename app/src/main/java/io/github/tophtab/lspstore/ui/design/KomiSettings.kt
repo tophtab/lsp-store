@@ -58,10 +58,11 @@ fun KomiSettingsSectionHead(
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 6.dp, top = 12.dp, bottom = 6.dp)
-            .semantics { heading() },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(start = 6.dp, top = 12.dp, bottom = 6.dp)
+                .semantics { heading() },
     )
 }
 
@@ -76,9 +77,10 @@ fun KomiSettingsGroup(
         contentPadding = PaddingValues(4.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (selectableGroup) Modifier.selectableGroup() else Modifier),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (selectableGroup) Modifier.selectableGroup() else Modifier),
             content = content,
         )
     }
@@ -98,17 +100,19 @@ fun KomiSettingsRow(
 ) {
     val contentAlpha = if (enabled) 1f else 0.42f
     Column(modifier = modifier.fillMaxWidth()) {
-        val clickOrSemantics = when {
-            interactionModifier != Modifier -> interactionModifier
-            onClick != null -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            else -> Modifier
-        }
-        val rowModifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(MaterialTheme.shapes.small)
-            .then(clickOrSemantics)
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+        val clickOrSemantics =
+            when {
+                interactionModifier != Modifier -> interactionModifier
+                onClick != null -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                else -> Modifier
+            }
+        val rowModifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(MaterialTheme.shapes.small)
+                .then(clickOrSemantics)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
         Layout(
             modifier = rowModifier,
             content = {
@@ -162,27 +166,31 @@ fun KomiSettingsRow(
             val stack = trailing != null && trailingPlaceable != null && sideTitleMax < neededTitlePx
             if (stack) {
                 val titleMax = (maxW - leadingSpace).coerceAtLeast(0)
-                val titlePlaceable = titleMeasurable.measure(
-                    loose.copy(minWidth = titleMax, maxWidth = titleMax),
-                )
+                val titlePlaceable =
+                    titleMeasurable.measure(
+                        loose.copy(minWidth = titleMax, maxWidth = titleMax),
+                    )
                 val topHeight = maxOf(leadingPlaceable?.height ?: 0, titlePlaceable.height)
-                val totalHeight = (topHeight + stackGapPx + trailingPlaceable.height)
-                    .coerceAtLeast(constraints.minHeight)
+                val totalHeight =
+                    (topHeight + stackGapPx + trailingPlaceable.height)
+                        .coerceAtLeast(constraints.minHeight)
                 layout(maxW, totalHeight) {
                     leadingPlaceable?.placeRelative(0, (topHeight - leadingPlaceable.height) / 2)
                     titlePlaceable.placeRelative(leadingSpace, (topHeight - titlePlaceable.height) / 2)
                     trailingPlaceable.placeRelative(0, topHeight + stackGapPx)
                 }
             } else {
-                val titlePlaceable = titleMeasurable.measure(
-                    loose.copy(minWidth = sideTitleMax, maxWidth = sideTitleMax),
-                )
-                val totalHeight = maxOf(
-                    constraints.minHeight,
-                    leadingPlaceable?.height ?: 0,
-                    titlePlaceable.height,
-                    trailingPlaceable?.height ?: 0,
-                )
+                val titlePlaceable =
+                    titleMeasurable.measure(
+                        loose.copy(minWidth = sideTitleMax, maxWidth = sideTitleMax),
+                    )
+                val totalHeight =
+                    maxOf(
+                        constraints.minHeight,
+                        leadingPlaceable?.height ?: 0,
+                        titlePlaceable.height,
+                        trailingPlaceable?.height ?: 0,
+                    )
                 layout(maxW, totalHeight) {
                     leadingPlaceable?.placeRelative(0, (totalHeight - leadingPlaceable.height) / 2)
                     titlePlaceable.placeRelative(leadingSpace, (totalHeight - titlePlaceable.height) / 2)
@@ -216,12 +224,13 @@ fun KomiSettingsSwitchRow(
     KomiSettingsRow(
         title = title,
         subtitle = subtitle,
-        interactionModifier = Modifier.toggleable(
-            value = checked,
-            enabled = enabled,
-            role = Role.Switch,
-            onValueChange = onCheckedChange,
-        ),
+        interactionModifier =
+            Modifier.toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
         modifier = modifier,
         last = last,
         enabled = enabled,
@@ -230,18 +239,19 @@ fun KomiSettingsSwitchRow(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.onPrimary,
-                    checkedTrackColor = colors.primary,
-                    uncheckedThumbColor = colors.outline,
-                    uncheckedTrackColor = colors.surfaceContainerHigh,
-                    uncheckedBorderColor = colors.outline,
-                    disabledCheckedThumbColor = colors.onPrimary.copy(alpha = 0.6f),
-                    disabledCheckedTrackColor = colors.primary.copy(alpha = 0.3f),
-                    disabledUncheckedThumbColor = colors.outline.copy(alpha = 0.4f),
-                    disabledUncheckedTrackColor = colors.surfaceContainerHigh.copy(alpha = 0.4f),
-                    disabledUncheckedBorderColor = colors.outlineVariant.copy(alpha = 0.4f),
-                ),
+                colors =
+                    SwitchDefaults.colors(
+                        checkedThumbColor = colors.onPrimary,
+                        checkedTrackColor = colors.primary,
+                        uncheckedThumbColor = colors.outline,
+                        uncheckedTrackColor = colors.surfaceContainerHigh,
+                        uncheckedBorderColor = colors.outline,
+                        disabledCheckedThumbColor = colors.onPrimary.copy(alpha = 0.6f),
+                        disabledCheckedTrackColor = colors.primary.copy(alpha = 0.3f),
+                        disabledUncheckedThumbColor = colors.outline.copy(alpha = 0.4f),
+                        disabledUncheckedTrackColor = colors.surfaceContainerHigh.copy(alpha = 0.4f),
+                        disabledUncheckedBorderColor = colors.outlineVariant.copy(alpha = 0.4f),
+                    ),
             )
         },
     )
@@ -266,33 +276,37 @@ fun KomiSettingsExpandableRow(
         animationSpec = tween(180),
         label = "expand-chevron",
     )
-    val stateLabel = stringResource(
-        if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
-    )
+    val stateLabel =
+        stringResource(
+            if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+        )
     Column(modifier = modifier.fillMaxWidth()) {
         KomiSettingsRow(
             title = title,
             subtitle = subtitle,
-            interactionModifier = Modifier
-                .clickable(role = Role.Button, onClick = onToggle)
-                .semantics { stateDescription = stateLabel },
+            interactionModifier =
+                Modifier
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .semantics { stateDescription = stateLabel },
             last = true,
             trailing = {
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(rotation),
+                    modifier =
+                        Modifier
+                            .size(20.dp)
+                            .rotate(rotation),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
         )
         AnimatedVisibility(visible = expanded) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 content = content,
             )
         }
@@ -325,28 +339,29 @@ fun KomiRadioRow(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .selectable(
-                        selected = selected,
-                        enabled = enabled,
-                        role = Role.RadioButton,
-                        onClick = onSelect,
-                    )
-                    .padding(
-                        start = 10.dp,
-                        top = 10.dp,
-                        bottom = 10.dp,
-                        end = if (trailingAction != null) 6.dp else 10.dp,
-                    ),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 56.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = onSelect,
+                        ).padding(
+                            start = 10.dp,
+                            top = 10.dp,
+                            bottom = 10.dp,
+                            end = if (trailingAction != null) 6.dp else 10.dp,
+                        ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
@@ -369,11 +384,12 @@ fun KomiRadioRow(
                     KomiText(
                         text = it,
                         role = KomiTextRole.MonoSmall,
-                        color = if (statusError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        },
+                        color =
+                            if (statusError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
                         maxLines = 1,
                     )
                 }

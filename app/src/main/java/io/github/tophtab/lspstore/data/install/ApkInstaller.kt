@@ -6,12 +6,12 @@ import android.os.Process
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.runProcess
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import java.io.File
 
 internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
@@ -26,7 +26,9 @@ sealed interface InstallOutcome {
     /** Handed to the device's installer/uninstaller UI. */
     data object DelegatedToSystem : InstallOutcome
 
-    data class Failure(val message: String) : InstallOutcome
+    data class Failure(
+        val message: String,
+    ) : InstallOutcome
 }
 
 /** Keep queued interactive installs until the user returns to the store. */
@@ -34,9 +36,13 @@ class InstallForegroundState {
     private val resumed = MutableStateFlow(false)
     val isResumed: Boolean get() = resumed.value
 
-    fun setResumed(value: Boolean) { resumed.value = value }
+    fun setResumed(value: Boolean) {
+        resumed.value = value
+    }
 
-    suspend fun awaitResumed() { resumed.first { it } }
+    suspend fun awaitResumed() {
+        resumed.first { it }
+    }
 }
 
 /** Runs su/pm without letting a stuck permission prompt own the install queue forever. */
@@ -59,8 +65,15 @@ private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''"
 
 interface ApkInstallDriver {
     val canLaunchUi: Boolean get() = true
-    suspend fun install(file: File, useRoot: Boolean, allowUi: Boolean = true): InstallOutcome
+
+    suspend fun install(
+        file: File,
+        useRoot: Boolean,
+        allowUi: Boolean = true,
+    ): InstallOutcome
+
     suspend fun invalidateDownload(asset: ReleaseAsset)
+
     suspend fun awaitForeground() {}
 }
 
@@ -75,8 +88,7 @@ class ApkInstaller(
     val installedPackages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val packageChanges = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
-    suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean =
-        runProcess(listOf("su", "-c", "id"), timeoutMs)?.output?.contains("uid=0") == true
+    suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean = runProcess(listOf("su", "-c", "id"), timeoutMs)?.output?.contains("uid=0") == true
 
     /**
      * Hands [file] to the privileged path or the device's installer app.
@@ -124,7 +136,10 @@ class ApkInstaller(
      * uninstaller instead of leaving the user with nothing. The fallback always
      * opens the confirmation page: a normal app cannot delete a package itself.
      */
-    suspend fun uninstall(packageName: String, useRoot: Boolean): InstallOutcome {
+    suspend fun uninstall(
+        packageName: String,
+        useRoot: Boolean,
+    ): InstallOutcome {
         if (useRoot && uninstallSilently(packageName)) {
             return InstallOutcome.Completed
         }
@@ -154,9 +169,10 @@ class ApkInstaller(
 
     private fun delegateToInstaller(file: File): InstallOutcome {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME_TYPE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent =
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, APK_MIME_TYPE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         if (intent.resolveActivity(context.packageManager) == null) {
             return InstallOutcome.Failure(context.getString(R.string.installer_no_handler))
         }
@@ -165,17 +181,19 @@ class ApkInstaller(
     }
 
     private fun delegateToSystemUninstaller(packageName: String) {
-        val intent = Intent(Intent.ACTION_DELETE, "package:$packageName".toUri())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent =
+            Intent(Intent.ACTION_DELETE, "package:$packageName".toUri())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
 
     private fun currentUserId(): Int = Process.myUid() / PER_USER_RANGE
 
-    private suspend fun installSilently(file: File): Boolean = installerCommandSucceeded(
-        command = buildSilentInstallCommand(file, currentUserId()),
-        logDirectory = context.cacheDir,
-    )
+    private suspend fun installSilently(file: File): Boolean =
+        installerCommandSucceeded(
+            command = buildSilentInstallCommand(file, currentUserId()),
+            logDirectory = context.cacheDir,
+        )
 
     private suspend fun uninstallSilently(packageName: String): Boolean {
         // The installed list is scanned for the calling user, so removal is
@@ -191,5 +209,7 @@ class ApkInstaller(
         downloadManager.invalidate(downloadManager.keyOf(asset))
     }
 
-    override suspend fun awaitForeground() { foregroundState.awaitResumed() }
+    override suspend fun awaitForeground() {
+        foregroundState.awaitResumed()
+    }
 }

@@ -14,23 +14,36 @@ import coil.request.Options
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class PackageIcon(val packageName: String, val lastUpdateTime: Long, val sizePx: Int)
+internal data class PackageIcon(
+    val packageName: String,
+    val lastUpdateTime: Long,
+    val sizePx: Int,
+)
 
 internal class PackageIconKeyer : Keyer<PackageIcon> {
-    override fun key(data: PackageIcon, options: Options): String =
-        "package-icon:${data.packageName}:${data.lastUpdateTime}:${data.sizePx}"
+    override fun key(
+        data: PackageIcon,
+        options: Options,
+    ): String = "package-icon:${data.packageName}:${data.lastUpdateTime}:${data.sizePx}"
 }
 
 /** PackageManager and drawable conversion both run off the Compose thread. */
-internal class PackageIconFetcher(private val data: PackageIcon, private val context: Context) : Fetcher {
-    override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
-        val drawable = context.packageManager.getApplicationIcon(data.packageName)
-        val bitmap = drawable.toBitmap(data.sizePx, data.sizePx, Bitmap.Config.ARGB_8888)
-        DrawableResult(bitmap.toDrawable(context.resources), isSampled = false, dataSource = DataSource.DISK)
-    }
+internal class PackageIconFetcher(
+    private val data: PackageIcon,
+    private val context: Context,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult =
+        withContext(Dispatchers.IO) {
+            val drawable = context.packageManager.getApplicationIcon(data.packageName)
+            val bitmap = drawable.toBitmap(data.sizePx, data.sizePx, Bitmap.Config.ARGB_8888)
+            DrawableResult(bitmap.toDrawable(context.resources), isSampled = false, dataSource = DataSource.DISK)
+        }
 
     class Factory : Fetcher.Factory<PackageIcon> {
-        override fun create(data: PackageIcon, options: Options, imageLoader: ImageLoader): Fetcher =
-            PackageIconFetcher(data, options.context)
+        override fun create(
+            data: PackageIcon,
+            options: Options,
+            imageLoader: ImageLoader,
+        ): Fetcher = PackageIconFetcher(data, options.context)
     }
 }

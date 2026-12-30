@@ -1,7 +1,7 @@
 package io.github.tophtab.lspstore.domain.model
 
-import java.time.Instant
 import kotlinx.serialization.Serializable
+import java.time.Instant
 
 @Serializable
 enum class ThemeMode {
@@ -42,8 +42,7 @@ enum class ReleaseChannel {
     ;
 
     companion object {
-        fun forPreReleases(includePreReleases: Boolean): ReleaseChannel =
-            if (includePreReleases) PRE_RELEASE else STABLE
+        fun forPreReleases(includePreReleases: Boolean): ReleaseChannel = if (includePreReleases) PRE_RELEASE else STABLE
     }
 }
 
@@ -72,7 +71,9 @@ data class ModuleVersion(
  * Entries written by older builds contain only the numeric code; those keep the
  * old code-wide behaviour.
  */
-data class SkippedVersion(val raw: String) {
+data class SkippedVersion(
+    val raw: String,
+) {
     val versionCode: Long?
         get() = raw.substringBefore('-').toLongOrNull()
 
@@ -80,8 +81,7 @@ data class SkippedVersion(val raw: String) {
     val versionName: String
         get() = raw.substringAfter('-', "").ifBlank { raw }
 
-    fun matches(version: ModuleVersion): Boolean =
-        raw == version.raw || raw.toLongOrNull() == version.versionCode
+    fun matches(version: ModuleVersion): Boolean = raw == version.raw || raw.toLongOrNull() == version.versionCode
 }
 
 private val SEARCH_TERM_SEPARATOR = Regex("[\\s\\u00A0\\u3000]+")
@@ -105,11 +105,12 @@ internal fun allTermsMatch(
     second: String?,
     third: String?,
 ): Boolean =
-    terms.isNotEmpty() && terms.all { term ->
-        first?.contains(term, ignoreCase = true) == true ||
-            second?.contains(term, ignoreCase = true) == true ||
-            third?.contains(term, ignoreCase = true) == true
-    }
+    terms.isNotEmpty() &&
+        terms.all { term ->
+            first?.contains(term, ignoreCase = true) == true ||
+                second?.contains(term, ignoreCase = true) == true ||
+                third?.contains(term, ignoreCase = true) == true
+        }
 
 data class Module(
     val packageName: String,
@@ -151,8 +152,7 @@ data class Module(
      * Whether every already-split [term] occurs in a searched field. Search
      * splits the query once per keystroke and reuses it for every module.
      */
-    internal fun matchesTerms(terms: List<String>): Boolean =
-        allTermsMatch(terms, title, packageName, summary)
+    internal fun matchesTerms(terms: List<String>): Boolean = allTermsMatch(terms, title, packageName, summary)
 
     /**
      * When the newest published build came out, or null when the module never
@@ -169,16 +169,13 @@ data class Module(
             latestReleaseTime.takeIf { latestRelease != null },
             latestBetaReleaseTime.takeIf { latestBetaRelease != null },
             latestSnapshotReleaseTime.takeIf { latestSnapshotRelease != null },
-        )
-            .mapNotNull(::parseInstantOrNull)
+        ).mapNotNull(::parseInstantOrNull)
             .maxOrNull()
     }
 
-    fun latestFor(includePreReleases: Boolean): ModuleVersion? =
-        latestFor(ReleaseChannel.forPreReleases(includePreReleases))
+    fun latestFor(includePreReleases: Boolean): ModuleVersion? = latestFor(ReleaseChannel.forPreReleases(includePreReleases))
 
-    fun latestTimeFor(includePreReleases: Boolean): String? =
-        latestTimeFor(ReleaseChannel.forPreReleases(includePreReleases))
+    fun latestTimeFor(includePreReleases: Boolean): String? = latestTimeFor(ReleaseChannel.forPreReleases(includePreReleases))
 
     /**
      * Newest version across the streams [channel] offers: a higher versionCode
@@ -200,17 +197,24 @@ data class Module(
 
     private fun streamsFor(channel: ReleaseChannel): List<Pair<ModuleVersion?, String?>> =
         when (channel) {
-            ReleaseChannel.STABLE -> listOf(latestRelease to latestReleaseTime)
-            ReleaseChannel.PRE_RELEASE -> listOf(
-                latestRelease to latestReleaseTime,
-                latestBetaRelease to latestBetaReleaseTime,
-            )
+            ReleaseChannel.STABLE -> {
+                listOf(latestRelease to latestReleaseTime)
+            }
 
-            ReleaseChannel.ALL -> listOf(
-                latestRelease to latestReleaseTime,
-                latestBetaRelease to latestBetaReleaseTime,
-                latestSnapshotRelease to latestSnapshotReleaseTime,
-            )
+            ReleaseChannel.PRE_RELEASE -> {
+                listOf(
+                    latestRelease to latestReleaseTime,
+                    latestBetaRelease to latestBetaReleaseTime,
+                )
+            }
+
+            ReleaseChannel.ALL -> {
+                listOf(
+                    latestRelease to latestReleaseTime,
+                    latestBetaRelease to latestBetaReleaseTime,
+                    latestSnapshotRelease to latestSnapshotReleaseTime,
+                )
+            }
         }
 }
 
@@ -227,27 +231,32 @@ data class ModuleDetail(
 ) {
     /** Releases offered by [channel], newest first, merged and de-duplicated by tag. */
     fun releasesFor(channel: ReleaseChannel): List<Release> {
-        val streams = when (channel) {
-            ReleaseChannel.STABLE -> listOf(releases)
-            ReleaseChannel.PRE_RELEASE -> listOf(releases, betaReleases)
-            ReleaseChannel.ALL -> listOf(releases, betaReleases, snapshotReleases)
-        }
+        val streams =
+            when (channel) {
+                ReleaseChannel.STABLE -> listOf(releases)
+                ReleaseChannel.PRE_RELEASE -> listOf(releases, betaReleases)
+                ReleaseChannel.ALL -> listOf(releases, betaReleases, snapshotReleases)
+            }
         val seen = HashSet<String>()
-        return streams.flatten()
+        return streams
+            .flatten()
             .filter { seen.add(it.tagName) }
             .sortedByDescending { it.publishedAt }
     }
 
-    fun latestReleaseFor(includePreReleases: Boolean): Release? =
-        latestReleaseFor(ReleaseChannel.forPreReleases(includePreReleases))
+    fun latestReleaseFor(includePreReleases: Boolean): Release? = latestReleaseFor(ReleaseChannel.forPreReleases(includePreReleases))
 
-    fun latestReleaseFor(channel: ReleaseChannel): Release? =
-        module.latestFor(channel)?.let { releaseForUpdate(it, channel) }
+    fun latestReleaseFor(channel: ReleaseChannel): Release? = module.latestFor(channel)?.let { releaseForUpdate(it, channel) }
 
-    fun releaseForUpdate(version: ModuleVersion, includePreReleases: Boolean): Release? =
-        releaseForUpdate(version, ReleaseChannel.forPreReleases(includePreReleases))
+    fun releaseForUpdate(
+        version: ModuleVersion,
+        includePreReleases: Boolean,
+    ): Release? = releaseForUpdate(version, ReleaseChannel.forPreReleases(includePreReleases))
 
-    fun releaseForUpdate(version: ModuleVersion, channel: ReleaseChannel): Release? {
+    fun releaseForUpdate(
+        version: ModuleVersion,
+        channel: ReleaseChannel,
+    ): Release? {
         val candidates = releasesFor(channel)
         val requested = candidates.firstOrNull { it.matchesVersion(version) }
         return requested?.takeIf { it.apkAssets.isNotEmpty() }
@@ -255,8 +264,7 @@ data class ModuleDetail(
                 .filter {
                     (it.version?.versionCode ?: Long.MIN_VALUE) > version.versionCode &&
                         it.apkAssets.isNotEmpty()
-                }
-                .maxWithOrNull(
+                }.maxWithOrNull(
                     compareBy<Release> { it.version!!.versionCode }
                         .thenBy { it.publishedAt ?: Instant.MIN },
                 )
@@ -265,9 +273,15 @@ data class ModuleDetail(
 }
 
 /** Null/blank means automatic; a missing manual selection stays unavailable. */
-fun ModuleDetail.selectedRelease(channel: ReleaseChannel, manualTag: String?): Release? =
-    if (manualTag.isNullOrBlank()) latestReleaseFor(channel)
-    else releasesFor(channel).firstOrNull { it.tagName == manualTag }
+fun ModuleDetail.selectedRelease(
+    channel: ReleaseChannel,
+    manualTag: String?,
+): Release? =
+    if (manualTag.isNullOrBlank()) {
+        latestReleaseFor(channel)
+    } else {
+        releasesFor(channel).firstOrNull { it.tagName == manualTag }
+    }
 
 data class Release(
     val tagName: String,
@@ -305,8 +319,9 @@ data class ReleaseAsset(
     val contentType: String?,
 ) {
     val isApk: Boolean
-        get() = name.endsWith(".apk", ignoreCase = true) ||
-            contentType?.contains("android.package", ignoreCase = true) == true
+        get() =
+            name.endsWith(".apk", ignoreCase = true) ||
+                contentType?.contains("android.package", ignoreCase = true) == true
 }
 
 @Serializable

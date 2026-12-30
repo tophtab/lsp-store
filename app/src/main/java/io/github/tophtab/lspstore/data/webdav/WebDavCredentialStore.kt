@@ -29,8 +29,7 @@ typealias WebDavCredentialStore = CredentialStore
 
 const val ENCRYPTED_SECRET_PREFIX = "enc:v1:"
 
-fun isLegacyPlaintextSecret(stored: String?): Boolean =
-    !stored.isNullOrBlank() && !stored.startsWith(ENCRYPTED_SECRET_PREFIX)
+fun isLegacyPlaintextSecret(stored: String?): Boolean = !stored.isNullOrBlank() && !stored.startsWith(ENCRYPTED_SECRET_PREFIX)
 
 /**
  * Encrypts a non-blank [plaintext] secret with [ENCRYPTED_SECRET_PREFIX] so
@@ -58,7 +57,6 @@ fun CredentialStore.decryptSecret(stored: String?): String {
 class AndroidWebDavCredentialStore(
     private val alias: String = ALIAS,
 ) : CredentialStore {
-
     override fun encrypt(plaintext: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -89,17 +87,18 @@ class AndroidWebDavCredentialStore(
     @Synchronized
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        val existing = runCatching {
-            (keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
-        }.getOrNull()
+        val existing =
+            runCatching {
+                (keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            }.getOrNull()
         if (existing != null) return existing
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
-            KeyGenParameterSpec.Builder(
-                alias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            KeyGenParameterSpec
+                .Builder(
+                    alias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .build(),
         )

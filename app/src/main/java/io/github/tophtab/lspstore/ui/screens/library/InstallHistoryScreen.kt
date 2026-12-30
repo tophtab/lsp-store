@@ -94,17 +94,19 @@ internal fun computePinnedHistoryHeader(
     headerHeightPx: Int,
 ): PinnedHistoryHeader? {
     if (expandedIds.isEmpty()) return null
-    val slot = visibleSlots.firstOrNull { slot ->
-        slot.id in expandedIds &&
-            slot.visualTop < 0 &&
-            slot.visualTop + slot.size > 0
-    } ?: return null
+    val slot =
+        visibleSlots.firstOrNull { slot ->
+            slot.id in expandedIds &&
+                slot.visualTop < 0 &&
+                slot.visualTop + slot.size > 0
+        } ?: return null
     val remaining = slot.visualTop + slot.size
-    val translationY = if (headerHeightPx > 0 && remaining < headerHeightPx) {
-        remaining - headerHeightPx
-    } else {
-        0
-    }
+    val translationY =
+        if (headerHeightPx > 0 && remaining < headerHeightPx) {
+            remaining - headerHeightPx
+        } else {
+            0
+        }
     return PinnedHistoryHeader(
         id = slot.id,
         index = slot.index,
@@ -137,8 +139,7 @@ fun InstallHistoryScreen(
                 .filter { item -> item.offset + beforePadding + item.size > 0 }
                 .mapNotNull { it.key as? String }
                 .toSet()
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { visibleIds ->
                 viewModel.collapseOffscreen(visibleIds)
             }
@@ -148,15 +149,16 @@ fun InstallHistoryScreen(
         derivedStateOf {
             val layoutInfo = listState.layoutInfo
             val beforePadding = layoutInfo.beforeContentPadding
-            val slots = layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                val id = item.key as? String ?: return@mapNotNull null
-                VisibleHistorySlot(
-                    id = id,
-                    index = item.index,
-                    visualTop = item.offset + beforePadding,
-                    size = item.size,
-                )
-            }
+            val slots =
+                layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                    val id = item.key as? String ?: return@mapNotNull null
+                    VisibleHistorySlot(
+                        id = id,
+                        index = item.index,
+                        visualTop = item.offset + beforePadding,
+                        size = item.size,
+                    )
+                }
             computePinnedHistoryHeader(slots, state.expandedIds, pinnedHeaderHeightPx)
         }
     }
@@ -182,57 +184,67 @@ fun InstallHistoryScreen(
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         when {
-            state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
-            state.entries.isEmpty() -> KomiEmpty(
-                message = stringResource(R.string.history_empty),
-                modifier = Modifier.padding(innerPadding),
-            )
-            else -> KomiConstrainedContent(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(split.container),
-                maxWidth = 1120.dp,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clipToBounds(),
+            state.isLoading -> {
+                KomiLoading(Modifier.padding(innerPadding))
+            }
+
+            state.entries.isEmpty() -> {
+                KomiEmpty(
+                    message = stringResource(R.string.history_empty),
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
+
+            else -> {
+                KomiConstrainedContent(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(split.container),
+                    maxWidth = 1120.dp,
                 ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp + split.bottom),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .clipToBounds(),
                     ) {
-                        items(state.entries, key = { it.id }) { entry ->
-                            val expanded = entry.id in state.expandedIds
-                            HistoryRow(
-                                entry = entry,
-                                expanded = expanded,
-                                changelog = state.changelogs[entry.id],
-                                onOpenModule = { onOpenModule(entry.repoPackageName) },
-                                onToggleExpand = { viewModel.toggleExpand(entry) },
-                                onRetryChangelog = { viewModel.retryChangelog(entry) },
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp + split.bottom),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(state.entries, key = { it.id }) { entry ->
+                                val expanded = entry.id in state.expandedIds
+                                HistoryRow(
+                                    entry = entry,
+                                    expanded = expanded,
+                                    changelog = state.changelogs[entry.id],
+                                    onOpenModule = { onOpenModule(entry.repoPackageName) },
+                                    onToggleExpand = { viewModel.toggleExpand(entry) },
+                                    onRetryChangelog = { viewModel.retryChangelog(entry) },
+                                )
+                            }
+                        }
+
+                        val pinned = pinnedHeader
+                        val pinnedEntry = pinned?.let { entriesById[it.id] }
+                        if (pinned != null && pinnedEntry != null) {
+                            PinnedHistoryHeaderBar(
+                                entry = pinnedEntry,
+                                translationY = pinned.translationY,
+                                onMeasuredHeight = { pinnedHeaderHeightPx = it },
+                                onOpenModule = { onOpenModule(pinnedEntry.repoPackageName) },
+                                onCollapse = {
+                                    viewModel.toggleExpand(pinnedEntry)
+                                    coroutineScope.launch {
+                                        listState.scrollToItem(pinned.index, 0)
+                                    }
+                                },
+                                modifier = Modifier.align(Alignment.TopCenter),
                             )
                         }
-                    }
-
-                    val pinned = pinnedHeader
-                    val pinnedEntry = pinned?.let { entriesById[it.id] }
-                    if (pinned != null && pinnedEntry != null) {
-                        PinnedHistoryHeaderBar(
-                            entry = pinnedEntry,
-                            translationY = pinned.translationY,
-                            onMeasuredHeight = { pinnedHeaderHeightPx = it },
-                            onOpenModule = { onOpenModule(pinnedEntry.repoPackageName) },
-                            onCollapse = {
-                                viewModel.toggleExpand(pinnedEntry)
-                                coroutineScope.launch {
-                                    listState.scrollToItem(pinned.index, 0)
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
                     }
                 }
             }
@@ -271,15 +283,17 @@ private fun PinnedHistoryHeaderBar(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .graphicsLayer { this.translationY = translationY.toFloat() }
-            .onSizeChanged { onMeasuredHeight(it.height) },
-        shape = MaterialTheme.shapes.medium.copy(
-            topStart = CornerSize(0.dp),
-            topEnd = CornerSize(0.dp),
-        ),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .graphicsLayer { this.translationY = translationY.toFloat() }
+                .onSizeChanged { onMeasuredHeight(it.height) },
+        shape =
+            MaterialTheme.shapes.medium.copy(
+                topStart = CornerSize(0.dp),
+                topEnd = CornerSize(0.dp),
+            ),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -334,16 +348,18 @@ private fun HistoryHeaderRow(
     onToggleExpand: () -> Unit,
 ) {
     val versionText = historyVersionText(entry)
-    val timeText = remember(entry.timestamp) {
-        formatRelativeTime(Instant.ofEpochMilli(entry.timestamp))
-    }
+    val timeText =
+        remember(entry.timestamp) {
+            formatRelativeTime(Instant.ofEpochMilli(entry.timestamp))
+        }
     val metaText = historyMetaText(entry, timeText)
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenModule)
-            .padding(14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenModule)
+                .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PackageAvatar(
@@ -364,11 +380,12 @@ private fun HistoryHeaderRow(
                 KomiText(
                     text = versionText,
                     role = KomiTextRole.MonoSmall,
-                    color = if (entry.succeeded) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color =
+                        if (entry.succeeded) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -377,11 +394,12 @@ private fun HistoryHeaderRow(
             KomiText(
                 text = metaText,
                 role = KomiTextRole.LabelSmall,
-                color = if (entry.succeeded) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.error
-                },
+                color =
+                    if (entry.succeeded) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -404,17 +422,19 @@ private fun HistoryExpandedDetails(
     onRetry: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(10.dp))
 
         if (!entry.succeeded) {
             KomiText(
-                text = entry.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.error_install_failed),
+                text =
+                    entry.errorMessage?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.error_install_failed),
                 role = KomiTextRole.Body,
                 color = MaterialTheme.colorScheme.error,
                 fontSize = 13.sp,
@@ -425,33 +445,38 @@ private fun HistoryExpandedDetails(
         when (changelog) {
             null,
             HistoryChangelogState.Loading,
-            -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            -> {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                }
             }
 
-            is HistoryChangelogState.Error -> Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                KomiText(
-                    text = changelog.message,
-                    role = KomiTextRole.Body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                KomiButton(
-                    onClick = onRetry,
-                    label = stringResource(R.string.action_retry),
-                    variant = KomiButtonVariant.Outline,
-                    size = KomiButtonSize.Small,
-                )
+            is HistoryChangelogState.Error -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    KomiText(
+                        text = changelog.message,
+                        role = KomiTextRole.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    KomiButton(
+                        onClick = onRetry,
+                        label = stringResource(R.string.action_retry),
+                        variant = KomiButtonVariant.Outline,
+                        size = KomiButtonSize.Small,
+                    )
+                }
             }
 
             is HistoryChangelogState.Loaded -> {
@@ -482,9 +507,10 @@ private fun HistoryExpandedDetails(
 @Composable
 private fun ReleaseChangelogSection(release: Release) {
     val notesText = remember(release.descriptionHtml) { htmlToPlainText(release.descriptionHtml) }
-    val publishedText = remember(release.publishedAt) {
-        formatRelativeTime(release.publishedAt)
-    }
+    val publishedText =
+        remember(release.publishedAt) {
+            formatRelativeTime(release.publishedAt)
+        }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -512,11 +538,12 @@ private fun ReleaseChangelogSection(release: Release) {
         KomiText(
             text = notesText ?: stringResource(R.string.history_no_changelog),
             role = KomiTextRole.Body,
-            color = if (notesText != null) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color =
+                if (notesText != null) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             fontSize = 13.sp,
         )
     }
@@ -525,15 +552,26 @@ private fun ReleaseChangelogSection(release: Release) {
 @Composable
 private fun historyVersionText(entry: InstallHistoryEntry): String {
     val previous = entry.previousVersionName?.takeIf { it.isNotBlank() }
-    val current = entry.versionName.takeIf { it.isNotBlank() }
-        ?: entry.releaseTag?.substringAfter('-', "")?.takeIf { it.isNotBlank() }
-        ?: ""
+    val current =
+        entry.versionName.takeIf { it.isNotBlank() }
+            ?: entry.releaseTag?.substringAfter('-', "")?.takeIf { it.isNotBlank() }
+            ?: ""
     return when {
-        previous != null && current.isNotEmpty() && previous != current ->
+        previous != null && current.isNotEmpty() && previous != current -> {
             stringResource(R.string.installed_version_arrow, previous, current)
-        current.isNotEmpty() -> current
-        previous != null -> previous
-        else -> ""
+        }
+
+        current.isNotEmpty() -> {
+            current
+        }
+
+        previous != null -> {
+            previous
+        }
+
+        else -> {
+            ""
+        }
     }
 }
 
@@ -542,12 +580,13 @@ private fun historyMetaText(
     entry: InstallHistoryEntry,
     timeText: String,
 ): String {
-    val actionLabel = when (entry.action) {
-        InstallAction.INSTALL -> stringResource(R.string.history_action_install)
-        InstallAction.UPDATE -> stringResource(R.string.history_action_update)
-        InstallAction.REINSTALL -> stringResource(R.string.history_action_reinstall)
-        InstallAction.DOWNGRADE -> stringResource(R.string.history_action_downgrade)
-    }
+    val actionLabel =
+        when (entry.action) {
+            InstallAction.INSTALL -> stringResource(R.string.history_action_install)
+            InstallAction.UPDATE -> stringResource(R.string.history_action_update)
+            InstallAction.REINSTALL -> stringResource(R.string.history_action_reinstall)
+            InstallAction.DOWNGRADE -> stringResource(R.string.history_action_downgrade)
+        }
     val parts = mutableListOf<String>()
     parts += actionLabel
     if (!entry.succeeded) {

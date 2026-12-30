@@ -43,20 +43,22 @@ fun KomiTextField(
         enabled = enabled,
         singleLine = true,
         label = label?.let { { Text(it) } },
-        placeholder = placeholder?.let {
-            {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-        },
-        leadingIcon = leadingIcon?.let {
-            {
-                Icon(it, contentDescription = null, modifier = Modifier.padding(start = 4.dp))
-            }
-        },
+        placeholder =
+            placeholder?.let {
+                {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            },
+        leadingIcon =
+            leadingIcon?.let {
+                {
+                    Icon(it, contentDescription = null, modifier = Modifier.padding(start = 4.dp))
+                }
+            },
         trailingIcon = trailing,
         textStyle = MaterialTheme.typography.bodyMedium,
         shape = shape,
@@ -82,20 +84,22 @@ fun KomiSecureTextField(
         enabled = enabled,
         textStyle = MaterialTheme.typography.bodyMedium,
         label = label?.let { { Text(it) } },
-        placeholder = placeholder?.let {
-            {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-        },
-        keyboardOptions = KeyboardOptions(
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Password,
-            imeAction = ImeAction.Done,
-        ),
+        placeholder =
+            placeholder?.let {
+                {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            },
+        keyboardOptions =
+            KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
         shape = MaterialTheme.shapes.small,
         colors = komiTextFieldColors(),
     )

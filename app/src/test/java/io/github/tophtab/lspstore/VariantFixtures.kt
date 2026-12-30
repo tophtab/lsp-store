@@ -17,11 +17,20 @@ internal object VariantFixtures {
     }
 
     fun corpus(): List<CorpusModule> = modules
+
     fun everyRelease(): List<Pair<String, Release>> = releases
-    fun asset(name: String, downloads: Int): ReleaseAsset = uiAsset(name, downloads, baseUrl = "https://example.invalid")
-    fun releaseOf(vararg names: String): Release = uiRelease("1-1.0", names.toList()).copy(
-        name = null, descriptionHtml = null, assets = names.map { asset(it, 0) },
-    )
+
+    fun asset(
+        name: String,
+        downloads: Int,
+    ): ReleaseAsset = uiAsset(name, downloads, baseUrl = "https://example.invalid")
+
+    fun releaseOf(vararg names: String): Release =
+        uiRelease("1-1.0", names.toList()).copy(
+            name = null,
+            descriptionHtml = null,
+            assets = names.map { asset(it, 0) },
+        )
 
     fun latestRelease(pkg: String): Release {
         val entry = corpus().firstOrNull { it.pkg == pkg }
@@ -32,41 +41,46 @@ internal object VariantFixtures {
     }
 
     private fun loadCorpus(): List<CorpusModule> {
-        val text = checkNotNull(VariantFixtures::class.java.classLoader?.getResource("variant-corpus.json")) {
-            "variant-corpus.json missing from test resources"
-        }.readText()
+        val text =
+            checkNotNull(VariantFixtures::class.java.classLoader?.getResource("variant-corpus.json")) {
+                "variant-corpus.json missing from test resources"
+            }.readText()
         val root = Json.parseToJsonElement(text).jsonArray
-        return java.util.Collections.unmodifiableList(root.map { module ->
-            val obj = module.jsonObject
-            val pkg = obj.getValue("pkg").jsonPrimitive.content
-            val latestTag = obj["repoLatest"]?.jsonPrimitive?.content
-            val releases = obj.getValue("releases").jsonArray.map { element ->
-                val release = element.jsonObject
-                val tag = release.getValue("tag").jsonPrimitive.content
-                val assets = release.getValue("apks").jsonArray.map { apkElement ->
-                    val apk = apkElement.jsonArray
-                    ReleaseAsset(
-                        name = apk[0].jsonPrimitive.content,
-                        downloadUrl = "https://example.invalid/${apk[0].jsonPrimitive.content}",
-                        fallbackUrl = null,
-                        size = apk[1].jsonPrimitive.content.toLong(),
-                        downloadCount = apk[2].jsonPrimitive.content.toInt(),
-                        contentType = null,
-                    )
-                }
-                Release(
-                    tagName = tag,
-                    name = null,
-                    url = null,
-                    isPrerelease = false,
-                    publishedAt = null,
-                    descriptionHtml = null,
-                    version = ModuleVersion.parse(tag),
-                    assets = java.util.Collections.unmodifiableList(assets),
-                )
-            }
-            CorpusModule(pkg, latestTag, java.util.Collections.unmodifiableList(releases))
-        })
+        return java.util.Collections.unmodifiableList(
+            root.map { module ->
+                val obj = module.jsonObject
+                val pkg = obj.getValue("pkg").jsonPrimitive.content
+                val latestTag = obj["repoLatest"]?.jsonPrimitive?.content
+                val releases =
+                    obj.getValue("releases").jsonArray.map { element ->
+                        val release = element.jsonObject
+                        val tag = release.getValue("tag").jsonPrimitive.content
+                        val assets =
+                            release.getValue("apks").jsonArray.map { apkElement ->
+                                val apk = apkElement.jsonArray
+                                ReleaseAsset(
+                                    name = apk[0].jsonPrimitive.content,
+                                    downloadUrl = "https://example.invalid/${apk[0].jsonPrimitive.content}",
+                                    fallbackUrl = null,
+                                    size = apk[1].jsonPrimitive.content.toLong(),
+                                    downloadCount = apk[2].jsonPrimitive.content.toInt(),
+                                    contentType = null,
+                                )
+                            }
+                        Release(
+                            tagName = tag,
+                            name = null,
+                            url = null,
+                            isPrerelease = false,
+                            publishedAt = null,
+                            descriptionHtml = null,
+                            version = ModuleVersion.parse(tag),
+                            assets = java.util.Collections.unmodifiableList(assets),
+                        )
+                    }
+                CorpusModule(pkg, latestTag, java.util.Collections.unmodifiableList(releases))
+            },
+        )
     }
 
     data class CorpusModule(
@@ -74,5 +88,4 @@ internal object VariantFixtures {
         val latestTag: String?,
         val releases: List<Release>,
     )
-
 }

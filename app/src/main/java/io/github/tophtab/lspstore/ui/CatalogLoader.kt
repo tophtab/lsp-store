@@ -54,27 +54,30 @@ internal class CatalogLoader(
             onLoading(!hasIndex, showRefresh && hasIndex)
         }
 
-        val scanJob = launch {
-            val scanned = try {
-                installed.getInstalledModules(force = forceScan)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                // An unreadable PackageManager scan leaves the cached list in place.
-                return@launch
+        val scanJob =
+            launch {
+                val scanned =
+                    try {
+                        installed.getInstalledModules(force = forceScan)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        // An unreadable PackageManager scan leaves the cached list in place.
+                        return@launch
+                    }
+                ensureActive()
+                onScanned(scanned)
             }
-            ensureActive()
-            onScanned(scanned)
-        }
 
         try {
-            val partialHandler: (suspend (List<Module>) -> Unit)? = onPartial?.let { deliver ->
-                { partial ->
-                    ensureActive()
-                    if (partial.isNotEmpty()) hasContent = true
-                    deliver(partial)
+            val partialHandler: (suspend (List<Module>) -> Unit)? =
+                onPartial?.let { deliver ->
+                    { partial ->
+                        ensureActive()
+                        if (partial.isNotEmpty()) hasContent = true
+                        deliver(partial)
+                    }
                 }
-            }
             val refreshed = modules.refreshIndexIfNeeded(forceRefresh, partialHandler)
             if (waitForScan) scanJob.join()
             ensureActive()
@@ -93,7 +96,9 @@ internal class CatalogLoader(
  * Cancels any in-flight refresh before starting the next one and propagates coroutine
  * cancellation cleanly via [runCatchingCancellable].
  */
-internal class SingleLoadRunner(private val scope: CoroutineScope) {
+internal class SingleLoadRunner(
+    private val scope: CoroutineScope,
+) {
     private var job: Job? = null
 
     fun <T> launch(
@@ -103,11 +108,12 @@ internal class SingleLoadRunner(private val scope: CoroutineScope) {
         onFailure: (Throwable) -> Unit,
     ) {
         job?.cancel()
-        job = scope.launch {
-            onStart()
-            runCatchingCancellable { load() }
-                .onSuccess(onSuccess)
-                .onFailure(onFailure)
-        }
+        job =
+            scope.launch {
+                onStart()
+                runCatchingCancellable { load() }
+                    .onSuccess(onSuccess)
+                    .onFailure(onFailure)
+            }
     }
 }

@@ -62,15 +62,15 @@ fun KomiNavigationRail(
         contentColor = colors.onSurface,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Start + WindowInsetsSides.Vertical,
-                    ),
-                )
-                .width(80.dp)
-                .selectableGroup(),
+            modifier =
+                Modifier
+                    .fillMaxHeight()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Start + WindowInsetsSides.Vertical,
+                        ),
+                    ).width(80.dp)
+                    .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -93,15 +93,16 @@ fun KomiNavigationRail(
                         )
                     },
                     alwaysShowLabel = true,
-                    colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = colors.onPrimaryContainer,
-                        selectedTextColor = colors.onSurface,
-                        indicatorColor = colors.primaryContainer,
-                        unselectedIconColor = colors.onSurfaceVariant,
-                        unselectedTextColor = colors.onSurfaceVariant,
-                        disabledIconColor = colors.onSurfaceVariant,
-                        disabledTextColor = colors.onSurfaceVariant,
-                    ),
+                    colors =
+                        NavigationRailItemDefaults.colors(
+                            selectedIconColor = colors.onPrimaryContainer,
+                            selectedTextColor = colors.onSurface,
+                            indicatorColor = colors.primaryContainer,
+                            unselectedIconColor = colors.onSurfaceVariant,
+                            unselectedTextColor = colors.onSurfaceVariant,
+                            disabledIconColor = colors.onSurfaceVariant,
+                            disabledTextColor = colors.onSurfaceVariant,
+                        ),
                 )
             }
         }

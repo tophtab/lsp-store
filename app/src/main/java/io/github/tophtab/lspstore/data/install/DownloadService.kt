@@ -1,6 +1,5 @@
 package io.github.tophtab.lspstore.data.install
 
-import io.github.tophtab.lspstore.domain.model.formatByteSize
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,14 +13,15 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import io.github.tophtab.lspstore.LspStoreApp
+import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.domain.model.formatByteSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import io.github.tophtab.lspstore.LspStoreApp
-import io.github.tophtab.lspstore.R
 
 /**
  * Keeps APK downloads alive while the app is in the background and shows their
@@ -33,7 +33,6 @@ import io.github.tophtab.lspstore.R
  * downloads still work as long as the app process lives.
  */
 class DownloadService : Service() {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var manager: DownloadManager
     private var observing = false
@@ -47,7 +46,11 @@ class DownloadService : Service() {
         Log.d(TAG, "created")
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         lastStartId = startId
         if (intent?.action == ACTION_CANCEL_ALL) {
             (application as LspStoreApp).container.installTaskRegistry.cancelAll()
@@ -87,7 +90,8 @@ class DownloadService : Service() {
                     }
                     if (notificationThrottle.shouldPublish(active)) {
                         runCatching {
-                            NotificationManagerCompat.from(this@DownloadService)
+                            NotificationManagerCompat
+                                .from(this@DownloadService)
                                 .notify(NOTIFICATION_ID, buildNotification(active))
                         }
                     }
@@ -97,7 +101,10 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onTimeout(startId: Int, fgsType: Int) {
+    override fun onTimeout(
+        startId: Int,
+        fgsType: Int,
+    ) {
         Log.w(TAG, "foreground service timeout fgsType=$fgsType")
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelfResult(startId)
@@ -111,41 +118,51 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun activeTasks(): List<DownloadTask> =
-        manager.tasks.value.values.filter { !it.status.isTerminal }
+        manager.tasks.value.values
+            .filter { !it.status.isTerminal }
 
-    private fun startForegroundCompat(notification: Notification): Boolean = runCatching {
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-        )
-    }.isSuccess
+    private fun startForegroundCompat(notification: Notification): Boolean =
+        runCatching {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        }.isSuccess
 
     private fun buildNotification(tasks: List<DownloadTask>): Notification {
         val count = tasks.size.coerceAtLeast(1)
         val downloaded = tasks.sumOf { it.downloaded }
         val total = tasks.sumOf { it.total }
-        val text = if (total > 0) {
-            getString(R.string.download_notification_text, formatByteSize(downloaded, emptyValue = "0 KB"), formatByteSize(total, emptyValue = "0 KB"))
-        } else {
-            getString(R.string.download_notification_unknown)
-        }
-        val cancelAll = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL_ALL),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val text =
+            if (total > 0) {
+                getString(
+                    R.string.download_notification_text,
+                    formatByteSize(downloaded, emptyValue = "0 KB"),
+                    formatByteSize(total, emptyValue = "0 KB"),
+                )
+            } else {
+                getString(R.string.download_notification_unknown)
+            }
+        val cancelAll =
+            PendingIntent.getService(
+                this,
+                1,
+                Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL_ALL),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         val progressMax = if (total > 0L) PROGRESS_SCALE else 0
-        val progressCurrent = if (total > 0L) {
-            ((downloaded.coerceIn(0L, total).toDouble() / total.toDouble()) * PROGRESS_SCALE)
-                .toInt()
-                .coerceIn(0, PROGRESS_SCALE)
-        } else {
-            0
-        }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val progressCurrent =
+            if (total > 0L) {
+                ((downloaded.coerceIn(0L, total).toDouble() / total.toDouble()) * PROGRESS_SCALE)
+                    .toInt()
+                    .coerceIn(0, PROGRESS_SCALE)
+            } else {
+                0
+            }
+        return NotificationCompat
+            .Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(resources.getQuantityString(R.plurals.download_notification_title, count, count))
             .setContentText(text)
@@ -188,7 +205,9 @@ class DownloadService : Service() {
 }
 
 /** Progress is limited to 1 Hz; membership/status changes are immediate. */
-internal class DownloadNotificationThrottle(private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
+internal class DownloadNotificationThrottle(
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
     private var phases: Map<String, DownloadStatus>? = null
     private var publishedAt = 0L
 

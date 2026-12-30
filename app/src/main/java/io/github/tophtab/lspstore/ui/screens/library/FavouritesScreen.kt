@@ -50,22 +50,31 @@ fun FavouritesScreen(
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         when {
-            state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
-            state.error != null ->
+            state.isLoading -> {
+                KomiLoading(Modifier.padding(innerPadding))
+            }
+
+            state.error != null -> {
                 KomiError(state.error!!, viewModel::refresh, Modifier.padding(innerPadding))
-            state.modules.isEmpty() ->
+            }
+
+            state.modules.isEmpty() -> {
                 KomiEmpty(stringResource(R.string.library_empty_favourites), Modifier.padding(innerPadding))
-            else -> KomiAdaptiveGridContainer(
-                bottomInset = split.bottom,
-                modifier = Modifier.fillMaxSize().padding(split.container),
-            ) {
-                items(state.modules, key = { it.packageName }) { module ->
-                    FavouriteRow(
-                        module = module,
-                        installed = state.installedCopies[module.packageName],
-                        onClick = { onOpenModule(module.packageName) },
-                        onRemove = { viewModel.remove(module.packageName) },
-                    )
+            }
+
+            else -> {
+                KomiAdaptiveGridContainer(
+                    bottomInset = split.bottom,
+                    modifier = Modifier.fillMaxSize().padding(split.container),
+                ) {
+                    items(state.modules, key = { it.packageName }) { module ->
+                        FavouriteRow(
+                            module = module,
+                            installed = state.installedCopies[module.packageName],
+                            onClick = { onOpenModule(module.packageName) },
+                            onRemove = { viewModel.remove(module.packageName) },
+                        )
+                    }
                 }
             }
         }

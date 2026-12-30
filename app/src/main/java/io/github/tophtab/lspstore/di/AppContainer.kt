@@ -1,15 +1,6 @@
 package io.github.tophtab.lspstore.di
 
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import io.github.tophtab.lspstore.data.ai.AiClient
 import io.github.tophtab.lspstore.data.ai.AiConfigStore
 import io.github.tophtab.lspstore.data.ai.ModuleAiService
@@ -88,8 +79,19 @@ import io.github.tophtab.lspstore.domain.usecase.settlePendingInstall
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+) {
     val appContext: Context = context.applicationContext
     private val json: Json = createJson()
     private val storageJson: Json = createStorageJson()
@@ -131,10 +133,10 @@ class AppContainer(context: Context) {
      * Latest "max concurrent downloads" value, mirrored so [DownloadSlots] can
      * read it without suspending at every acquire.
      */
-    private val _maxConcurrentDownloads = MutableStateFlow(DownloadSlots.DEFAULT_LIMIT)
+    private val maxConcurrentDownloadsState = MutableStateFlow(DownloadSlots.DEFAULT_LIMIT)
 
     /** One gate for batch updates and module page installs. */
-    private val downloadSlots: DownloadSlots = DownloadSlots { _maxConcurrentDownloads.value }
+    private val downloadSlots: DownloadSlots = DownloadSlots { maxConcurrentDownloadsState.value }
 
     val libraryRepository: LibraryRepository = LibraryRepositoryImpl(appContext, storageJson)
     val installHistoryRepository: InstallHistoryRepository by lazy { InstallHistoryRepositoryImpl(appContext, json) }
@@ -171,21 +173,25 @@ class AppContainer(context: Context) {
      * Non-DataStore side effects of a downloaded settings payload. The
      * preference flows already update theme, mirror and the settings screen.
      */
-    private suspend fun applyRestoredSettings(previous: SettingsBackup, backup: SettingsBackup) {
+    private suspend fun applyRestoredSettings(
+        previous: SettingsBackup,
+        backup: SettingsBackup,
+    ) {
         runCatchingCancellable { LauncherIcon.setHidden(appContext, backup.hideLauncherIcon) }
         UpdateScheduler.sync(
             context = appContext,
             mode = backup.updateMode,
             intervalHours = backup.checkIntervalHours,
             wifiOnly = backup.wifiOnly,
-            reset = UpdateScheduler.scheduleChanged(
-                previousMode = previous.updateMode,
-                previousIntervalHours = previous.checkIntervalHours,
-                previousWifiOnly = previous.wifiOnly,
-                nextMode = backup.updateMode,
-                nextIntervalHours = backup.checkIntervalHours,
-                nextWifiOnly = backup.wifiOnly,
-            ),
+            reset =
+                UpdateScheduler.scheduleChanged(
+                    previousMode = previous.updateMode,
+                    previousIntervalHours = previous.checkIntervalHours,
+                    previousWifiOnly = previous.wifiOnly,
+                    nextMode = backup.updateMode,
+                    nextIntervalHours = backup.checkIntervalHours,
+                    nextWifiOnly = backup.wifiOnly,
+                ),
         )
         DownloadCleanupScheduler.sync(appContext, backup.downloadRetentionWeeks)
         cleanupExpiredDownloads()
@@ -215,13 +221,15 @@ class AppContainer(context: Context) {
         ) { deviceProfileProvider.profile.value }
     }
 
-    private suspend fun readInstalledOrNull(packageName: String): InstalledModule? =
-        runCatchingCancellable { installedRepository.getInstalledModule(packageName) }.getOrNull()
+    private suspend fun readInstalledOrNull(packageName: String): InstalledModule? = runCatchingCancellable { installedRepository.getInstalledModule(packageName) }.getOrNull()
 
     val installTaskRegistry = InstallTaskRegistry(initiallyReady = false)
     private val installConfirmation by lazy {
         InstallConfirmation(
-            libraryRepository, pendingInstallRepository, installTaskRegistry, systemInstallSerializer,
+            libraryRepository,
+            pendingInstallRepository,
+            installTaskRegistry,
+            systemInstallSerializer,
             history = installHistoryRepository,
             onSettled = ::onInstallSettled,
             readInstalled = ::readInstalledOrNull,
@@ -229,16 +237,22 @@ class AppContainer(context: Context) {
     }
     private val installExecution by lazy {
         InstallExecution(
-            installer, settingsRepository, libraryRepository, pendingInstallRepository,
-            systemInstallSerializer, installTaskRegistry, installConfirmation,
+            installer,
+            settingsRepository,
+            libraryRepository,
+            pendingInstallRepository,
+            systemInstallSerializer,
+            installTaskRegistry,
+            installConfirmation,
             history = installHistoryRepository,
         )
     }
 
     init {
         installScope.launch(Dispatchers.IO) {
-            val restored = runCatchingCancellable { pendingInstallRepository.pending.first().values }
-                .getOrDefault(emptyList())
+            val restored =
+                runCatchingCancellable { pendingInstallRepository.pending.first().values }
+                    .getOrDefault(emptyList())
             installTaskRegistry.restore(restored)
         }
         // Mirror the setting once at startup and whenever it changes. The gate
@@ -247,7 +261,7 @@ class AppContainer(context: Context) {
             settingsRepository.maxConcurrentDownloads
                 .catch { /* Keep last known limit if DataStore throws IOException. */ }
                 .collect { value ->
-                    _maxConcurrentDownloads.value = value
+                    maxConcurrentDownloadsState.value = value
                 }
         }
     }
@@ -298,24 +312,28 @@ class AppContainer(context: Context) {
         createBatchInstallUseCase(source = InstallSource.AUTO, allowUi = false)
     }
 
-    private fun createBatchInstallUseCase(source: InstallSource, allowUi: Boolean): BatchInstallUseCase {
+    private fun createBatchInstallUseCase(
+        source: InstallSource,
+        allowUi: Boolean,
+    ): BatchInstallUseCase {
         val delegate = installExecution.asModuleInstaller(allowUi = allowUi, source = source)
         val selfPackage = appContext.packageName
         return BatchInstallUseCase(
             prepareInstall = createPrepareModuleInstallUseCase(useForegroundService = allowUi),
-            installPrepared = if (allowUi) {
-                delegate
-            } else {
-                ModuleInstaller { prepared ->
-                    // Replacing LSP Store itself kills this process before batchInstall returns;
-                    // stamp the cooldown right before self-install so the restarted worker does not rerun.
-                    val info = prepared.info
-                    if (info.module.packageName == selfPackage || info.installed.packageName == selfPackage) {
-                        settingsRepository.setLastBackgroundCheckAt(System.currentTimeMillis())
+            installPrepared =
+                if (allowUi) {
+                    delegate
+                } else {
+                    ModuleInstaller { prepared ->
+                        // Replacing LSP Store itself kills this process before batchInstall returns;
+                        // stamp the cooldown right before self-install so the restarted worker does not rerun.
+                        val info = prepared.info
+                        if (info.module.packageName == selfPackage || info.installed.packageName == selfPackage) {
+                            settingsRepository.setLastBackgroundCheckAt(System.currentTimeMillis())
+                        }
+                        delegate.install(prepared)
                     }
-                    delegate.install(prepared)
-                }
-            },
+                },
             abandonDownload = ::abandonDownload,
             downloadSlots = downloadSlots,
             registry = installTaskRegistry,
@@ -374,12 +392,18 @@ class AppContainer(context: Context) {
      * installed screen is composed (background broadcast, resume after a
      * system-installer round trip).
      */
-    suspend fun completePendingInstall(packageName: String, expected: PendingInstall? = null) {
+    suspend fun completePendingInstall(
+        packageName: String,
+        expected: PendingInstall? = null,
+    ) {
         val pending = expected ?: pendingInstallRepository.pending.first()[packageName] ?: return
         if (installConfirmation.confirm(pending)) installer.confirmInstalled(packageName)
     }
 
-    suspend fun cancelPendingInstall(packageName: String, expected: PendingInstall? = null) {
+    suspend fun cancelPendingInstall(
+        packageName: String,
+        expected: PendingInstall? = null,
+    ) {
         val pending = expected ?: pendingInstallRepository.pending.first()[packageName] ?: return
         installConfirmation.cancel(pending) {
             pending.downloadKey?.let { downloadManager.invalidate(it) }
@@ -403,13 +427,18 @@ class AppContainer(context: Context) {
             .mapNotNull { it.asset?.let(::assetCacheKey) }
             .toSet()
 
-    private fun PendingInstall.downloadKeys(): List<String> = listOfNotNull(
-        downloadKey?.takeIf(::isAssetCacheKey),
-        target?.asset?.let(::assetCacheKey),
-    )
+    private fun PendingInstall.downloadKeys(): List<String> =
+        listOfNotNull(
+            downloadKey?.takeIf(::isAssetCacheKey),
+            target?.asset?.let(::assetCacheKey),
+        )
 
     private suspend fun pendingDownloadKeys(): Set<String> =
-        pendingInstallRepository.pending.first().values.flatMap { it.downloadKeys() }.toSet()
+        pendingInstallRepository.pending
+            .first()
+            .values
+            .flatMap { it.downloadKeys() }
+            .toSet()
 
     private suspend fun onInstallSettled(pending: PendingInstall) {
         pending.downloadKeys().distinct().forEach { key ->
@@ -446,8 +475,7 @@ class AppContainer(context: Context) {
      * the installed list and the module page share this decision so the two
      * uninstall buttons cannot drift apart.
      */
-    suspend fun uninstallModule(packageName: String): InstallOutcome =
-        installer.uninstall(packageName, settingsRepository.rootInstall.first())
+    suspend fun uninstallModule(packageName: String): InstallOutcome = installer.uninstall(packageName, settingsRepository.rootInstall.first())
 
     /**
      * Handles one package broadcast. Only a pending package is interesting:
@@ -455,9 +483,13 @@ class AppContainer(context: Context) {
      * target, [PACKAGE_FULLY_REMOVED] drops it without recording success, and an
      * unrelated package must not release the install slot.
      */
-    suspend fun onPackageEvent(packageName: String, removed: Boolean) {
-        val pending = runCatchingCancellable { pendingInstallRepository.pending.first()[packageName] }
-            .getOrNull()
+    suspend fun onPackageEvent(
+        packageName: String,
+        removed: Boolean,
+    ) {
+        val pending =
+            runCatchingCancellable { pendingInstallRepository.pending.first()[packageName] }
+                .getOrNull()
         if (removed) {
             if (pending != null) cancelPendingInstall(packageName, pending)
             installer.notifyPackageChanged(packageName)
@@ -472,9 +504,10 @@ class AppContainer(context: Context) {
         // A package broadcast is about one package, so a cheap PackageManager
         // lookup is enough; a full installed scan here would run on every event
         // of an update-all.
-        val packageInfo = runCatching {
-            appContext.packageManager.getPackageInfoCompat(packageName)
-        }.getOrNull()
+        val packageInfo =
+            runCatching {
+                appContext.packageManager.getPackageInfoCompat(packageName)
+            }.getOrNull()
         if (
             pendingInstallLanded(
                 pending = pending,
@@ -502,20 +535,29 @@ class AppContainer(context: Context) {
     }
 
     suspend fun prunePendingInstalls(installed: List<InstalledModule>): List<PendingInstall> {
-        val entries = pendingInstallRepository.pending.first().values.toList()
+        val entries =
+            pendingInstallRepository.pending
+                .first()
+                .values
+                .toList()
         val states = libraryRepository.variantStates.first()
         return settleAndPrune(entries, states, installed)
     }
 
     /** Opening a detail page only reconciles hand-offs and records for that module. */
     suspend fun prunePendingInstallsForModule(repoPackage: String): List<PendingInstall> {
-        val entries = pendingInstallRepository.pending.first().values.filter {
-            (it.repoPackageName ?: it.packageName) == repoPackage
-        }
+        val entries =
+            pendingInstallRepository.pending.first().values.filter {
+                (it.repoPackageName ?: it.packageName) == repoPackage
+            }
         val states = libraryRepository.variantStates.first().filterKeys { it == repoPackage }
-        val names = (entries.map { it.packageName } + states.values.mapNotNull {
-            it.confirmedInstall?.packageName
-        }).toSet()
+        val names =
+            (
+                entries.map { it.packageName } +
+                    states.values.mapNotNull {
+                        it.confirmedInstall?.packageName
+                    }
+            ).toSet()
         val installed = names.mapNotNull { installedRepository.getInstalledModule(it) }
         return settleAndPrune(entries, states, installed)
     }
@@ -534,8 +576,14 @@ class AppContainer(context: Context) {
                     completePendingInstall(entry.packageName, entry)
                     reached += entry
                 }
-                PendingSettlement.ABANDONED -> cancelPendingInstall(entry.packageName, entry)
-                PendingSettlement.PENDING -> Unit
+
+                PendingSettlement.ABANDONED -> {
+                    cancelPendingInstall(entry.packageName, entry)
+                }
+
+                PendingSettlement.PENDING -> {
+                    Unit
+                }
             }
         }
         // Drop invalid local source records as soon as a scan observes a replacement.
@@ -564,7 +612,11 @@ class AppContainer(context: Context) {
         abandonUnresolved: Boolean = false,
         snapshot: Collection<PendingInstall>? = null,
     ) {
-        val entries = snapshot ?: pendingInstallRepository.pending.first().values.toList()
+        val entries =
+            snapshot ?: pendingInstallRepository.pending
+                .first()
+                .values
+                .toList()
         var unresolved = emptyList<PendingInstall>()
         var unreadable = emptySet<String>()
         repeat(retries) { attempt ->
@@ -572,24 +624,31 @@ class AppContainer(context: Context) {
             val pendingInstalls = entries.filter { current[it.packageName] == it }
             if (pendingInstalls.isEmpty()) return
             val stillOpen = mutableListOf<PendingInstall>()
-            val checks = checkPendingInstalls(
-                pendingInstalls,
-                installedRepository::getInstalledModule,
-                System.currentTimeMillis(),
-                abandonAfterMs,
-                installer.foregroundState.isResumed,
-            )
+            val checks =
+                checkPendingInstalls(
+                    pendingInstalls,
+                    installedRepository::getInstalledModule,
+                    System.currentTimeMillis(),
+                    abandonAfterMs,
+                    installer.foregroundState.isResumed,
+                )
             unreadable = checks.filterNot { it.readable }.map { it.pending.packageName }.toSet()
             checks.forEach { check ->
                 val pending = check.pending
                 when (check.settlement) {
-                    PendingSettlement.LANDED -> completePendingInstall(pending.packageName, pending)
+                    PendingSettlement.LANDED -> {
+                        completePendingInstall(pending.packageName, pending)
+                    }
+
                     PendingSettlement.ABANDONED -> {
                         if (installer.foregroundState.isResumed) {
                             cancelPendingInstall(pending.packageName, pending)
                         }
                     }
-                    PendingSettlement.PENDING -> stillOpen += pending
+
+                    PendingSettlement.PENDING -> {
+                        stillOpen += pending
+                    }
                 }
             }
             unresolved = stillOpen
@@ -605,8 +664,9 @@ class AppContainer(context: Context) {
         val now = System.currentTimeMillis()
         unresolved.forEach { pending ->
             if (pending.packageName in unreadable) return@forEach
-            val expired = abandonUnresolved ||
-                (pending.createdAt > 0L && now - pending.createdAt > abandonAfterMs)
+            val expired =
+                abandonUnresolved ||
+                    (pending.createdAt > 0L && now - pending.createdAt > abandonAfterMs)
             if (expired && installer.foregroundState.isResumed) {
                 cancelPendingInstall(pending.packageName, pending)
             }
@@ -620,7 +680,11 @@ class AppContainer(context: Context) {
      */
     suspend fun reconcileAfterInstallerReturn(returningTasks: Set<String>) {
         if (!installer.foregroundState.isResumed) return
-        val entries = pendingInstallRepository.pending.first().values.filter { InstallTaskRegistry.idOf(it) in returningTasks }
+        val entries =
+            pendingInstallRepository.pending
+                .first()
+                .values
+                .filter { InstallTaskRegistry.idOf(it) in returningTasks }
         entries.forEach {
             if (!installer.foregroundState.isResumed) return
             systemInstallSerializer.markCompleted(it.packageName, InstallTaskRegistry.idOf(it))

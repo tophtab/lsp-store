@@ -2,16 +2,16 @@ package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.ui.SingleLoadRunner
+import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.di.AppContainer
-import io.github.tophtab.lspstore.ui.SingleLoadRunner
-import io.github.tophtab.lspstore.ui.toUserMessage
-import io.github.tophtab.lspstore.domain.model.HiddenModules
-import io.github.tophtab.lspstore.domain.model.Module
 
 /** One row in the "Ignored repository modules" screen. */
 data class IgnoredModuleItem(
@@ -38,8 +38,9 @@ data class IgnoredModulesUiState(
     val keywordMatchCount: Int? = null,
 )
 
-class IgnoredModulesViewModel(private val container: AppContainer) : ViewModel() {
-
+class IgnoredModulesViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val libraryRepository = container.libraryRepository
 
@@ -121,25 +122,33 @@ class IgnoredModulesViewModel(private val container: AppContainer) : ViewModel()
     private fun validate(draft: String): String? {
         val context = container.appContext
         return when {
-            draft.isEmpty() -> context.getString(R.string.library_ignore_keyword_blank)
-            draft.length > HiddenModules.MAX_KEYWORD_LENGTH ->
+            draft.isEmpty() -> {
+                context.getString(R.string.library_ignore_keyword_blank)
+            }
+
+            draft.length > HiddenModules.MAX_KEYWORD_LENGTH -> {
                 context.resources.getQuantityString(
                     R.plurals.library_ignore_keyword_too_long,
                     HiddenModules.MAX_KEYWORD_LENGTH,
                     HiddenModules.MAX_KEYWORD_LENGTH,
                 )
+            }
 
-            keywords.any { it.equals(draft, ignoreCase = true) } ->
+            keywords.any { it.equals(draft, ignoreCase = true) } -> {
                 context.getString(R.string.library_ignore_keyword_duplicate)
+            }
 
-            keywords.size >= HiddenModules.MAX_KEYWORDS ->
+            keywords.size >= HiddenModules.MAX_KEYWORDS -> {
                 context.resources.getQuantityString(
                     R.plurals.library_ignore_keyword_limit,
                     HiddenModules.MAX_KEYWORDS,
                     HiddenModules.MAX_KEYWORDS,
                 )
+            }
 
-            else -> null
+            else -> {
+                null
+            }
         }
     }
 
@@ -151,8 +160,7 @@ class IgnoredModulesViewModel(private val container: AppContainer) : ViewModel()
     }
 
     /** Preview count for the keyword being typed; null while it is blank or the index has not loaded. */
-    private fun draftMatchCount(draft: String): Int? =
-        draft.trim().takeIf(String::isNotEmpty)?.let(::matchCount)
+    private fun draftMatchCount(draft: String): Int? = draft.trim().takeIf(String::isNotEmpty)?.let(::matchCount)
 
     private fun load() {
         loader.launch(
@@ -179,15 +187,17 @@ class IgnoredModulesViewModel(private val container: AppContainer) : ViewModel()
         // repository still has an entry, so the row falls back to its package
         // name and stays restorable.
         val byPackage = index?.associateBy { it.packageName }.orEmpty()
-        val items = ignored.map { name ->
-            IgnoredModuleItem(
-                packageName = name,
-                title = byPackage[name]?.title ?: name,
-            )
-        }
-        val keywordItems = keywords.map { keyword ->
-            IgnoredKeywordItem(keyword = keyword, matchCount = matchCount(keyword))
-        }
+        val items =
+            ignored.map { name ->
+                IgnoredModuleItem(
+                    packageName = name,
+                    title = byPackage[name]?.title ?: name,
+                )
+            }
+        val keywordItems =
+            keywords.map { keyword ->
+                IgnoredKeywordItem(keyword = keyword, matchCount = matchCount(keyword))
+            }
         _state.update {
             it.copy(
                 items = items,

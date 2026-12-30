@@ -35,7 +35,8 @@ internal fun TranslationAndAiSettingsGroup(
     onUpdate: ((TranslationSettings) -> TranslationSettings) -> Unit,
     onOpenAiSettings: () -> Unit,
 ) {
-    val aiConfig by LocalAppContainer.current.aiConfig.configFlow.collectAsStateWithLifecycle()
+    val aiConfig by LocalAppContainer.current.aiConfig.configFlow
+        .collectAsStateWithLifecycle()
     KomiSettingsSectionHead(stringResource(R.string.settings_ai_translation))
     KomiSettingsGroup {
         KomiSettingsExpandableRow(
@@ -63,21 +64,25 @@ internal fun TranslationAndAiSettingsGroup(
                     }
                 }
                 when (settings.provider) {
-                    TranslationProvider.GOOGLE -> KomiText(
-                        text = stringResource(R.string.settings_translation_note),
-                        role = KomiTextRole.Label,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                    )
+                    TranslationProvider.GOOGLE -> {
+                        KomiText(
+                            text = stringResource(R.string.settings_translation_note),
+                            role = KomiTextRole.Label,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                        )
+                    }
 
-                    TranslationProvider.DEEPL -> KomiTextField(
-                        value = settings.deeplKey,
-                        onValueChange = { value ->
-                            onUpdate { it.copy(deeplKey = value) }
-                        },
-                        label = stringResource(R.string.settings_translation_deepl_key),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    TranslationProvider.DEEPL -> {
+                        KomiTextField(
+                            value = settings.deeplKey,
+                            onValueChange = { value ->
+                                onUpdate { it.copy(deeplKey = value) }
+                            },
+                            label = stringResource(R.string.settings_translation_deepl_key),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
 
                     TranslationProvider.LIBRE_TRANSLATE -> {
                         KomiTextField(
@@ -91,11 +96,12 @@ internal fun TranslationAndAiSettingsGroup(
                         KomiText(
                             text = stringResource(R.string.settings_translation_https_note),
                             role = KomiTextRole.Label,
-                            color = if (settings.hasValidLibreUrl) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            },
+                            color =
+                                if (settings.hasValidLibreUrl) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
                             fontSize = 12.sp,
                         )
                         KomiTextField(
@@ -142,13 +148,14 @@ internal fun TranslationAndAiSettingsGroup(
         )
         KomiSettingsRow(
             title = stringResource(R.string.ai_title),
-            subtitle = stringResource(
-                when {
-                    aiConfig.ready -> R.string.ai_ready
-                    aiConfig.configured -> R.string.ai_disabled
-                    else -> R.string.ai_not_ready
-                },
-            ),
+            subtitle =
+                stringResource(
+                    when {
+                        aiConfig.ready -> R.string.ai_ready
+                        aiConfig.configured -> R.string.ai_disabled
+                        else -> R.string.ai_not_ready
+                    },
+                ),
             onClick = onOpenAiSettings,
             last = true,
         )

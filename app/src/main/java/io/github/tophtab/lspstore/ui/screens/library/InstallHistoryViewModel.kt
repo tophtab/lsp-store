@@ -17,8 +17,14 @@ import kotlinx.coroutines.launch
 
 sealed interface HistoryChangelogState {
     data object Loading : HistoryChangelogState
-    data class Loaded(val releases: List<Release>) : HistoryChangelogState
-    data class Error(val message: String) : HistoryChangelogState
+
+    data class Loaded(
+        val releases: List<Release>,
+    ) : HistoryChangelogState
+
+    data class Error(
+        val message: String,
+    ) : HistoryChangelogState
 }
 
 data class InstallHistoryUiState(
@@ -28,8 +34,9 @@ data class InstallHistoryUiState(
     val changelogs: Map<String, HistoryChangelogState> = emptyMap(),
 )
 
-class InstallHistoryViewModel(private val container: AppContainer) : ViewModel() {
-
+class InstallHistoryViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val historyRepository = container.installHistoryRepository
     private val moduleRepository = container.moduleRepository
 
@@ -81,11 +88,12 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
 
     private fun collapse(ids: Set<String>) {
         val current = _state.value
-        val dropLoading = ids.filterTo(HashSet()) { id ->
-            (current.changelogs[id] is HistoryChangelogState.Loading).also { loading ->
-                if (loading) changelogJobs.remove(id)?.cancel()
+        val dropLoading =
+            ids.filterTo(HashSet()) { id ->
+                (current.changelogs[id] is HistoryChangelogState.Loading).also { loading ->
+                    if (loading) changelogJobs.remove(id)?.cancel()
+                }
             }
-        }
         _state.update { state ->
             state.copy(
                 expandedIds = state.expandedIds - ids,
@@ -113,19 +121,21 @@ class InstallHistoryViewModel(private val container: AppContainer) : ViewModel()
         changelogJobs.remove(id)?.cancel()
         _state.update { it.copy(changelogs = it.changelogs + (id to HistoryChangelogState.Loading)) }
         var launchedJob: Job? = null
-        launchedJob = viewModelScope.launch {
-            try {
-                val state = runCatchingCancellable {
-                    val detail = moduleRepository.getDetail(entry.repoPackageName)
-                    HistoryChangelogState.Loaded(resolveHistoryChangelogs(entry, detail))
-                }.getOrElse { error ->
-                    HistoryChangelogState.Error(error.toUserMessage(container.appContext, R.string.detail_load_failed))
+        launchedJob =
+            viewModelScope.launch {
+                try {
+                    val state =
+                        runCatchingCancellable {
+                            val detail = moduleRepository.getDetail(entry.repoPackageName)
+                            HistoryChangelogState.Loaded(resolveHistoryChangelogs(entry, detail))
+                        }.getOrElse { error ->
+                            HistoryChangelogState.Error(error.toUserMessage(container.appContext, R.string.detail_load_failed))
+                        }
+                    _state.update { current -> current.copy(changelogs = current.changelogs + (id to state)) }
+                } finally {
+                    if (changelogJobs[id] === launchedJob) changelogJobs.remove(id)
                 }
-                _state.update { current -> current.copy(changelogs = current.changelogs + (id to state)) }
-            } finally {
-                if (changelogJobs[id] === launchedJob) changelogJobs.remove(id)
             }
-        }
         changelogJobs[id] = launchedJob
     }
 }

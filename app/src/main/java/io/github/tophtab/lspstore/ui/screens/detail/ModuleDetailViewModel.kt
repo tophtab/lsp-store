@@ -26,23 +26,22 @@ import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.ui.reportUninstallOutcome
 import io.github.tophtab.lspstore.ui.toAiErrorMessage
 import io.github.tophtab.lspstore.ui.toUserMessage
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 class ModuleDetailViewModel(
     private val container: AppContainer,
     private val packageName: String,
 ) : ViewModel() {
-
     private val moduleRepository: ModuleRepository = container.moduleRepository
     private val installedRepository: InstalledModulesRepository = container.installedRepository
     private val libraryRepository: LibraryRepository = container.libraryRepository
@@ -55,8 +54,11 @@ class ModuleDetailViewModel(
 
     private val _state = MutableStateFlow(ModuleDetailUiState())
     val state = _state.asStateFlow()
-    val pageState = state.map(ModuleDetailUiState::withoutProgress).distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ModuleDetailUiState())
+    val pageState =
+        state
+            .map(ModuleDetailUiState::withoutProgress)
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, ModuleDetailUiState())
     val installProgress = state.map { it.activeInstall }.distinctUntilChanged()
 
     /** The user picked a channel; stop mirroring the persisted pre-release flag. */
@@ -70,25 +72,27 @@ class ModuleDetailViewModel(
     internal val readmeDocument = ReadmeDocument()
     private var hiddenKeywords: List<String> = emptyList()
 
-    private val translationController = DetailTranslationController(
-        scope = viewModelScope,
-        readState = { _state.value },
-        updateState = { transform -> _state.update(transform) },
-        translate = translationRepository::translate,
-        translateHtml = translationRepository::translateHtml,
-        settings = settingsRepository.translationSettings,
-        targetLanguage = ::translationLanguage,
-        failureMessage = { container.appContext.getString(R.string.detail_translate_failed) },
-    )
-    private val probeController = DetailProbeController(
-        scope = viewModelScope,
-        readState = { _state.value },
-        updateState = { transform -> _state.update(transform) },
-        repoPackageName = packageName,
-        resolveVariant = container.resolveVariantUseCase,
-        device = { container.deviceProfile },
-        variantState = { stateForModule(variantStates, _state.value.installed) },
-    )
+    private val translationController =
+        DetailTranslationController(
+            scope = viewModelScope,
+            readState = { _state.value },
+            updateState = { transform -> _state.update(transform) },
+            translate = translationRepository::translate,
+            translateHtml = translationRepository::translateHtml,
+            settings = settingsRepository.translationSettings,
+            targetLanguage = ::translationLanguage,
+            failureMessage = { container.appContext.getString(R.string.detail_translate_failed) },
+        )
+    private val probeController =
+        DetailProbeController(
+            scope = viewModelScope,
+            readState = { _state.value },
+            updateState = { transform -> _state.update(transform) },
+            repoPackageName = packageName,
+            resolveVariant = container.resolveVariantUseCase,
+            device = { container.deviceProfile },
+            variantState = { stateForModule(variantStates, _state.value.installed) },
+        )
 
     init {
         viewModelScope.launch {
@@ -119,9 +123,11 @@ class ModuleDetailViewModel(
                 _state.update {
                     it.copy(
                         isModuleIgnored = packageName in hidden.packages,
-                        hiddenByKeywords = it.detail?.let { detail ->
-                            hiddenKeywords.filter(detail.module::matchesText)
-                        }.orEmpty(),
+                        hiddenByKeywords =
+                            it.detail
+                                ?.let { detail ->
+                                    hiddenKeywords.filter(detail.module::matchesText)
+                                }.orEmpty(),
                     )
                 }
             }
@@ -185,9 +191,10 @@ class ModuleDetailViewModel(
                 // The APK may declare a different package than the repository
                 // entry (renamed module); the pending record carries that link.
                 val expectedPackage = _state.value.installed?.packageName ?: packageName
-                val knownTarget = installedPackage == expectedPackage ||
-                    installedPackage == packageName ||
-                    pendingInstalls[installedPackage]?.repoPackageName == packageName
+                val knownTarget =
+                    installedPackage == expectedPackage ||
+                        installedPackage == packageName ||
+                        pendingInstalls[installedPackage]?.repoPackageName == packageName
                 if (!knownTarget) return@collect
                 // Records from the persisted pending entry (which survives death),
                 // so a delegated install is remembered even if this screen was
@@ -227,69 +234,75 @@ class ModuleDetailViewModel(
         // A second refresh replaces the first one: two loads writing `detail`
         // and the translation state would otherwise race each other.
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            val refreshing = _state.value.detail != null
-            _state.update {
-                it.copy(
-                    isLoading = it.detail == null,
-                    isRefreshing = it.detail != null,
-                    isProbing = false,
-                    error = if (it.detail == null) null else it.error,
-                )
-            }
-            runCatchingCancellable {
-                val detail = moduleRepository.getDetail(packageName, force = refreshing)
-                val installed = findInstalled()
-                detail to installed
-            }.onSuccess { (detail, installed) ->
-                val cachedExplain = container.moduleAi.cached(ModuleAiService.Kind.EXPLAIN, detail)
-                val cachedAnalyze = container.moduleAi.cached(ModuleAiService.Kind.ANALYZE, detail)
+        loadJob =
+            viewModelScope.launch {
+                val refreshing = _state.value.detail != null
                 _state.update {
-                    val tracked = isPreReleaseTracked(installed)
                     it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        error = null,
-                        detail = detail,
-                        translatedSummary = null,
-                        translatedReadmeHtml = null,
-                        translatedNotes = emptyMap(),
-                        hiddenByKeywords = hiddenKeywords.filter(detail.module::matchesText),
-                        probeGeneration = it.probeGeneration + 1,
-                        installed = installed,
-                        variantState = stateForModule(variantStates, installed),
-                        // The persisted opt-in may point at a stream this module
-                        // no longer publishes; fall back to stable in that case.
-                        channel = if (channelChosen) it.channel else defaultChannel(detail, tracked),
-                        aiExplain = if (it.aiExplain.text == null && !it.aiExplain.loading && cachedExplain != null) {
-                            it.aiExplain.copy(text = cachedExplain)
-                        } else {
-                            it.aiExplain
-                        },
-                        aiAnalyze = if (it.aiAnalyze.text == null && !it.aiAnalyze.loading && cachedAnalyze != null) {
-                            it.aiAnalyze.copy(text = cachedAnalyze)
-                        } else {
-                            it.aiAnalyze
-                        },
+                        isLoading = it.detail == null,
+                        isRefreshing = it.detail != null,
+                        isProbing = false,
+                        error = if (it.detail == null) null else it.error,
                     )
                 }
-                updatePendingState()
-                translationController.onDetailLoaded()
-            }.onFailure { error ->
-                val message = error.toUserMessage(container.appContext, R.string.detail_load_failed)
-                _state.update {
-                    if (it.detail != null) {
-                        it.copy(isLoading = false, isRefreshing = false, message = message)
-                    } else {
-                        it.copy(isLoading = false, isRefreshing = false, error = message)
+                runCatchingCancellable {
+                    val detail = moduleRepository.getDetail(packageName, force = refreshing)
+                    val installed = findInstalled()
+                    detail to installed
+                }.onSuccess { (detail, installed) ->
+                    val cachedExplain = container.moduleAi.cached(ModuleAiService.Kind.EXPLAIN, detail)
+                    val cachedAnalyze = container.moduleAi.cached(ModuleAiService.Kind.ANALYZE, detail)
+                    _state.update {
+                        val tracked = isPreReleaseTracked(installed)
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = null,
+                            detail = detail,
+                            translatedSummary = null,
+                            translatedReadmeHtml = null,
+                            translatedNotes = emptyMap(),
+                            hiddenByKeywords = hiddenKeywords.filter(detail.module::matchesText),
+                            probeGeneration = it.probeGeneration + 1,
+                            installed = installed,
+                            variantState = stateForModule(variantStates, installed),
+                            // The persisted opt-in may point at a stream this module
+                            // no longer publishes; fall back to stable in that case.
+                            channel = if (channelChosen) it.channel else defaultChannel(detail, tracked),
+                            aiExplain =
+                                if (it.aiExplain.text == null && !it.aiExplain.loading && cachedExplain != null) {
+                                    it.aiExplain.copy(text = cachedExplain)
+                                } else {
+                                    it.aiExplain
+                                },
+                            aiAnalyze =
+                                if (it.aiAnalyze.text == null && !it.aiAnalyze.loading && cachedAnalyze != null) {
+                                    it.aiAnalyze.copy(text = cachedAnalyze)
+                                } else {
+                                    it.aiAnalyze
+                                },
+                        )
+                    }
+                    updatePendingState()
+                    translationController.onDetailLoaded()
+                }.onFailure { error ->
+                    val message = error.toUserMessage(container.appContext, R.string.detail_load_failed)
+                    _state.update {
+                        if (it.detail != null) {
+                            it.copy(isLoading = false, isRefreshing = false, message = message)
+                        } else {
+                            it.copy(isLoading = false, isRefreshing = false, error = message)
+                        }
                     }
                 }
             }
-        }
     }
 
     /** Stream a page opens on when the user has not picked one yet. */
-    private fun defaultChannel(detail: ModuleDetail?, tracked: Boolean): ReleaseChannel =
+    private fun defaultChannel(
+        detail: ModuleDetail?,
+        tracked: Boolean,
+    ): ReleaseChannel =
         if (tracked && detail?.module?.hasPreReleases != false) {
             ReleaseChannel.PRE_RELEASE
         } else {
@@ -297,8 +310,7 @@ class ModuleDetailViewModel(
         }
 
     /** Canonical repo key, with the installed-package key accepted for old data. */
-    private fun isPreReleaseTracked(installed: InstalledModule?): Boolean =
-        preReleaseModules.tracksPreReleases(installed?.packageName, packageName)
+    private fun isPreReleaseTracked(installed: InstalledModule?): Boolean = preReleaseModules.tracksPreReleases(installed?.packageName, packageName)
 
     /**
      * Switches the stream the page shows (stable / pre-release / all).
@@ -354,30 +366,40 @@ class ModuleDetailViewModel(
             libraryRepository.setModuleIgnored(packageName, ignored)
             _state.update {
                 it.copy(
-                    message = container.appContext.getString(
-                        if (ignored) R.string.detail_module_ignored
-                        else R.string.detail_module_unignored,
-                    ),
+                    message =
+                        container.appContext.getString(
+                            if (ignored) {
+                                R.string.detail_module_ignored
+                            } else {
+                                R.string.detail_module_unignored
+                            },
+                        ),
                 )
             }
         }
     }
 
-    fun probeRelease(release: Release, forceProbe: Boolean = false) =
-        probeController.probeRelease(release, forceProbe)
+    fun probeRelease(
+        release: Release,
+        forceProbe: Boolean = false,
+    ) = probeController.probeRelease(release, forceProbe)
 
     /** Hands the picked asset to the app-scoped coordinator so it survives leaving this page. */
     fun installAsset(target: ResolvedInstallTarget) {
         val current = _state.value
         if (current.activeInstall != null || current.pendingInstall != null) return
-        coordinator.start(ModuleInstallRequest(
-            repoPackageName = packageName, title = current.detail?.module?.title ?: packageName,
-            asset = target.asset, installedPackage = current.installed?.packageName,
-            versionCode = target.releaseVersion?.versionCode ?: 0L,
-            versionName = target.releaseVersion?.versionName ?: target.asset.name,
-            target = target,
-            announceRemembered = target.explicitSelection && current.variantState?.migrated()?.explicitPreference != target.signature,
-        ))
+        coordinator.start(
+            ModuleInstallRequest(
+                repoPackageName = packageName,
+                title = current.detail?.module?.title ?: packageName,
+                asset = target.asset,
+                installedPackage = current.installed?.packageName,
+                versionCode = target.releaseVersion?.versionCode ?: 0L,
+                versionName = target.releaseVersion?.versionName ?: target.asset.name,
+                target = target,
+                announceRemembered = target.explicitSelection && current.variantState?.migrated()?.explicitPreference != target.signature,
+            ),
+        )
     }
 
     /**
@@ -411,20 +433,25 @@ class ModuleDetailViewModel(
 
     fun toggleTranslation() = translationController.toggleTranslation()
 
-    fun translateNotes(tagName: String, text: String, manual: Boolean = false) =
-        translationController.translateNotes(tagName, text, manual)
+    fun translateNotes(
+        tagName: String,
+        text: String,
+        manual: Boolean = false,
+    ) = translationController.translateNotes(tagName, text, manual)
 
-    fun runAiExplain() = runAiAction(
-        readSlot = { it.aiExplain },
-        updateSlot = { slot -> copy(aiExplain = slot) },
-        action = { detail, force -> container.moduleAi.explain(detail, force = force) },
-    )
+    fun runAiExplain() =
+        runAiAction(
+            readSlot = { it.aiExplain },
+            updateSlot = { slot -> copy(aiExplain = slot) },
+            action = { detail, force -> container.moduleAi.explain(detail, force = force) },
+        )
 
-    fun runAiAnalyze() = runAiAction(
-        readSlot = { it.aiAnalyze },
-        updateSlot = { slot -> copy(aiAnalyze = slot) },
-        action = { detail, force -> container.moduleAi.analyze(detail, force = force) },
-    )
+    fun runAiAnalyze() =
+        runAiAction(
+            readSlot = { it.aiAnalyze },
+            updateSlot = { slot -> copy(aiAnalyze = slot) },
+            action = { detail, force -> container.moduleAi.analyze(detail, force = force) },
+        )
 
     private fun runAiAction(
         readSlot: (ModuleDetailUiState) -> AiSlotState,
@@ -442,8 +469,7 @@ class ModuleDetailViewModel(
             runCatchingCancellable { action(detail, force) }
                 .onSuccess { result ->
                     _state.update { it.updateSlot(AiSlotState(text = result, loading = false)) }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     val friendly = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
                     _state.update { it.updateSlot(readSlot(it).copy(loading = false, error = friendly)) }
                 }
@@ -482,8 +508,9 @@ class ModuleDetailViewModel(
 
     private fun updatePendingState() {
         val target = _state.value.installed?.packageName ?: packageName
-        val pending = pendingInstalls.values.firstOrNull { it.repoPackageName == packageName }
-            ?: pendingInstalls[target] ?: pendingInstalls[packageName]
+        val pending =
+            pendingInstalls.values.firstOrNull { it.repoPackageName == packageName }
+                ?: pendingInstalls[target] ?: pendingInstalls[packageName]
         _state.update { it.copy(pendingInstall = pending) }
     }
 
@@ -491,9 +518,12 @@ class ModuleDetailViewModel(
     private fun stateForModule(
         states: Map<String, ModuleVariantState>,
         installed: InstalledModule?,
-    ): ModuleVariantState = (states[packageName]
-        ?: installed?.packageName?.let { states[it] }
-        ?: ModuleVariantState()).forInstalled(installed)
+    ): ModuleVariantState =
+        (
+            states[packageName]
+                ?: installed?.packageName?.let { states[it] }
+                ?: ModuleVariantState()
+        ).forInstalled(installed)
 
     /** Direct install, or an imported module linked to this repository entry. */
     private suspend fun findInstalled(): InstalledModule? {

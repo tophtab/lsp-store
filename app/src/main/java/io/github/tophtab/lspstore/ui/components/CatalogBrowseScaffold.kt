@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.Block
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -33,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -45,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.ui.design.Block
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
@@ -56,6 +55,7 @@ import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun SearchBarRow(
@@ -67,9 +67,10 @@ internal fun SearchBarRow(
 ) {
     val focusManager = LocalFocusManager.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KomiTextField(
@@ -134,11 +135,12 @@ internal fun CatalogBrowseScaffold(
         if (onUndoIgnoreModule != null) {
             coroutineScope.launch {
                 snackbarHostState.currentSnackbarData?.dismiss()
-                val result = snackbarHostState.showSnackbar(
-                    message = ignoredLabel,
-                    actionLabel = undoLabel,
-                    duration = SnackbarDuration.Short,
-                )
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = ignoredLabel,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short,
+                    )
                 if (result == SnackbarResult.ActionPerformed) {
                     onUndoIgnoreModule(pkg)
                 }
@@ -146,10 +148,11 @@ internal fun CatalogBrowseScaffold(
         }
     }
     val searching = searchQuery.isNotBlank()
-    val segments = listOf(
-        KomiSegment(stringResource(R.string.home_section_recently_updated)),
-        KomiSegment(stringResource(R.string.home_section_most_starred)),
-    )
+    val segments =
+        listOf(
+            KomiSegment(stringResource(R.string.home_section_recently_updated)),
+            KomiSegment(stringResource(R.string.home_section_most_starred)),
+        )
     val resolvedTab = selectedTabIndex.coerceIn(0, segments.lastIndex)
 
     KomiScaffold(
@@ -157,116 +160,133 @@ internal fun CatalogBrowseScaffold(
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         when {
-            isLoading -> KomiLoading(Modifier.padding(innerPadding))
-            error != null -> KomiError(error, onRefresh, Modifier.padding(innerPadding))
-            !showHeaderWhenFeedEmpty && !searching && !feedExit.hasContent -> KomiEmpty(
-                message = emptyMessage,
-                modifier = Modifier.padding(innerPadding),
-                actionLabel = emptyActionLabel,
-                onAction = onEmptyAction,
-            )
-            else -> KomiConstrainedContent(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(split.container),
-                maxWidth = 1120.dp,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .consumeWindowInsets(innerPadding),
+            isLoading -> {
+                KomiLoading(Modifier.padding(innerPadding))
+            }
+
+            error != null -> {
+                KomiError(error, onRefresh, Modifier.padding(innerPadding))
+            }
+
+            !showHeaderWhenFeedEmpty && !searching && !feedExit.hasContent -> {
+                KomiEmpty(
+                    message = emptyMessage,
+                    modifier = Modifier.padding(innerPadding),
+                    actionLabel = emptyActionLabel,
+                    onAction = onEmptyAction,
+                )
+            }
+
+            else -> {
+                KomiConstrainedContent(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(split.container),
+                    maxWidth = 1120.dp,
                 ) {
-                    SearchBarRow(
-                        query = searchQuery,
-                        placeholder = stringResource(R.string.import_search_hint),
-                        onQueryChange = onSearchQueryChange,
-                        onClear = onClearSearch,
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .consumeWindowInsets(innerPadding),
                     ) {
-                        IconButton(onClick = onOpenFavourites) {
-                            Icon(
-                                Icons.Outlined.FavoriteBorder,
-                                contentDescription = stringResource(R.string.library_favourites),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        SearchBarRow(
+                            query = searchQuery,
+                            placeholder = stringResource(R.string.import_search_hint),
+                            onQueryChange = onSearchQueryChange,
+                            onClear = onClearSearch,
+                        ) {
+                            IconButton(onClick = onOpenFavourites) {
+                                Icon(
+                                    Icons.Outlined.FavoriteBorder,
+                                    contentDescription = stringResource(R.string.library_favourites),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = onOpenIgnoredModules) {
+                                Icon(
+                                    Icons.Filled.Block,
+                                    contentDescription = stringResource(R.string.library_ignored_modules),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        IconButton(onClick = onOpenIgnoredModules) {
-                            Icon(
-                                Icons.Filled.Block,
-                                contentDescription = stringResource(R.string.library_ignored_modules),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
 
-                    KomiSegmented(
-                        segments = segments,
-                        selectedIndex = resolvedTab,
-                        onSelect = onSelectTab,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                        KomiSegmented(
+                            segments = segments,
+                            selectedIndex = resolvedTab,
+                            onSelect = onSelectTab,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
 
-                    // The refresh container starts below the segment row, so the
-                    // indicator appears between the capsules and the list and only a
-                    // pull on the list refreshes. Pulling on the header does not.
-                    if (searching) {
-                        if (!searchExit.hasContent) {
+                        // The refresh container starts below the segment row, so the
+                        // indicator appears between the capsules and the list and only a
+                        // pull on the list refreshes. Pulling on the header does not.
+                        if (searching) {
+                            if (!searchExit.hasContent) {
+                                KomiEmpty(
+                                    message = stringResource(R.string.search_empty),
+                                    modifier = Modifier.weight(1f).padding(bottom = split.bottom),
+                                )
+                            } else {
+                                KomiText(
+                                    text =
+                                        pluralStringResource(
+                                            R.plurals.search_count,
+                                            searchExit.items.size,
+                                            searchExit.items.size,
+                                        ),
+                                    role = KomiTextRole.Label,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                    maxLines = 1,
+                                )
+                                CatalogModuleGrid(
+                                    exit = searchExit,
+                                    gridState = searchGridState,
+                                    gridKey = resolvedTab,
+                                    isRefreshing = isRefreshing,
+                                    onRefresh = onRefresh,
+                                    onOpenModule = { module -> onOpenModule(module, true) },
+                                    onIgnoreModule = handleIgnore,
+                                    cardStatus = { module -> cardStatus(module, true) },
+                                    cardDimmed = { module -> cardDimmed(module, true) },
+                                    bottomInset = split.bottom,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                )
+                            }
+                        } else if (!feedExit.hasContent) {
                             KomiEmpty(
-                                message = stringResource(R.string.search_empty),
+                                message = emptyMessage,
                                 modifier = Modifier.weight(1f).padding(bottom = split.bottom),
+                                actionLabel = emptyActionLabel,
+                                onAction = onEmptyAction,
                             )
                         } else {
-                            KomiText(
-                                text = pluralStringResource(
-                                    R.plurals.search_count,
-                                    searchExit.items.size,
-                                    searchExit.items.size,
-                                ),
-                                role = KomiTextRole.Label,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                                maxLines = 1,
-                            )
                             CatalogModuleGrid(
-                                exit = searchExit,
-                                gridState = searchGridState,
+                                exit = feedExit,
+                                gridState = feedGridState,
                                 gridKey = resolvedTab,
                                 isRefreshing = isRefreshing,
                                 onRefresh = onRefresh,
-                                onOpenModule = { module -> onOpenModule(module, true) },
+                                onOpenModule = { module -> onOpenModule(module, false) },
                                 onIgnoreModule = handleIgnore,
-                                cardStatus = { module -> cardStatus(module, true) },
-                                cardDimmed = { module -> cardDimmed(module, true) },
+                                cardStatus = { module -> cardStatus(module, false) },
+                                cardDimmed = { module -> cardDimmed(module, false) },
                                 bottomInset = split.bottom,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
                             )
                         }
-                    } else if (!feedExit.hasContent) {
-                        KomiEmpty(
-                            message = emptyMessage,
-                            modifier = Modifier.weight(1f).padding(bottom = split.bottom),
-                            actionLabel = emptyActionLabel,
-                            onAction = onEmptyAction,
-                        )
-                    } else {
-                        CatalogModuleGrid(
-                            exit = feedExit,
-                            gridState = feedGridState,
-                            gridKey = resolvedTab,
-                            isRefreshing = isRefreshing,
-                            onRefresh = onRefresh,
-                            onOpenModule = { module -> onOpenModule(module, false) },
-                            onIgnoreModule = handleIgnore,
-                            cardStatus = { module -> cardStatus(module, false) },
-                            cardDimmed = { module -> cardDimmed(module, false) },
-                            bottomInset = split.bottom,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        )
                     }
                 }
             }
@@ -301,14 +321,16 @@ private fun CatalogModuleGrid(
                 LazyVerticalStaggeredGrid(
                     state = gridState,
                     columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clipToBounds(),
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        bottom = 32.dp + bottomInset,
-                    ),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .clipToBounds(),
+                    contentPadding =
+                        PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            bottom = 32.dp + bottomInset,
+                        ),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -319,17 +341,20 @@ private fun CatalogModuleGrid(
                             dimmed = cardDimmed(module),
                             onOpen = { onOpenModule(module) },
                             onIgnore = { onIgnoreModule(module.packageName) },
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = tween(
-                                    MODULE_ITEM_PLACEMENT_MILLIS,
-                                    easing = FastOutSlowInEasing,
+                            modifier =
+                                Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec =
+                                        tween(
+                                            MODULE_ITEM_PLACEMENT_MILLIS,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                    fadeOutSpec =
+                                        tween(
+                                            MODULE_ITEM_FADE_MILLIS,
+                                            easing = FastOutSlowInEasing,
+                                        ),
                                 ),
-                                fadeOutSpec = tween(
-                                    MODULE_ITEM_FADE_MILLIS,
-                                    easing = FastOutSlowInEasing,
-                                ),
-                            ),
                         )
                     }
                 }

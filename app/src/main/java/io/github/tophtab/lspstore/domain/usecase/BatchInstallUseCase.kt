@@ -1,25 +1,25 @@
 package io.github.tophtab.lspstore.domain.usecase
 
-import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
-import io.github.tophtab.lspstore.data.install.InstallStage
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.InstallOutcome
+import io.github.tophtab.lspstore.data.install.InstallStage
+import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Per-module progress of a batch update. */
 enum class BatchInstallPhase {
@@ -47,11 +47,12 @@ enum class BatchInstallPhase {
 
 /** True while the batch is still working on the module; every other phase is an outcome. */
 val BatchInstallPhase.isActive: Boolean
-    get() = this == BatchInstallPhase.QUEUED ||
-        this == BatchInstallPhase.PREPARING ||
-        this == BatchInstallPhase.DOWNLOADING ||
-        this == BatchInstallPhase.WAITING_TO_INSTALL ||
-        this == BatchInstallPhase.INSTALLING
+    get() =
+        this == BatchInstallPhase.QUEUED ||
+            this == BatchInstallPhase.PREPARING ||
+            this == BatchInstallPhase.DOWNLOADING ||
+            this == BatchInstallPhase.WAITING_TO_INSTALL ||
+            this == BatchInstallPhase.INSTALLING
 
 /** Why one module of a batch did not land. */
 enum class BatchFailureKind {
@@ -93,12 +94,16 @@ data class BatchInstallState(
 
 enum class BatchCompletion { FAILURES, CANCELLED, PROCESSED, COMPLETED }
 
-fun batchCompletion(result: BatchInstallUseCase.Result, states: Collection<BatchInstallState>): BatchCompletion = when {
-    result.failures.isNotEmpty() || states.any { it.phase == BatchInstallPhase.FAILED } -> BatchCompletion.FAILURES
-    states.any { it.phase == BatchInstallPhase.CANCELLED } -> BatchCompletion.CANCELLED
-    result.delegated > 0 || states.any { it.phase == BatchInstallPhase.ALREADY_RUNNING } -> BatchCompletion.PROCESSED
-    else -> BatchCompletion.COMPLETED
-}
+fun batchCompletion(
+    result: BatchInstallUseCase.Result,
+    states: Collection<BatchInstallState>,
+): BatchCompletion =
+    when {
+        result.failures.isNotEmpty() || states.any { it.phase == BatchInstallPhase.FAILED } -> BatchCompletion.FAILURES
+        states.any { it.phase == BatchInstallPhase.CANCELLED } -> BatchCompletion.CANCELLED
+        result.delegated > 0 || states.any { it.phase == BatchInstallPhase.ALREADY_RUNNING } -> BatchCompletion.PROCESSED
+        else -> BatchCompletion.COMPLETED
+    }
 
 /** Resolves and downloads the APK for one update (fakeable for tests). */
 fun interface ModuleInstallPreparer {
@@ -144,16 +149,25 @@ class BatchInstallControl(
 
     fun isCancelled(packageName: String): Boolean = packageName in cancelled
 
-    internal fun attach(packageName: String, job: Job) {
+    internal fun attach(
+        packageName: String,
+        job: Job,
+    ) {
         jobs[packageName] = job
         if (isCancelled(packageName)) job.cancel()
     }
 
-    internal fun detach(packageName: String, job: Job) {
+    internal fun detach(
+        packageName: String,
+        job: Job,
+    ) {
         jobs.remove(packageName, job)
     }
 
-    internal fun assetResolved(packageName: String, asset: ReleaseAsset) {
+    internal fun assetResolved(
+        packageName: String,
+        asset: ReleaseAsset,
+    ) {
         assets[packageName] = asset
         if (isCancelled(packageName)) abandonDownload(asset)
     }
@@ -181,7 +195,6 @@ class BatchInstallUseCase(
     private val registry: InstallTaskRegistry = InstallTaskRegistry(),
     private val onPrepareFailure: (suspend (UpdateInfo, String?) -> Unit)? = null,
 ) {
-
     data class Result(
         /** Every module that did not install, in the order the failures surfaced. */
         val failures: List<BatchFailure> = emptyList(),
@@ -212,103 +225,125 @@ class BatchInstallUseCase(
         // is shared: the caller gets the list only after supervisorScope joins.
         val failures = java.util.Collections.synchronizedList(mutableListOf<BatchFailure>())
         val delegated = AtomicInteger()
-        fun recordFailure(info: UpdateInfo, kind: BatchFailureKind, detail: String? = null) {
-            failures += BatchFailure(
-                packageName = info.module.packageName,
-                title = info.module.title,
-                kind = kind,
-                detail = detail?.takeIf { it.isNotBlank() },
-            )
+
+        fun recordFailure(
+            info: UpdateInfo,
+            kind: BatchFailureKind,
+            detail: String? = null,
+        ) {
+            failures +=
+                BatchFailure(
+                    packageName = info.module.packageName,
+                    title = info.module.title,
+                    kind = kind,
+                    detail = detail?.takeIf { it.isNotBlank() },
+                )
         }
-        fun markCancelled(packageName: String) =
-            onItem(packageName) { it.copy(phase = BatchInstallPhase.CANCELLED) }
+
+        fun markCancelled(packageName: String) = onItem(packageName) { it.copy(phase = BatchInstallPhase.CANCELLED) }
+
         fun dropPrepared(prepared: PreparedInstall.Ready) {
             prepared.taskId?.let(registry::release)
             abandonDownload(prepared.asset)
         }
-        fun isItemCancelled(info: UpdateInfo) =
-            control.isCancelled(info.module.packageName) || control.isCancelled(info.installed.packageName)
+
+        fun isItemCancelled(info: UpdateInfo) = control.isCancelled(info.module.packageName) || control.isCancelled(info.installed.packageName)
         val claims = ConcurrentHashMap<String, String>()
         val handedOff = ConcurrentHashMap.newKeySet<String>()
-        val installQueue = Channel<PreparedInstall.Ready>(
-            capacity = Channel.UNLIMITED,
-            onUndeliveredElement = ::dropPrepared,
-        )
+        val installQueue =
+            Channel<PreparedInstall.Ready>(
+                capacity = Channel.UNLIMITED,
+                onUndeliveredElement = ::dropPrepared,
+            )
         val onCancelAll: () -> Unit = control::cancelAll
         registry.registerBatchCanceller(onCancelAll)
         try {
             supervisorScope {
                 // Single consumer: wait for the global install slot, hand the
                 // APK over, then take the next finished download.
-                val installWorker = launch {
-                    for (prepared in installQueue) {
-                        if (!isActive()) {
-                            dropPrepared(prepared)
-                            break
-                        }
-                        val packageName = prepared.info.module.packageName
-                        if (isItemCancelled(prepared.info)) {
-                            markCancelled(packageName)
-                            dropPrepared(prepared)
-                            continue
-                        }
-                        prepared.taskId?.let { registry.stage(it, InstallStage.WAITING_TO_INSTALL) }
-                        onItem(packageName) { it.copy(phase = BatchInstallPhase.INSTALLING) }
-                        val installJob = async(start = CoroutineStart.LAZY) {
-                            try {
-                                installPrepared.install(prepared)
-                            } catch (cancellation: CancellationException) {
-                                throw cancellation
-                            } catch (error: Throwable) {
-                                InstallOutcome.Failure(error.message.orEmpty())
+                val installWorker =
+                    launch {
+                        for (prepared in installQueue) {
+                            if (!isActive()) {
+                                dropPrepared(prepared)
+                                break
                             }
-                        }
-                        control.attach(packageName, installJob)
-                        val outcome = try {
-                            installJob.await()
-                        } catch (cancellation: CancellationException) {
-                            currentCoroutineContext().ensureActive()
-                            if (!isItemCancelled(prepared.info)) throw cancellation
-                            markCancelled(packageName)
-                            dropPrepared(prepared)
-                            continue
-                        } finally {
-                            control.detach(packageName, installJob)
-                        }
-                        val phase = when (outcome) {
-                            is InstallOutcome.Failure -> {
-                                recordFailure(
-                                    prepared.info,
-                                    BatchFailureKind.INSTALL,
-                                    outcome.message,
-                                )
-                                BatchInstallPhase.FAILED
+                            val packageName = prepared.info.module.packageName
+                            if (isItemCancelled(prepared.info)) {
+                                markCancelled(packageName)
+                                dropPrepared(prepared)
+                                continue
                             }
+                            prepared.taskId?.let { registry.stage(it, InstallStage.WAITING_TO_INSTALL) }
+                            onItem(packageName) { it.copy(phase = BatchInstallPhase.INSTALLING) }
+                            val installJob =
+                                async(start = CoroutineStart.LAZY) {
+                                    try {
+                                        installPrepared.install(prepared)
+                                    } catch (cancellation: CancellationException) {
+                                        throw cancellation
+                                    } catch (error: Throwable) {
+                                        InstallOutcome.Failure(error.message.orEmpty())
+                                    }
+                                }
+                            control.attach(packageName, installJob)
+                            val outcome =
+                                try {
+                                    installJob.await()
+                                } catch (cancellation: CancellationException) {
+                                    currentCoroutineContext().ensureActive()
+                                    if (!isItemCancelled(prepared.info)) throw cancellation
+                                    markCancelled(packageName)
+                                    dropPrepared(prepared)
+                                    continue
+                                } finally {
+                                    control.detach(packageName, installJob)
+                                }
+                            val phase =
+                                when (outcome) {
+                                    is InstallOutcome.Failure -> {
+                                        recordFailure(
+                                            prepared.info,
+                                            BatchFailureKind.INSTALL,
+                                            outcome.message,
+                                        )
+                                        BatchInstallPhase.FAILED
+                                    }
 
-                            InstallOutcome.DelegatedToSystem -> BatchInstallPhase.PENDING_CONFIRMATION
-                            else -> BatchInstallPhase.COMPLETED
+                                    InstallOutcome.DelegatedToSystem -> {
+                                        BatchInstallPhase.PENDING_CONFIRMATION
+                                    }
+
+                                    else -> {
+                                        BatchInstallPhase.COMPLETED
+                                    }
+                                }
+                            onItem(packageName) { it.copy(phase = phase) }
+                            // A delegated install keeps the global slot until the
+                            // package lands. The next install waits at that slot
+                            // (released by the package broadcast or by the resume
+                            // reconcile), so this queue can move on immediately:
+                            // waiting here used to freeze "update all" for 180 s
+                            // after one cancelled installer.
+                            if (outcome is InstallOutcome.DelegatedToSystem) {
+                                handedOff += requireNotNull(prepared.taskId)
+                                prepared.taskId.let { registry.stage(it, InstallStage.PENDING_CONFIRMATION) }
+                                delegated.incrementAndGet()
+                            } else {
+                                prepared.taskId?.let(registry::release)
+                            }
                         }
-                        onItem(packageName) { it.copy(phase = phase) }
-                        // A delegated install keeps the global slot until the
-                        // package lands. The next install waits at that slot
-                        // (released by the package broadcast or by the resume
-                        // reconcile), so this queue can move on immediately:
-                        // waiting here used to freeze "update all" for 180 s
-                        // after one cancelled installer.
-                        if (outcome is InstallOutcome.DelegatedToSystem) {
-                            handedOff += requireNotNull(prepared.taskId)
-                            prepared.taskId.let { registry.stage(it, InstallStage.PENDING_CONFIRMATION) }
-                            delegated.incrementAndGet()
-                        } else prepared.taskId?.let(registry::release)
                     }
-                }
 
                 /**
                  * Starts one target's download and returns its job. Extracted so
                  * the deferred targets can be started after the regular ones
                  * without duplicating the download/queue body.
                  */
-                fun startDownload(scope: CoroutineScope, info: UpdateInfo): Job {
+                fun startDownload(
+                    scope: CoroutineScope,
+                    info: UpdateInfo,
+                ): Job {
                     val packageName = info.module.packageName
                     return scope.launch {
                         val self = coroutineContext[Job]
@@ -341,28 +376,32 @@ class BatchInstallUseCase(
                                     it.copy(phase = BatchInstallPhase.PREPARING)
                                 }
                                 registry.stage(taskId, InstallStage.PREPARING)
-                                val prepared = prepareInstall.prepare(
-                                    info = info,
-                                    includePreReleases = includePreReleases(info),
-                                    state = variantStates[packageName]
-                                        ?: variantStates[info.installed.packageName]
-                                        ?: ModuleVariantState(),
-                                    onAssetResolved = { resolved ->
-                                        asset = resolved
-                                        registry.asset(taskId, resolved)
-                                        control.assetResolved(packageName, resolved)
-                                    },
-                                    onProgress = { downloaded, bytes ->
-                                        registry.update(taskId) { it.copy(stage = InstallStage.DOWNLOADING, downloaded = downloaded, total = bytes) }
-                                        onItem(packageName) {
-                                            it.copy(
-                                                phase = BatchInstallPhase.DOWNLOADING,
-                                                downloaded = downloaded,
-                                                total = bytes,
-                                            )
-                                        }
-                                    },
-                                )
+                                val prepared =
+                                    prepareInstall.prepare(
+                                        info = info,
+                                        includePreReleases = includePreReleases(info),
+                                        state =
+                                            variantStates[packageName]
+                                                ?: variantStates[info.installed.packageName]
+                                                ?: ModuleVariantState(),
+                                        onAssetResolved = { resolved ->
+                                            asset = resolved
+                                            registry.asset(taskId, resolved)
+                                            control.assetResolved(packageName, resolved)
+                                        },
+                                        onProgress = { downloaded, bytes ->
+                                            registry.update(
+                                                taskId,
+                                            ) { it.copy(stage = InstallStage.DOWNLOADING, downloaded = downloaded, total = bytes) }
+                                            onItem(packageName) {
+                                                it.copy(
+                                                    phase = BatchInstallPhase.DOWNLOADING,
+                                                    downloaded = downloaded,
+                                                    total = bytes,
+                                                )
+                                            }
+                                        },
+                                    )
                                 // The cancel may have landed after the last
                                 // byte: do not queue an APK the user stopped.
                                 if (control.isCancelled(packageName)) {

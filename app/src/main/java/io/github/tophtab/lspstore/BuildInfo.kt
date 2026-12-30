@@ -10,8 +10,9 @@ package io.github.tophtab.lspstore
  * build from a released one - and it also names the exact commit in bug reports.
  */
 val versionLabel: String
-    get() = if (BuildConfig.BUILD_SHA.isEmpty()) {
-        BuildConfig.VERSION_NAME
-    } else {
-        "${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_SHA}"
-    }
+    get() =
+        if (BuildConfig.BUILD_SHA.isEmpty()) {
+            BuildConfig.VERSION_NAME
+        } else {
+            "${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_SHA}"
+        }

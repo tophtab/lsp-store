@@ -35,20 +35,30 @@ internal fun ActionSheetRow(
     onClick: (() -> Unit)? = null,
 ) {
     val contentColor = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint
-    val interactionModifier = when {
-        onClick == null -> Modifier
-        checked != null -> Modifier.toggleable(
-            value = checked,
-            role = Role.Checkbox,
-            onValueChange = { onClick() },
-        )
-        else -> Modifier.clickable(role = Role.Button, onClick = onClick)
-    }
+    val interactionModifier =
+        when {
+            onClick == null -> {
+                Modifier
+            }
+
+            checked != null -> {
+                Modifier.toggleable(
+                    value = checked,
+                    role = Role.Checkbox,
+                    onValueChange = { onClick() },
+                )
+            }
+
+            else -> {
+                Modifier.clickable(role = Role.Button, onClick = onClick)
+            }
+        }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(interactionModifier)
-            .padding(horizontal = horizontalPadding, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(interactionModifier)
+                .padding(horizontal = horizontalPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

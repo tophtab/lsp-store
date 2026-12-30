@@ -12,7 +12,6 @@ import org.junit.Test
  * markup and every piece of code or URL exactly where the author put it.
  */
 class HtmlTranslationTest {
-
     @Test
     fun `markup round-trips unchanged`() {
         val html = "<h1>标题</h1>\n<p>正文 <a href=\"https://example.com/x\">链接</a></p>"
@@ -25,8 +24,9 @@ class HtmlTranslationTest {
 
     @Test
     fun `code and urls are not offered to the translator`() {
-        val html = "<p>Run <code>adb shell</code> at https://example.com/docs</p>" +
-            "<pre><code>val x = 1</code></pre>"
+        val html =
+            "<p>Run <code>adb shell</code> at https://example.com/docs</p>" +
+                "<pre><code>val x = 1</code></pre>"
 
         val protected = HtmlTranslation.protect(html)
 
@@ -56,8 +56,9 @@ class HtmlTranslationTest {
 
     @Test
     fun `reordered tokens keep the markup they stand for`() {
-        val html = "<li>Download <code>app.apk</code> from the " +
-            "<a href=\"https://example.com\">latest release</a> and install it.</li>"
+        val html =
+            "<li>Download <code>app.apk</code> from the " +
+                "<a href=\"https://example.com\">latest release</a> and install it.</li>"
         val protected = HtmlTranslation.protect(html)
 
         // Providers reorder words while translating and each token travels with
@@ -88,9 +89,10 @@ class HtmlTranslationTest {
 
     @Test
     fun `chunks never cut a token`() {
-        val html = buildString {
-            repeat(20) { append("<p>paragraph $it</p>\n") }
-        }
+        val html =
+            buildString {
+                repeat(20) { append("<p>paragraph $it</p>\n") }
+            }
         val protected = HtmlTranslation.protect(html)
 
         val chunks = HtmlTranslation.chunks(protected.text, maxChars = 40)

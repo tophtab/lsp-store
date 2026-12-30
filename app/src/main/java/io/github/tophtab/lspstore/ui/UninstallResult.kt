@@ -14,7 +14,13 @@ internal suspend fun reportUninstallOutcome(
             onCompleted()
             onMessage(completedMessage)
         }
-        InstallOutcome.DelegatedToSystem -> Unit
-        is InstallOutcome.Failure -> onMessage(outcome.message)
+
+        InstallOutcome.DelegatedToSystem -> {
+            Unit
+        }
+
+        is InstallOutcome.Failure -> {
+            onMessage(outcome.message)
+        }
     }
 }

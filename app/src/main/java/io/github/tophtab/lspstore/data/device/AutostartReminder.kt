@@ -33,16 +33,28 @@ class AutostartReminder {
          * manager. Xiaomi is matched by [detectMiuiFramework] instead: adding
          * the manufacturer here would remind AOSP ROMs on Xiaomi hardware.
          */
-        private val VENDOR_AUTOSTART_MANAGERS = setOf(
-            "vivo", "iqoo",
-            "oppo", "oneplus", "realme",
-            "huawei", "honor",
-            "meizu", "lenovo",
-            "nubia", "zte",
-            "tecno", "infinix", "itel",
-        )
+        private val VENDOR_AUTOSTART_MANAGERS =
+            setOf(
+                "vivo",
+                "iqoo",
+                "oppo",
+                "oneplus",
+                "realme",
+                "huawei",
+                "honor",
+                "meizu",
+                "lenovo",
+                "nubia",
+                "zte",
+                "tecno",
+                "infinix",
+                "itel",
+            )
 
-        internal fun hasVendorAutostartGate(manufacturer: String?, miuiFramework: Boolean): Boolean {
+        internal fun hasVendorAutostartGate(
+            manufacturer: String?,
+            miuiFramework: Boolean,
+        ): Boolean {
             if (miuiFramework) return true
             val vendor = manufacturer?.trim()?.lowercase(Locale.ROOT) ?: return false
             return vendor in VENDOR_AUTOSTART_MANAGERS

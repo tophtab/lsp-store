@@ -13,7 +13,10 @@ internal fun PackageManager.getInstalledPackagesCompat(flags: Int = 0): List<Pac
         getInstalledPackages(flags)
     }
 
-internal fun PackageManager.getPackageInfoCompat(packageName: String, flags: Int = 0): PackageInfo =
+internal fun PackageManager.getPackageInfoCompat(
+    packageName: String,
+    flags: Int = 0,
+): PackageInfo =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
     } else {
@@ -21,7 +24,10 @@ internal fun PackageManager.getPackageInfoCompat(packageName: String, flags: Int
         getPackageInfo(packageName, flags)
     }
 
-internal fun PackageManager.getApplicationInfoCompat(packageName: String, flags: Int = 0): ApplicationInfo =
+internal fun PackageManager.getApplicationInfoCompat(
+    packageName: String,
+    flags: Int = 0,
+): ApplicationInfo =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
     } else {

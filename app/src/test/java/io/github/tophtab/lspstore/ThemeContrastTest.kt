@@ -5,20 +5,20 @@ import androidx.compose.ui.graphics.Color
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.ui.theme.StarryScheme
 import io.github.tophtab.lspstore.ui.theme.paletteColorScheme
-import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
 
 class ThemeContrastTest {
-
-    private val opaqueSchemes: List<Pair<String, ColorScheme>> = buildList {
-        listOf(ThemePalette.TEAL, ThemePalette.COBALT, ThemePalette.MONOCHROME).forEach { palette ->
-            add("${palette.name}Light" to paletteColorScheme(palette, dark = false, amoled = false))
-            add("${palette.name}Dark" to paletteColorScheme(palette, dark = true, amoled = false))
-            add("${palette.name}Amoled" to paletteColorScheme(palette, dark = true, amoled = true))
+    private val opaqueSchemes: List<Pair<String, ColorScheme>> =
+        buildList {
+            listOf(ThemePalette.TEAL, ThemePalette.COBALT, ThemePalette.MONOCHROME).forEach { palette ->
+                add("${palette.name}Light" to paletteColorScheme(palette, dark = false, amoled = false))
+                add("${palette.name}Dark" to paletteColorScheme(palette, dark = true, amoled = false))
+                add("${palette.name}Amoled" to paletteColorScheme(palette, dark = true, amoled = true))
+            }
         }
-    }
 
     @Test
     fun `all 9 opaque schemes meet WCAG 2_1 AA text and UI contrast`() {
@@ -56,35 +56,36 @@ class ThemeContrastTest {
         base: Color?,
         failures: MutableList<String>,
     ) {
-        val textPairs = listOf(
-            "onPrimary/primary" to (s.onPrimary to s.primary),
-            "onPrimaryContainer/primaryContainer" to (s.onPrimaryContainer to s.primaryContainer),
-            "onSecondary/secondary" to (s.onSecondary to s.secondary),
-            "onSecondaryContainer/secondaryContainer" to (s.onSecondaryContainer to s.secondaryContainer),
-            "onTertiary/tertiary" to (s.onTertiary to s.tertiary),
-            "onTertiaryContainer/tertiaryContainer" to (s.onTertiaryContainer to s.tertiaryContainer),
-            "onError/error" to (s.onError to s.error),
-            "onErrorContainer/errorContainer" to (s.onErrorContainer to s.errorContainer),
-            "onBackground/background" to (s.onBackground to s.background),
-            "onSurface/surface" to (s.onSurface to s.surface),
-            "onSurface/surfaceContainerLow" to (s.onSurface to s.surfaceContainerLow),
-            "onSurface/surfaceContainer" to (s.onSurface to s.surfaceContainer),
-            "onSurface/surfaceContainerHigh" to (s.onSurface to s.surfaceContainerHigh),
-            "onSurface/surfaceContainerHighest" to (s.onSurface to s.surfaceContainerHighest),
-            "onSurfaceVariant/surface" to (s.onSurfaceVariant to s.surface),
-            "onSurfaceVariant/surfaceContainerLow" to (s.onSurfaceVariant to s.surfaceContainerLow),
-            "onSurfaceVariant/surfaceContainer" to (s.onSurfaceVariant to s.surfaceContainer),
-            "onSurfaceVariant/surfaceContainerHigh" to (s.onSurfaceVariant to s.surfaceContainerHigh),
-            "onSurfaceVariant/surfaceContainerHighest" to (s.onSurfaceVariant to s.surfaceContainerHighest),
-            "primary/surface" to (s.primary to s.surface),
-            "primary/surfaceContainerLow" to (s.primary to s.surfaceContainerLow),
-            "primary/surfaceContainer" to (s.primary to s.surfaceContainer),
-            "primary/surfaceContainerHigh" to (s.primary to s.surfaceContainerHigh),
-            "error/surface" to (s.error to s.surface),
-            "error/surfaceContainerLow" to (s.error to s.surfaceContainerLow),
-            "inverseOnSurface/inverseSurface" to (s.inverseOnSurface to s.inverseSurface),
-            "inversePrimary/inverseSurface" to (s.inversePrimary to s.inverseSurface),
-        )
+        val textPairs =
+            listOf(
+                "onPrimary/primary" to (s.onPrimary to s.primary),
+                "onPrimaryContainer/primaryContainer" to (s.onPrimaryContainer to s.primaryContainer),
+                "onSecondary/secondary" to (s.onSecondary to s.secondary),
+                "onSecondaryContainer/secondaryContainer" to (s.onSecondaryContainer to s.secondaryContainer),
+                "onTertiary/tertiary" to (s.onTertiary to s.tertiary),
+                "onTertiaryContainer/tertiaryContainer" to (s.onTertiaryContainer to s.tertiaryContainer),
+                "onError/error" to (s.onError to s.error),
+                "onErrorContainer/errorContainer" to (s.onErrorContainer to s.errorContainer),
+                "onBackground/background" to (s.onBackground to s.background),
+                "onSurface/surface" to (s.onSurface to s.surface),
+                "onSurface/surfaceContainerLow" to (s.onSurface to s.surfaceContainerLow),
+                "onSurface/surfaceContainer" to (s.onSurface to s.surfaceContainer),
+                "onSurface/surfaceContainerHigh" to (s.onSurface to s.surfaceContainerHigh),
+                "onSurface/surfaceContainerHighest" to (s.onSurface to s.surfaceContainerHighest),
+                "onSurfaceVariant/surface" to (s.onSurfaceVariant to s.surface),
+                "onSurfaceVariant/surfaceContainerLow" to (s.onSurfaceVariant to s.surfaceContainerLow),
+                "onSurfaceVariant/surfaceContainer" to (s.onSurfaceVariant to s.surfaceContainer),
+                "onSurfaceVariant/surfaceContainerHigh" to (s.onSurfaceVariant to s.surfaceContainerHigh),
+                "onSurfaceVariant/surfaceContainerHighest" to (s.onSurfaceVariant to s.surfaceContainerHighest),
+                "primary/surface" to (s.primary to s.surface),
+                "primary/surfaceContainerLow" to (s.primary to s.surfaceContainerLow),
+                "primary/surfaceContainer" to (s.primary to s.surfaceContainer),
+                "primary/surfaceContainerHigh" to (s.primary to s.surfaceContainerHigh),
+                "error/surface" to (s.error to s.surface),
+                "error/surfaceContainerLow" to (s.error to s.surfaceContainerLow),
+                "inverseOnSurface/inverseSurface" to (s.inverseOnSurface to s.inverseSurface),
+                "inversePrimary/inverseSurface" to (s.inversePrimary to s.inverseSurface),
+            )
         textPairs.forEach { (pair, colors) ->
             val ratio = contrastRatio(colors.first, colors.second, base)
             if (ratio < 4.5) {
@@ -92,12 +93,13 @@ class ThemeContrastTest {
             }
         }
 
-        val uiPairs = listOf(
-            "outline/surface" to (s.outline to s.surface),
-            "outline/surfaceContainerLow" to (s.outline to s.surfaceContainerLow),
-            "outline/surfaceContainer" to (s.outline to s.surfaceContainer),
-            "outline/surfaceContainerHigh" to (s.outline to s.surfaceContainerHigh),
-        )
+        val uiPairs =
+            listOf(
+                "outline/surface" to (s.outline to s.surface),
+                "outline/surfaceContainerLow" to (s.outline to s.surfaceContainerLow),
+                "outline/surfaceContainer" to (s.outline to s.surfaceContainer),
+                "outline/surfaceContainerHigh" to (s.outline to s.surfaceContainerHigh),
+            )
         uiPairs.forEach { (pair, colors) ->
             val ratio = contrastRatio(colors.first, colors.second, base)
             if (ratio < 3.0) {
@@ -106,7 +108,11 @@ class ThemeContrastTest {
         }
     }
 
-    private fun contrastRatio(fg: Color, bg: Color, base: Color?): Double {
+    private fun contrastRatio(
+        fg: Color,
+        bg: Color,
+        base: Color?,
+    ): Double {
         val resolvedBg = if (base != null) compositeOver(bg, base) else bg
         val resolvedFg = compositeOver(fg, resolvedBg)
         val l1 = relativeLuminance(resolvedFg)
@@ -116,7 +122,10 @@ class ThemeContrastTest {
         return (lighter + 0.05) / (darker + 0.05)
     }
 
-    private fun compositeOver(fg: Color, bg: Color): Color {
+    private fun compositeOver(
+        fg: Color,
+        bg: Color,
+    ): Color {
         val outA = fg.alpha + bg.alpha * (1f - fg.alpha)
         if (outA <= 0f) return Color.Transparent
         return Color(

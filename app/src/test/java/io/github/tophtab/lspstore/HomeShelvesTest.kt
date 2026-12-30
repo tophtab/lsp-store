@@ -8,8 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeShelvesTest {
-    private fun module(name: String, stars: Int = 0, date: String? = null, summary: String? = null, pkg: String = "dev.$name") =
-        uiModule(packageName = pkg, title = name, summary = summary, stars = stars, latest = date?.let { "1-1" }, latestTime = date)
+    private fun module(
+        name: String,
+        stars: Int = 0,
+        date: String? = null,
+        summary: String? = null,
+        pkg: String = "dev.$name",
+    ) = uiModule(packageName = pkg, title = name, summary = summary, stars = stars, latest = date?.let { "1-1" }, latestTime = date)
 
     @Test
     fun `shelves preserve publication ordering star ties and zero star modules`() {

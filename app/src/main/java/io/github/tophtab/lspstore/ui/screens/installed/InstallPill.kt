@@ -62,91 +62,126 @@ internal fun InstallPill(
     val fillBg = colors.primary
     val fillFg = colors.onPrimary
 
-    val filled = when (state.phase) {
-        BatchInstallPhase.DOWNLOADING -> state.progress
-        BatchInstallPhase.WAITING_TO_INSTALL,
-        BatchInstallPhase.INSTALLING,
-        BatchInstallPhase.COMPLETED,
-        -> 1f
+    val filled =
+        when (state.phase) {
+            BatchInstallPhase.DOWNLOADING -> state.progress
 
-        else -> 0f
-    }
+            BatchInstallPhase.WAITING_TO_INSTALL,
+            BatchInstallPhase.INSTALLING,
+            BatchInstallPhase.COMPLETED,
+            -> 1f
+
+            else -> 0f
+        }
     val animatedFill by animateFloatAsState(
         targetValue = filled,
         animationSpec = tween(durationMillis = 320),
         label = "row-download-progress",
     )
-    val percent = remember {
-        NumberFormat.getPercentInstance().apply { maximumFractionDigits = 0 }
-    }
-    val label = when (state.phase) {
-        BatchInstallPhase.QUEUED -> stringResource(R.string.installed_state_queued)
-        BatchInstallPhase.PREPARING -> stringResource(R.string.installed_state_preparing)
-        BatchInstallPhase.DOWNLOADING ->
-            percent.format(state.progress.coerceIn(0f, 0.99f).toDouble())
+    val percent =
+        remember {
+            NumberFormat.getPercentInstance().apply { maximumFractionDigits = 0 }
+        }
+    val label =
+        when (state.phase) {
+            BatchInstallPhase.QUEUED -> {
+                stringResource(R.string.installed_state_queued)
+            }
 
-        BatchInstallPhase.WAITING_TO_INSTALL -> stringResource(R.string.installed_state_waiting)
-        BatchInstallPhase.INSTALLING -> stringResource(R.string.installed_state_installing)
-        BatchInstallPhase.PENDING_CONFIRMATION -> stringResource(R.string.pending_install)
-        BatchInstallPhase.ALREADY_RUNNING -> stringResource(R.string.installed_state_waiting)
-        BatchInstallPhase.COMPLETED -> stringResource(R.string.installed_state_done)
-        BatchInstallPhase.FAILED -> stringResource(R.string.installed_state_failed)
-        BatchInstallPhase.CANCELLED -> ""
-    }
-    val icon = when (state.phase) {
-        BatchInstallPhase.COMPLETED -> Icons.Filled.Check
-        BatchInstallPhase.FAILED -> Icons.Filled.Refresh
-        else -> null
-    }
-    val actionLabel = when {
-        retry -> stringResource(R.string.installed_retry_update)
-        onCancel != null -> stringResource(R.string.installed_cancel_download)
-        else -> null
-    }
+            BatchInstallPhase.PREPARING -> {
+                stringResource(R.string.installed_state_preparing)
+            }
+
+            BatchInstallPhase.DOWNLOADING -> {
+                percent.format(state.progress.coerceIn(0f, 0.99f).toDouble())
+            }
+
+            BatchInstallPhase.WAITING_TO_INSTALL -> {
+                stringResource(R.string.installed_state_waiting)
+            }
+
+            BatchInstallPhase.INSTALLING -> {
+                stringResource(R.string.installed_state_installing)
+            }
+
+            BatchInstallPhase.PENDING_CONFIRMATION -> {
+                stringResource(R.string.pending_install)
+            }
+
+            BatchInstallPhase.ALREADY_RUNNING -> {
+                stringResource(R.string.installed_state_waiting)
+            }
+
+            BatchInstallPhase.COMPLETED -> {
+                stringResource(R.string.installed_state_done)
+            }
+
+            BatchInstallPhase.FAILED -> {
+                stringResource(R.string.installed_state_failed)
+            }
+
+            BatchInstallPhase.CANCELLED -> {
+                ""
+            }
+        }
+    val icon =
+        when (state.phase) {
+            BatchInstallPhase.COMPLETED -> Icons.Filled.Check
+            BatchInstallPhase.FAILED -> Icons.Filled.Refresh
+            else -> null
+        }
+    val actionLabel =
+        when {
+            retry -> stringResource(R.string.installed_retry_update)
+            onCancel != null -> stringResource(R.string.installed_cancel_download)
+            else -> null
+        }
 
     Box(
-        modifier = Modifier
-            .then(
-                if (onCancel != null) {
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .clickable(
-                            onClickLabel = actionLabel,
-                            role = Role.Button,
-                            onClick = onCancel,
-                        )
-                } else {
-                    Modifier
+        modifier =
+            Modifier
+                .then(
+                    if (onCancel != null) {
+                        Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(
+                                onClickLabel = actionLabel,
+                                role = Role.Button,
+                                onClick = onCancel,
+                            )
+                    } else {
+                        Modifier
+                    },
+                ).semantics {
+                    if (state.phase == BatchInstallPhase.DOWNLOADING) {
+                        progressBarRangeInfo = ProgressBarRangeInfo(state.progress, 0f..1f)
+                    }
                 },
-            )
-            .semantics {
-                if (state.phase == BatchInstallPhase.DOWNLOADING) {
-                    progressBarRangeInfo = ProgressBarRangeInfo(state.progress, 0f..1f)
-                }
-            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .widthIn(min = 90.dp)
-                .heightIn(min = 34.dp)
-                .clip(CircleShape)
-                .background(baseBg),
+            modifier =
+                Modifier
+                    .widthIn(min = 90.dp)
+                    .heightIn(min = 34.dp)
+                    .clip(CircleShape)
+                    .background(baseBg),
             contentAlignment = Alignment.Center,
         ) {
             PillLabelRow(icon = icon, label = label, color = baseFg)
             if (!failed && animatedFill > 0f) {
                 Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clearAndSetSemantics {}
-                        .drawWithContent {
-                            clipRect(right = size.width * animatedFill.coerceIn(0f, 1f)) {
-                                drawRect(fillBg)
-                                this@drawWithContent.drawContent()
-                            }
-                        },
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .clearAndSetSemantics {}
+                            .drawWithContent {
+                                clipRect(right = size.width * animatedFill.coerceIn(0f, 1f)) {
+                                    drawRect(fillBg)
+                                    this@drawWithContent.drawContent()
+                                }
+                            },
                     contentAlignment = Alignment.Center,
                 ) {
                     PillLabelRow(icon = icon, label = label, color = fillFg)

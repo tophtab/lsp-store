@@ -4,11 +4,11 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.tophtab.lspstore.data.remote.createStorageJson
+import io.github.tophtab.lspstore.domain.model.PendingInstall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import io.github.tophtab.lspstore.data.remote.createStorageJson
-import io.github.tophtab.lspstore.domain.model.PendingInstall
 
 private val Context.pendingInstallDataStore by preferencesDataStore(name = "pending_installs")
 
@@ -34,18 +34,19 @@ class PendingInstallRepositoryImpl(
     private val context: Context,
     private val json: Json = createStorageJson(),
 ) : PendingInstallRepository {
-
     private object Keys {
         val INSTALLS = stringPreferencesKey("pending_installs")
     }
 
-    override val pending: Flow<Map<String, PendingInstall>> = context.pendingInstallDataStore.data
-        .decodedField(Keys.INSTALLS) { raw -> decode(raw).associateBy(PendingInstall::packageName) }
+    override val pending: Flow<Map<String, PendingInstall>> =
+        context.pendingInstallDataStore.data
+            .decodedField(Keys.INSTALLS) { raw -> decode(raw).associateBy(PendingInstall::packageName) }
 
     override suspend fun markPending(install: PendingInstall) {
         context.pendingInstallDataStore.edit { prefs ->
-            val current = decode(prefs[Keys.INSTALLS])
-                .filterNot { it.packageName == install.packageName }
+            val current =
+                decode(prefs[Keys.INSTALLS])
+                    .filterNot { it.packageName == install.packageName }
             prefs[Keys.INSTALLS] = encode(current + install)
         }
     }
@@ -69,8 +70,7 @@ class PendingInstallRepositoryImpl(
         }.getOrDefault(emptyList())
     }
 
-    private fun encode(installs: List<PendingInstall>): String =
-        json.encodeToString(PendingInstallState.serializer(), PendingInstallState(installs))
+    private fun encode(installs: List<PendingInstall>): String = json.encodeToString(PendingInstallState.serializer(), PendingInstallState(installs))
 
     @Serializable
     private data class PendingInstallState(

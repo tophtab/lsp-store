@@ -13,14 +13,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.tophtab.lspstore.di.AppContainer
 
-val LocalAppContainer = staticCompositionLocalOf<AppContainer> {
-    error("AppContainer was not provided")
-}
+val LocalAppContainer =
+    staticCompositionLocalOf<AppContainer> {
+        error("AppContainer was not provided")
+    }
 
 @Composable
-inline fun <reified VM : ViewModel> appViewModel(
-    crossinline create: (AppContainer) -> VM,
-): VM = appViewModel(key = null, create = create)
+inline fun <reified VM : ViewModel> appViewModel(crossinline create: (AppContainer) -> VM): VM = appViewModel(key = null, create = create)
 
 @Composable
 inline fun <reified VM : ViewModel> appViewModel(

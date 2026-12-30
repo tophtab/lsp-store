@@ -46,33 +46,43 @@ fun SkippedUpdatesScreen(onBack: () -> Unit) {
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         when {
-            state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
-            state.error != null && state.items.isEmpty() ->
+            state.isLoading -> {
+                KomiLoading(Modifier.padding(innerPadding))
+            }
+
+            state.error != null && state.items.isEmpty() -> {
                 KomiError(state.error!!, viewModel::refresh, Modifier.padding(innerPadding))
-            state.items.isEmpty() ->
+            }
+
+            state.items.isEmpty() -> {
                 KomiEmpty(stringResource(R.string.library_empty_skipped), Modifier.padding(innerPadding))
-            else -> KomiAdaptiveGridContainer(
-                bottomInset = split.bottom,
-                modifier = Modifier.fillMaxSize().padding(split.container),
-            ) {
-                items(state.items, key = { it.packageName }) { item ->
-                    LibraryRestoreCard(
-                        title = item.title,
-                        packageName = item.packageName,
-                        restoreLabel = stringResource(if (item.isModuleIgnored) R.string.action_restore_update else R.string.action_unskip),
-                        onRestore = { viewModel.restore(item) },
-                    ) {
-                        KomiText(
-                            text = if (item.isModuleIgnored) {
-                                stringResource(R.string.library_ignored_module)
-                            } else {
-                                stringResource(R.string.library_skipped_version, item.skippedVersion ?: "?")
-                            } + (item.latestVersion?.let { stringResource(R.string.library_skipped_latest, it) } ?: ""),
-                            role = KomiTextRole.Label,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
+            }
+
+            else -> {
+                KomiAdaptiveGridContainer(
+                    bottomInset = split.bottom,
+                    modifier = Modifier.fillMaxSize().padding(split.container),
+                ) {
+                    items(state.items, key = { it.packageName }) { item ->
+                        LibraryRestoreCard(
+                            title = item.title,
+                            packageName = item.packageName,
+                            restoreLabel = stringResource(if (item.isModuleIgnored) R.string.action_restore_update else R.string.action_unskip),
+                            onRestore = { viewModel.restore(item) },
+                        ) {
+                            KomiText(
+                                text =
+                                    if (item.isModuleIgnored) {
+                                        stringResource(R.string.library_ignored_module)
+                                    } else {
+                                        stringResource(R.string.library_skipped_version, item.skippedVersion ?: "?")
+                                    } + (item.latestVersion?.let { stringResource(R.string.library_skipped_latest, it) } ?: ""),
+                                role = KomiTextRole.Label,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
                 }
             }

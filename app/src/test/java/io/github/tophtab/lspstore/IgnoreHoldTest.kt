@@ -9,26 +9,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IgnoreHoldTest {
-
-    private class Card(platformLongPressMillis: Long = 500L) {
+    private class Card(
+        platformLongPressMillis: Long = 500L,
+    ) {
         var opened = 0
         var ignored = 0
         var readyFeedback = 0
         var rejectFeedback = 0
-        val gesture = IgnoreHoldGesture(
-            platformLongPressMillis = platformLongPressMillis,
-            onOpen = { opened++ },
-            onIgnore = { ignored++ },
-            onReady = { readyFeedback++ },
-            onReject = { rejectFeedback++ },
-        )
+        val gesture =
+            IgnoreHoldGesture(
+                platformLongPressMillis = platformLongPressMillis,
+                onOpen = { opened++ },
+                onIgnore = { ignored++ },
+                onReady = { readyFeedback++ },
+                onReject = { rejectFeedback++ },
+            )
 
-        fun press(coordinator: IgnoreHoldCoordinator, pointerId: Long, atMillis: Long = 0L) {
+        fun press(
+            coordinator: IgnoreHoldCoordinator,
+            pointerId: Long,
+            atMillis: Long = 0L,
+        ) {
             gesture.press(atMillis)
             if (!coordinator.claim(gesture, pointerId)) gesture.cancel()
         }
 
-        fun release(atMillis: Long = 2_000L, insideCard: Boolean = true) {
+        fun release(
+            atMillis: Long = 2_000L,
+            insideCard: Boolean = true,
+        ) {
             gesture.release(atMillis, insideCard)
             // Surface also dispatches onClick; captured/cancelled holds must swallow it.
             gesture.open()
@@ -38,7 +47,12 @@ class IgnoreHoldTest {
     @Test
     fun tapCaptureAndCommitThresholds() {
         // Short tap (< 400ms) opens; 400..499ms cancels & swallows; 500ms commits.
-        data class Case(val duration: Long, val opened: Int, val ignored: Int, val ready: Int)
+        data class Case(
+            val duration: Long,
+            val opened: Int,
+            val ignored: Int,
+            val ready: Int,
+        )
         listOf(
             Case(120L, opened = 1, ignored = 0, ready = 0),
             Case(399L, opened = 1, ignored = 0, ready = 0),
@@ -127,7 +141,12 @@ class IgnoreHoldTest {
         assertEquals(0, earlyLeave.ignored)
 
         // Second finger & scroll interruption: before capture does not capture; after ready stays captured.
-        data class Interruption(val readyFirst: Boolean, val otherPointers: Boolean, val interrupted: Boolean, val expectCaptured: Boolean)
+        data class Interruption(
+            val readyFirst: Boolean,
+            val otherPointers: Boolean,
+            val interrupted: Boolean,
+            val expectCaptured: Boolean,
+        )
         listOf(
             Interruption(readyFirst = false, otherPointers = true, interrupted = false, expectCaptured = false),
             Interruption(readyFirst = true, otherPointers = true, interrupted = false, expectCaptured = true),
@@ -137,7 +156,12 @@ class IgnoreHoldTest {
             val c = Card()
             c.gesture.press(0L)
             if (case.readyFirst) c.gesture.advance(IGNORE_HOLD_MILLIS)
-            c.gesture.updatePointer(if (case.readyFirst) 1_800L else 100L, insideCard = true, hasOtherPointers = case.otherPointers, interrupted = case.interrupted)
+            c.gesture.updatePointer(
+                if (case.readyFirst) 1_800L else 100L,
+                insideCard = true,
+                hasOtherPointers = case.otherPointers,
+                interrupted = case.interrupted,
+            )
             c.gesture.advance(2_000L)
             c.release(2_001L)
             assertEquals(case.expectCaptured, c.gesture.captured)

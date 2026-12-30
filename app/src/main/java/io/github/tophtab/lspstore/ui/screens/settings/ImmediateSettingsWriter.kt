@@ -8,7 +8,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Saves every changed value in order, comparing against storage after earlier writes. */
-internal class ImmediateSettingsWriter(private val scope: CoroutineScope) {
+internal class ImmediateSettingsWriter(
+    private val scope: CoroutineScope,
+) {
     private val locks = mutableMapOf<Any, Mutex>()
 
     fun <T> save(

@@ -1,8 +1,5 @@
 package io.github.tophtab.lspstore.domain.usecase
 
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.flow.first
 import io.github.tophtab.lspstore.data.install.ApkInstaller
 import io.github.tophtab.lspstore.data.install.ModuleInstallCoordinator
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
@@ -17,6 +14,9 @@ import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 
 /** How one background cycle ended. */
 sealed interface BackgroundUpdateOutcome {
@@ -57,7 +57,6 @@ class BackgroundUpdateCheck(
     private val prunePending: suspend (List<InstalledModule>) -> List<PendingInstall>,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-
     suspend fun run(): BackgroundUpdateOutcome {
         if (settingsRepository.updateMode.first() == UpdateMode.OFF) {
             // A worker enqueued before the user switched off still runs once.
@@ -72,20 +71,22 @@ class BackgroundUpdateCheck(
             return BackgroundUpdateOutcome.Done
         }
 
-        val index = try {
-            moduleRepository.revalidateIndex()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Throwable) {
-            return BackgroundUpdateOutcome.Retry
-        }
-        val installed = try {
-            installedRepository.getInstalledModules(force = true)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Throwable) {
-            return BackgroundUpdateOutcome.Retry
-        }
+        val index =
+            try {
+                moduleRepository.revalidateIndex()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                return BackgroundUpdateOutcome.Retry
+            }
+        val installed =
+            try {
+                installedRepository.getInstalledModules(force = true)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                return BackgroundUpdateOutcome.Retry
+            }
         // A delegated install that landed while the app was closed still sits in
         // the pending list; settling it first keeps the module out of the updates.
         prunePending(installed)
@@ -98,15 +99,17 @@ class BackgroundUpdateCheck(
         val pending = pendingRepository.pending.first()
 
         val pendingKeys = pending.keys + pending.values.mapNotNull { it.repoPackageName }
-        val updates = UpdateChecker.findUpdates(
-            installed = installed,
-            index = index,
-            preReleases = preReleases,
-            skipped = skipped,
-            links = links,
-            ignored = ignored,
-            variantStates = variantStates,
-        ).filterNot { it.installed.packageName in pendingKeys || it.module.packageName in pendingKeys }
+        val updates =
+            UpdateChecker
+                .findUpdates(
+                    installed = installed,
+                    index = index,
+                    preReleases = preReleases,
+                    skipped = skipped,
+                    links = links,
+                    ignored = ignored,
+                    variantStates = variantStates,
+                ).filterNot { it.installed.packageName in pendingKeys || it.module.packageName in pendingKeys }
 
         if (updates.isEmpty()) {
             settingsRepository.setNotifiedUpdateSignature("")
@@ -134,11 +137,12 @@ class BackgroundUpdateCheck(
         preReleases: Set<String>,
         variantStates: Map<String, ModuleVariantState>,
     ): BackgroundUpdateOutcome {
-        val targets = BackgroundUpdatePlan.autoUpdateTargets(
-            updates = updates,
-            pendingPackages = pendingPackages,
-            runningPackages = coordinator.runningPackages(),
-        )
+        val targets =
+            BackgroundUpdatePlan.autoUpdateTargets(
+                updates = updates,
+                pendingPackages = pendingPackages,
+                runningPackages = coordinator.runningPackages(),
+            )
         if (targets.isEmpty()) {
             settingsRepository.setLastBackgroundCheckAt(clock())
             return BackgroundUpdateOutcome.Done
@@ -150,29 +154,30 @@ class BackgroundUpdateCheck(
         // transitions on the single install coroutine, so distinct keys never
         // race.
         val phases = ConcurrentHashMap<String, BatchInstallPhase>()
-        val result = batchInstall.run(
-            targets = targets,
-            control = batchInstall.newControl(),
-            includePreReleases = { info ->
-                preReleases.tracksPreReleases(
-                    installedPackage = info.installed.packageName,
-                    repoPackage = info.module.packageName,
-                )
-            },
-            variantStates = variantStates,
-            isActive = { true },
-            installLast = { info ->
-                info.module.packageName == selfPackage ||
-                    info.installed.packageName == selfPackage
-            },
-            onItem = { packageName, transform ->
-                phases.compute(packageName) { _, previous ->
-                    transform(
-                        BatchInstallState(phase = previous ?: BatchInstallPhase.QUEUED),
-                    ).phase
-                }
-            },
-        )
+        val result =
+            batchInstall.run(
+                targets = targets,
+                control = batchInstall.newControl(),
+                includePreReleases = { info ->
+                    preReleases.tracksPreReleases(
+                        installedPackage = info.installed.packageName,
+                        repoPackage = info.module.packageName,
+                    )
+                },
+                variantStates = variantStates,
+                isActive = { true },
+                installLast = { info ->
+                    info.module.packageName == selfPackage ||
+                        info.installed.packageName == selfPackage
+                },
+                onItem = { packageName, transform ->
+                    phases.compute(packageName) { _, previous ->
+                        transform(
+                            BatchInstallState(phase = previous ?: BatchInstallPhase.QUEUED),
+                        ).phase
+                    }
+                },
+            )
 
         settingsRepository.setLastBackgroundCheckAt(clock())
         val installedOk = phases.count { it.value == BatchInstallPhase.COMPLETED }
@@ -182,9 +187,7 @@ class BackgroundUpdateCheck(
         return BackgroundUpdateOutcome.Done
     }
 
-    private suspend fun notify(
-        updates: List<UpdateInfo>,
-    ): BackgroundUpdateOutcome {
+    private suspend fun notify(updates: List<UpdateInfo>): BackgroundUpdateOutcome {
         val signature = BackgroundUpdatePlan.notificationSignature(updates)
         if (signature == settingsRepository.notifiedUpdateSignature.first()) {
             settingsRepository.setLastBackgroundCheckAt(clock())

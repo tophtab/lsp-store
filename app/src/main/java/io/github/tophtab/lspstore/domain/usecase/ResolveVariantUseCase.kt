@@ -1,9 +1,5 @@
 package io.github.tophtab.lspstore.domain.usecase
 
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlin.coroutines.cancellation.CancellationException
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
@@ -15,6 +11,10 @@ import io.github.tophtab.lspstore.domain.variant.Reason
 import io.github.tophtab.lspstore.domain.variant.ScoredAsset
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.domain.variant.VariantResolver
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlin.coroutines.cancellation.CancellationException
 
 data class VariantResolution(
     val decision: VariantDecision,
@@ -61,9 +61,12 @@ class ResolveVariantUseCase(
         return VariantResolution(
             decision = decision,
             probes = probes,
-            candidates = resolver.ranked(candidates).map {
-                it.copy(recommended = candidates.size > 1 && it.asset.name == recommended)
-            }.sortedByDescending { it.recommended },
+            candidates =
+                resolver
+                    .ranked(candidates)
+                    .map {
+                        it.copy(recommended = candidates.size > 1 && it.asset.name == recommended)
+                    }.sortedByDescending { it.recommended },
         )
     }
 
@@ -101,36 +104,41 @@ class ResolveVariantUseCase(
             return named
         }
 
-        val ambiguous = nameDecision is VariantDecision.Pick &&
-            nameDecision.confidence == VariantDecision.Confidence.DEFAULT
+        val ambiguous =
+            nameDecision is VariantDecision.Pick &&
+                nameDecision.confidence == VariantDecision.Confidence.DEFAULT
         // A device-only or PackageManager-seeded recommendation may still be a
         // different application. Updates follow the installed copy when no unique
         // remembered asset family or cached package identity already proves that link.
-        val hasRememberedAssetFamily = state.recommendationSignature?.assetFamily != null &&
-            nameDecision.isRememberedChoice()
-        val needsInstalledIdentity = installed != null &&
-            !hasRememberedAssetFamily &&
-            (nameDecision as? VariantDecision.Pick)?.asset?.let {
-                cached[it.name]?.packageName != installed.packageName
-            } == true
+        val hasRememberedAssetFamily =
+            state.recommendationSignature?.assetFamily != null &&
+                nameDecision.isRememberedChoice()
+        val needsInstalledIdentity =
+            installed != null &&
+                !hasRememberedAssetFamily &&
+                (nameDecision as? VariantDecision.Pick)?.asset?.let {
+                    cached[it.name]?.packageName != installed.packageName
+                } == true
         val shouldProbe = forceProbe || ambiguous || needsInstalledIdentity
         if (!shouldProbe) return named
 
-        val uncachedTargets: List<ReleaseAsset> = named.candidates
-            .asSequence()
-            .map { it.asset }
-            .filterNot { it.name in cached }
-            .take(maxProbes)
-            .toList()
+        val uncachedTargets: List<ReleaseAsset> =
+            named.candidates
+                .asSequence()
+                .map { it.asset }
+                .filterNot { it.name in cached }
+                .take(maxProbes)
+                .toList()
         if (uncachedTargets.isEmpty()) return named
 
-        suspend fun fetchMeta(asset: ReleaseAsset): ApkMeta? = try {
-            probe.fetch(asset)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            null
-        }
+        suspend fun fetchMeta(asset: ReleaseAsset): ApkMeta? =
+            try {
+                probe.fetch(asset)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                null
+            }
 
         // For non-ambiguous updates verifying package identity, probe the #1 candidate
         // first: when it already matches the installed package, skip probing the rest.
@@ -141,21 +149,31 @@ class ResolveVariantUseCase(
             if (topMeta?.packageName == installed.packageName && (!topMeta.debuggable || installed.debuggable)) {
                 return resolution(resolver, release, state, expectedPackage, installed, withTop)
             }
-            val rest = coroutineScope {
-                uncachedTargets.drop(1).map { asset ->
-                    async { fetchMeta(asset)?.let { asset.name to it } }
-                }.awaitAll().filterNotNull().toMap()
-            }
+            val rest =
+                coroutineScope {
+                    uncachedTargets
+                        .drop(1)
+                        .map { asset ->
+                            async { fetchMeta(asset)?.let { asset.name to it } }
+                        }.awaitAll()
+                        .filterNotNull()
+                        .toMap()
+                }
             val probes = withTop + rest
             if (probes == cached) return named
             return resolution(resolver, release, state, expectedPackage, installed, probes)
         }
 
-        val probes = cached + coroutineScope {
-            uncachedTargets.map { asset ->
-                async { fetchMeta(asset)?.let { asset.name to it } }
-            }.awaitAll().filterNotNull().toMap()
-        }
+        val probes =
+            cached +
+                coroutineScope {
+                    uncachedTargets
+                        .map { asset ->
+                            async { fetchMeta(asset)?.let { asset.name to it } }
+                        }.awaitAll()
+                        .filterNotNull()
+                        .toMap()
+                }
         if (probes == cached) return named
         return resolution(resolver, release, state, expectedPackage, installed, probes)
     }
@@ -167,10 +185,19 @@ private fun VariantDecision.isRememberedChoice(): Boolean =
 
 /** Only the current release/request may publish metadata into a detail picker. */
 class ReleaseProbeRequests {
-    data class Request(val sequence: Long, val release: Release)
+    data class Request(
+        val sequence: Long,
+        val release: Release,
+    )
+
     private var sequence = 0L
     private var current: Request? = null
+
     fun begin(release: Release): Request = Request(++sequence, release).also { current = it }
+
     fun isCurrent(request: Request): Boolean = current == request
-    fun invalidate() { current = null }
+
+    fun invalidate() {
+        current = null
+    }
 }

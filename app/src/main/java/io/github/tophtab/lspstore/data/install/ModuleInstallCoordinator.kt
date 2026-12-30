@@ -1,15 +1,7 @@
 package io.github.tophtab.lspstore.data.install
 
-import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import android.content.Context
 import android.util.Log
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.launch
-import java.io.File
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
@@ -17,7 +9,15 @@ import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 
 private const val TAG = "LspStoreInstall"
 
@@ -97,22 +97,23 @@ class ModuleInstallCoordinator(
             val id = request.taskId ?: registry.claim(request.repoPackageName, request.installedPackage) ?: return@launch
             if (!registry.owns(id)) return@launch
             val fixed = request.copy(taskId = id)
-            val job = scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    if (fixed.target?.explicitSelection == true) {
-                        libraryRepository.setExplicitPreference(fixed.repoPackageName, fixed.target.signature)
+            val job =
+                scope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        if (fixed.target?.explicitSelection == true) {
+                            libraryRepository.setExplicitPreference(fixed.repoPackageName, fixed.target.signature)
+                        }
+                        execute(fixed)
+                    } catch (cancellation: CancellationException) {
+                        finish(id, context.getString(R.string.download_cancelled))
+                        throw cancellation
+                    } catch (error: Throwable) {
+                        Log.w(TAG, "Install run failed", error)
+                        val message = context.getString(R.string.error_install_failed)
+                        recordFailure(fixed, error.message?.takeIf { it.isNotBlank() } ?: message)
+                        finish(id, message)
                     }
-                    execute(fixed)
-                } catch (cancellation: CancellationException) {
-                    finish(id, context.getString(R.string.download_cancelled))
-                    throw cancellation
-                } catch (error: Throwable) {
-                    Log.w(TAG, "Install run failed", error)
-                    val message = context.getString(R.string.error_install_failed)
-                    recordFailure(fixed, error.message?.takeIf { it.isNotBlank() } ?: message)
-                    finish(id, message)
                 }
-            }
             registry.asset(id, fixed.asset)
             registry.onCancel(id) {
                 downloadManager.cancel(downloadManager.keyOf(fixed.asset))
@@ -136,23 +137,24 @@ class ModuleInstallCoordinator(
     private suspend fun execute(request: ModuleInstallRequest) {
         val repo = requireNotNull(request.taskId)
         log(repo, "Waiting for a download slot")
-        val task = downloadSlots.withSlot {
-            log(repo, "Downloading ${request.asset.name}")
-            update(repo) { it.copy(stage = InstallStage.DOWNLOADING) }
-            downloadManager.download(request.asset) { downloaded, total ->
-                update(repo) { run ->
-                    if (run.stage == InstallStage.INSTALLING) {
-                        run
-                    } else {
-                        run.copy(
-                            stage = InstallStage.DOWNLOADING,
-                            downloaded = downloaded,
-                            total = if (total > 0L) total else run.total,
-                        )
+        val task =
+            downloadSlots.withSlot {
+                log(repo, "Downloading ${request.asset.name}")
+                update(repo) { it.copy(stage = InstallStage.DOWNLOADING) }
+                downloadManager.download(request.asset) { downloaded, total ->
+                    update(repo) { run ->
+                        if (run.stage == InstallStage.INSTALLING) {
+                            run
+                        } else {
+                            run.copy(
+                                stage = InstallStage.DOWNLOADING,
+                                downloaded = downloaded,
+                                total = if (total > 0L) total else run.total,
+                            )
+                        }
                     }
                 }
             }
-        }
 
         if (task == null || task.status == DownloadStatus.CANCELLED) {
             finish(repo, context.getString(R.string.download_cancelled))
@@ -172,29 +174,67 @@ class ModuleInstallCoordinator(
         }
     }
 
-    private suspend fun install(request: ModuleInstallRequest, file: File) {
+    private suspend fun install(
+        request: ModuleInstallRequest,
+        file: File,
+    ) {
         val id = requireNotNull(request.taskId)
-        val outcome = execution.install(
-            request.repoPackageName, request.title, request.asset, file,
-            request.installedPackage, request.target, id, request.versionCode, request.versionName,
-            source = request.source,
-        )
+        val outcome =
+            execution.install(
+                request.repoPackageName,
+                request.title,
+                request.asset,
+                file,
+                request.installedPackage,
+                request.target,
+                id,
+                request.versionCode,
+                request.versionName,
+                source = request.source,
+            )
         when (outcome) {
-            InstallOutcome.Completed -> finish(id, if (request.announceRemembered) context.getString(R.string.variant_remembered) else context.getString(R.string.detail_installed_apk, request.asset.name))
-            InstallOutcome.DelegatedToSystem -> log(id, "Waiting for installation confirmation")
-            is InstallOutcome.Failure -> finish(id, outcome.message)
+            InstallOutcome.Completed -> {
+                finish(
+                    id,
+                    if (request.announceRemembered) {
+                        context.getString(
+                            R.string.variant_remembered,
+                        )
+                    } else {
+                        context.getString(R.string.detail_installed_apk, request.asset.name)
+                    },
+                )
+            }
+
+            InstallOutcome.DelegatedToSystem -> {
+                log(id, "Waiting for installation confirmation")
+            }
+
+            is InstallOutcome.Failure -> {
+                finish(id, outcome.message)
+            }
         }
     }
 
-    private suspend fun recordFailure(request: ModuleInstallRequest, errorMessage: String?) {
+    private suspend fun recordFailure(
+        request: ModuleInstallRequest,
+        errorMessage: String?,
+    ) {
         val sink = history ?: return
         val actual = request.installedPackage ?: request.repoPackageName
         val previous = runCatchingCancellable { readInstalled(actual) }.getOrNull()
-        val targetCode = request.target?.apkVersionCode
-            ?: request.target?.releaseVersion?.versionCode
-            ?: request.versionCode
-        val targetName = request.target?.apkVersionName?.takeIf { it.isNotBlank() }
-            ?: request.versionName.ifBlank { request.target?.releaseVersion?.versionName.orEmpty() }
+        val targetCode =
+            request.target?.apkVersionCode
+                ?: request.target?.releaseVersion?.versionCode
+                ?: request.versionCode
+        val targetName =
+            request.target?.apkVersionName?.takeIf { it.isNotBlank() }
+                ?: request.versionName.ifBlank {
+                    request.target
+                        ?.releaseVersion
+                        ?.versionName
+                        .orEmpty()
+                }
         sink.record(
             InstallHistoryEntry.create(
                 repoPackageName = request.repoPackageName,
@@ -214,13 +254,22 @@ class ModuleInstallCoordinator(
         )
     }
 
-    private fun log(repoPackageName: String, line: String) {
+    private fun log(
+        repoPackageName: String,
+        line: String,
+    ) {
         update(repoPackageName) { it.copy(logs = it.logs + line) }
     }
 
-    private fun update(id: String, transform: (ModuleInstallRun) -> ModuleInstallRun) = registry.update(id, transform)
+    private fun update(
+        id: String,
+        transform: (ModuleInstallRun) -> ModuleInstallRun,
+    ) = registry.update(id, transform)
 
-    private fun finish(id: String, message: String?) {
+    private fun finish(
+        id: String,
+        message: String?,
+    ) {
         registry.release(id)
         if (message != null) _messages.tryEmit(message)
     }

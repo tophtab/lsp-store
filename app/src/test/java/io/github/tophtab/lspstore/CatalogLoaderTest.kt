@@ -6,7 +6,6 @@ import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.ui.CatalogLoader
-import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -22,210 +21,231 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogLoaderTest {
     @Test
-    fun cachePaintsBeforeBothParallelOperationsFinish() = runTest {
-        val fixture = Fixture()
-        val cached = listOf(uiModule("cached"))
-        val cachedInstalled = listOf(uiInstalled("cached"))
-        fixture.modules.cache = cached
-        fixture.installed.cache = cachedInstalled
-        val refresh = CompletableDeferred<List<Module>>()
-        val scan = CompletableDeferred<List<InstalledModule>>()
-        fixture.modules.refresh = { refresh.await() }
-        fixture.installed.scan = { scan.await() }
+    fun cachePaintsBeforeBothParallelOperationsFinish() =
+        runTest {
+            val fixture = Fixture()
+            val cached = listOf(uiModule("cached"))
+            val cachedInstalled = listOf(uiInstalled("cached"))
+            fixture.modules.cache = cached
+            fixture.installed.cache = cachedInstalled
+            val refresh = CompletableDeferred<List<Module>>()
+            val scan = CompletableDeferred<List<InstalledModule>>()
+            fixture.modules.refresh = { refresh.await() }
+            fixture.installed.scan = { scan.await() }
 
-        val job = launch { fixture.load() }
-        runCurrent()
-        assertEquals(cached, fixture.index)
-        assertEquals(cachedInstalled, fixture.packages)
-        assertEquals(listOf(false to true), fixture.loading)
-        assertEquals(listOf(false), fixture.modules.refreshForces)
-        assertEquals(listOf(false), fixture.installed.scanForces)
-        assertTrue(fixture.refreshed.isEmpty())
+            val job = launch { fixture.load() }
+            runCurrent()
+            assertEquals(cached, fixture.index)
+            assertEquals(cachedInstalled, fixture.packages)
+            assertEquals(listOf(false to true), fixture.loading)
+            assertEquals(listOf(false), fixture.modules.refreshForces)
+            assertEquals(listOf(false), fixture.installed.scanForces)
+            assertTrue(fixture.refreshed.isEmpty())
 
-        val fresh = listOf(uiModule("fresh"))
-        refresh.complete(fresh)
-        runCurrent()
-        assertEquals(listOf(fresh), fixture.refreshed)
-        assertFalse(job.isCompleted)
-        scan.complete(listOf(uiInstalled("fresh")))
-        job.join()
-        assertEquals(listOf(uiInstalled("fresh")), fixture.packages)
-    }
-
-    @Test
-    fun anEmptyCacheStillPaintsAnEmptyFirstScreen() = runTest {
-        val fixture = Fixture()
-        fixture.modules.cache = emptyList()
-        fixture.load()
-        assertEquals(1, fixture.cachePaints)
-        assertEquals(listOf(false to true), fixture.loading)
-        assertEquals(1, fixture.installed.cacheReads)
-    }
-
-    @Test
-    fun noCacheUsesTheInitialLoadingState() = runTest {
-        val fixture = Fixture()
-        fixture.load()
-        assertEquals(0, fixture.cachePaints)
-        assertEquals(listOf(true to false), fixture.loading)
-        assertEquals(0, fixture.installed.cacheReads)
-        assertEquals(listOf(listOf(uiModule("fresh"))), fixture.refreshed)
-    }
-
-    @Test
-    fun anExistingSessionIndexSkipsDiskAndTheRefreshIndicator() = runTest {
-        val fixture = Fixture()
-        fixture.modules.fetched = true
-        fixture.load(hasIndex = true)
-        assertEquals(0, fixture.modules.cacheReads)
-        assertEquals(0, fixture.installed.cacheReads)
-        assertEquals(listOf(false to false), fixture.loading)
-    }
-
-    @Test
-    fun anExistingIndexStillShowsTheAutomaticFirstSessionRefresh() = runTest {
-        val fixture = Fixture()
-        fixture.load(hasIndex = true)
-        assertEquals(listOf(false to true), fixture.loading)
-    }
-
-    @Test
-    fun freshDiskCacheDiscoveredDuringLoadSkipsTheRefreshIndicator() = runTest {
-        val fixture = Fixture()
-        val cached = listOf(uiModule("cached"))
-        fixture.modules.cache = cached
-        fixture.modules.onCacheRead = { fixture.modules.fetched = true }
-        fixture.modules.refresh = { cached }
-        fixture.load()
-        assertEquals(listOf(false to false), fixture.loading)
-        assertEquals(listOf(cached), fixture.refreshed)
-    }
-
-    @Test
-    fun partialPageEmissionPaintsContentAndPreventsFullScreenErrorOnLaterFailure() = runTest {
-        val fixture = Fixture()
-        val page1 = listOf(uiModule("page-1"))
-        val page1And2 = listOf(uiModule("page-1"), uiModule("page-2"))
-        fixture.modules.refreshWithPartial = { _, onPartial ->
-            onPartial?.invoke(page1)
-            onPartial?.invoke(page1And2)
-            throw IOException("page 3 failed")
+            val fresh = listOf(uiModule("fresh"))
+            refresh.complete(fresh)
+            runCurrent()
+            assertEquals(listOf(fresh), fixture.refreshed)
+            assertFalse(job.isCompleted)
+            scan.complete(listOf(uiInstalled("fresh")))
+            job.join()
+            assertEquals(listOf(uiInstalled("fresh")), fixture.packages)
         }
-        fixture.load(withPartial = true)
-        assertEquals(listOf(page1, page1And2), fixture.partials)
-        assertEquals(page1And2, fixture.index)
-        assertEquals(listOf<Throwable?>(null), fixture.failures)
-    }
 
     @Test
-    fun homeRefreshKeepsAnOrdinaryScanAndInstalledRefreshForcesIt() = runTest {
-        for (forceScan in listOf(false, true)) {
+    fun anEmptyCacheStillPaintsAnEmptyFirstScreen() =
+        runTest {
+            val fixture = Fixture()
+            fixture.modules.cache = emptyList()
+            fixture.load()
+            assertEquals(1, fixture.cachePaints)
+            assertEquals(listOf(false to true), fixture.loading)
+            assertEquals(1, fixture.installed.cacheReads)
+        }
+
+    @Test
+    fun noCacheUsesTheInitialLoadingState() =
+        runTest {
+            val fixture = Fixture()
+            fixture.load()
+            assertEquals(0, fixture.cachePaints)
+            assertEquals(listOf(true to false), fixture.loading)
+            assertEquals(0, fixture.installed.cacheReads)
+            assertEquals(listOf(listOf(uiModule("fresh"))), fixture.refreshed)
+        }
+
+    @Test
+    fun anExistingSessionIndexSkipsDiskAndTheRefreshIndicator() =
+        runTest {
             val fixture = Fixture()
             fixture.modules.fetched = true
-            fixture.load(hasIndex = true, forceRefresh = true, forceScan = forceScan)
-            assertEquals(listOf(true), fixture.modules.refreshForces)
-            assertEquals(listOf(forceScan), fixture.installed.scanForces)
+            fixture.load(hasIndex = true)
+            assertEquals(0, fixture.modules.cacheReads)
+            assertEquals(0, fixture.installed.cacheReads)
+            assertEquals(listOf(false to false), fixture.loading)
+        }
+
+    @Test
+    fun anExistingIndexStillShowsTheAutomaticFirstSessionRefresh() =
+        runTest {
+            val fixture = Fixture()
+            fixture.load(hasIndex = true)
             assertEquals(listOf(false to true), fixture.loading)
         }
-    }
 
     @Test
-    fun aRefreshFailureKeepsNonemptyContentButReportsFailureWithoutIt() = runTest {
-        val failure = IOException("offline")
-        for (cache in listOf(null, emptyList(), listOf(uiModule("cached")))) {
+    fun freshDiskCacheDiscoveredDuringLoadSkipsTheRefreshIndicator() =
+        runTest {
             val fixture = Fixture()
-            fixture.modules.cache = cache
-            fixture.modules.refresh = { throw failure }
+            val cached = listOf(uiModule("cached"))
+            fixture.modules.cache = cached
+            fixture.modules.onCacheRead = { fixture.modules.fetched = true }
+            fixture.modules.refresh = { cached }
             fixture.load()
-            assertEquals(1, fixture.failures.size)
-            if (cache.isNullOrEmpty()) assertSame(failure, fixture.failures.single())
-            else assertNull(fixture.failures.single())
-            assertEquals(cache.orEmpty(), fixture.index)
+            assertEquals(listOf(false to false), fixture.loading)
+            assertEquals(listOf(cached), fixture.refreshed)
         }
-        val warm = Fixture()
-        warm.modules.refresh = { throw failure }
-        warm.load(hasIndex = true)
-        assertNull(warm.failures.single())
-    }
 
     @Test
-    fun aScanFailureKeepsCachedPackagesAndDoesNotFailTheIndexRefresh() = runTest {
-        val fixture = Fixture()
-        fixture.modules.cache = listOf(uiModule("cached"))
-        fixture.installed.cache = listOf(uiInstalled("cached"))
-        fixture.installed.scan = { throw IOException("PackageManager unavailable") }
-        fixture.load()
-        assertEquals(listOf(uiInstalled("cached")), fixture.packages)
-        assertEquals(1, fixture.refreshed.size)
-        assertTrue(fixture.failures.isEmpty())
-    }
+    fun partialPageEmissionPaintsContentAndPreventsFullScreenErrorOnLaterFailure() =
+        runTest {
+            val fixture = Fixture()
+            val page1 = listOf(uiModule("page-1"))
+            val page1And2 = listOf(uiModule("page-1"), uiModule("page-2"))
+            fixture.modules.refreshWithPartial = { _, onPartial ->
+                onPartial?.invoke(page1)
+                onPartial?.invoke(page1And2)
+                throw IOException("page 3 failed")
+            }
+            fixture.load(withPartial = true)
+            assertEquals(listOf(page1, page1And2), fixture.partials)
+            assertEquals(page1And2, fixture.index)
+            assertEquals(listOf<Throwable?>(null), fixture.failures)
+        }
 
     @Test
-    fun cancellingALoadDoesNotReportAFailureOrPublishLateResults() = runTest {
-        val fixture = Fixture()
-        fixture.modules.refresh = {
-            withContext(NonCancellable) { delay(100) }
-            throw IOException("late failure")
+    fun homeRefreshKeepsAnOrdinaryScanAndInstalledRefreshForcesIt() =
+        runTest {
+            for (forceScan in listOf(false, true)) {
+                val fixture = Fixture()
+                fixture.modules.fetched = true
+                fixture.load(hasIndex = true, forceRefresh = true, forceScan = forceScan)
+                assertEquals(listOf(true), fixture.modules.refreshForces)
+                assertEquals(listOf(forceScan), fixture.installed.scanForces)
+                assertEquals(listOf(false to true), fixture.loading)
+            }
         }
-        fixture.installed.scan = {
-            withContext(NonCancellable) { delay(100) }
-            listOf(uiInstalled("late"))
-        }
-        val job = launch { fixture.load() }
-        runCurrent()
-        job.cancel()
-        advanceUntilIdle()
-        assertTrue(job.isCancelled)
-        assertTrue(fixture.failures.isEmpty())
-        assertTrue(fixture.refreshed.isEmpty())
-        assertTrue(fixture.packages.isEmpty())
-    }
 
     @Test
-    fun aReplacementRefreshIsNotOverwrittenByCancelledWork() = runTest {
-        val fixture = Fixture()
-        var refreshes = 0
-        fixture.modules.refresh = {
-            if (++refreshes == 1) {
+    fun aRefreshFailureKeepsNonemptyContentButReportsFailureWithoutIt() =
+        runTest {
+            val failure = IOException("offline")
+            for (cache in listOf(null, emptyList(), listOf(uiModule("cached")))) {
+                val fixture = Fixture()
+                fixture.modules.cache = cache
+                fixture.modules.refresh = { throw failure }
+                fixture.load()
+                assertEquals(1, fixture.failures.size)
+                if (cache.isNullOrEmpty()) {
+                    assertSame(failure, fixture.failures.single())
+                } else {
+                    assertNull(fixture.failures.single())
+                }
+                assertEquals(cache.orEmpty(), fixture.index)
+            }
+            val warm = Fixture()
+            warm.modules.refresh = { throw failure }
+            warm.load(hasIndex = true)
+            assertNull(warm.failures.single())
+        }
+
+    @Test
+    fun aScanFailureKeepsCachedPackagesAndDoesNotFailTheIndexRefresh() =
+        runTest {
+            val fixture = Fixture()
+            fixture.modules.cache = listOf(uiModule("cached"))
+            fixture.installed.cache = listOf(uiInstalled("cached"))
+            fixture.installed.scan = { throw IOException("PackageManager unavailable") }
+            fixture.load()
+            assertEquals(listOf(uiInstalled("cached")), fixture.packages)
+            assertEquals(1, fixture.refreshed.size)
+            assertTrue(fixture.failures.isEmpty())
+        }
+
+    @Test
+    fun cancellingALoadDoesNotReportAFailureOrPublishLateResults() =
+        runTest {
+            val fixture = Fixture()
+            fixture.modules.refresh = {
                 withContext(NonCancellable) { delay(100) }
-                listOf(uiModule("old"))
-            } else listOf(uiModule("new"))
-        }
-        var scans = 0
-        fixture.installed.scan = {
-            if (++scans == 1) {
+                throw IOException("late failure")
+            }
+            fixture.installed.scan = {
                 withContext(NonCancellable) { delay(100) }
-                listOf(uiInstalled("old"))
-            } else listOf(uiInstalled("new"))
+                listOf(uiInstalled("late"))
+            }
+            val job = launch { fixture.load() }
+            runCurrent()
+            job.cancel()
+            advanceUntilIdle()
+            assertTrue(job.isCancelled)
+            assertTrue(fixture.failures.isEmpty())
+            assertTrue(fixture.refreshed.isEmpty())
+            assertTrue(fixture.packages.isEmpty())
         }
-        val old = launch { fixture.load() }
-        runCurrent()
-        old.cancel()
-        launch { fixture.load(forceRefresh = true) }
-        advanceUntilIdle()
-        assertEquals(listOf(listOf(uiModule("new"))), fixture.refreshed)
-        assertEquals(listOf(uiInstalled("new")), fixture.packages)
-        assertEquals(2, fixture.loading.size)
-        assertTrue(fixture.failures.isEmpty())
-    }
 
     @Test
-    fun waitForScanHoldsOnRefreshedUntilInstalledScanFinishes() = runTest {
-        val fixture = Fixture()
-        val scan = CompletableDeferred<List<InstalledModule>>()
-        fixture.installed.scan = { scan.await() }
-        val job = launch { fixture.load(hasIndex = true, forceRefresh = true, forceScan = true, waitForScan = true) }
-        runCurrent()
-        assertTrue(fixture.refreshed.isEmpty())
-        scan.complete(listOf(uiInstalled("mod.a")))
-        job.join()
-        assertEquals(listOf(uiInstalled("mod.a")), fixture.packages)
-        assertEquals(1, fixture.refreshed.size)
-    }
+    fun aReplacementRefreshIsNotOverwrittenByCancelledWork() =
+        runTest {
+            val fixture = Fixture()
+            var refreshes = 0
+            fixture.modules.refresh = {
+                if (++refreshes == 1) {
+                    withContext(NonCancellable) { delay(100) }
+                    listOf(uiModule("old"))
+                } else {
+                    listOf(uiModule("new"))
+                }
+            }
+            var scans = 0
+            fixture.installed.scan = {
+                if (++scans == 1) {
+                    withContext(NonCancellable) { delay(100) }
+                    listOf(uiInstalled("old"))
+                } else {
+                    listOf(uiInstalled("new"))
+                }
+            }
+            val old = launch { fixture.load() }
+            runCurrent()
+            old.cancel()
+            launch { fixture.load(forceRefresh = true) }
+            advanceUntilIdle()
+            assertEquals(listOf(listOf(uiModule("new"))), fixture.refreshed)
+            assertEquals(listOf(uiInstalled("new")), fixture.packages)
+            assertEquals(2, fixture.loading.size)
+            assertTrue(fixture.failures.isEmpty())
+        }
+
+    @Test
+    fun waitForScanHoldsOnRefreshedUntilInstalledScanFinishes() =
+        runTest {
+            val fixture = Fixture()
+            val scan = CompletableDeferred<List<InstalledModule>>()
+            fixture.installed.scan = { scan.await() }
+            val job = launch { fixture.load(hasIndex = true, forceRefresh = true, forceScan = true, waitForScan = true) }
+            runCurrent()
+            assertTrue(fixture.refreshed.isEmpty())
+            scan.complete(listOf(uiInstalled("mod.a")))
+            job.join()
+            assertEquals(listOf(uiInstalled("mod.a")), fixture.packages)
+            assertEquals(1, fixture.refreshed.size)
+        }
 
     private class Fixture {
         val modules = FakeModules()
@@ -257,10 +277,19 @@ class CatalogLoaderTest {
                 },
                 onLoading = { busy, refreshing -> loading += busy to refreshing },
                 onScanned = { packages = it },
-                onPartial = if (withPartial) {
-                    { partial -> index = partial; partials += partial }
-                } else null,
-                onRefreshed = { index = it; refreshed += it },
+                onPartial =
+                    if (withPartial) {
+                        { partial ->
+                            index = partial
+                            partials += partial
+                        }
+                    } else {
+                        null
+                    },
+                onRefreshed = {
+                    index = it
+                    refreshed += it
+                },
                 onFailure = { failures += it },
             )
         }
@@ -274,11 +303,13 @@ class CatalogLoaderTest {
         var refresh: suspend (Boolean) -> List<Module> = { listOf(uiModule("fresh")) }
         var refreshWithPartial: (suspend (Boolean, (suspend (List<Module>) -> Unit)?) -> List<Module>)? = null
         val refreshForces = mutableListOf<Boolean>()
+
         override suspend fun getCachedIndex(): List<Module>? {
             cacheReads++
             onCacheRead()
             return cache
         }
+
         override suspend fun refreshIndexIfNeeded(
             force: Boolean,
             onPartial: (suspend (List<Module>) -> Unit)?,
@@ -286,10 +317,15 @@ class CatalogLoaderTest {
             refreshForces += force
             return refreshWithPartial?.invoke(force, onPartial) ?: refresh(force)
         }
+
         override fun hasFetchedIndexThisSession() = fetched
+
         override suspend fun getIndex(force: Boolean): List<Module> = error("Unexpected getIndex")
+
         override suspend fun getDetail(packageName: String): ModuleDetail = error("Unexpected detail")
+
         override suspend fun clearCache() = Unit
+
         override fun cacheSizeBytes() = 0L
     }
 
@@ -298,11 +334,17 @@ class CatalogLoaderTest {
         var cacheReads = 0
         var scan: suspend (Boolean) -> List<InstalledModule> = { emptyList() }
         val scanForces = mutableListOf<Boolean>()
-        override suspend fun getCachedInstalledModules(): List<InstalledModule>? { cacheReads++; return cache }
+
+        override suspend fun getCachedInstalledModules(): List<InstalledModule>? {
+            cacheReads++
+            return cache
+        }
+
         override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> {
             scanForces += force
             return scan(force)
         }
+
         override suspend fun getInstalledModule(packageName: String): InstalledModule? = error("Unexpected lookup")
     }
 }

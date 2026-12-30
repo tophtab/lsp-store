@@ -25,10 +25,11 @@ internal object ContentLanguage {
 
     private val tags = Regex("<[^>]*>")
 
-    private val englishIndicatorRegex = Regex(
-        "\\b(?:the|and|for|with|this|that|from|are|was|have|has|will|you|can|use|install)\\b",
-        RegexOption.IGNORE_CASE,
-    )
+    private val englishIndicatorRegex =
+        Regex(
+            "\\b(?:the|and|for|with|this|that|from|are|was|have|has|will|you|can|use|install)\\b",
+            RegexOption.IGNORE_CASE,
+        )
 
     /** Base language code (`zh`, `ja`, `en`, ...) of [text], or null when unknown. */
     fun detect(text: String): String? {
@@ -54,11 +55,17 @@ internal object ContentLanguage {
         return when {
             // Chinese first, like komi: a Han-heavy Japanese sample counts as zh.
             han > threshold -> "zh"
+
             kana > threshold -> "ja"
+
             hangul > threshold -> "ko"
+
             arabic > threshold -> "ar"
+
             cyrillic > threshold -> "ru"
+
             hasEnoughEnglishIndicators(sample) -> "en"
+
             else -> null
         }
     }
@@ -74,16 +81,20 @@ internal object ContentLanguage {
     }
 
     /** True when [text] is already in [language]; unknown content never matches. */
-    fun isLanguage(text: String, language: String): Boolean =
-        detect(text)?.equals(language, ignoreCase = true) == true
+    fun isLanguage(
+        text: String,
+        language: String,
+    ): Boolean = detect(text)?.equals(language, ignoreCase = true) == true
 
     /**
      * True when at least one block is clearly not in [language]. Blank blocks
      * are ignored, so a page whose remaining blocks all match stays untranslated;
      * unknown text counts as needing translation.
      */
-    fun needsTranslation(language: String, vararg texts: String?): Boolean =
-        texts.any { text -> !text.isNullOrBlank() && !isLanguage(text, language) }
+    fun needsTranslation(
+        language: String,
+        vararg texts: String?,
+    ): Boolean = texts.any { text -> !text.isNullOrBlank() && !isLanguage(text, language) }
 
     /** Plain text of [html] for detection: tags are dropped, entities are left alone. */
     fun fromHtml(html: String): String = html.take(HTML_SAMPLE_CHARS).replace(tags, " ")

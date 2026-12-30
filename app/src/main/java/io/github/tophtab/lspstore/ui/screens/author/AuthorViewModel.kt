@@ -10,11 +10,11 @@ import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.repoPackagesOf
 import io.github.tophtab.lspstore.ui.SingleLoadRunner
 import io.github.tophtab.lspstore.ui.toUserMessage
-import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 data class AuthorUiState(
     val isLoading: Boolean = true,
@@ -28,7 +28,6 @@ class AuthorViewModel(
     private val container: AppContainer,
     private val author: String,
 ) : ViewModel() {
-
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
     private val libraryRepository = container.libraryRepository
@@ -96,10 +95,11 @@ class AuthorViewModel(
 
     /** The author's shelf, minus modules the user chose to ignore. */
     private fun applyIndex() {
-        val mine = index
-            .filter { it.contributor.equals(author, ignoreCase = true) }
-            .filterNot(hidden::hides)
-            .sortedByDescending { it.lastPublishedAt ?: Instant.EPOCH }
+        val mine =
+            index
+                .filter { it.contributor.equals(author, ignoreCase = true) }
+                .filterNot(hidden::hides)
+                .sortedByDescending { it.lastPublishedAt ?: Instant.EPOCH }
         val installedPackages = repoPackagesOf(installedRaw, byPackage, links)
         _state.update {
             it.copy(modules = mine, installedPackages = installedPackages)

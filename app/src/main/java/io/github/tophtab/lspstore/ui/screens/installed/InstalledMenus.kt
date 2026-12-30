@@ -9,14 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.Block
 import androidx.compose.material.icons.filled.Delete
-import io.github.tophtab.lspstore.ui.design.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
-import io.github.tophtab.lspstore.ui.design.Restore
-import io.github.tophtab.lspstore.ui.design.Science
-import io.github.tophtab.lspstore.ui.design.SkipNext
-import io.github.tophtab.lspstore.ui.design.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +27,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.components.ActionSheetRow
+import io.github.tophtab.lspstore.ui.design.Block
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.LinkOff
+import io.github.tophtab.lspstore.ui.design.Restore
+import io.github.tophtab.lspstore.ui.design.Science
+import io.github.tophtab.lspstore.ui.design.SkipNext
+import io.github.tophtab.lspstore.ui.design.Tune
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -71,10 +71,11 @@ internal fun ModuleActionsSheet(
         // Landscape leaves little height for the sheet; scroll instead of
         // letting the last actions fall off the bottom edge.
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
         ) {
             KomiText(
                 text = title,
@@ -83,6 +84,7 @@ internal fun ModuleActionsSheet(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+
             @Composable
             fun row(
                 icon: ImageVector,
@@ -97,7 +99,10 @@ internal fun ModuleActionsSheet(
                 checked = checked,
                 horizontalPadding = 20.dp,
                 fillLabel = true,
-                onClick = { onDismiss(); action() },
+                onClick = {
+                    onDismiss()
+                    action()
+                },
             )
             if (repoPackageName != null && onChooseVariant != null) {
                 row(Icons.Filled.Tune, stringResource(R.string.installed_choose_variant), action = onChooseVariant)
@@ -119,9 +124,10 @@ internal fun ModuleActionsSheet(
             if (repoPackageName != null && onToggleIgnoreUpdate != null) {
                 row(
                     icon = if (isUpdateIgnored) Icons.Filled.Restore else Icons.Filled.Block,
-                    label = stringResource(
-                        if (isUpdateIgnored) R.string.installed_unignore_update else R.string.installed_ignore_update,
-                    ),
+                    label =
+                        stringResource(
+                            if (isUpdateIgnored) R.string.installed_unignore_update else R.string.installed_ignore_update,
+                        ),
                     action = onToggleIgnoreUpdate,
                 )
             }

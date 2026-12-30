@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.OpenInNew
-import io.github.tophtab.lspstore.ui.design.Link
-import io.github.tophtab.lspstore.ui.design.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,8 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,7 +39,12 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.Link
+import io.github.tophtab.lspstore.ui.design.OpenInNew
+import io.github.tophtab.lspstore.ui.design.SystemUpdate
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun UpdateRow(
@@ -86,11 +86,12 @@ internal fun UpdateRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 KomiText(
-                    text = stringResource(
-                        R.string.installed_version_arrow,
-                        info.installed.versionName ?: "?",
-                        info.latest.versionName,
-                    ),
+                    text =
+                        stringResource(
+                            R.string.installed_version_arrow,
+                            info.installed.versionName ?: "?",
+                            info.latest.versionName,
+                        ),
                     role = KomiTextRole.MonoSmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -100,37 +101,44 @@ internal fun UpdateRow(
             }
             Spacer(Modifier.width(8.dp))
             when {
-                active != null -> InstallPill(
-                    state = active,
-                    // Once the APK is downloaded and waiting for the installer
-                    // there is nothing left to cancel.
-                    onCancel = if (
-                        active.phase == BatchInstallPhase.QUEUED ||
-                        active.phase == BatchInstallPhase.PREPARING ||
-                        active.phase == BatchInstallPhase.DOWNLOADING
-                    ) {
-                        onCancel
-                    } else {
-                        null
-                    },
-                )
+                active != null -> {
+                    InstallPill(
+                        state = active,
+                        // Once the APK is downloaded and waiting for the installer
+                        // there is nothing left to cancel.
+                        onCancel =
+                            if (
+                                active.phase == BatchInstallPhase.QUEUED ||
+                                active.phase == BatchInstallPhase.PREPARING ||
+                                active.phase == BatchInstallPhase.DOWNLOADING
+                            ) {
+                                onCancel
+                            } else {
+                                null
+                            },
+                    )
+                }
 
-                install?.phase == BatchInstallPhase.COMPLETED && install.noticeVisible ->
+                install?.phase == BatchInstallPhase.COMPLETED && install.noticeVisible -> {
                     InstallPill(state = install, onCancel = null)
+                }
 
-                install?.phase == BatchInstallPhase.FAILED && install.noticeVisible ->
+                install?.phase == BatchInstallPhase.FAILED && install.noticeVisible -> {
                     InstallPill(state = install, onCancel = onUpdate, retry = true)
+                }
 
                 // Cancelled/skipped rows, and terminal marks that already
                 // expired, go back to the normal action. Other rows installing
                 // never disables this one: each update runs on its own chain.
-                else -> KomiButton(
-                    onClick = onUpdate,
-                    label = stringResource(R.string.action_update),
-                    variant = KomiButtonVariant.Primary,
-                    size = KomiButtonSize.Small,
-                    leadingIcon = Icons.Filled.SystemUpdate,
-                )
+                else -> {
+                    KomiButton(
+                        onClick = onUpdate,
+                        label = stringResource(R.string.action_update),
+                        variant = KomiButtonVariant.Primary,
+                        size = KomiButtonSize.Small,
+                        leadingIcon = Icons.Filled.SystemUpdate,
+                    )
+                }
             }
             Spacer(Modifier.width(4.dp))
             MoreActionsButton { actionsOpen = true }
@@ -259,5 +267,4 @@ internal fun InstalledRow(
     }
 }
 
-internal suspend fun <T> resolveLaunchIntent(lookup: () -> T?): T? =
-    withContext(Dispatchers.IO) { runCatching(lookup).getOrNull() }
+internal suspend fun <T> resolveLaunchIntent(lookup: () -> T?): T? = withContext(Dispatchers.IO) { runCatching(lookup).getOrNull() }

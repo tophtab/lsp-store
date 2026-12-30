@@ -18,15 +18,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.Flow
 import io.github.tophtab.lspstore.ui.components.PullToRefreshBox
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import kotlinx.coroutines.flow.Flow
 
 internal data class InstalledListActions(
     val onOpenModule: (String) -> Unit,
@@ -59,10 +59,9 @@ internal fun InstalledList(
     fun isUpdateIgnored(
         installedPackage: String,
         repoPackageName: String?,
-    ): Boolean {
-        return installedPackage in state.ignoredUpdates ||
+    ): Boolean =
+        installedPackage in state.ignoredUpdates ||
             (repoPackageName != null && repoPackageName in state.ignoredUpdates)
-    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -75,11 +74,12 @@ internal fun InstalledList(
             // Extra bottom room so the last row stays tappable
             // behind the update-all FAB. Each row carries 10.dp bottom spacing,
             // so the trailing padding adds the remaining 22.dp / 86.dp.
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                bottom = (if (fabVisible) 86.dp else 22.dp) + bottomInset,
-            ),
+            contentPadding =
+                PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    bottom = (if (fabVisible) 86.dp else 22.dp) + bottomInset,
+                ),
         ) {
             // Permanent positive-height anchor at index 0 so LazyColumn stays
             // anchored to the top as streamed updates prepend above upToDate rows,
@@ -105,10 +105,11 @@ internal fun InstalledList(
                         UpdateRow(
                             info = info,
                             install = install,
-                            isUpdateIgnored = isUpdateIgnored(
-                                info.installed.packageName,
-                                info.module.packageName,
-                            ),
+                            isUpdateIgnored =
+                                isUpdateIgnored(
+                                    info.installed.packageName,
+                                    info.module.packageName,
+                                ),
                             onOpen = { actions.onOpenModule(info.module.packageName) },
                             onUpdate = { actions.onUpdate(info) },
                             onCancel = {
@@ -121,11 +122,12 @@ internal fun InstalledList(
                             onToggleIgnoreUpdate = {
                                 actions.onToggleIgnoreUpdate(info.module.packageName)
                             },
-                            onUnlink = if (info.installed.packageName != info.module.packageName) {
-                                { actions.onUnlinkModule(info.installed.packageName) }
-                            } else {
-                                null
-                            },
+                            onUnlink =
+                                if (info.installed.packageName != info.module.packageName) {
+                                    { actions.onUnlinkModule(info.installed.packageName) }
+                                } else {
+                                    null
+                                },
                             preReleasesEnabled =
                                 info.module.packageName in state.preReleases,
                             canTrackPreReleases = info.module.hasPreReleases,
@@ -154,32 +156,37 @@ internal fun InstalledList(
                         InstalledRow(
                             module = module,
                             repoPackageName = repoPackage,
-                            isUpdateIgnored = isUpdateIgnored(
-                                module.packageName,
-                                repoPackage,
-                            ),
+                            isUpdateIgnored =
+                                isUpdateIgnored(
+                                    module.packageName,
+                                    repoPackage,
+                                ),
                             onClick = {
                                 actions.onOpenModule(
                                     repoPackage ?: module.packageName,
                                 )
                             },
-                            onChooseVariant = repoPackage?.let { name ->
-                                { actions.onChooseVariant(name) }
-                            },
-                            onToggleIgnoreUpdate = repoPackage?.let { name ->
-                                { actions.onToggleIgnoreUpdate(name) }
-                            },
-                            onUnlink = if (repoPackage != null && repoPackage != module.packageName) {
-                                { actions.onUnlinkModule(module.packageName) }
-                            } else {
-                                null
-                            },
+                            onChooseVariant =
+                                repoPackage?.let { name ->
+                                    { actions.onChooseVariant(name) }
+                                },
+                            onToggleIgnoreUpdate =
+                                repoPackage?.let { name ->
+                                    { actions.onToggleIgnoreUpdate(name) }
+                                },
+                            onUnlink =
+                                if (repoPackage != null && repoPackage != module.packageName) {
+                                    { actions.onUnlinkModule(module.packageName) }
+                                } else {
+                                    null
+                                },
                             onLink = null,
                             preReleasesEnabled = repoPackage != null && repoPackage in state.preReleases,
                             canTrackPreReleases = repoPackage != null && repoPackage in state.preReleaseCapable,
-                            onTogglePreReleases = repoPackage?.let { name ->
-                                { actions.onTogglePreReleases(name) }
-                            },
+                            onTogglePreReleases =
+                                repoPackage?.let { name ->
+                                    { actions.onTogglePreReleases(name) }
+                                },
                             onUninstall = {
                                 actions.onUninstall(module.packageName, module.label)
                             },

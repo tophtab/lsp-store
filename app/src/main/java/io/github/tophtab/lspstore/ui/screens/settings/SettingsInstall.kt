@@ -45,37 +45,41 @@ internal fun DownloadsAndInstallSettingsGroup(
         )
         KomiSettingsRow(
             title = stringResource(R.string.settings_download_location),
-            subtitle = if (state.downloadLocation.isBlank()) {
-                stringResource(R.string.settings_download_location_default)
-            } else {
-                stringResource(
-                    R.string.settings_download_location_picked,
-                    state.downloadLocationLabel ?: state.downloadLocation,
-                )
-            },
-            onClick = onPickLocation,
-            trailing = if (state.downloadLocation.isNotBlank()) {
-                {
-                    KomiButton(
-                        onClick = onResetLocation,
-                        label = stringResource(R.string.action_reset),
-                        variant = KomiButtonVariant.Text,
-                        size = KomiButtonSize.Small,
+            subtitle =
+                if (state.downloadLocation.isBlank()) {
+                    stringResource(R.string.settings_download_location_default)
+                } else {
+                    stringResource(
+                        R.string.settings_download_location_picked,
+                        state.downloadLocationLabel ?: state.downloadLocation,
                     )
-                }
-            } else {
-                null
-            },
+                },
+            onClick = onPickLocation,
+            trailing =
+                if (state.downloadLocation.isNotBlank()) {
+                    {
+                        KomiButton(
+                            onClick = onResetLocation,
+                            label = stringResource(R.string.action_reset),
+                            variant = KomiButtonVariant.Text,
+                            size = KomiButtonSize.Small,
+                        )
+                    }
+                } else {
+                    null
+                },
         )
         KomiSettingsRow(
             title = stringResource(R.string.settings_max_downloads),
             trailing = {
                 KomiCompactSegmented(
-                    segments = (1..DownloadSlots.MAX_LIMIT).map {
-                        KomiSegment(it.toString())
-                    },
-                    selectedIndex = (state.maxConcurrentDownloads - 1)
-                        .coerceIn(0, DownloadSlots.MAX_LIMIT - 1),
+                    segments =
+                        (1..DownloadSlots.MAX_LIMIT).map {
+                            KomiSegment(it.toString())
+                        },
+                    selectedIndex =
+                        (state.maxConcurrentDownloads - 1)
+                            .coerceIn(0, DownloadSlots.MAX_LIMIT - 1),
                     onSelect = { onMaxDownloadsChange(it + 1) },
                 )
             },
@@ -84,15 +88,16 @@ internal fun DownloadsAndInstallSettingsGroup(
             title = stringResource(R.string.settings_download_retention),
             trailing = {
                 KomiCompactSegmented(
-                    segments = DownloadRetention.WEEK_OPTIONS.map { weeks ->
-                        KomiSegment(
-                            when (weeks) {
-                                DownloadRetention.FOREVER -> "∞"
-                                0 -> "0"
-                                else -> stringResource(R.string.settings_retention_weeks, weeks)
-                            },
-                        )
-                    },
+                    segments =
+                        DownloadRetention.WEEK_OPTIONS.map { weeks ->
+                            KomiSegment(
+                                when (weeks) {
+                                    DownloadRetention.FOREVER -> "∞"
+                                    0 -> "0"
+                                    else -> stringResource(R.string.settings_retention_weeks, weeks)
+                                },
+                            )
+                        },
                     selectedIndex = DownloadRetention.WEEK_OPTIONS.indexOf(state.downloadRetentionWeeks),
                     onSelect = { onRetentionChange(DownloadRetention.WEEK_OPTIONS[it]) },
                 )
@@ -100,11 +105,12 @@ internal fun DownloadsAndInstallSettingsGroup(
         )
         KomiSettingsSwitchRow(
             title = stringResource(R.string.settings_root),
-            subtitle = when (state.rootAvailable) {
-                true -> stringResource(R.string.settings_root_detected)
-                false -> stringResource(R.string.settings_root_unavailable)
-                null -> stringResource(R.string.settings_root_desc)
-            },
+            subtitle =
+                when (state.rootAvailable) {
+                    true -> stringResource(R.string.settings_root_detected)
+                    false -> stringResource(R.string.settings_root_unavailable)
+                    null -> stringResource(R.string.settings_root_desc)
+                },
             checked = state.rootInstall,
             onCheckedChange = onRootInstallChange,
             last = true,
@@ -122,20 +128,22 @@ internal fun UpdateSettingsGroup(
 ) {
     val presetIndex = UpdateScheduler.INTERVAL_OPTIONS.indexOf(state.checkIntervalHours)
     val customSelected = presetIndex < 0
-    val customIndex = if (customSelected) {
-        UpdateScheduler.INTERVAL_OPTIONS.indices.minBy { index ->
-            abs(UpdateScheduler.INTERVAL_OPTIONS[index] - state.checkIntervalHours)
-        }
-    } else {
-        -1
-    }
-    val intervalSegments = UpdateScheduler.INTERVAL_OPTIONS.mapIndexed { index, hours ->
-        if (index == customIndex) {
-            KomiSegment(stringResource(R.string.settings_interval_hours, state.checkIntervalHours))
+    val customIndex =
+        if (customSelected) {
+            UpdateScheduler.INTERVAL_OPTIONS.indices.minBy { index ->
+                abs(UpdateScheduler.INTERVAL_OPTIONS[index] - state.checkIntervalHours)
+            }
         } else {
-            KomiSegment(stringResource(R.string.settings_interval_days, hours / 24))
+            -1
         }
-    }
+    val intervalSegments =
+        UpdateScheduler.INTERVAL_OPTIONS.mapIndexed { index, hours ->
+            if (index == customIndex) {
+                KomiSegment(stringResource(R.string.settings_interval_hours, state.checkIntervalHours))
+            } else {
+                KomiSegment(stringResource(R.string.settings_interval_days, hours / 24))
+            }
+        }
 
     KomiSettingsSectionHead(stringResource(R.string.settings_updates_section))
     KomiSettingsGroup {
@@ -144,9 +152,10 @@ internal fun UpdateSettingsGroup(
             subtitle = stringResource(R.string.settings_update_mode_desc),
             trailing = {
                 KomiCompactSegmented(
-                    segments = UpdateMode.entries.map { mode ->
-                        KomiSegment(stringResource(mode.labelRes()))
-                    },
+                    segments =
+                        UpdateMode.entries.map { mode ->
+                            KomiSegment(stringResource(mode.labelRes()))
+                        },
                     selectedIndex = UpdateMode.entries.indexOf(state.updateMode),
                     onSelect = { index ->
                         UpdateMode.entries.getOrNull(index)?.let(onModeChange)
@@ -164,12 +173,14 @@ internal fun UpdateSettingsGroup(
                         segments = intervalSegments,
                         selectedIndex = if (customSelected) customIndex else presetIndex,
                         onSelect = { index ->
-                            UpdateScheduler.INTERVAL_OPTIONS.getOrNull(index)
+                            UpdateScheduler.INTERVAL_OPTIONS
+                                .getOrNull(index)
                                 ?.let(onIntervalChange)
                         },
                         onLongSelect = { index ->
-                            val initial = state.checkIntervalHours.takeIf { index == customIndex }
-                                ?: UpdateScheduler.INTERVAL_OPTIONS.getOrElse(index) { state.checkIntervalHours }
+                            val initial =
+                                state.checkIntervalHours.takeIf { index == customIndex }
+                                    ?: UpdateScheduler.INTERVAL_OPTIONS.getOrElse(index) { state.checkIntervalHours }
                             onCustomInterval(initial)
                         },
                         onLongClickLabel = stringResource(R.string.settings_check_interval_customize),
@@ -201,9 +212,10 @@ internal fun ExploreSettingsGroup(
             title = stringResource(R.string.settings_explore_mode),
             trailing = {
                 KomiCompactSegmented(
-                    segments = ExploreMode.entries.map { mode ->
-                        KomiSegment(stringResource(mode.labelRes()))
-                    },
+                    segments =
+                        ExploreMode.entries.map { mode ->
+                            KomiSegment(stringResource(mode.labelRes()))
+                        },
                     selectedIndex = ExploreMode.entries.indexOf(exploreMode),
                     onSelect = { index ->
                         ExploreMode.entries.getOrNull(index)?.let(onExploreModeChange)
@@ -218,12 +230,14 @@ internal fun ExploreSettingsGroup(
                 subtitle = stringResource(R.string.explore_cooldown_desc),
                 trailing = {
                     KomiCompactSegmented(
-                        segments = ExploreCooldown.OPTIONS.map { days ->
-                            KomiSegment(stringResource(R.string.settings_interval_days, days))
-                        },
+                        segments =
+                            ExploreCooldown.OPTIONS.map { days ->
+                                KomiSegment(stringResource(R.string.settings_interval_days, days))
+                            },
                         selectedIndex = ExploreCooldown.OPTIONS.indexOf(exploreCooldownDays),
                         onSelect = { index ->
-                            ExploreCooldown.OPTIONS.getOrNull(index)
+                            ExploreCooldown.OPTIONS
+                                .getOrNull(index)
                                 ?.let(onExploreCooldownDaysChange)
                         },
                     )
@@ -247,24 +261,44 @@ internal fun ExploreSettingsGroup(
 }
 
 @Composable
-private fun downloadMirrorLabel(selectedId: String, customTemplate: String): String = when (selectedId) {
-    DOWNLOAD_MIRROR_DEFAULT -> stringResource(R.string.download_mirror_default)
-    DOWNLOAD_MIRROR_DIRECT -> stringResource(R.string.download_mirror_direct)
-    DOWNLOAD_MIRROR_AUTO -> stringResource(R.string.download_mirror_auto)
-    DOWNLOAD_MIRROR_CUSTOM -> customMirrorHostLabel(customTemplate)
-        ?: stringResource(R.string.download_mirror_custom)
-    else -> DOWNLOAD_MIRRORS.firstOrNull { it.id == selectedId }?.name
-        ?: stringResource(R.string.download_mirror_default)
-}
+private fun downloadMirrorLabel(
+    selectedId: String,
+    customTemplate: String,
+): String =
+    when (selectedId) {
+        DOWNLOAD_MIRROR_DEFAULT -> {
+            stringResource(R.string.download_mirror_default)
+        }
 
-private fun UpdateMode.labelRes(): Int = when (this) {
-    UpdateMode.OFF -> R.string.settings_update_mode_off
-    UpdateMode.NOTIFY -> R.string.settings_update_mode_notify
-    UpdateMode.AUTO_ROOT -> R.string.settings_update_mode_auto
-}
+        DOWNLOAD_MIRROR_DIRECT -> {
+            stringResource(R.string.download_mirror_direct)
+        }
 
-private fun ExploreMode.labelRes(): Int = when (this) {
-    ExploreMode.OFF -> R.string.settings_explore_mode_off
-    ExploreMode.REPLACE_REPO -> R.string.settings_explore_mode_replace
-    ExploreMode.ADD_TAB -> R.string.settings_explore_mode_add
-}
+        DOWNLOAD_MIRROR_AUTO -> {
+            stringResource(R.string.download_mirror_auto)
+        }
+
+        DOWNLOAD_MIRROR_CUSTOM -> {
+            customMirrorHostLabel(customTemplate)
+                ?: stringResource(R.string.download_mirror_custom)
+        }
+
+        else -> {
+            DOWNLOAD_MIRRORS.firstOrNull { it.id == selectedId }?.name
+                ?: stringResource(R.string.download_mirror_default)
+        }
+    }
+
+private fun UpdateMode.labelRes(): Int =
+    when (this) {
+        UpdateMode.OFF -> R.string.settings_update_mode_off
+        UpdateMode.NOTIFY -> R.string.settings_update_mode_notify
+        UpdateMode.AUTO_ROOT -> R.string.settings_update_mode_auto
+    }
+
+private fun ExploreMode.labelRes(): Int =
+    when (this) {
+        ExploreMode.OFF -> R.string.settings_explore_mode_off
+        ExploreMode.REPLACE_REPO -> R.string.settings_explore_mode_replace
+        ExploreMode.ADD_TAB -> R.string.settings_explore_mode_add
+    }

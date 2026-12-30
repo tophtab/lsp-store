@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.Block
 import androidx.compose.material.icons.filled.Delete
-import io.github.tophtab.lspstore.ui.design.Restore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -20,6 +18,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.components.ActionSheetRow
+import io.github.tophtab.lspstore.ui.design.Block
+import io.github.tophtab.lspstore.ui.design.Restore
 
 @Composable
 internal fun DetailActionsSheet(
@@ -30,28 +30,34 @@ internal fun DetailActionsSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
         ) {
             if (state.hiddenByKeywords.isNotEmpty()) {
                 ActionSheetRow(
                     icon = Icons.Filled.Block,
-                    label = stringResource(
-                        R.string.detail_hidden_by_keyword,
-                        state.hiddenByKeywords.joinToString(", "),
-                    ),
+                    label =
+                        stringResource(
+                            R.string.detail_hidden_by_keyword,
+                            state.hiddenByKeywords.joinToString(", "),
+                        ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                 )
             }
             ActionSheetRow(
                 icon = if (state.isModuleIgnored) Icons.Filled.Restore else Icons.Filled.Block,
-                label = stringResource(
-                    if (state.isModuleIgnored) R.string.detail_unignore_module
-                    else R.string.detail_ignore_module,
-                ),
+                label =
+                    stringResource(
+                        if (state.isModuleIgnored) {
+                            R.string.detail_unignore_module
+                        } else {
+                            R.string.detail_ignore_module
+                        },
+                    ),
                 onClick = {
                     onDismiss()
                     onSetModuleIgnored(!state.isModuleIgnored)

@@ -21,13 +21,14 @@ val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalIsStarryTheme = staticCompositionLocalOf { false }
 
 /** 16dp panels, 12dp controls — clean modern geometry. */
-val Shapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp),
-)
+val Shapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(6.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(18.dp),
+        extraLarge = RoundedCornerShape(24.dp),
+    )
 
 @Composable
 fun LspStoreTheme(
@@ -40,26 +41,34 @@ fun LspStoreTheme(
     val dynamicActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val starry = !dynamicActive && palette == ThemePalette.STARRY
     val effectiveDark = starry || darkTheme
-    val baseScheme = when {
-        starry -> StarryScheme
-        dynamicActive -> {
-            val context = LocalContext.current
-            if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
+    val baseScheme =
+        when {
+            starry -> {
+                StarryScheme
+            }
 
-        else -> paletteColorScheme(palette = palette, dark = effectiveDark, amoled = amoled)
-    }
-    val colorScheme = if (!starry && effectiveDark && amoled && dynamicActive) {
-        baseScheme.toDynamicAmoled()
-    } else {
-        baseScheme
-    }
-    val semanticColors = semanticColorsFor(
-        colorScheme = colorScheme,
-        dark = effectiveDark,
-        amoled = amoled && !starry,
-        starry = starry,
-    )
+            dynamicActive -> {
+                val context = LocalContext.current
+                if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+
+            else -> {
+                paletteColorScheme(palette = palette, dark = effectiveDark, amoled = amoled)
+            }
+        }
+    val colorScheme =
+        if (!starry && effectiveDark && amoled && dynamicActive) {
+            baseScheme.toDynamicAmoled()
+        } else {
+            baseScheme
+        }
+    val semanticColors =
+        semanticColorsFor(
+            colorScheme = colorScheme,
+            dark = effectiveDark,
+            amoled = amoled && !starry,
+            starry = starry,
+        )
 
     CompositionLocalProvider(
         LocalKomiType provides ClassicType,

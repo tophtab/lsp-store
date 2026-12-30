@@ -42,10 +42,11 @@ private data class ButtonMetrics(
     val gap: Dp,
 )
 
-private fun metricsFor(size: KomiButtonSize): ButtonMetrics = when (size) {
-    KomiButtonSize.Small -> ButtonMetrics(34.dp, 14.dp, 6.dp, KomiTextRole.Label, 15.dp, 6.dp)
-    KomiButtonSize.Medium -> ButtonMetrics(44.dp, 20.dp, 8.dp, KomiTextRole.LabelLarge, 18.dp, 8.dp)
-}
+private fun metricsFor(size: KomiButtonSize): ButtonMetrics =
+    when (size) {
+        KomiButtonSize.Small -> ButtonMetrics(34.dp, 14.dp, 6.dp, KomiTextRole.Label, 15.dp, 6.dp)
+        KomiButtonSize.Medium -> ButtonMetrics(44.dp, 20.dp, 8.dp, KomiTextRole.LabelLarge, 18.dp, 8.dp)
+    }
 
 @Composable
 fun KomiButton(
@@ -62,9 +63,10 @@ fun KomiButton(
     val metrics = metricsFor(size)
     val active = enabled && !loading
     val contentPadding = PaddingValues(horizontal = metrics.horizontal, vertical = metrics.vertical)
-    val layout = modifier
-        .heightIn(min = metrics.height)
-        .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
+    val layout =
+        modifier
+            .heightIn(min = metrics.height)
+            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
 
     val content: @Composable RowScope.() -> Unit = {
         ButtonContent(
@@ -77,64 +79,79 @@ fun KomiButton(
     }
 
     when (variant) {
-        KomiButtonVariant.Primary -> Button(
-            onClick = onClick,
-            modifier = layout,
-            enabled = active,
-            contentPadding = contentPadding,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            content = content,
-        )
+        KomiButtonVariant.Primary -> {
+            Button(
+                onClick = onClick,
+                modifier = layout,
+                enabled = active,
+                contentPadding = contentPadding,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                content = content,
+            )
+        }
 
-        KomiButtonVariant.Tonal -> FilledTonalButton(
-            onClick = onClick,
-            modifier = layout,
-            enabled = active,
-            contentPadding = contentPadding,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            content = content,
-        )
+        KomiButtonVariant.Tonal -> {
+            FilledTonalButton(
+                onClick = onClick,
+                modifier = layout,
+                enabled = active,
+                contentPadding = contentPadding,
+                colors =
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                content = content,
+            )
+        }
 
-        KomiButtonVariant.Outline -> OutlinedButton(
-            onClick = onClick,
-            modifier = layout,
-            enabled = active,
-            contentPadding = contentPadding,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.primary,
-            ),
-            content = content,
-        )
+        KomiButtonVariant.Outline -> {
+            OutlinedButton(
+                onClick = onClick,
+                modifier = layout,
+                enabled = active,
+                contentPadding = contentPadding,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
+                content = content,
+            )
+        }
 
-        KomiButtonVariant.Text -> TextButton(
-            onClick = onClick,
-            modifier = layout,
-            enabled = active,
-            contentPadding = contentPadding,
-            colors = ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.primary,
-            ),
-            content = content,
-        )
+        KomiButtonVariant.Text -> {
+            TextButton(
+                onClick = onClick,
+                modifier = layout,
+                enabled = active,
+                contentPadding = contentPadding,
+                colors =
+                    ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
+                content = content,
+            )
+        }
 
-        KomiButtonVariant.Destructive -> Button(
-            onClick = onClick,
-            modifier = layout,
-            enabled = active,
-            contentPadding = contentPadding,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
-            ),
-            content = content,
-        )
+        KomiButtonVariant.Destructive -> {
+            Button(
+                onClick = onClick,
+                modifier = layout,
+                enabled = active,
+                contentPadding = contentPadding,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                content = content,
+            )
+        }
     }
 }
 

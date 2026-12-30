@@ -32,36 +32,40 @@ class CleartextNotPermittedException(
 ) : IOException(message)
 
 /** Rejects any non-HTTPS request before it reaches the network. */
-internal fun OkHttpClient.Builder.requireHttps(): OkHttpClient.Builder = addInterceptor { chain ->
-    if (!chain.request().url.isHttps) throw CleartextNotPermittedException()
-    chain.proceed(chain.request())
-}
+internal fun OkHttpClient.Builder.requireHttps(): OkHttpClient.Builder =
+    addInterceptor { chain ->
+        if (!chain.request().url.isHttps) throw CleartextNotPermittedException()
+        chain.proceed(chain.request())
+    }
 
-fun createJson(): Json = Json {
-    ignoreUnknownKeys = true
-    isLenient = true
-    explicitNulls = false
-    coerceInputValues = true
-}
+fun createJson(): Json =
+    Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        explicitNulls = false
+        coerceInputValues = true
+    }
 
 /** Shared compact JSON configuration for local storage and OpenAI-compatible payloads. */
-fun createStorageJson(): Json = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = true
-    explicitNulls = false
-}
+fun createStorageJson(): Json =
+    Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
 
 /** Single shared base client so API calls, downloads and Coil reuse one pool and dispatcher. */
-fun createSharedOkHttpClient(cacheDir: File? = null): OkHttpClient = OkHttpClient.Builder()
-    .followSslRedirects(false)
-    // Allow HTTP/2 multiplexing to fetch paginated index pages without hitting OkHttp's default 5/host cap.
-    .dispatcher(Dispatcher().apply { maxRequestsPerHost = 24 })
-    .apply {
-        if (cacheDir != null) {
-            cache(Cache(File(cacheDir, "http_cache"), HTTP_CACHE_BYTES))
-        }
-    }
-    .build()
+fun createSharedOkHttpClient(cacheDir: File? = null): OkHttpClient =
+    OkHttpClient
+        .Builder()
+        .followSslRedirects(false)
+        // Allow HTTP/2 multiplexing to fetch paginated index pages without hitting OkHttp's default 5/host cap.
+        .dispatcher(Dispatcher().apply { maxRequestsPerHost = 24 })
+        .apply {
+            if (cacheDir != null) {
+                cache(Cache(File(cacheDir, "http_cache"), HTTP_CACHE_BYTES))
+            }
+        }.build()
 
 private fun derivedClient(
     base: OkHttpClient?,
@@ -69,24 +73,25 @@ private fun derivedClient(
     readMs: Long = 30_000L,
     keepCache: Boolean = false,
     configure: OkHttpClient.Builder.() -> Unit = {},
-): OkHttpClient = (base?.newBuilder() ?: OkHttpClient.Builder())
-    .followSslRedirects(false)
-    .connectTimeout(connectMs, TimeUnit.MILLISECONDS)
-    .readTimeout(readMs, TimeUnit.MILLISECONDS)
-    .callTimeout(readMs, TimeUnit.MILLISECONDS)
-    .apply {
-        if (!keepCache) cache(null)
-        configure()
-    }
-    .build()
+): OkHttpClient =
+    (base?.newBuilder() ?: OkHttpClient.Builder())
+        .followSslRedirects(false)
+        .connectTimeout(connectMs, TimeUnit.MILLISECONDS)
+        .readTimeout(readMs, TimeUnit.MILLISECONDS)
+        .callTimeout(readMs, TimeUnit.MILLISECONDS)
+        .apply {
+            if (!keepCache) cache(null)
+            configure()
+        }.build()
 
-private fun OkHttpClient.Builder.defaultHeaders(accept: String) = addInterceptor { chain ->
-    val original = chain.request()
-    val builder = original.newBuilder()
-    if (original.header("User-Agent") == null) builder.header("User-Agent", USER_AGENT)
-    if (original.header("Accept") == null) builder.header("Accept", accept)
-    chain.proceed(builder.build())
-}
+private fun OkHttpClient.Builder.defaultHeaders(accept: String) =
+    addInterceptor { chain ->
+        val original = chain.request()
+        val builder = original.newBuilder()
+        if (original.header("User-Agent") == null) builder.header("User-Agent", USER_AGENT)
+        if (original.header("Accept") == null) builder.header("Accept", accept)
+        chain.proceed(builder.build())
+    }
 
 /** Repository API transport: keeps the shared HTTP disk cache and sends JSON defaults. */
 fun createHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient =
@@ -131,26 +136,28 @@ fun createAiHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient =
 suspend fun <T> OkHttpClient.executeCancellable(
     request: Request,
     block: (Response) -> T,
-): T = withContext(Dispatchers.IO) {
-    val call = newCall(request)
-    val done = AtomicBoolean(false)
-    val cancelWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
+): T =
+    withContext(Dispatchers.IO) {
+        val call = newCall(request)
+        val done = AtomicBoolean(false)
+        val cancelWatcher =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (!done.get()) call.cancel()
+                }
+            }
         try {
-            awaitCancellation()
+            runInterruptible { call.execute().use(block) }
+        } catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw error
         } finally {
-            if (!done.get()) call.cancel()
+            done.set(true)
+            cancelWatcher.cancel()
         }
     }
-    try {
-        runInterruptible { call.execute().use(block) }
-    } catch (error: IOException) {
-        currentCoroutineContext().ensureActive()
-        throw error
-    } finally {
-        done.set(true)
-        cancelWatcher.cancel()
-    }
-}
 
 internal val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 private const val HTTP_CACHE_BYTES = 16L * 1024L * 1024L

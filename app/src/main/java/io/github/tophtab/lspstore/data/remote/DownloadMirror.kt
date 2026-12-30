@@ -29,38 +29,39 @@ data class DownloadMirror(
  * Curated GitHub release-asset mirrors that support HTTP 206 Range and full APK transfers.
  * Keep this list small and rely on client-side probing + custom mirror input to handle churn.
  */
-val DOWNLOAD_MIRRORS: List<DownloadMirror> = listOf(
-    DownloadMirror(
-        id = "gh_proxy_org",
-        name = "gh-proxy.org",
-        template = "https://gh-proxy.org/{url}",
-    ),
-    DownloadMirror(
-        id = "hk_gh_proxy_org",
-        name = "hk.gh-proxy.org",
-        template = "https://hk.gh-proxy.org/{url}",
-    ),
-    DownloadMirror(
-        id = "edgeone_gh_proxy_org",
-        name = "edgeone.gh-proxy.org",
-        template = "https://edgeone.gh-proxy.org/{url}",
-    ),
-    DownloadMirror(
-        id = "ghproxy_net",
-        name = "ghproxy.net",
-        template = "https://ghproxy.net/{url}",
-    ),
-    DownloadMirror(
-        id = "gh_proxy_com",
-        name = "gh-proxy.com",
-        template = "https://gh-proxy.com/{url}",
-    ),
-    DownloadMirror(
-        id = "ghfast_top",
-        name = "ghfast.top",
-        template = "https://ghfast.top/{url}",
-    ),
-)
+val DOWNLOAD_MIRRORS: List<DownloadMirror> =
+    listOf(
+        DownloadMirror(
+            id = "gh_proxy_org",
+            name = "gh-proxy.org",
+            template = "https://gh-proxy.org/{url}",
+        ),
+        DownloadMirror(
+            id = "hk_gh_proxy_org",
+            name = "hk.gh-proxy.org",
+            template = "https://hk.gh-proxy.org/{url}",
+        ),
+        DownloadMirror(
+            id = "edgeone_gh_proxy_org",
+            name = "edgeone.gh-proxy.org",
+            template = "https://edgeone.gh-proxy.org/{url}",
+        ),
+        DownloadMirror(
+            id = "ghproxy_net",
+            name = "ghproxy.net",
+            template = "https://ghproxy.net/{url}",
+        ),
+        DownloadMirror(
+            id = "gh_proxy_com",
+            name = "gh-proxy.com",
+            template = "https://gh-proxy.com/{url}",
+        ),
+        DownloadMirror(
+            id = "ghfast_top",
+            name = "ghfast.top",
+            template = "https://ghfast.top/{url}",
+        ),
+    )
 
 data class DownloadMirrorSettings(
     val selectedId: String = DOWNLOAD_MIRROR_DEFAULT,
@@ -68,15 +69,15 @@ data class DownloadMirrorSettings(
     val rankedIds: List<String> = emptyList(),
 )
 
-fun isThirdPartyDownloadMirror(selectedId: String): Boolean =
-    selectedId != DOWNLOAD_MIRROR_DEFAULT && selectedId != DOWNLOAD_MIRROR_DIRECT
+fun isThirdPartyDownloadMirror(selectedId: String): Boolean = selectedId != DOWNLOAD_MIRROR_DEFAULT && selectedId != DOWNLOAD_MIRROR_DIRECT
 
-private val GITHUB_ASSET_HOSTS = setOf(
-    "github.com",
-    "raw.githubusercontent.com",
-    "objects.githubusercontent.com",
-    "release-assets.githubusercontent.com",
-)
+private val GITHUB_ASSET_HOSTS =
+    setOf(
+        "github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+    )
 
 fun isGitHubAssetUrl(url: String): Boolean {
     val host = runCatching { URI(url).host?.lowercase() }.getOrNull() ?: return false
@@ -93,19 +94,23 @@ fun normalizeCustomMirrorTemplate(raw: String): String? {
     if (trimmed.isEmpty() || trimmed.any(Char::isWhitespace)) return null
     if (!trimmed.startsWith("https://", ignoreCase = true)) return null
     val normalizedScheme = "https://" + trimmed.substring("https://".length)
-    val template = if ("{url}" in normalizedScheme) {
-        if (normalizedScheme.split("{url}").size - 1 != 1) return null
-        normalizedScheme
-    } else {
-        normalizedScheme.trimEnd('/') + "/{url}"
-    }
+    val template =
+        if ("{url}" in normalizedScheme) {
+            if (normalizedScheme.split("{url}").size - 1 != 1) return null
+            normalizedScheme
+        } else {
+            normalizedScheme.trimEnd('/') + "/{url}"
+        }
     val sample = template.replace("{url}", "https://github.com/example/repo")
     val uri = runCatching { URI(sample) }.getOrNull() ?: return null
     if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) return null
     return template
 }
 
-fun applyMirrorTemplate(template: String, githubUrl: String): String? {
+fun applyMirrorTemplate(
+    template: String,
+    githubUrl: String,
+): String? {
     if (!isGitHubAssetUrl(githubUrl) || "{url}" !in template) return null
     return template.replace("{url}", githubUrl)
 }
@@ -155,10 +160,11 @@ class DownloadMirrorState(
     fun markUrlFailed(url: String) {
         val current = settings
         val candidates = allConfiguredMirrors(current)
-        val matched = candidates.firstOrNull { mirror ->
-            val prefix = mirror.template.substringBefore("{url}")
-            prefix.isNotEmpty() && url.startsWith(prefix)
-        }
+        val matched =
+            candidates.firstOrNull { mirror ->
+                val prefix = mirror.template.substringBefore("{url}")
+                prefix.isNotEmpty() && url.startsWith(prefix)
+            }
         if (matched != null) markFailed(matched.id)
     }
 
@@ -167,10 +173,11 @@ class DownloadMirrorState(
     }
 
     fun resolveAssetUrls(asset: ReleaseAsset): List<String> {
-        val rawUrls = listOfNotNull(
-            asset.downloadUrl.takeIf { it.isNotBlank() },
-            asset.fallbackUrl?.takeIf { it.isNotBlank() },
-        ).distinct()
+        val rawUrls =
+            listOfNotNull(
+                asset.downloadUrl.takeIf { it.isNotBlank() },
+                asset.fallbackUrl?.takeIf { it.isNotBlank() },
+            ).distinct()
         if (rawUrls.isEmpty()) return emptyList()
 
         val githubUrl = rawUrls.firstOrNull(::isGitHubAssetUrl) ?: return rawUrls
@@ -178,21 +185,31 @@ class DownloadMirrorState(
         val current = settings
 
         return when (current.selectedId) {
-            DOWNLOAD_MIRROR_DEFAULT -> rawUrls
-            DOWNLOAD_MIRROR_DIRECT -> (listOf(githubUrl) + officialNonGithub).distinct()
+            DOWNLOAD_MIRROR_DEFAULT -> {
+                rawUrls
+            }
+
+            DOWNLOAD_MIRROR_DIRECT -> {
+                (listOf(githubUrl) + officialNonGithub).distinct()
+            }
+
             DOWNLOAD_MIRROR_CUSTOM -> {
-                val mirrored = normalizeCustomMirrorTemplate(current.customTemplate)
-                    ?.let { applyMirrorTemplate(it, githubUrl) }
+                val mirrored =
+                    normalizeCustomMirrorTemplate(current.customTemplate)
+                        ?.let { applyMirrorTemplate(it, githubUrl) }
                 (listOfNotNull(mirrored) + officialNonGithub + githubUrl).distinct()
             }
+
             DOWNLOAD_MIRROR_AUTO -> {
                 val ordered = orderedAutoMirrors(current)
                 val mirrored = ordered.mapNotNull { applyMirrorTemplate(it.template, githubUrl) }
                 (mirrored + officialNonGithub + githubUrl).distinct()
             }
+
             else -> {
-                val preset = DOWNLOAD_MIRRORS.firstOrNull { it.id == current.selectedId }
-                    ?: return rawUrls
+                val preset =
+                    DOWNLOAD_MIRRORS.firstOrNull { it.id == current.selectedId }
+                        ?: return rawUrls
                 val mirrored = applyMirrorTemplate(preset.template, githubUrl)
                 (listOfNotNull(mirrored) + officialNonGithub + githubUrl).distinct()
             }
@@ -214,18 +231,20 @@ class DownloadMirrorState(
         return if (customTemplate == null) {
             DOWNLOAD_MIRRORS
         } else {
-            DOWNLOAD_MIRRORS + DownloadMirror(
-                id = DOWNLOAD_MIRROR_CUSTOM,
-                name = customMirrorHostLabel(customTemplate) ?: customTemplate,
-                template = customTemplate,
-            )
+            DOWNLOAD_MIRRORS +
+                DownloadMirror(
+                    id = DOWNLOAD_MIRROR_CUSTOM,
+                    name = customMirrorHostLabel(customTemplate) ?: customTemplate,
+                    template = customTemplate,
+                )
         }
     }
 
-    private fun activeFailedIds(): Set<String> = synchronized(failedMirrors) {
-        pruneFailuresLocked(clock())
-        failedMirrors.keys.toSet()
-    }
+    private fun activeFailedIds(): Set<String> =
+        synchronized(failedMirrors) {
+            pruneFailuresLocked(clock())
+            failedMirrors.keys.toSet()
+        }
 
     private fun pruneFailuresLocked(now: Long) {
         failedMirrors.entries.removeAll { (_, at) -> now < at || now - at >= FAILURE_COOLDOWN_MS }
@@ -247,19 +266,22 @@ class DownloadMirrorTester(
     private val probeAssetUrl: String = PROBE_ASSET_URL,
     private val officialDetailUrl: String = OFFICIAL_PROBE_DETAIL_URL,
 ) {
-    private val probeClient: OkHttpClient = client.newBuilder()
-        .cache(null)
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
-        .callTimeout(8, TimeUnit.SECONDS)
-        .build()
+    private val probeClient: OkHttpClient =
+        client
+            .newBuilder()
+            .cache(null)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .build()
 
     suspend fun test(urlTemplate: String?): Result<Long> {
-        val targetUrl = when {
-            urlTemplate == null -> probeAssetUrl
-            "{url}" in urlTemplate -> urlTemplate.replace("{url}", probeAssetUrl)
-            else -> return Result.failure(IllegalArgumentException("Invalid mirror template"))
-        }
+        val targetUrl =
+            when {
+                urlTemplate == null -> probeAssetUrl
+                "{url}" in urlTemplate -> urlTemplate.replace("{url}", probeAssetUrl)
+                else -> return Result.failure(IllegalArgumentException("Invalid mirror template"))
+            }
         return probeUrl(targetUrl)
     }
 
@@ -268,28 +290,33 @@ class DownloadMirrorTester(
      * only the 64 KB CDN Range transfer so latency stays comparable with direct/mirror probes.
      */
     suspend fun testOfficialCdn(): Result<Long> {
-        val cdnUrl = try {
-            resolveOfficialCdnUrl()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (t: Throwable) {
-            return Result.failure(t)
-        }
+        val cdnUrl =
+            try {
+                resolveOfficialCdnUrl()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (t: Throwable) {
+                return Result.failure(t)
+            }
         return probeUrl(cdnUrl)
     }
 
     private suspend fun resolveOfficialCdnUrl(): String {
-        val request = Request.Builder()
-            .url(officialDetailUrl)
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        val module = probeClient.executeCancellable(request) { response ->
-            if (!response.isSuccessful) throw HttpStatusException(response.code)
-            val body = response.body ?: throw IOException("Empty response")
-            json.decodeFromStream(OnlineModuleDto.serializer(), body.byteStream())
-        }
-        return module.releases.asSequence()
+        val request =
+            Request
+                .Builder()
+                .url(officialDetailUrl)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+        val module =
+            probeClient.executeCancellable(request) { response ->
+                if (!response.isSuccessful) throw HttpStatusException(response.code)
+                val body = response.body ?: throw IOException("Empty response")
+                json.decodeFromStream(OnlineModuleDto.serializer(), body.byteStream())
+            }
+        return module.releases
+            .asSequence()
             .flatMap { it.releaseAssets.asSequence() }
             .filter { it.name.orEmpty().endsWith(".apk", ignoreCase = true) }
             .mapNotNull { it.downloadUrl?.trim()?.takeIf(String::isNotBlank) }
@@ -298,13 +325,15 @@ class DownloadMirrorTester(
     }
 
     private suspend fun probeUrl(targetUrl: String): Result<Long> {
-        val request = Request.Builder()
-            .url(targetUrl)
-            .header("Range", "bytes=0-${PROBE_BYTES - 1}")
-            .header("Accept", "*/*")
-            .header("Accept-Encoding", "identity")
-            .get()
-            .build()
+        val request =
+            Request
+                .Builder()
+                .url(targetUrl)
+                .header("Range", "bytes=0-${PROBE_BYTES - 1}")
+                .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+                .get()
+                .build()
         return try {
             val started = System.currentTimeMillis()
             probeClient.executeCancellable(request) { response ->
@@ -312,8 +341,9 @@ class DownloadMirrorTester(
                 if (contentType.startsWith("text/html", ignoreCase = true)) {
                     throw IOException("Unexpected HTML response")
                 }
-                val okRange = response.code == 206 ||
-                    (response.code == 200 && response.body?.contentLength() in 1L..PROBE_BYTES)
+                val okRange =
+                    response.code == 206 ||
+                        (response.code == 200 && response.body?.contentLength() in 1L..PROBE_BYTES)
                 if (!okRange) throw HttpStatusException(response.code)
                 val body = response.body ?: throw IOException("Empty response")
                 val buffer = ByteArray(PROBE_BYTES)
@@ -330,7 +360,10 @@ class DownloadMirrorTester(
         }
     }
 
-    private fun readUpTo(stream: java.io.InputStream, target: ByteArray): Int {
+    private fun readUpTo(
+        stream: java.io.InputStream,
+        target: ByteArray,
+    ): Int {
         var total = 0
         while (total < target.size) {
             val n = stream.read(target, total, target.size - total)

@@ -1,19 +1,22 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.domain.model.ModuleVersion
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateOutcome
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan
+import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan.WorkAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import io.github.tophtab.lspstore.domain.model.ModuleVersion
-import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateOutcome
-import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan
-import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan.WorkAction
 
 /** Pure decisions of the background check: notification dedup, targets and retries. */
 class BackgroundUpdatePlanTest {
-
-    private fun update(repoPackage: String, installedPackage: String, code: Long) = uiUpdate(
+    private fun update(
+        repoPackage: String,
+        installedPackage: String,
+        code: Long,
+    ) = uiUpdate(
         packageName = repoPackage,
         installedPackage = installedPackage,
         latest = "$code-1.$code",
@@ -45,10 +48,11 @@ class BackgroundUpdatePlanTest {
     fun signatureChangesWhenVersionNameChangesWithTheSameCode() {
         val first = update("a.one", "a.one", 1)
         val nextVersion = ModuleVersion(1, "2.0", "1-2.0")
-        val second = first.copy(
-            module = first.module.copy(latestRelease = nextVersion),
-            latest = nextVersion,
-        )
+        val second =
+            first.copy(
+                module = first.module.copy(latestRelease = nextVersion),
+                latest = nextVersion,
+            )
 
         assertEquals(
             false,
@@ -65,11 +69,12 @@ class BackgroundUpdatePlanTest {
         val first = update("free.one", "free.one", 40)
         val second = update("free.two", "free.two", 50)
 
-        val targets = BackgroundUpdatePlan.autoUpdateTargets(
-            updates = listOf(pendingInstalled, runningRepo, runningInstalled, first, second),
-            pendingPackages = setOf("installed.pending"),
-            runningPackages = setOf("running.repo", "running.installed"),
-        )
+        val targets =
+            BackgroundUpdatePlan.autoUpdateTargets(
+                updates = listOf(pendingInstalled, runningRepo, runningInstalled, first, second),
+                pendingPackages = setOf("installed.pending"),
+                runningPackages = setOf("running.repo", "running.installed"),
+            )
 
         assertEquals(listOf(first, second), targets)
     }
@@ -156,11 +161,12 @@ class BackgroundUpdatePlanTest {
     fun autoUpdateExcludesPendingRenamedVariantByRepoPackage() {
         val target = update("com.repo.renamed", "com.installed.renamed", code = 2L)
         assertTrue(
-            BackgroundUpdatePlan.autoUpdateTargets(
-                updates = listOf(target),
-                pendingPackages = setOf("com.repo.renamed"),
-                runningPackages = emptySet(),
-            ).isEmpty(),
+            BackgroundUpdatePlan
+                .autoUpdateTargets(
+                    updates = listOf(target),
+                    pendingPackages = setOf("com.repo.renamed"),
+                    runningPackages = emptySet(),
+                ).isEmpty(),
         )
     }
 }

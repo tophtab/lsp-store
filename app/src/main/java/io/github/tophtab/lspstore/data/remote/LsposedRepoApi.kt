@@ -35,7 +35,8 @@ class LsposedRepoApi(
     // ~2 MB: the paginated fallback must not wait out the client's default 30 s
     // request timeout on a stalled single file.
     private val fullIndexClient: OkHttpClient by lazy {
-        client.newBuilder()
+        client
+            .newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)
@@ -64,23 +65,34 @@ class LsposedRepoApi(
         throw last ?: IOException("No repository host reachable")
     }
 
-    private fun buildGetRequest(url: String, forceNetwork: Boolean): Request =
-        Request.Builder().url(url).get().apply {
-            if (forceNetwork) cacheControl(CacheControl.FORCE_NETWORK)
-        }.build()
+    private fun buildGetRequest(
+        url: String,
+        forceNetwork: Boolean,
+    ): Request =
+        Request
+            .Builder()
+            .url(url)
+            .get()
+            .apply {
+                if (forceNetwork) cacheControl(CacheControl.FORCE_NETWORK)
+            }.build()
 
     private suspend fun <T> getJson(
         httpClient: OkHttpClient,
         url: String,
         serializer: KSerializer<T>,
         forceNetwork: Boolean = false,
-    ): T = httpClient.executeCancellable(buildGetRequest(url, forceNetwork)) { response ->
-        if (!response.isSuccessful) throw HttpStatusException(response.code)
-        val body = response.body ?: throw IOException("Empty response body")
-        json.decodeFromStream(serializer, body.byteStream())
-    }
+    ): T =
+        httpClient.executeCancellable(buildGetRequest(url, forceNetwork)) { response ->
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
+            val body = response.body ?: throw IOException("Empty response body")
+            json.decodeFromStream(serializer, body.byteStream())
+        }
 
-    suspend fun moduleListPage(page: Int, forceNetwork: Boolean = false): ModuleListPage =
+    suspend fun moduleListPage(
+        page: Int,
+        forceNetwork: Boolean = false,
+    ): ModuleListPage =
         fetch(RepoEndpoint.LIST, "module-list/$page.json") { url ->
             client.executeCancellable(buildGetRequest(url, forceNetwork)) { response ->
                 if (!response.isSuccessful) throw HttpStatusException(response.code)
@@ -92,8 +104,10 @@ class LsposedRepoApi(
             }
         }
 
-    suspend fun moduleList(page: Int, forceNetwork: Boolean = false): ModuleListResponseDto =
-        moduleListPage(page, forceNetwork).response
+    suspend fun moduleList(
+        page: Int,
+        forceNetwork: Boolean = false,
+    ): ModuleListResponseDto = moduleListPage(page, forceNetwork).response
 
     /**
      * Single-request full index. Only the backup host serves it; the official host
@@ -104,7 +118,10 @@ class LsposedRepoApi(
             getJson(fullIndexClient, url, ListSerializer(FullModuleIndexDto.serializer()), forceNetwork)
         }
 
-    suspend fun moduleDetail(packageName: String, forceNetwork: Boolean = false): OnlineModuleDto {
+    suspend fun moduleDetail(
+        packageName: String,
+        forceNetwork: Boolean = false,
+    ): OnlineModuleDto {
         val encoded = URLEncoder.encode(packageName, "UTF-8").replace("+", "%20")
         return fetch(RepoEndpoint.DETAIL, "module/$encoded.json") { url ->
             getJson(client, url, OnlineModuleDto.serializer(), forceNetwork)

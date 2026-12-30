@@ -14,17 +14,20 @@ import android.content.pm.PackageManager
  * the icon is gone.
  */
 object LauncherIcon {
-
     private const val LAUNCHER_ALIAS = ".LauncherActivity"
 
     /** Applies [hidden] to the launcher alias. */
-    fun setHidden(context: Context, hidden: Boolean) {
+    fun setHidden(
+        context: Context,
+        hidden: Boolean,
+    ) {
         val component = ComponentName(context.packageName, context.packageName + LAUNCHER_ALIAS)
-        val state = if (hidden) {
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        } else {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        }
+        val state =
+            if (hidden) {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            }
         val pm = context.packageManager
         val current = pm.getComponentEnabledSetting(component)
         if (current == state || (!hidden && current == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) {

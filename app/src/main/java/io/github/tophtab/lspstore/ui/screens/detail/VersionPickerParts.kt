@@ -40,11 +40,12 @@ import io.github.tophtab.lspstore.ui.design.UnfoldMore
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.variant.variantTags
 
-private val ChannelOrder = listOf(
-    ReleaseChannel.STABLE,
-    ReleaseChannel.PRE_RELEASE,
-    ReleaseChannel.ALL,
-)
+private val ChannelOrder =
+    listOf(
+        ReleaseChannel.STABLE,
+        ReleaseChannel.PRE_RELEASE,
+        ReleaseChannel.ALL,
+    )
 
 /**
  * Channel switcher above the resource picker: stable, pre-release and all.
@@ -56,11 +57,12 @@ internal fun ReleaseChannelRow(
     onSelect: (ReleaseChannel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val segments = listOf(
-        KomiSegment(stringResource(R.string.detail_stable)),
-        KomiSegment(stringResource(R.string.detail_pre_releases), enabled = hasPreReleases),
-        KomiSegment(stringResource(R.string.detail_all)),
-    )
+    val segments =
+        listOf(
+            KomiSegment(stringResource(R.string.detail_stable)),
+            KomiSegment(stringResource(R.string.detail_pre_releases), enabled = hasPreReleases),
+            KomiSegment(stringResource(R.string.detail_all)),
+        )
     KomiSegmented(
         segments = segments,
         selectedIndex = ChannelOrder.indexOf(channel).coerceAtLeast(0),
@@ -80,69 +82,84 @@ internal fun VersionAssetPickerRow(
     onOpenAssets: () -> Unit,
 ) {
     val recommendedLabel = stringResource(R.string.variant_recommended)
-    val assetTitle = remember(selectedAsset, selectedCandidate, apkCount, recommendedLabel) {
-        if (selectedAsset == null) {
-            null
-        } else {
-            val tags = selectedCandidate?.let { variantTags(it.traits, it.meta) }.orEmpty()
-            if (tags.isNotEmpty()) {
-                val base = tags.take(2).joinToString(" · ")
-                if (apkCount > 1 && selectedCandidate?.recommended == true) {
-                    "$base · $recommendedLabel"
-                } else {
-                    base
-                }
+    val assetTitle =
+        remember(selectedAsset, selectedCandidate, apkCount, recommendedLabel) {
+            if (selectedAsset == null) {
+                null
             } else {
-                selectedAsset.name
+                val tags = selectedCandidate?.let { variantTags(it.traits, it.meta) }.orEmpty()
+                if (tags.isNotEmpty()) {
+                    val base = tags.take(2).joinToString(" · ")
+                    if (apkCount > 1 && selectedCandidate?.recommended == true) {
+                        "$base · $recommendedLabel"
+                    } else {
+                        base
+                    }
+                } else {
+                    selectedAsset.name
+                }
             }
         }
-    }
-    val assetSubtitle = selectedAsset?.let { asset ->
-        when {
-            asset.downloadCount > 0 -> pluralStringResource(
-                R.plurals.detail_downloads,
-                asset.downloadCount,
-                formatByteSize(asset.size),
-                asset.downloadCount,
-            )
-            asset.size > 0L -> formatByteSize(asset.size)
-            else -> null
+    val assetSubtitle =
+        selectedAsset?.let { asset ->
+            when {
+                asset.downloadCount > 0 -> {
+                    pluralStringResource(
+                        R.plurals.detail_downloads,
+                        asset.downloadCount,
+                        formatByteSize(asset.size),
+                        asset.downloadCount,
+                    )
+                }
+
+                asset.size > 0L -> {
+                    formatByteSize(asset.size)
+                }
+
+                else -> {
+                    null
+                }
+            }
         }
-    }
     val releaseSubtitle = rememberRelativeTime(selectedRelease?.publishedAt).takeIf { it.isNotBlank() }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PickerField(
             label = stringResource(R.string.variant_picker_title),
-            value = assetTitle ?: if (apkCount > 1) {
-                stringResource(R.string.variant_field_choose, apkCount)
-            } else {
-                stringResource(R.string.detail_no_apk)
-            },
+            value =
+                assetTitle ?: if (apkCount > 1) {
+                    stringResource(R.string.variant_field_choose, apkCount)
+                } else {
+                    stringResource(R.string.detail_no_apk)
+                },
             subtitle = assetSubtitle,
             onClick = onOpenAssets,
             enabled = selectedRelease?.apkAssets?.isNotEmpty() == true,
             showChevron = apkCount > 1,
-            modifier = Modifier
-                .weight(0.62f)
-                .fillMaxHeight(),
+            modifier =
+                Modifier
+                    .weight(0.62f)
+                    .fillMaxHeight(),
         )
         PickerField(
             label = stringResource(R.string.detail_releases),
-            value = selectedRelease?.version?.versionName ?: selectedRelease?.tagName
-                ?: stringResource(R.string.detail_no_releases),
+            value =
+                selectedRelease?.version?.versionName ?: selectedRelease?.tagName
+                    ?: stringResource(R.string.detail_no_releases),
             subtitle = releaseSubtitle,
             onClick = onOpenVersions,
             enabled = true,
-            modifier = Modifier
-                .weight(0.38f)
-                .fillMaxHeight(),
+            modifier =
+                Modifier
+                    .weight(0.38f)
+                    .fillMaxHeight(),
         )
     }
 }
@@ -163,9 +180,10 @@ internal fun PickerField(
         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 38.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 38.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

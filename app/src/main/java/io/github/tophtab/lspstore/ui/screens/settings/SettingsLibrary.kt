@@ -23,10 +23,11 @@ internal fun StorageAndBackupSettingsGroup(
     KomiSettingsSectionHead(stringResource(R.string.settings_data_storage))
     KomiSettingsGroup {
         KomiSettingsRow(
-            title = stringResource(
-                R.string.settings_downloaded,
-                formatByteSize(state.downloadsSize, emptyValue = "0 MB"),
-            ),
+            title =
+                stringResource(
+                    R.string.settings_downloaded,
+                    formatByteSize(state.downloadsSize, emptyValue = "0 MB"),
+                ),
             subtitle = stringResource(R.string.settings_clear_apks),
             trailing = {
                 KomiButton(
@@ -38,8 +39,9 @@ internal fun StorageAndBackupSettingsGroup(
             },
         )
         KomiSettingsRow(
-            title = stringResource(R.string.diagnostics_index_cache) + ": " +
-                formatByteSize(state.indexCacheSize, emptyValue = "0 MB"),
+            title =
+                stringResource(R.string.diagnostics_index_cache) + ": " +
+                    formatByteSize(state.indexCacheSize, emptyValue = "0 MB"),
             subtitle = stringResource(R.string.settings_clear_index),
             trailing = {
                 KomiButton(

@@ -32,7 +32,10 @@ internal class DetailProbeController(
         probeJob = null
     }
 
-    fun probeRelease(release: Release, forceProbe: Boolean = false) {
+    fun probeRelease(
+        release: Release,
+        forceProbe: Boolean = false,
+    ) {
         cancel()
         if (release.apkAssets.size <= 1) {
             updateState {
@@ -43,30 +46,38 @@ internal class DetailProbeController(
         val request = requests.begin(release)
         val state = variantState()
         val installed = readState().installed
-        probeJob = scope.launch {
-            updateState {
-                it.copy(isProbing = true, probes = emptyMap(), probedTag = release.tagName, probedRelease = release, variantResolution = null)
+        probeJob =
+            scope.launch {
+                updateState {
+                    it.copy(
+                        isProbing = true,
+                        probes = emptyMap(),
+                        probedTag = release.tagName,
+                        probedRelease = release,
+                        variantResolution = null,
+                    )
+                }
+                val resolution =
+                    resolveVariant.resolve(
+                        release = release,
+                        state = state,
+                        device = device(),
+                        expectedPackage = expectedPackage(installed?.packageName, repoPackageName),
+                        forceProbe = forceProbe,
+                        installed = installed?.let(InstalledVariantHint::of),
+                    )
+                currentCoroutineContext().ensureActive()
+                if (!requests.isCurrent(request)) return@launch
+                updateState {
+                    if (!requests.isCurrent(request)) return@updateState it
+                    it.copy(
+                        isProbing = false,
+                        probes = resolution.probes,
+                        variantResolution = resolution,
+                        probedRelease = release,
+                        probedTag = release.tagName,
+                    )
+                }
             }
-            val resolution = resolveVariant.resolve(
-                release = release,
-                state = state,
-                device = device(),
-                expectedPackage = expectedPackage(installed?.packageName, repoPackageName),
-                forceProbe = forceProbe,
-                installed = installed?.let(InstalledVariantHint::of),
-            )
-            currentCoroutineContext().ensureActive()
-            if (!requests.isCurrent(request)) return@launch
-            updateState {
-                if (!requests.isCurrent(request)) return@updateState it
-                it.copy(
-                    isProbing = false,
-                    probes = resolution.probes,
-                    variantResolution = resolution,
-                    probedRelease = release,
-                    probedTag = release.tagName,
-                )
-            }
-        }
     }
 }

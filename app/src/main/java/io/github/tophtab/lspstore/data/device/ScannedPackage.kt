@@ -35,7 +35,6 @@ data class ScannedPackage(
     val debuggable: Boolean,
     val lastUpdateTime: Long,
 ) {
-
     val isXposedModule: Boolean
         get() = hasLegacyXposedMeta || hasLibXposedProvider || hasModernMarker
 
@@ -55,19 +54,20 @@ data class ScannedPackage(
             }
         }
 
-    fun toInstalledModule(): InstalledModule = InstalledModule(
-        packageName = packageName,
-        versionCode = versionCode,
-        versionName = versionName,
-        label = label,
-        isXposedModule = isXposedModule,
-        description = description,
-        minSdk = minSdk,
-        targetSdk = targetSdk,
-        primaryCpuAbi = primaryCpuAbi,
-        debuggable = debuggable,
-        hasLibXposedProvider = hasLibXposedProvider,
-        hasModernMarker = hasModernMarker,
-        lastUpdateTime = lastUpdateTime,
-    )
+    fun toInstalledModule(): InstalledModule =
+        InstalledModule(
+            packageName = packageName,
+            versionCode = versionCode,
+            versionName = versionName,
+            label = label,
+            isXposedModule = isXposedModule,
+            description = description,
+            minSdk = minSdk,
+            targetSdk = targetSdk,
+            primaryCpuAbi = primaryCpuAbi,
+            debuggable = debuggable,
+            hasLibXposedProvider = hasLibXposedProvider,
+            hasModernMarker = hasModernMarker,
+            lastUpdateTime = lastUpdateTime,
+        )
 }

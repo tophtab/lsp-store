@@ -53,22 +53,27 @@ data class KomiSegment(
     val enabled: Boolean = true,
 )
 
-private val ThumbSpring = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 650f,
-)
+private val ThumbSpring =
+    spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 650f,
+    )
 
-private fun CornerSize.insetBy(inset: Dp): CornerSize = object : CornerSize {
-    override fun toPx(shapeSize: androidx.compose.ui.geometry.Size, density: androidx.compose.ui.unit.Density): Float =
-        (this@insetBy.toPx(shapeSize, density) - with(density) { inset.toPx() }).coerceAtLeast(0f)
-}
+private fun CornerSize.insetBy(inset: Dp): CornerSize =
+    object : CornerSize {
+        override fun toPx(
+            shapeSize: androidx.compose.ui.geometry.Size,
+            density: androidx.compose.ui.unit.Density,
+        ): Float = (this@insetBy.toPx(shapeSize, density) - with(density) { inset.toPx() }).coerceAtLeast(0f)
+    }
 
-private fun CornerBasedShape.insetBy(inset: Dp): Shape = copy(
-    topStart = topStart.insetBy(inset),
-    topEnd = topEnd.insetBy(inset),
-    bottomEnd = bottomEnd.insetBy(inset),
-    bottomStart = bottomStart.insetBy(inset),
-)
+private fun CornerBasedShape.insetBy(inset: Dp): Shape =
+    copy(
+        topStart = topStart.insetBy(inset),
+        topEnd = topEnd.insetBy(inset),
+        bottomEnd = bottomEnd.insetBy(inset),
+        bottomStart = bottomStart.insetBy(inset),
+    )
 
 private data class SegmentedStyle(
     val equalWidth: Boolean,
@@ -108,28 +113,29 @@ fun KomiSegmented(
         enabled = true,
         onLongSelect = null,
         onLongClickLabel = null,
-        style = SegmentedStyle(
-            equalWidth = true,
-            requireSelection = true,
-            trackShape = trackShape,
-            itemShape = thumbShape,
-            trackPadding = trackPadding,
-            gap = 3.dp,
-            labelHorizontalPadding = 8.dp,
-            labelVerticalPadding = 8.dp,
-            visualPillHeight = 34.dp,
-            textRole = KomiTextRole.LabelLarge,
-            labelAnimMillis = 180,
-            animLabelPrefix = "seg",
-            labelColor = { selected, itemEnabled ->
-                when {
-                    !itemEnabled -> colors.onSurface.copy(alpha = 0.36f)
-                    !selected -> colors.onSurfaceVariant
-                    isDark -> colors.onPrimaryContainer
-                    else -> colors.primary
-                }
-            },
-        ),
+        style =
+            SegmentedStyle(
+                equalWidth = true,
+                requireSelection = true,
+                trackShape = trackShape,
+                itemShape = thumbShape,
+                trackPadding = trackPadding,
+                gap = 3.dp,
+                labelHorizontalPadding = 8.dp,
+                labelVerticalPadding = 8.dp,
+                visualPillHeight = 34.dp,
+                textRole = KomiTextRole.LabelLarge,
+                labelAnimMillis = 180,
+                animLabelPrefix = "seg",
+                labelColor = { selected, itemEnabled ->
+                    when {
+                        !itemEnabled -> colors.onSurface.copy(alpha = 0.36f)
+                        !selected -> colors.onSurfaceVariant
+                        isDark -> colors.onPrimaryContainer
+                        else -> colors.primary
+                    }
+                },
+            ),
         thumb = {
             Surface(
                 shape = thumbShape,
@@ -164,27 +170,28 @@ fun KomiCompactSegmented(
         enabled = enabled,
         onLongSelect = onLongSelect,
         onLongClickLabel = onLongClickLabel,
-        style = SegmentedStyle(
-            equalWidth = false,
-            requireSelection = false,
-            trackShape = trackShape,
-            itemShape = itemShape,
-            trackPadding = trackPadding,
-            gap = 2.dp,
-            labelHorizontalPadding = 9.dp,
-            labelVerticalPadding = 6.dp,
-            visualPillHeight = 28.dp,
-            textRole = KomiTextRole.Label,
-            labelAnimMillis = 160,
-            animLabelPrefix = "compact-seg",
-            labelColor = { selected, itemEnabled ->
-                when {
-                    !itemEnabled && enabled -> colors.onSurface.copy(alpha = 0.36f)
-                    selected -> colors.onPrimary
-                    else -> colors.onSurfaceVariant
-                }
-            },
-        ),
+        style =
+            SegmentedStyle(
+                equalWidth = false,
+                requireSelection = false,
+                trackShape = trackShape,
+                itemShape = itemShape,
+                trackPadding = trackPadding,
+                gap = 2.dp,
+                labelHorizontalPadding = 9.dp,
+                labelVerticalPadding = 6.dp,
+                visualPillHeight = 28.dp,
+                textRole = KomiTextRole.Label,
+                labelAnimMillis = 160,
+                animLabelPrefix = "compact-seg",
+                labelColor = { selected, itemEnabled ->
+                    when {
+                        !itemEnabled && enabled -> colors.onSurface.copy(alpha = 0.36f)
+                        selected -> colors.onPrimary
+                        else -> colors.onSurfaceVariant
+                    }
+                },
+            ),
         thumb = { Box(modifier = Modifier.clip(itemShape).background(colors.primary)) },
     )
 }
@@ -207,81 +214,87 @@ private fun KomiSegmentedCore(
     val colors = MaterialTheme.colorScheme
     val indication = LocalIndication.current
     val textFontSize = LocalKomiType.current.styleFor(style.textRole, MaterialTheme.typography).fontSize
-    val thumbPosition = animateFloatAsState(
-        targetValue = clampedIndex.toFloat(),
-        animationSpec = ThumbSpring,
-        label = "${style.animLabelPrefix}-thumb",
-    )
+    val thumbPosition =
+        animateFloatAsState(
+            targetValue = clampedIndex.toFloat(),
+            animationSpec = ThumbSpring,
+            label = "${style.animLabelPrefix}-thumb",
+        )
 
     Layout(
-        modifier = modifier
-            .then(if (enabled) Modifier else Modifier.alpha(0.42f))
-            .selectableGroup(),
-        contents = listOf(
-            { Box(modifier = Modifier.clip(style.trackShape).background(colors.surfaceContainerHigh)) },
-            thumb,
-            {
-                segments.forEachIndexed { index, segment ->
-                    key(index) {
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val itemEnabled = enabled && segment.enabled
-                        val selected = hasSelection && index == clampedIndex
-                        val fg by animateColorAsState(
-                            targetValue = style.labelColor(selected, itemEnabled),
-                            animationSpec = tween(style.labelAnimMillis),
-                            label = "${style.animLabelPrefix}-fg",
-                        )
-                        val clickModifier = if (onLongSelect != null) {
-                            Modifier
-                                .semantics { this.selected = selected }
-                                .combinedClickable(
-                                    interactionSource = interactionSource,
-                                    indication = indication,
-                                    enabled = itemEnabled,
-                                    role = Role.Tab,
-                                    onLongClickLabel = onLongClickLabel,
-                                    onClick = { onSelect(index) },
-                                    onLongClick = { onLongSelect(index) },
-                                )
-                        } else {
-                            Modifier.selectable(
-                                selected = selected,
-                                enabled = itemEnabled,
-                                role = Role.Tab,
-                                interactionSource = interactionSource,
-                                indication = indication,
-                                onClick = { onSelect(index) },
+        modifier =
+            modifier
+                .then(if (enabled) Modifier else Modifier.alpha(0.42f))
+                .selectableGroup(),
+        contents =
+            listOf(
+                { Box(modifier = Modifier.clip(style.trackShape).background(colors.surfaceContainerHigh)) },
+                thumb,
+                {
+                    segments.forEachIndexed { index, segment ->
+                        key(index) {
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val itemEnabled = enabled && segment.enabled
+                            val selected = hasSelection && index == clampedIndex
+                            val fg by animateColorAsState(
+                                targetValue = style.labelColor(selected, itemEnabled),
+                                animationSpec = tween(style.labelAnimMillis),
+                                label = "${style.animLabelPrefix}-fg",
                             )
-                        }
-                        CompositionLocalProvider(LocalContentColor provides fg) {
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .clip(style.itemShape)
-                                    .then(clickModifier),
-                                contentAlignment = Alignment.Center,
-                            ) {
+                            val clickModifier =
+                                if (onLongSelect != null) {
+                                    Modifier
+                                        .semantics { this.selected = selected }
+                                        .combinedClickable(
+                                            interactionSource = interactionSource,
+                                            indication = indication,
+                                            enabled = itemEnabled,
+                                            role = Role.Tab,
+                                            onLongClickLabel = onLongClickLabel,
+                                            onClick = { onSelect(index) },
+                                            onLongClick = { onLongSelect(index) },
+                                        )
+                                } else {
+                                    Modifier.selectable(
+                                        selected = selected,
+                                        enabled = itemEnabled,
+                                        role = Role.Tab,
+                                        interactionSource = interactionSource,
+                                        indication = indication,
+                                        onClick = { onSelect(index) },
+                                    )
+                                }
+                            CompositionLocalProvider(LocalContentColor provides fg) {
                                 Box(
-                                    modifier = Modifier
-                                        .then(if (style.equalWidth) Modifier.fillMaxWidth() else Modifier)
-                                        .padding(horizontal = style.labelHorizontalPadding, vertical = style.labelVerticalPadding),
+                                    modifier =
+                                        Modifier
+                                            .heightIn(min = 48.dp)
+                                            .clip(style.itemShape)
+                                            .then(clickModifier),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    KomiText(
-                                        text = segment.label,
-                                        role = style.textRole,
-                                        color = fg,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .then(if (style.equalWidth) Modifier.fillMaxWidth() else Modifier)
+                                                .padding(horizontal = style.labelHorizontalPadding, vertical = style.labelVerticalPadding),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        KomiText(
+                                            text = segment.label,
+                                            role = style.textRole,
+                                            color = fg,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            },
-        ),
+                },
+            ),
     ) { (trackMeasurables, thumbMeasurables, labelMeasurables), constraints ->
         val trackPadPx = style.trackPadding.roundToPx()
         val gapPx = style.gap.roundToPx()
@@ -289,31 +302,35 @@ private fun KomiSegmentedCore(
         val count = labelMeasurables.size
         val slotStarts = IntArray(count)
         val slotWidths = IntArray(count)
-        val innerMaxWidth = if (constraints.hasBoundedWidth) {
-            (constraints.maxWidth - trackPadPx * 2).coerceAtLeast(0)
-        } else {
-            Constraints.Infinity
-        }
+        val innerMaxWidth =
+            if (constraints.hasBoundedWidth) {
+                (constraints.maxWidth - trackPadPx * 2).coerceAtLeast(0)
+            } else {
+                Constraints.Infinity
+            }
         val innerMinWidth = (constraints.minWidth - trackPadPx * 2).coerceAtLeast(0)
         val labelPlaceables: List<Placeable>
         val innerTotalWidth: Int
 
-        val visualPillHeightPx = maxOf(
-            style.visualPillHeight.roundToPx(),
-            (textFontSize.toPx() * 1.4f).roundToInt() + (style.labelVerticalPadding * 2).roundToPx(),
-        )
+        val visualPillHeightPx =
+            maxOf(
+                style.visualPillHeight.roundToPx(),
+                (textFontSize.toPx() * 1.4f).roundToInt() + (style.labelVerticalPadding * 2).roundToPx(),
+            )
         val visualTrackHeightPx = visualPillHeightPx + trackPadPx * 2
-        val rowHeight = maxOf(visualTrackHeightPx, minTouchPx)
-            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val rowHeight =
+            maxOf(visualTrackHeightPx, minTouchPx)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
 
         if (style.equalWidth) {
             val totalGaps = gapPx * (count - 1)
-            val desiredWidth = if (constraints.hasBoundedWidth) {
-                innerMaxWidth
-            } else {
-                val maxIntrinsic = labelMeasurables.maxOfOrNull { it.maxIntrinsicWidth(rowHeight) } ?: 0
-                maxIntrinsic * count + totalGaps
-            }
+            val desiredWidth =
+                if (constraints.hasBoundedWidth) {
+                    innerMaxWidth
+                } else {
+                    val maxIntrinsic = labelMeasurables.maxOfOrNull { it.maxIntrinsicWidth(rowHeight) } ?: 0
+                    maxIntrinsic * count + totalGaps
+                }
             innerTotalWidth = desiredWidth.coerceIn(innerMinWidth, innerMaxWidth)
             val slotWidthFloat = (innerTotalWidth - totalGaps).coerceAtLeast(0).toFloat() / count
             for (i in 0 until count) {
@@ -321,50 +338,57 @@ private fun KomiSegmentedCore(
                 val end = ((i + 1) * slotWidthFloat + i * gapPx).roundToInt()
                 slotWidths[i] = (end - slotStarts[i]).coerceAtLeast(0)
             }
-            labelPlaceables = labelMeasurables.mapIndexed { i, measurable ->
-                measurable.measure(
-                    Constraints(slotWidths[i], slotWidths[i], rowHeight, rowHeight),
-                )
-            }
+            labelPlaceables =
+                labelMeasurables.mapIndexed { i, measurable ->
+                    measurable.measure(
+                        Constraints(slotWidths[i], slotWidths[i], rowHeight, rowHeight),
+                    )
+                }
         } else {
             val totalGaps = gapPx * (count - 1)
-            val intrinsics = IntArray(count) { i ->
-                labelMeasurables[i].maxIntrinsicWidth(rowHeight)
-            }
+            val intrinsics =
+                IntArray(count) { i ->
+                    labelMeasurables[i].maxIntrinsicWidth(rowHeight)
+                }
             val desiredContent = intrinsics.sum()
-            val maxContent = if (constraints.hasBoundedWidth) {
-                (innerMaxWidth - totalGaps).coerceAtLeast(0)
-            } else {
-                desiredContent
-            }
+            val maxContent =
+                if (constraints.hasBoundedWidth) {
+                    (innerMaxWidth - totalGaps).coerceAtLeast(0)
+                } else {
+                    desiredContent
+                }
             val overflow = constraints.hasBoundedWidth && desiredContent > maxContent && desiredContent > 0
             var cursor = 0
-            labelPlaceables = labelMeasurables.mapIndexed { i, measurable ->
-                if (i > 0) cursor += gapPx
-                slotStarts[i] = cursor
-                val slotMax = if (overflow) {
-                    if (i == count - 1) {
-                        (innerMaxWidth - cursor).coerceAtLeast(0)
-                    } else {
-                        ((intrinsics[i].toLong() * maxContent) / desiredContent).toInt().coerceAtLeast(0)
-                    }
-                } else if (constraints.hasBoundedWidth) {
-                    (innerMaxWidth - cursor).coerceAtLeast(0)
-                } else {
-                    Constraints.Infinity
+            labelPlaceables =
+                labelMeasurables.mapIndexed { i, measurable ->
+                    if (i > 0) cursor += gapPx
+                    slotStarts[i] = cursor
+                    val slotMax =
+                        if (overflow) {
+                            if (i == count - 1) {
+                                (innerMaxWidth - cursor).coerceAtLeast(0)
+                            } else {
+                                ((intrinsics[i].toLong() * maxContent) / desiredContent).toInt().coerceAtLeast(0)
+                            }
+                        } else if (constraints.hasBoundedWidth) {
+                            (innerMaxWidth - cursor).coerceAtLeast(0)
+                        } else {
+                            Constraints.Infinity
+                        }
+                    val placeable =
+                        measurable.measure(
+                            Constraints(0, slotMax, rowHeight, rowHeight),
+                        )
+                    slotWidths[i] = placeable.width
+                    cursor += placeable.width
+                    placeable
                 }
-                val placeable = measurable.measure(
-                    Constraints(0, slotMax, rowHeight, rowHeight),
-                )
-                slotWidths[i] = placeable.width
-                cursor += placeable.width
-                placeable
-            }
             innerTotalWidth = cursor.coerceIn(innerMinWidth, innerMaxWidth)
         }
 
-        val totalWidth = (innerTotalWidth + trackPadPx * 2)
-            .coerceIn(constraints.minWidth, constraints.maxWidth)
+        val totalWidth =
+            (innerTotalWidth + trackPadPx * 2)
+                .coerceIn(constraints.minWidth, constraints.maxWidth)
         val pos = thumbPosition.value.coerceIn(0f, (count - 1).toFloat())
         val low = pos.toInt().coerceIn(0, count - 1)
         val high = (low + 1).coerceIn(0, count - 1)

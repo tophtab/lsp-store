@@ -50,9 +50,10 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
         latencies = emptyMap()
         failures = emptySet()
         try {
-            val results = coroutineScope {
-                MIRRORS.map { mirror -> async { mirror.host to container.mirrorTester.test(mirror) } }.awaitAll()
-            }
+            val results =
+                coroutineScope {
+                    MIRRORS.map { mirror -> async { mirror.host to container.mirrorTester.test(mirror) } }.awaitAll()
+                }
             latencies = results.mapNotNull { (host, result) -> result.getOrNull()?.let { host to it } }.toMap()
             failures = results.filter { it.second.isFailure }.mapTo(mutableSetOf()) { it.first }
             probeCompleted = true
@@ -75,49 +76,62 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         KomiSettingsGroup(selectableGroup = true) {
-                    KomiRadioRow(
-                        title = stringResource(R.string.mirror_auto),
-                        subtitle = stringResource(R.string.mirror_auto_desc),
-                        selected = preferred.isBlank(),
-                        status = null,
-                        onSelect = { select("") },
-                    )
-                    MIRRORS.forEachIndexed { index, mirror ->
-                        KomiRadioRow(
-                            title = mirror.name,
-                            subtitle = mirror.host + "\n" + mirror.endpoints.joinToString(" · ") { it.path },
-                            selected = preferred == mirror.host,
-                            status = when {
-                                mirror.host in failures -> stringResource(R.string.mirror_unreachable)
-                                latencies[mirror.host] != null -> stringResource(
+            KomiRadioRow(
+                title = stringResource(R.string.mirror_auto),
+                subtitle = stringResource(R.string.mirror_auto_desc),
+                selected = preferred.isBlank(),
+                status = null,
+                onSelect = { select("") },
+            )
+            MIRRORS.forEachIndexed { index, mirror ->
+                KomiRadioRow(
+                    title = mirror.name,
+                    subtitle = mirror.host + "\n" + mirror.endpoints.joinToString(" · ") { it.path },
+                    selected = preferred == mirror.host,
+                    status =
+                        when {
+                            mirror.host in failures -> {
+                                stringResource(R.string.mirror_unreachable)
+                            }
+
+                            latencies[mirror.host] != null -> {
+                                stringResource(
                                     R.string.mirror_latency,
                                     latencies.getValue(mirror.host).toInt(),
                                 )
-                                testing -> stringResource(R.string.mirror_testing)
-                                else -> null
-                            },
-                            onSelect = { select(mirror.host) },
-                            last = index == MIRRORS.lastIndex,
-                        )
-                    }
-                }
-                KomiButton(
-                    onClick = { if (!testing) testTick++ },
-                    label = stringResource(if (testing) R.string.mirror_testing else R.string.mirror_test_all),
-                    enabled = !testing,
-                    loading = testing,
-                    fullWidth = true,
+                            }
+
+                            testing -> {
+                                stringResource(R.string.mirror_testing)
+                            }
+
+                            else -> {
+                                null
+                            }
+                        },
+                    onSelect = { select(mirror.host) },
+                    last = index == MIRRORS.lastIndex,
                 )
-                if (!testing && probeCompleted) {
-                    val doneText = stringResource(R.string.a11y_mirror_probe_done)
-                    Box(
-                        modifier = Modifier
-                            .size(0.dp)
-                            .semantics {
-                                liveRegion = LiveRegionMode.Polite
-                                contentDescription = doneText
-                            },
-                    )
-                }
+            }
+        }
+        KomiButton(
+            onClick = { if (!testing) testTick++ },
+            label = stringResource(if (testing) R.string.mirror_testing else R.string.mirror_test_all),
+            enabled = !testing,
+            loading = testing,
+            fullWidth = true,
+        )
+        if (!testing && probeCompleted) {
+            val doneText = stringResource(R.string.a11y_mirror_probe_done)
+            Box(
+                modifier =
+                    Modifier
+                        .size(0.dp)
+                        .semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = doneText
+                        },
+            )
+        }
     }
 }

@@ -7,9 +7,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
-import io.github.tophtab.lspstore.ui.design.OpenInBrowser
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import io.github.tophtab.lspstore.ui.design.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,10 +39,16 @@ import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
 import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.OpenInBrowser
+import io.github.tophtab.lspstore.ui.design.Translate
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
-fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (String) -> Unit) {
+fun ModuleDetailScreen(
+    packageName: String,
+    onBack: () -> Unit,
+    onOpenAuthor: (String) -> Unit,
+) {
     val viewModel = appViewModel { ModuleDetailViewModel(it, packageName) }
     val state by viewModel.pageState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -60,6 +64,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
     // A silent (root) uninstall would delete without any system prompt, so ask
     // here first; without root the system confirmation page is the prompt.
     var uninstallConfirm by remember { mutableStateOf(false) }
+
     fun requestUninstall() {
         if (state.rootInstall) {
             uninstallConfirm = true
@@ -68,12 +73,13 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
         }
     }
     val sourceUrl = resolveSourceUrl(state.detail)
-    val canTranslate = state.detail?.let { detail ->
-        !detail.module.summary.isNullOrBlank() ||
-            !detail.readmeHtml.isNullOrBlank() ||
-            listOf(detail.releases, detail.betaReleases, detail.snapshotReleases)
-                .any { releases -> releases.any { !it.descriptionHtml.isNullOrBlank() } }
-    } == true
+    val canTranslate =
+        state.detail?.let { detail ->
+            !detail.module.summary.isNullOrBlank() ||
+                !detail.readmeHtml.isNullOrBlank() ||
+                listOf(detail.releases, detail.betaReleases, detail.snapshotReleases)
+                    .any { releases -> releases.any { !it.descriptionHtml.isNullOrBlank() } }
+        } == true
     ToastMessageEffect(
         message = state.message,
         onConsumed = viewModel::clearMessage,
@@ -85,63 +91,73 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
             // the module identity lives in the hero below. A single action plus
             // the overflow menu mirrors KomiActionRow(maxVisible = 1).
             KomiTopBar(
-                title = if (heroScrolledAway) {
-                    state.detail?.module?.title.orEmpty()
-                } else {
-                    ""
-                },
+                title =
+                    if (heroScrolledAway) {
+                        state.detail
+                            ?.module
+                            ?.title
+                            .orEmpty()
+                    } else {
+                        ""
+                    },
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.action_back),
                 scrolled = heroScrolledAway,
                 actions = {
                     if (state.detail != null) {
-                        val favouriteDescription = stringResource(
-                            if (state.isFavourite) {
-                                R.string.library_remove_favourite
-                            } else {
-                                R.string.module_favourite
-                            },
-                        )
+                        val favouriteDescription =
+                            stringResource(
+                                if (state.isFavourite) {
+                                    R.string.library_remove_favourite
+                                } else {
+                                    R.string.module_favourite
+                                },
+                            )
                         IconButton(onClick = viewModel::toggleFavourite) {
                             Icon(
-                                imageVector = if (state.isFavourite) {
-                                    Icons.Filled.Favorite
-                                } else {
-                                    Icons.Outlined.FavoriteBorder
-                                },
+                                imageVector =
+                                    if (state.isFavourite) {
+                                        Icons.Filled.Favorite
+                                    } else {
+                                        Icons.Outlined.FavoriteBorder
+                                    },
                                 contentDescription = favouriteDescription,
-                                tint = if (state.isFavourite) {
-                                    MaterialTheme.colorScheme.tertiary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                tint =
+                                    if (state.isFavourite) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
                             )
                         }
                     }
                     if (canTranslate) {
-                        val translateDescription = stringResource(
-                            if (state.showTranslation) {
-                                R.string.detail_show_original
-                            } else {
-                                R.string.detail_translate_page
-                            },
-                        )
+                        val translateDescription =
+                            stringResource(
+                                if (state.showTranslation) {
+                                    R.string.detail_show_original
+                                } else {
+                                    R.string.detail_translate_page
+                                },
+                            )
                         IconToggleButton(
                             checked = state.showTranslation,
                             onCheckedChange = { viewModel.toggleTranslation() },
-                            colors = IconButtonDefaults.iconToggleButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
+                            colors =
+                                IconButtonDefaults.iconToggleButtonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
                             shape = MaterialTheme.shapes.small,
                         ) {
                             if (state.showTranslation && state.isTranslating) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .semantics { contentDescription = translateDescription },
+                                    modifier =
+                                        Modifier
+                                            .size(20.dp)
+                                            .semantics { contentDescription = translateDescription },
                                     strokeWidth = 2.dp,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
@@ -178,29 +194,37 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
         val split = innerPadding.splitBottomInset()
         val detail = state.detail
         when {
-            state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
-            state.error != null -> KomiError(state.error!!, viewModel::load, Modifier.padding(innerPadding))
-            detail != null -> PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = viewModel::load,
-                modifier = Modifier.fillMaxSize().padding(split.container),
-            ) {
-                DetailContent(
-                    readmeDocument = viewModel.readmeDocument,
-                    state = state,
-                    installProgress = viewModel.installProgress,
-                    detail = detail,
-                    listState = listState,
-                    onInstallAsset = viewModel::installAsset,
-                    onProbeAssets = viewModel::probeRelease,
-                    onTranslateNotes = viewModel::translateNotes,
-                    onOpenAuthor = onOpenAuthor,
-                    onCancel = viewModel::cancelInstall,
-                    onSelectChannel = viewModel::selectChannel,
-                    onRunAiExplain = viewModel::runAiExplain,
-                    onRunAiAnalyze = viewModel::runAiAnalyze,
-                    bottomInset = split.bottom,
-                )
+            state.isLoading -> {
+                KomiLoading(Modifier.padding(innerPadding))
+            }
+
+            state.error != null -> {
+                KomiError(state.error!!, viewModel::load, Modifier.padding(innerPadding))
+            }
+
+            detail != null -> {
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = viewModel::load,
+                    modifier = Modifier.fillMaxSize().padding(split.container),
+                ) {
+                    DetailContent(
+                        readmeDocument = viewModel.readmeDocument,
+                        state = state,
+                        installProgress = viewModel.installProgress,
+                        detail = detail,
+                        listState = listState,
+                        onInstallAsset = viewModel::installAsset,
+                        onProbeAssets = viewModel::probeRelease,
+                        onTranslateNotes = viewModel::translateNotes,
+                        onOpenAuthor = onOpenAuthor,
+                        onCancel = viewModel::cancelInstall,
+                        onSelectChannel = viewModel::selectChannel,
+                        onRunAiExplain = viewModel::runAiExplain,
+                        onRunAiAnalyze = viewModel::runAiAnalyze,
+                        bottomInset = split.bottom,
+                    )
+                }
             }
         }
     }
@@ -224,8 +248,6 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
             onDismiss = { uninstallConfirm = false },
         )
     }
-
 }
 
-internal fun resolveSourceUrl(detail: ModuleDetail?): String? =
-    sanitizeHttpUrl(detail?.sourceUrl) ?: sanitizeHttpUrl(detail?.module?.url)
+internal fun resolveSourceUrl(detail: ModuleDetail?): String? = sanitizeHttpUrl(detail?.sourceUrl) ?: sanitizeHttpUrl(detail?.module?.url)

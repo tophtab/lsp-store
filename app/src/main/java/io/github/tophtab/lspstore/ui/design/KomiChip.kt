@@ -44,10 +44,11 @@ fun KomiFilterChip(
         selected = selected,
         onClick = onClick,
         modifier = modifier,
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = colors.primaryContainer,
-            selectedLabelColor = colors.onPrimaryContainer,
-        ),
+        colors =
+            FilterChipDefaults.filterChipColors(
+                selectedContainerColor = colors.primaryContainer,
+                selectedLabelColor = colors.onPrimaryContainer,
+            ),
         label = { KomiText(text = label, role = KomiTextRole.Label, maxLines = 1) },
     )
 }

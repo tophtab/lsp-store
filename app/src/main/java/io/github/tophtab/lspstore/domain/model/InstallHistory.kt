@@ -58,30 +58,32 @@ data class InstallHistoryEntry(
             assetName: String = "",
             timestamp: Long,
             errorMessage: String? = null,
-        ): InstallHistoryEntry = InstallHistoryEntry(
-            repoPackageName = repoPackageName,
-            packageName = packageName,
-            title = title,
-            action = resolveInstallHistoryAction(
+        ): InstallHistoryEntry =
+            InstallHistoryEntry(
+                repoPackageName = repoPackageName,
+                packageName = packageName,
+                title = title,
+                action =
+                    resolveInstallHistoryAction(
+                        previousVersionCode = previousVersionCode,
+                        previousVersionName = previousVersionName,
+                        previousReleaseTag = previousReleaseTag,
+                        targetVersionCode = versionCode,
+                        targetVersionName = versionName,
+                        targetReleaseTag = releaseTag,
+                    ),
+                source = source,
+                succeeded = succeeded,
                 previousVersionCode = previousVersionCode,
                 previousVersionName = previousVersionName,
                 previousReleaseTag = previousReleaseTag,
-                targetVersionCode = versionCode,
-                targetVersionName = versionName,
-                targetReleaseTag = releaseTag,
-            ),
-            source = source,
-            succeeded = succeeded,
-            previousVersionCode = previousVersionCode,
-            previousVersionName = previousVersionName,
-            previousReleaseTag = previousReleaseTag,
-            versionCode = versionCode,
-            versionName = versionName,
-            releaseTag = releaseTag,
-            assetName = assetName,
-            timestamp = timestamp,
-            errorMessage = errorMessage?.takeIf { it.isNotBlank() },
-        )
+                versionCode = versionCode,
+                versionName = versionName,
+                releaseTag = releaseTag,
+                assetName = assetName,
+                timestamp = timestamp,
+                errorMessage = errorMessage?.takeIf { it.isNotBlank() },
+            )
     }
 }
 

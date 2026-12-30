@@ -11,8 +11,7 @@ internal fun <T, R> Flow<Preferences>.decodedField(
     decode: (T?) -> R,
 ): Flow<R> = map { it[key] }.distinctUntilChanged().map(decode)
 
-internal fun decodeLines(raw: String?): List<String> =
-    raw?.split('\n')?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+internal fun decodeLines(raw: String?): List<String> = raw?.split('\n')?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
 
 internal fun encodeLines(values: List<String>): String = values.joinToString("\n")
 
@@ -21,17 +20,18 @@ internal inline fun <V> decodeDelimitedMap(
     delimiter: Char,
     trimKey: Boolean = false,
     parseValue: (String) -> V?,
-): Map<String, V> = raw?.split('\n')
-    ?.mapNotNull { line ->
-        val index = line.indexOf(delimiter)
-        if (index <= 0) return@mapNotNull null
-        val key = line.substring(0, index).let { if (trimKey) it.trim() else it }
-        if (key.isEmpty()) return@mapNotNull null
-        val value = parseValue(line.substring(index + 1)) ?: return@mapNotNull null
-        key to value
-    }
-    ?.toMap()
-    ?: emptyMap()
+): Map<String, V> =
+    raw
+        ?.split('\n')
+        ?.mapNotNull { line ->
+            val index = line.indexOf(delimiter)
+            if (index <= 0) return@mapNotNull null
+            val key = line.substring(0, index).let { if (trimKey) it.trim() else it }
+            if (key.isEmpty()) return@mapNotNull null
+            val value = parseValue(line.substring(index + 1)) ?: return@mapNotNull null
+            key to value
+        }?.toMap()
+        ?: emptyMap()
 
 internal fun <V> encodeDelimitedMap(
     values: Map<String, V>,

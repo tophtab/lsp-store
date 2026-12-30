@@ -42,27 +42,36 @@ fun resolveHistoryChangelogs(
     val upperCode = targetRelease?.version?.versionCode ?: entry.versionCode
     if (prevCode != null && upperCode > prevCode) {
         val searchWindow = if (targetIdx >= 0) stream.subList(targetIdx, stream.size) else stream
-        val matched = searchWindow.filter { release ->
-            val code = release.version?.versionCode
-            (code != null && code > prevCode && code <= upperCode) ||
-                (targetRelease != null && release.tagName == targetRelease.tagName)
-        }
+        val matched =
+            searchWindow.filter { release ->
+                val code = release.version?.versionCode
+                (code != null && code > prevCode && code <= upperCode) ||
+                    (targetRelease != null && release.tagName == targetRelease.tagName)
+            }
         if (matched.isNotEmpty()) return matched
     }
 
     return listOfNotNull(targetRelease)
 }
 
-private fun matchingChannel(entry: InstallHistoryEntry, detail: ModuleDetail): ReleaseChannel {
+private fun matchingChannel(
+    entry: InstallHistoryEntry,
+    detail: ModuleDetail,
+): ReleaseChannel {
     if (containsTarget(detail.releases, entry)) return ReleaseChannel.STABLE
     if (containsTarget(detail.betaReleases, entry)) return ReleaseChannel.PRE_RELEASE
     return ReleaseChannel.ALL
 }
 
-private fun containsTarget(releases: List<Release>, entry: InstallHistoryEntry): Boolean =
-    findTargetIndex(releases, entry) >= 0
+private fun containsTarget(
+    releases: List<Release>,
+    entry: InstallHistoryEntry,
+): Boolean = findTargetIndex(releases, entry) >= 0
 
-private fun findTargetIndex(stream: List<Release>, entry: InstallHistoryEntry): Int =
+private fun findTargetIndex(
+    stream: List<Release>,
+    entry: InstallHistoryEntry,
+): Int =
     findReleaseIndex(
         stream = stream,
         tag = entry.releaseTag,
@@ -74,14 +83,15 @@ private fun findPreviousIndex(
     stream: List<Release>,
     entry: InstallHistoryEntry,
     startIndex: Int,
-): Int = findReleaseIndex(
-    stream = stream,
-    tag = entry.previousReleaseTag,
-    versionCode = entry.previousVersionCode,
-    versionName = entry.previousVersionName,
-    startIndex = startIndex,
-    allowCodeFallback = entry.versionCode != entry.previousVersionCode,
-)
+): Int =
+    findReleaseIndex(
+        stream = stream,
+        tag = entry.previousReleaseTag,
+        versionCode = entry.previousVersionCode,
+        versionName = entry.previousVersionName,
+        startIndex = startIndex,
+        allowCodeFallback = entry.versionCode != entry.previousVersionCode,
+    )
 
 private fun findReleaseIndex(
     stream: List<Release>,
@@ -100,10 +110,11 @@ private fun findReleaseIndex(
     if (versionCode == null) return -1
     val normalizedName = normalizeVersionName(versionName)
     if (normalizedName.isNotEmpty()) {
-        range.firstOrNull { idx ->
-            val v = stream[idx].version
-            v != null && v.versionCode == versionCode && normalizeVersionName(v.versionName) == normalizedName
-        }?.let { return it }
+        range
+            .firstOrNull { idx ->
+                val v = stream[idx].version
+                v != null && v.versionCode == versionCode && normalizeVersionName(v.versionName) == normalizedName
+            }?.let { return it }
     }
     if (allowCodeFallback) {
         range.firstOrNull { stream[it].version?.versionCode == versionCode }?.let { return it }

@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.History
-import io.github.tophtab.lspstore.ui.design.Stop
-import io.github.tophtab.lspstore.ui.design.SystemUpdate
-import io.github.tophtab.lspstore.ui.design.UpdateDisabled
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +28,7 @@ import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.SearchBarRow
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.components.UninstallConfirmDialog
+import io.github.tophtab.lspstore.ui.design.History
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
@@ -40,6 +37,9 @@ import io.github.tophtab.lspstore.ui.design.KomiLoading
 import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
+import io.github.tophtab.lspstore.ui.design.Stop
+import io.github.tophtab.lspstore.ui.design.SystemUpdate
+import io.github.tophtab.lspstore.ui.design.UpdateDisabled
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
@@ -76,7 +76,11 @@ fun InstalledScreen(
     // row menu asks here first. Without root the system confirmation page is
     // already the prompt, and a second dialog would be noise.
     var uninstallConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
-    fun requestUninstall(packageName: String, label: String) {
+
+    fun requestUninstall(
+        packageName: String,
+        label: String,
+    ) {
         if (state.rootInstall) {
             uninstallConfirm = packageName to label
         } else {
@@ -84,22 +88,26 @@ fun InstalledScreen(
         }
     }
 
-    val completed = remember(state.rowStates) {
-        state.rowStates.filterValues { it.phase == BatchInstallPhase.COMPLETED && !it.noticeVisible }.keys
-    }
-    val updates = remember(state.updates, query, completed) {
-        state.updates.matching(query, completed)
-    }
-    val upToDate = remember(state.upToDate, state.repoModulesByInstalled, query) {
-        state.upToDate.matching(query, state.repoModulesByInstalled)
-    }
+    val completed =
+        remember(state.rowStates) {
+            state.rowStates.filterValues { it.phase == BatchInstallPhase.COMPLETED && !it.noticeVisible }.keys
+        }
+    val updates =
+        remember(state.updates, query, completed) {
+            state.updates.matching(query, completed)
+        }
+    val upToDate =
+        remember(state.upToDate, state.repoModulesByInstalled, query) {
+            state.upToDate.matching(query, state.repoModulesByInstalled)
+        }
     val unknown = remember(state.unknown, query) { state.unknown.matching(query) }
 
     val repositoryCount = updates.size + upToDate.size
-    val segments = listOf(
-        KomiSegment(stringResource(R.string.installed_section_up_to_date, repositoryCount)),
-        KomiSegment(stringResource(R.string.installed_section_unknown, unknown.size)),
-    )
+    val segments =
+        listOf(
+            KomiSegment(stringResource(R.string.installed_section_up_to_date, repositoryCount)),
+            KomiSegment(stringResource(R.string.installed_section_unknown, unknown.size)),
+        )
     // The segment choice decides which list the restored offset belongs to, so
     // it has to survive the trip to a module page (and a process death) just
     // like the offset does.
@@ -122,14 +130,15 @@ fun InstalledScreen(
 
     // A hand-off is processed for batch progress while its installation remains
     // pending. Duplicate requests are excluded from batchTotal by the ViewModel.
-    val doneCount = remember(state.rowStates) {
-        state.rowStates.values.count {
-            it.phase == BatchInstallPhase.COMPLETED ||
-                it.phase == BatchInstallPhase.PENDING_CONFIRMATION ||
-                it.phase == BatchInstallPhase.FAILED ||
-                it.phase == BatchInstallPhase.CANCELLED
+    val doneCount =
+        remember(state.rowStates) {
+            state.rowStates.values.count {
+                it.phase == BatchInstallPhase.COMPLETED ||
+                    it.phase == BatchInstallPhase.PENDING_CONFIRMATION ||
+                    it.phase == BatchInstallPhase.FAILED ||
+                    it.phase == BatchInstallPhase.CANCELLED
+            }
         }
-    }
 
     LaunchedEffect(reselectTick) {
         if (reselectTick > 0) {
@@ -141,9 +150,10 @@ fun InstalledScreen(
     // The list reserves room for the FAB only when a FAB is actually on
     // screen. "Update all" only floats on the unfiltered repository list so it
     // never obscures unrelated unknown modules or filtered search hits.
-    val eligibleUpdates = remember(updates, state.detailRuns) {
-        updates.filterNot { it.module.packageName in state.detailRuns }
-    }
+    val eligibleUpdates =
+        remember(updates, state.detailRuns) {
+            updates.filterNot { it.module.packageName in state.detailRuns }
+        }
     val showBatchStopFab = state.batchRunning && state.batchTotal > 1
     val showUpdateAllFab = !state.batchRunning && showRepository && query.isBlank() && eligibleUpdates.isNotEmpty()
     val fabVisible = showBatchStopFab || showUpdateAllFab
@@ -151,38 +161,46 @@ fun InstalledScreen(
     KomiScaffold(
         floatingActionButton = {
             when {
-                showBatchStopFab -> KomiExtendedFab(
-                    onClick = viewModel::cancelBatch,
-                    label = stringResource(
-                        R.string.installed_batch_stop,
-                        doneCount,
-                        state.batchTotal,
-                    ),
-                    icon = Icons.Filled.Stop,
-                )
+                showBatchStopFab -> {
+                    KomiExtendedFab(
+                        onClick = viewModel::cancelBatch,
+                        label =
+                            stringResource(
+                                R.string.installed_batch_stop,
+                                doneCount,
+                                state.batchTotal,
+                            ),
+                        icon = Icons.Filled.Stop,
+                    )
+                }
 
-                showUpdateAllFab -> KomiExtendedFab(
-                    onClick = viewModel::updateAll,
-                    label = stringResource(
-                        R.string.installed_update_all_count,
-                        eligibleUpdates.size,
-                    ),
-                    icon = Icons.Filled.SystemUpdate,
-                )
+                showUpdateAllFab -> {
+                    KomiExtendedFab(
+                        onClick = viewModel::updateAll,
+                        label =
+                            stringResource(
+                                R.string.installed_update_all_count,
+                                eligibleUpdates.size,
+                            ),
+                        icon = Icons.Filled.SystemUpdate,
+                    )
+                }
             }
         },
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         KomiConstrainedContent(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(split.container),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(split.container),
             maxWidth = 1120.dp,
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .consumeWindowInsets(innerPadding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .consumeWindowInsets(innerPadding),
             ) {
                 SearchBarRow(
                     query = query,
@@ -206,25 +224,32 @@ fun InstalledScreen(
                     }
                 }
                 when {
-                    state.isLoading -> KomiLoading(Modifier.weight(1f).padding(bottom = split.bottom))
-                    state.error != null ->
-                        KomiError(state.error!!, viewModel::refresh, Modifier.weight(1f).padding(bottom = split.bottom))
+                    state.isLoading -> {
+                        KomiLoading(Modifier.weight(1f).padding(bottom = split.bottom))
+                    }
 
-                    state.installedCount == 0 -> KomiEmpty(
-                        message = stringResource(R.string.installed_empty),
-                        modifier = Modifier.weight(1f).padding(bottom = split.bottom),
-                        actionLabel = stringResource(R.string.action_refresh),
-                        onAction = viewModel::refresh,
-                    )
+                    state.error != null -> {
+                        KomiError(state.error!!, viewModel::refresh, Modifier.weight(1f).padding(bottom = split.bottom))
+                    }
+
+                    state.installedCount == 0 -> {
+                        KomiEmpty(
+                            message = stringResource(R.string.installed_empty),
+                            modifier = Modifier.weight(1f).padding(bottom = split.bottom),
+                            actionLabel = stringResource(R.string.action_refresh),
+                            onAction = viewModel::refresh,
+                        )
+                    }
 
                     else -> {
                         KomiSegmented(
                             segments = segments,
                             selectedIndex = selectedIndex,
                             onSelect = { selected = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, top = 6.dp),
                         )
                         if (query.isNotBlank() && selectedEmpty) {
                             KomiEmpty(
@@ -247,18 +272,19 @@ fun InstalledScreen(
                                 listState = listState,
                                 fabVisible = fabVisible,
                                 onRefresh = viewModel::refresh,
-                                actions = InstalledListActions(
-                                    onOpenModule = onOpenModule,
-                                    onLinkModule = viewModel::openLinkPicker,
-                                    onUnlinkModule = viewModel::unlinkModule,
-                                    onUpdate = viewModel::update,
-                                    onCancel = viewModel::cancelRow,
-                                    onChooseVariant = { viewModel.openVariantPicker(it) },
-                                    onSkipVersion = viewModel::skipVersion,
-                                    onToggleIgnoreUpdate = viewModel::toggleIgnoreUpdate,
-                                    onTogglePreReleases = viewModel::togglePreReleases,
-                                    onUninstall = ::requestUninstall,
-                                ),
+                                actions =
+                                    InstalledListActions(
+                                        onOpenModule = onOpenModule,
+                                        onLinkModule = viewModel::openLinkPicker,
+                                        onUnlinkModule = viewModel::unlinkModule,
+                                        onUpdate = viewModel::update,
+                                        onCancel = viewModel::cancelRow,
+                                        onChooseVariant = { viewModel.openVariantPicker(it) },
+                                        onSkipVersion = viewModel::skipVersion,
+                                        onToggleIgnoreUpdate = viewModel::toggleIgnoreUpdate,
+                                        onTogglePreReleases = viewModel::togglePreReleases,
+                                        onUninstall = ::requestUninstall,
+                                    ),
                                 bottomInset = split.bottom,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             )
@@ -297,6 +323,4 @@ fun InstalledScreen(
             onDismiss = { uninstallConfirm = null },
         )
     }
-
 }
-

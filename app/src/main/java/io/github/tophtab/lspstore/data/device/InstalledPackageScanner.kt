@@ -26,7 +26,10 @@ internal data class PackageFingerprint(
     val nativeLibraryDir: String?,
 )
 
-internal data class InstalledPackageRead(val module: InstalledModule, val reusable: Boolean)
+internal data class InstalledPackageRead(
+    val module: InstalledModule,
+    val reusable: Boolean,
+)
 
 internal class InstalledPackageCandidate(
     val packageName: String,
@@ -37,16 +40,27 @@ internal class InstalledPackageCandidate(
 
 internal interface InstalledPackageSource {
     val environmentKey: String
+
     fun allPackages(): List<InstalledPackageCandidate>
+
     fun packageNamed(packageName: String): InstalledPackageCandidate?
 }
 
 /** Thread-safe per-package metadata cache; failed reads are never memoized. */
-internal class InstalledPackageScanner(private val source: InstalledPackageSource) {
-    private data class Entry(val fingerprint: PackageFingerprint, val module: InstalledModule)
+internal class InstalledPackageScanner(
+    private val source: InstalledPackageSource,
+) {
+    private data class Entry(
+        val fingerprint: PackageFingerprint,
+        val module: InstalledModule,
+    )
+
     private val entries = ConcurrentHashMap<String, Entry>()
 
-    fun seed(modules: List<InstalledModule>, fingerprints: Map<String, PackageFingerprint>) {
+    fun seed(
+        modules: List<InstalledModule>,
+        fingerprints: Map<String, PackageFingerprint>,
+    ) {
         if (fingerprints.isEmpty()) return
         modules.forEach { module ->
             val fp = fingerprints[module.packageName] ?: return@forEach
@@ -54,8 +68,7 @@ internal class InstalledPackageScanner(private val source: InstalledPackageSourc
         }
     }
 
-    fun fingerprints(): Map<String, PackageFingerprint> =
-        entries.entries.associate { (pkg, entry) -> pkg to entry.fingerprint }
+    fun fingerprints(): Map<String, PackageFingerprint> = entries.entries.associate { (pkg, entry) -> pkg to entry.fingerprint }
 
     suspend fun scan(): List<InstalledModule> {
         val packages = source.allPackages()
@@ -78,11 +91,12 @@ internal class InstalledPackageScanner(private val source: InstalledPackageSourc
         if (uncached.isNotEmpty()) {
             coroutineScope {
                 val semaphore = Semaphore(MAX_SCAN_CONCURRENCY)
-                uncached.map { (index, candidate) ->
-                    async(Dispatchers.IO) {
-                        results[index] = semaphore.withPermit { readUncached(candidate) }
-                    }
-                }.awaitAll()
+                uncached
+                    .map { (index, candidate) ->
+                        async(Dispatchers.IO) {
+                            results[index] = semaphore.withPermit { readUncached(candidate) }
+                        }
+                    }.awaitAll()
             }
         }
         entries.keys.retainAll(seen)
@@ -108,13 +122,14 @@ internal class InstalledPackageScanner(private val source: InstalledPackageSourc
 
     private fun readUncached(candidate: InstalledPackageCandidate): InstalledModule {
         entries.remove(candidate.packageName)
-        val result = try {
-            candidate.read()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            InstalledPackageRead(candidate.fallback, reusable = false)
-        }
+        val result =
+            try {
+                candidate.read()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                InstalledPackageRead(candidate.fallback, reusable = false)
+            }
         if (result.reusable) {
             entries[candidate.packageName] = Entry(candidate.fingerprint, result.module)
         }

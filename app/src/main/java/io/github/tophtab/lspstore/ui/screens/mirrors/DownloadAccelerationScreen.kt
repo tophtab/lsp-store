@@ -85,10 +85,11 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
     val thirdPartyRiskMessage = stringResource(R.string.download_mirror_third_party_toast)
 
     suspend fun persistRanking(measured: Map<String, Long>) {
-        val rankedThirdParty = measured.entries
-            .filter { (id, _) -> isThirdPartyDownloadMirror(id) }
-            .sortedBy { it.value }
-            .map { it.key }
+        val rankedThirdParty =
+            measured.entries
+                .filter { (id, _) -> isThirdPartyDownloadMirror(id) }
+                .sortedBy { it.value }
+                .map { it.key }
         if (rankedThirdParty.isNotEmpty()) {
             container.settingsRepository.setDownloadMirrorOrder(rankedThirdParty)
         }
@@ -101,21 +102,23 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
         failures = emptySet()
         container.downloadMirrorState.clearFailures()
         try {
-            val savedCustom = normalizeCustomMirrorTemplate(
-                container.settingsRepository.customDownloadMirror.first(),
-            )
-            val results = coroutineScope {
-                buildList {
-                    add(async { DOWNLOAD_MIRROR_DEFAULT to container.downloadMirrorTester.testOfficialCdn() })
-                    add(async { DOWNLOAD_MIRROR_DIRECT to container.downloadMirrorTester.test(null) })
-                    DOWNLOAD_MIRRORS.forEach { mirror ->
-                        add(async { mirror.id to container.downloadMirrorTester.test(mirror.template) })
-                    }
-                    if (savedCustom != null) {
-                        add(async { DOWNLOAD_MIRROR_CUSTOM to container.downloadMirrorTester.test(savedCustom) })
-                    }
-                }.awaitAll()
-            }
+            val savedCustom =
+                normalizeCustomMirrorTemplate(
+                    container.settingsRepository.customDownloadMirror.first(),
+                )
+            val results =
+                coroutineScope {
+                    buildList {
+                        add(async { DOWNLOAD_MIRROR_DEFAULT to container.downloadMirrorTester.testOfficialCdn() })
+                        add(async { DOWNLOAD_MIRROR_DIRECT to container.downloadMirrorTester.test(null) })
+                        DOWNLOAD_MIRRORS.forEach { mirror ->
+                            add(async { mirror.id to container.downloadMirrorTester.test(mirror.template) })
+                        }
+                        if (savedCustom != null) {
+                            add(async { DOWNLOAD_MIRROR_CUSTOM to container.downloadMirrorTester.test(savedCustom) })
+                        }
+                    }.awaitAll()
+                }
             val measured = results.mapNotNull { (id, result) -> result.getOrNull()?.let { id to it } }.toMap()
             latencies = measured
             failures = results.filter { it.second.isFailure }.mapTo(mutableSetOf()) { it.first }
@@ -140,21 +143,24 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             container.settingsRepository.setDownloadMirror(DOWNLOAD_MIRROR_CUSTOM)
             message = thirdPartyRiskMessage
             val result = container.downloadMirrorTester.test(normalized)
-            val nextLatencies = result.getOrNull()?.let { latencies + (DOWNLOAD_MIRROR_CUSTOM to it) }
-                ?: (latencies - DOWNLOAD_MIRROR_CUSTOM)
+            val nextLatencies =
+                result.getOrNull()?.let { latencies + (DOWNLOAD_MIRROR_CUSTOM to it) }
+                    ?: (latencies - DOWNLOAD_MIRROR_CUSTOM)
             latencies = nextLatencies
-            failures = if (result.isFailure) {
-                failures + DOWNLOAD_MIRROR_CUSTOM
-            } else {
-                failures - DOWNLOAD_MIRROR_CUSTOM
-            }
+            failures =
+                if (result.isFailure) {
+                    failures + DOWNLOAD_MIRROR_CUSTOM
+                } else {
+                    failures - DOWNLOAD_MIRROR_CUSTOM
+                }
             persistRanking(nextLatencies)
         }
     }
 
-    val fastestId = remember(latencies) {
-        latencies.minByOrNull { it.value }?.key
-    }
+    val fastestId =
+        remember(latencies) {
+            latencies.minByOrNull { it.value }?.key
+        }
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
@@ -170,12 +176,13 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
         val split = innerPadding.splitBottomInset()
         KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .consumeWindowInsets(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .consumeWindowInsets(innerPadding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 8.dp, bottom = 28.dp + split.bottom),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 KomiSettingsGroup(selectableGroup = true) {
@@ -183,13 +190,14 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                         title = stringResource(R.string.download_mirror_default),
                         subtitle = stringResource(R.string.download_mirror_default_desc),
                         selected = selectedId == DOWNLOAD_MIRROR_DEFAULT,
-                        status = statusLabel(
-                            id = DOWNLOAD_MIRROR_DEFAULT,
-                            latencies = latencies,
-                            failures = failures,
-                            testing = testing,
-                            fastestId = fastestId,
-                        ),
+                        status =
+                            statusLabel(
+                                id = DOWNLOAD_MIRROR_DEFAULT,
+                                latencies = latencies,
+                                failures = failures,
+                                testing = testing,
+                                fastestId = fastestId,
+                            ),
                         statusError = DOWNLOAD_MIRROR_DEFAULT in failures,
                         onSelect = { select(DOWNLOAD_MIRROR_DEFAULT) },
                     )
@@ -197,13 +205,14 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                         title = stringResource(R.string.download_mirror_direct),
                         subtitle = stringResource(R.string.download_mirror_direct_desc),
                         selected = selectedId == DOWNLOAD_MIRROR_DIRECT,
-                        status = statusLabel(
-                            id = DOWNLOAD_MIRROR_DIRECT,
-                            latencies = latencies,
-                            failures = failures,
-                            testing = testing,
-                            fastestId = fastestId,
-                        ),
+                        status =
+                            statusLabel(
+                                id = DOWNLOAD_MIRROR_DIRECT,
+                                latencies = latencies,
+                                failures = failures,
+                                testing = testing,
+                                fastestId = fastestId,
+                            ),
                         statusError = DOWNLOAD_MIRROR_DIRECT in failures,
                         onSelect = { select(DOWNLOAD_MIRROR_DIRECT) },
                     )
@@ -225,13 +234,14 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                             title = mirror.name,
                             subtitle = mirror.template,
                             selected = selectedId == mirror.id,
-                            status = statusLabel(
-                                id = mirror.id,
-                                latencies = latencies,
-                                failures = failures,
-                                testing = testing,
-                                fastestId = fastestId,
-                            ),
+                            status =
+                                statusLabel(
+                                    id = mirror.id,
+                                    latencies = latencies,
+                                    failures = failures,
+                                    testing = testing,
+                                    fastestId = fastestId,
+                                ),
                             statusError = mirror.id in failures,
                             onSelect = { select(mirror.id) },
                         )
@@ -240,17 +250,18 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                         title = stringResource(R.string.download_mirror_custom),
                         subtitle = normalizedCustom ?: stringResource(R.string.download_mirror_custom_empty),
                         selected = selectedId == DOWNLOAD_MIRROR_CUSTOM && normalizedCustom != null,
-                        status = if (normalizedCustom != null) {
-                            statusLabel(
-                                id = DOWNLOAD_MIRROR_CUSTOM,
-                                latencies = latencies,
-                                failures = failures,
-                                testing = testing,
-                                fastestId = fastestId,
-                            )
-                        } else {
-                            null
-                        },
+                        status =
+                            if (normalizedCustom != null) {
+                                statusLabel(
+                                    id = DOWNLOAD_MIRROR_CUSTOM,
+                                    latencies = latencies,
+                                    failures = failures,
+                                    testing = testing,
+                                    fastestId = fastestId,
+                                )
+                            } else {
+                                null
+                            },
                         statusError = normalizedCustom != null && DOWNLOAD_MIRROR_CUSTOM in failures,
                         onSelect = {
                             if (normalizedCustom == null || selectedId == DOWNLOAD_MIRROR_CUSTOM) {
@@ -259,18 +270,19 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                                 select(DOWNLOAD_MIRROR_CUSTOM)
                             }
                         },
-                        trailingAction = if (normalizedCustom != null) {
-                            {
-                                KomiButton(
-                                    onClick = { customDialogOpen = true },
-                                    label = stringResource(R.string.download_mirror_custom_edit),
-                                    variant = KomiButtonVariant.Text,
-                                    size = KomiButtonSize.Small,
-                                )
-                            }
-                        } else {
-                            null
-                        },
+                        trailingAction =
+                            if (normalizedCustom != null) {
+                                {
+                                    KomiButton(
+                                        onClick = { customDialogOpen = true },
+                                        label = stringResource(R.string.download_mirror_custom_edit),
+                                        variant = KomiButtonVariant.Text,
+                                        size = KomiButtonSize.Small,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         last = true,
                     )
                 }
@@ -285,12 +297,13 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                 if (!testing && probeCompleted) {
                     val doneText = stringResource(R.string.a11y_mirror_probe_done)
                     Box(
-                        modifier = Modifier
-                            .size(0.dp)
-                            .semantics {
-                                liveRegion = LiveRegionMode.Polite
-                                contentDescription = doneText
-                            },
+                        modifier =
+                            Modifier
+                                .size(0.dp)
+                                .semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                    contentDescription = doneText
+                                },
                     )
                 }
             }
@@ -313,19 +326,29 @@ private fun statusLabel(
     failures: Set<String>,
     testing: Boolean,
     fastestId: String?,
-): String? = when {
-    id in failures -> stringResource(R.string.mirror_unreachable)
-    latencies[id] != null -> {
-        val ms = latencies.getValue(id).toInt()
-        if (id == fastestId) {
-            stringResource(R.string.download_mirror_fastest, ms)
-        } else {
-            stringResource(R.string.mirror_latency, ms)
+): String? =
+    when {
+        id in failures -> {
+            stringResource(R.string.mirror_unreachable)
+        }
+
+        latencies[id] != null -> {
+            val ms = latencies.getValue(id).toInt()
+            if (id == fastestId) {
+                stringResource(R.string.download_mirror_fastest, ms)
+            } else {
+                stringResource(R.string.mirror_latency, ms)
+            }
+        }
+
+        testing -> {
+            stringResource(R.string.mirror_testing)
+        }
+
+        else -> {
+            null
         }
     }
-    testing -> stringResource(R.string.mirror_testing)
-    else -> null
-}
 
 @Composable
 private fun CustomDownloadMirrorDialog(
@@ -366,10 +389,11 @@ private fun CustomDownloadMirrorDialog(
                     invalid = false
                 },
                 placeholder = "https://mirror.example/{url}",
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                ),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                    ),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
             if (invalid) {

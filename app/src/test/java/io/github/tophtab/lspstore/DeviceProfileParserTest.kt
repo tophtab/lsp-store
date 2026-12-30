@@ -1,26 +1,26 @@
 package io.github.tophtab.lspstore
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import io.github.tophtab.lspstore.data.device.AutostartReminder
 import io.github.tophtab.lspstore.data.device.lsposedApiFor
 import io.github.tophtab.lspstore.data.device.parseGetprop
 import io.github.tophtab.lspstore.data.device.parseVendorOs
 import io.github.tophtab.lspstore.data.device.vectorApiFor
 import io.github.tophtab.lspstore.domain.variant.VendorOs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class DeviceProfileParserTest {
-
     @Test
     fun parsesGetpropDump() {
-        val raw = """
+        val raw =
+            """
             [ro.mi.os.version.name]: [OS3.0]
             [ro.build.version.sdk]: [36]
             [ro.product.cpu.abi]: [arm64-v8a]
-        """.trimIndent()
+            """.trimIndent()
         val props = parseGetprop(raw)
         assertEquals("OS3.0", props["ro.mi.os.version.name"])
         assertEquals("arm64-v8a", props["ro.product.cpu.abi"])
@@ -28,10 +28,11 @@ class DeviceProfileParserTest {
 
     @Test
     fun hyperOsFromMiPropertyWins() {
-        val vendor = parseVendorOs(
-            mapOf("ro.mi.os.version.name" to "OS3.0", "ro.miui.ui.version.name" to "V14"),
-            incremental = null,
-        )
+        val vendor =
+            parseVendorOs(
+                mapOf("ro.mi.os.version.name" to "OS3.0", "ro.miui.ui.version.name" to "V14"),
+                incremental = null,
+            )
         assertEquals(VendorOs.Family.HYPEROS, vendor?.family)
         assertEquals(3, vendor?.major)
     }
@@ -111,7 +112,22 @@ class DeviceProfileParserTest {
         }
         assertTrue(AutostartReminder.hasVendorAutostartGate("Xiaomi", miuiFramework = true))
         assertTrue(AutostartReminder.hasVendorAutostartGate("unknown", miuiFramework = true))
-        listOf("vivo", "iQOO", "OPPO", "  Oppo ", "OnePlus", "realme", "HUAWEI", "HONOR", "Meizu", "Lenovo", "nubia", "ZTE", "TECNO", "Infinix", "itel")
-            .forEach { assertTrue(it, AutostartReminder.hasVendorAutostartGate(it, miuiFramework = false)) }
+        listOf(
+            "vivo",
+            "iQOO",
+            "OPPO",
+            "  Oppo ",
+            "OnePlus",
+            "realme",
+            "HUAWEI",
+            "HONOR",
+            "Meizu",
+            "Lenovo",
+            "nubia",
+            "ZTE",
+            "TECNO",
+            "Infinix",
+            "itel",
+        ).forEach { assertTrue(it, AutostartReminder.hasVendorAutostartGate(it, miuiFramework = false)) }
     }
 }

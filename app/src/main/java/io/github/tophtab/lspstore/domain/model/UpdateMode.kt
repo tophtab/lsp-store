@@ -13,7 +13,8 @@ package io.github.tophtab.lspstore.domain.model
 enum class UpdateMode {
     OFF,
     NOTIFY,
-    AUTO_ROOT;
+    AUTO_ROOT,
+    ;
 
     /** The periodic worker runs for every mode except [OFF]. */
     val backgroundCheck: Boolean get() = this != OFF
@@ -31,10 +32,11 @@ enum class UpdateMode {
             rootInstall: Boolean,
             backgroundCheck: Boolean,
             autoUpdateRoot: Boolean,
-        ): UpdateMode = when {
-            rootInstall && autoUpdateRoot -> AUTO_ROOT
-            backgroundCheck -> NOTIFY
-            else -> OFF
-        }
+        ): UpdateMode =
+            when {
+                rootInstall && autoUpdateRoot -> AUTO_ROOT
+                backgroundCheck -> NOTIFY
+                else -> OFF
+            }
     }
 }

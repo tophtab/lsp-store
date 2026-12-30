@@ -60,7 +60,9 @@ sealed interface VariantDecision {
         val confidence: Confidence,
     ) : VariantDecision
 
-    data class NotApplicable(val reason: Reason) : VariantDecision
+    data class NotApplicable(
+        val reason: Reason,
+    ) : VariantDecision
 
     enum class Confidence {
         /** A device signal (ABI, API, OS version, minSdk, debug split) decided. */
@@ -76,10 +78,11 @@ sealed interface VariantDecision {
     }
 
     /** Asset the page should preselect; null only when nothing can be installed. */
-    fun defaultAsset(): ReleaseAsset? = when (this) {
-        is Pick -> asset
-        is NotApplicable -> null
-    }
+    fun defaultAsset(): ReleaseAsset? =
+        when (this) {
+            is Pick -> asset
+            is NotApplicable -> null
+        }
 }
 
 /**
@@ -96,9 +99,10 @@ fun selectInstallAsset(
     default: ReleaseAsset?,
     userPickedName: String?,
 ): ReleaseAsset? {
-    val picked = userPickedName
-        ?.takeIf { it.isNotBlank() }
-        ?.let { name -> candidates.firstOrNull { it.asset.name == name } }
+    val picked =
+        userPickedName
+            ?.takeIf { it.isNotBlank() }
+            ?.let { name -> candidates.firstOrNull { it.asset.name == name } }
     if (picked != null) return picked.asset
     return default?.let { asset ->
         candidates.firstOrNull { it.asset.name == asset.name }?.asset

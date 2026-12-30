@@ -47,8 +47,9 @@ data class ExploreUiState(
     val message: String? = null,
 )
 
-class ExploreViewModel(private val container: AppContainer) : ViewModel() {
-
+class ExploreViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
     private val libraryRepository = container.libraryRepository
@@ -116,11 +117,13 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+
         suspend fun reloadInstalledBadges() {
             if (!initialized) return
-            val scanned = runCatchingCancellable {
-                installedRepository.getInstalledModules(force = true)
-            }.getOrNull() ?: return
+            val scanned =
+                runCatchingCancellable {
+                    installedRepository.getInstalledModules(force = true)
+                }.getOrNull() ?: return
             installedRaw = scanned
             rebuildInstalledBadges()
             applySnapshotToUi(keepActiveRows = true)
@@ -135,9 +138,10 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
             var hadStoredSeen = false
             var hadStoredSnapshot = false
             exploreRepository.state.collect { stored ->
-                val cleared = initialized && (
-                    (hadStoredSeen && stored.seenAt.isEmpty()) ||
-                        (hadStoredSnapshot && stored.snapshot.packages.isEmpty())
+                val cleared =
+                    initialized && (
+                        (hadStoredSeen && stored.seenAt.isEmpty()) ||
+                            (hadStoredSnapshot && stored.snapshot.packages.isEmpty())
                     )
                 hadStoredSeen = stored.seenAt.isNotEmpty()
                 hadStoredSnapshot = stored.snapshot.packages.isNotEmpty()
@@ -194,77 +198,82 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun load(force: Boolean) {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            hidden = libraryRepository.hiddenModules.first()
-            favourites = libraryRepository.favourites.first().toSet()
-            links = libraryRepository.links.first()
-            val stored = exploreRepository.state.first()
-            seenAt = stored.seenAt
-            if (!force) {
-                snapshot = stored.snapshot
-                lastSavedRecentAnchor = snapshot.recentAnchorPackage
-                lastSavedStarredAnchor = snapshot.starredAnchorPackage
-            }
-            cooldownDays = settingsRepository.exploreCooldownDays.first()
-            if (!force) {
-                _state.update { it.copy(favouritePackages = favourites, cooldownDays = cooldownDays) }
-            }
-            var restoredFromCache = false
-            catalogLoader.load(
-                hasIndex = index.isNotEmpty(),
-                forceRefresh = force,
-                forceScan = force,
-                waitForScan = force,
-                onCache = { modules, cachedInstalled ->
-                    updateCatalog(modules, cachedInstalled)
-                    if (!force) {
+        loadJob =
+            viewModelScope.launch {
+                hidden = libraryRepository.hiddenModules.first()
+                favourites = libraryRepository.favourites.first().toSet()
+                links = libraryRepository.links.first()
+                val stored = exploreRepository.state.first()
+                seenAt = stored.seenAt
+                if (!force) {
+                    snapshot = stored.snapshot
+                    lastSavedRecentAnchor = snapshot.recentAnchorPackage
+                    lastSavedStarredAnchor = snapshot.starredAnchorPackage
+                }
+                cooldownDays = settingsRepository.exploreCooldownDays.first()
+                if (!force) {
+                    _state.update { it.copy(favouritePackages = favourites, cooldownDays = cooldownDays) }
+                }
+                var restoredFromCache = false
+                catalogLoader.load(
+                    hasIndex = index.isNotEmpty(),
+                    forceRefresh = force,
+                    forceScan = force,
+                    waitForScan = force,
+                    onCache = { modules, cachedInstalled ->
+                        updateCatalog(modules, cachedInstalled)
+                        if (!force) {
+                            initialized = true
+                            restoredFromCache = true
+                            applyInitialSnapshot()
+                        }
+                    },
+                    onLoading = { loading, refreshing ->
+                        _state.update { it.copy(isLoading = loading, isRefreshing = refreshing, error = null) }
+                    },
+                    onScanned = { modules ->
+                        installedRaw = modules
+                        rebuildInstalledBadges()
+                        if (!force && initialized) applySnapshotToUi(keepActiveRows = true)
+                    },
+                    onRefreshed = { modules ->
+                        if (modules !== index) updateCatalog(modules, null)
                         initialized = true
-                        restoredFromCache = true
-                        applyInitialSnapshot()
-                    }
-                },
-                onLoading = { loading, refreshing ->
-                    _state.update { it.copy(isLoading = loading, isRefreshing = refreshing, error = null) }
-                },
-                onScanned = { modules ->
-                    installedRaw = modules
-                    rebuildInstalledBadges()
-                    if (!force && initialized) applySnapshotToUi(keepActiveRows = true)
-                },
-                onRefreshed = { modules ->
-                    if (modules !== index) updateCatalog(modules, null)
-                    initialized = true
-                    if (force) sessionStartedAtMillis = System.currentTimeMillis()
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = null,
-                            favouritePackages = if (force) favourites else it.favouritePackages,
-                            cooldownDays = if (force) cooldownDays else it.cooldownDays,
-                        )
-                    }
-                    when {
-                        force -> rebuildFrozenSnapshot(resetScrollToTop = true)
-                        !restoredFromCache -> applyInitialSnapshot()
-                        snapshot.packages.isEmpty() -> rebuildFrozenSnapshot(resetScrollToTop = true)
-                        else -> applySnapshotToUi(keepActiveRows = true)
-                    }
-                },
-                onFailure = { error ->
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = error?.toUserMessage(appContext, R.string.home_load_failed),
-                        )
-                    }
-                },
-            )
-        }
+                        if (force) sessionStartedAtMillis = System.currentTimeMillis()
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = null,
+                                favouritePackages = if (force) favourites else it.favouritePackages,
+                                cooldownDays = if (force) cooldownDays else it.cooldownDays,
+                            )
+                        }
+                        when {
+                            force -> rebuildFrozenSnapshot(resetScrollToTop = true)
+                            !restoredFromCache -> applyInitialSnapshot()
+                            snapshot.packages.isEmpty() -> rebuildFrozenSnapshot(resetScrollToTop = true)
+                            else -> applySnapshotToUi(keepActiveRows = true)
+                        }
+                    },
+                    onFailure = { error ->
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = error?.toUserMessage(appContext, R.string.home_load_failed),
+                            )
+                        }
+                    },
+                )
+            }
     }
 
-    fun onOpenModule(module: Module, tabIndex: Int, visibleAnchorPackage: String?) {
+    fun onOpenModule(
+        module: Module,
+        tabIndex: Int,
+        visibleAnchorPackage: String?,
+    ) {
         val pkg = module.packageName
         if (!visibleAnchorPackage.isNullOrBlank()) {
             saveAnchor(tabIndex, visibleAnchorPackage)
@@ -282,7 +291,10 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = false) }
     }
 
-    fun saveAnchor(tabIndex: Int, packageName: String?) {
+    fun saveAnchor(
+        tabIndex: Int,
+        packageName: String?,
+    ) {
         val normalized = packageName?.trim()?.takeIf { it.isNotEmpty() }
         if (tabIndex == 1) {
             if (normalized == lastSavedStarredAnchor) return
@@ -334,60 +346,72 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         val currentCooldown = cooldownDays
         val nowMillis = System.currentTimeMillis()
         deckJob?.cancel()
-        deckJob = viewModelScope.launch {
-            val (shelves, recentTarget, starredTarget) = withContext(Dispatchers.Default) {
-                val resolved = ExploreDeck.resolveSnapshot(
-                    index = currentIndex,
-                    snapshotPackages = snap.packages,
-                    hidden = currentHidden,
-                    installedPackages = currentInstalled,
-                    favouritePackages = currentFavourites,
-                    seenAtMillis = currentSeenAt,
-                    sessionKeptPackages = currentKept,
-                    cooldownDays = currentCooldown,
-                    nowMillis = nowMillis,
-                    byPackage = currentByPackage,
-                )
-                val recent = ExploreDeck.resolveAnchorIndex(
-                    orderedPackages = snap.packages,
-                    displayedPackages = resolved.recentlyUpdated.map { it.packageName },
-                    anchorPackage = snap.recentAnchorPackage,
-                )
-                val starredDisplayed = resolved.mostStarred.map { it.packageName }
-                val starredAnchor = snap.starredAnchorPackage
-                val starredExact = if (starredAnchor.isNullOrBlank()) -1 else starredDisplayed.indexOf(starredAnchor)
-                val starred = when {
-                    starredAnchor.isNullOrBlank() || starredDisplayed.isEmpty() -> 0
-                    starredExact >= 0 -> starredExact
-                    else -> {
-                        val starredReference = snap.packages
-                            .mapNotNull { currentByPackage[it] }
-                            .sortedWith(compareByDescending<Module> { it.stars }.thenBy { it.title })
-                            .map { it.packageName }
-                        ExploreDeck.resolveAnchorIndex(
-                            orderedPackages = starredReference,
-                            displayedPackages = starredDisplayed,
-                            anchorPackage = starredAnchor,
-                        )
+        deckJob =
+            viewModelScope.launch {
+                val (shelves, recentTarget, starredTarget) =
+                    withContext(Dispatchers.Default) {
+                        val resolved =
+                            ExploreDeck.resolveSnapshot(
+                                index = currentIndex,
+                                snapshotPackages = snap.packages,
+                                hidden = currentHidden,
+                                installedPackages = currentInstalled,
+                                favouritePackages = currentFavourites,
+                                seenAtMillis = currentSeenAt,
+                                sessionKeptPackages = currentKept,
+                                cooldownDays = currentCooldown,
+                                nowMillis = nowMillis,
+                                byPackage = currentByPackage,
+                            )
+                        val recent =
+                            ExploreDeck.resolveAnchorIndex(
+                                orderedPackages = snap.packages,
+                                displayedPackages = resolved.recentlyUpdated.map { it.packageName },
+                                anchorPackage = snap.recentAnchorPackage,
+                            )
+                        val starredDisplayed = resolved.mostStarred.map { it.packageName }
+                        val starredAnchor = snap.starredAnchorPackage
+                        val starredExact = if (starredAnchor.isNullOrBlank()) -1 else starredDisplayed.indexOf(starredAnchor)
+                        val starred =
+                            when {
+                                starredAnchor.isNullOrBlank() || starredDisplayed.isEmpty() -> {
+                                    0
+                                }
+
+                                starredExact >= 0 -> {
+                                    starredExact
+                                }
+
+                                else -> {
+                                    val starredReference =
+                                        snap.packages
+                                            .mapNotNull { currentByPackage[it] }
+                                            .sortedWith(compareByDescending<Module> { it.stars }.thenBy { it.title })
+                                            .map { it.packageName }
+                                    ExploreDeck.resolveAnchorIndex(
+                                        orderedPackages = starredReference,
+                                        displayedPackages = starredDisplayed,
+                                        anchorPackage = starredAnchor,
+                                    )
+                                }
+                            }
+                        Triple(resolved, recent, starred)
                     }
+                if (deckGeneration != gen) return@launch
+                _state.update { current ->
+                    current.copy(
+                        isLoading = false,
+                        error = null,
+                        recentlyUpdated = shelves.recentlyUpdated,
+                        mostStarred = shelves.mostStarred,
+                        sessionSeenPackages = computeSessionSeen(),
+                        recentScrollIndex = recentTarget,
+                        recentScrollTick = current.recentScrollTick + 1,
+                        starredScrollIndex = starredTarget,
+                        starredScrollTick = current.starredScrollTick + 1,
+                    )
                 }
-                Triple(resolved, recent, starred)
             }
-            if (deckGeneration != gen) return@launch
-            _state.update { current ->
-                current.copy(
-                    isLoading = false,
-                    error = null,
-                    recentlyUpdated = shelves.recentlyUpdated,
-                    mostStarred = shelves.mostStarred,
-                    sessionSeenPackages = computeSessionSeen(),
-                    recentScrollIndex = recentTarget,
-                    recentScrollTick = current.recentScrollTick + 1,
-                    starredScrollIndex = starredTarget,
-                    starredScrollTick = current.starredScrollTick + 1,
-                )
-            }
-        }
     }
 
     private fun rebuildFrozenSnapshot(
@@ -404,57 +428,61 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         val currentSeenAt = seenAt
         val currentCooldown = cooldownDays
         deckJob?.cancel()
-        deckJob = viewModelScope.launch {
-            val (shelves, packages) = withContext(Dispatchers.Default) {
-                val fresh = ExploreDeck.buildFresh(
-                    index = currentIndex,
-                    hidden = currentHidden,
-                    installedPackages = currentInstalled,
-                    favouritePackages = currentFavourites,
-                    seenAtMillis = currentSeenAt,
-                    cooldownDays = currentCooldown,
-                    nowMillis = nowMillis,
-                )
-                ExploreDeck.shelvesFrom(fresh) to fresh.map { it.packageName }
-            }
-            if (deckGeneration != gen) {
-                if (clearSeenAtomically) viewModelScope.launch { exploreRepository.clearSeen() }
-                return@launch
-            }
-            snapshot = ExploreSnapshot(
-                packages = packages,
-                recentAnchorPackage = null,
-                starredAnchorPackage = null,
-            )
-            lastSavedRecentAnchor = null
-            lastSavedStarredAnchor = null
+        deckJob =
             viewModelScope.launch {
-                if (clearSeenAtomically) {
-                    exploreRepository.resetSeenAndSaveSnapshot(
+                val (shelves, packages) =
+                    withContext(Dispatchers.Default) {
+                        val fresh =
+                            ExploreDeck.buildFresh(
+                                index = currentIndex,
+                                hidden = currentHidden,
+                                installedPackages = currentInstalled,
+                                favouritePackages = currentFavourites,
+                                seenAtMillis = currentSeenAt,
+                                cooldownDays = currentCooldown,
+                                nowMillis = nowMillis,
+                            )
+                        ExploreDeck.shelvesFrom(fresh) to fresh.map { it.packageName }
+                    }
+                if (deckGeneration != gen) {
+                    if (clearSeenAtomically) viewModelScope.launch { exploreRepository.clearSeen() }
+                    return@launch
+                }
+                snapshot =
+                    ExploreSnapshot(
                         packages = packages,
                         recentAnchorPackage = null,
                         starredAnchorPackage = null,
                     )
-                } else {
-                    exploreRepository.saveSnapshot(
-                        packages = packages,
-                        recentAnchorPackage = null,
-                        starredAnchorPackage = null,
+                lastSavedRecentAnchor = null
+                lastSavedStarredAnchor = null
+                viewModelScope.launch {
+                    if (clearSeenAtomically) {
+                        exploreRepository.resetSeenAndSaveSnapshot(
+                            packages = packages,
+                            recentAnchorPackage = null,
+                            starredAnchorPackage = null,
+                        )
+                    } else {
+                        exploreRepository.saveSnapshot(
+                            packages = packages,
+                            recentAnchorPackage = null,
+                            starredAnchorPackage = null,
+                        )
+                    }
+                }
+                _state.update { current ->
+                    current.copy(
+                        recentlyUpdated = shelves.recentlyUpdated,
+                        mostStarred = shelves.mostStarred,
+                        sessionSeenPackages = emptySet(),
+                        recentScrollIndex = if (resetScrollToTop) 0 else current.recentScrollIndex,
+                        recentScrollTick = if (resetScrollToTop) current.recentScrollTick + 1 else current.recentScrollTick,
+                        starredScrollIndex = if (resetScrollToTop) 0 else current.starredScrollIndex,
+                        starredScrollTick = if (resetScrollToTop) current.starredScrollTick + 1 else current.starredScrollTick,
                     )
                 }
             }
-            _state.update { current ->
-                current.copy(
-                    recentlyUpdated = shelves.recentlyUpdated,
-                    mostStarred = shelves.mostStarred,
-                    sessionSeenPackages = emptySet(),
-                    recentScrollIndex = if (resetScrollToTop) 0 else current.recentScrollIndex,
-                    recentScrollTick = if (resetScrollToTop) current.recentScrollTick + 1 else current.recentScrollTick,
-                    starredScrollIndex = if (resetScrollToTop) 0 else current.starredScrollIndex,
-                    starredScrollTick = if (resetScrollToTop) current.starredScrollTick + 1 else current.starredScrollTick,
-                )
-            }
-        }
     }
 
     private fun applySnapshotToUi(keepActiveRows: Boolean) {
@@ -466,41 +494,47 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         val currentInstalled = installedPackages
         val currentFavourites = favourites
         val currentSeenAt = seenAt
-        val currentKept = if (keepActiveRows) {
-            sessionOpenedPackages + _state.value.recentlyUpdated.map { it.packageName }
-        } else {
-            sessionOpenedPackages.toSet()
-        }
+        val currentKept =
+            if (keepActiveRows) {
+                sessionOpenedPackages + _state.value.recentlyUpdated.map { it.packageName }
+            } else {
+                sessionOpenedPackages.toSet()
+            }
         val currentCooldown = cooldownDays
         val nowMillis = System.currentTimeMillis()
         deckJob?.cancel()
-        deckJob = viewModelScope.launch {
-            val shelves = withContext(Dispatchers.Default) {
-                ExploreDeck.resolveSnapshot(
-                    index = currentIndex,
-                    snapshotPackages = snapPackages,
-                    hidden = currentHidden,
-                    installedPackages = currentInstalled,
-                    favouritePackages = currentFavourites,
-                    seenAtMillis = currentSeenAt,
-                    sessionKeptPackages = currentKept,
-                    cooldownDays = currentCooldown,
-                    nowMillis = nowMillis,
-                    byPackage = currentByPackage,
-                )
+        deckJob =
+            viewModelScope.launch {
+                val shelves =
+                    withContext(Dispatchers.Default) {
+                        ExploreDeck.resolveSnapshot(
+                            index = currentIndex,
+                            snapshotPackages = snapPackages,
+                            hidden = currentHidden,
+                            installedPackages = currentInstalled,
+                            favouritePackages = currentFavourites,
+                            seenAtMillis = currentSeenAt,
+                            sessionKeptPackages = currentKept,
+                            cooldownDays = currentCooldown,
+                            nowMillis = nowMillis,
+                            byPackage = currentByPackage,
+                        )
+                    }
+                if (deckGeneration != gen) return@launch
+                _state.update { current ->
+                    current.copy(
+                        recentlyUpdated = shelves.recentlyUpdated,
+                        mostStarred = shelves.mostStarred,
+                        sessionSeenPackages = computeSessionSeen(),
+                    )
+                }
             }
-            if (deckGeneration != gen) return@launch
-            _state.update { current ->
-                current.copy(
-                    recentlyUpdated = shelves.recentlyUpdated,
-                    mostStarred = shelves.mostStarred,
-                    sessionSeenPackages = computeSessionSeen(),
-                )
-            }
-        }
     }
 
-    private suspend fun updateCatalog(modules: List<Module>, cachedInstalled: List<InstalledModule>?) {
+    private suspend fun updateCatalog(
+        modules: List<Module>,
+        cachedInstalled: List<InstalledModule>?,
+    ) {
         index = modules
         val mapped = withContext(Dispatchers.Default) { modules.associateBy { it.packageName } }
         if (index !== modules) return
@@ -526,10 +560,11 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(installedPackages = installedPackages) }
     }
 
-    private fun computeSessionSeen(): Set<String> = buildSet {
-        addAll(sessionOpenedPackages)
-        for ((pkg, ts) in seenAt) {
-            if (ts >= sessionStartedAtMillis) add(pkg)
+    private fun computeSessionSeen(): Set<String> =
+        buildSet {
+            addAll(sessionOpenedPackages)
+            for ((pkg, ts) in seenAt) {
+                if (ts >= sessionStartedAtMillis) add(pkg)
+            }
         }
-    }
 }

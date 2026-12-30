@@ -121,7 +121,11 @@ internal fun ModuleAiSection(
 }
 
 @Composable
-private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
+private fun AiResult(
+    slot: AiSlotState,
+    title: String,
+    verdict: Boolean,
+) {
     val error = slot.error
     val text = slot.text
     if (error == null && text == null) return
@@ -130,23 +134,30 @@ private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
     val semantic = LocalSemanticColors.current
     var collapsed by rememberSaveable(title, text) { mutableStateOf(false) }
 
-    val verdictLine = text?.lineSequence()?.firstOrNull { line ->
-        line.startsWith("结论") || line.startsWith("Verdict", ignoreCase = true)
-    }
-    val verdictRole = when {
-        !verdict || verdictLine == null -> null
-        "不建议" in verdictLine || "not recommended" in verdictLine.lowercase() -> semantic.danger
-        "没必要" in verdictLine || "unnecessary" in verdictLine.lowercase() -> semantic.warning
-        "推荐" in verdictLine || "recommended" in verdictLine.lowercase() -> semantic.positive
-        else -> semantic.info
-    }
+    val verdictLine =
+        text?.lineSequence()?.firstOrNull { line ->
+            line.startsWith("结论") || line.startsWith("Verdict", ignoreCase = true)
+        }
+    val verdictRole =
+        when {
+            !verdict || verdictLine == null -> null
+            "不建议" in verdictLine || "not recommended" in verdictLine.lowercase() -> semantic.danger
+            "没必要" in verdictLine || "unnecessary" in verdictLine.lowercase() -> semantic.warning
+            "推荐" in verdictLine || "recommended" in verdictLine.lowercase() -> semantic.positive
+            else -> semantic.info
+        }
     val cardBg = verdictRole?.container ?: colors.surfaceContainerLow
     val borderColor = verdictRole?.border ?: colors.outlineVariant.copy(alpha = 0.7f)
-    val body = remember(text, verdict, verdictLine) {
-        if (text == null) ""
-        else if (verdict && verdictLine != null) text.replaceFirst(verdictLine, "").trim()
-        else text
-    }
+    val body =
+        remember(text, verdict, verdictLine) {
+            if (text == null) {
+                ""
+            } else if (verdict && verdictLine != null) {
+                text.replaceFirst(verdictLine, "").trim()
+            } else {
+                text
+            }
+        }
     val sections = remember(body) { if (body.isBlank()) emptyList() else parseAiBody(body) }
     val bulletTint = verdictRole?.accent ?: colors.primary
 

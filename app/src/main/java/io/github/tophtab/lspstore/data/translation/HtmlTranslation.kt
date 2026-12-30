@@ -20,19 +20,23 @@ internal object HtmlTranslation {
      * protected last because by then every tag (and its attributes) is already
      * a token.
      */
-    private val MARKUP = Regex(
-        listOf(
-            "<!--[\\s\\S]*?-->",
-            "<(pre|code|script|style|svg|textarea)\\b[^>]*>[\\s\\S]*?</\\1\\s*>",
-            "<[^>]+>",
-            "https?://[^\\s<>\"')]+",
-            "\\u27E6\\d+\\u27E7",
-        ).joinToString("|"),
-        RegexOption.IGNORE_CASE,
-    )
+    private val MARKUP =
+        Regex(
+            listOf(
+                "<!--[\\s\\S]*?-->",
+                "<(pre|code|script|style|svg|textarea)\\b[^>]*>[\\s\\S]*?</\\1\\s*>",
+                "<[^>]+>",
+                "https?://[^\\s<>\"')]+",
+                "\\u27E6\\d+\\u27E7",
+            ).joinToString("|"),
+            RegexOption.IGNORE_CASE,
+        )
     private val TOKEN = Regex("\\u27E6(\\d+)\\u27E7")
 
-    data class Protected(val text: String, val tokens: List<String>)
+    data class Protected(
+        val text: String,
+        val tokens: List<String>,
+    )
 
     /** Replaces markup and URLs with tokens that survive translation. */
     fun protect(html: String): Protected {
@@ -55,7 +59,10 @@ internal object HtmlTranslation {
      * without a tag (or with two), so that result is rejected instead of
      * rendering it.
      */
-    fun restore(text: String, tokens: List<String>): String? {
+    fun restore(
+        text: String,
+        tokens: List<String>,
+    ): String? {
         val found = TOKEN.findAll(text).map { it.groupValues[1].toIntOrNull() }.toList()
         if (found.any { it == null } || found.size != tokens.size) return null
         if (found.toSet() != tokens.indices.toSet()) return null
@@ -68,7 +75,10 @@ internal object HtmlTranslation {
      * together; CJK text has no spaces, so a hard character boundary is the
      * fallback.
      */
-    fun chunks(text: String, maxChars: Int): List<String> {
+    fun chunks(
+        text: String,
+        maxChars: Int,
+    ): List<String> {
         require(maxChars > 0)
         if (text.length <= maxChars) return listOf(text)
 

@@ -1,6 +1,14 @@
 package io.github.tophtab.lspstore.data.cache
 
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationStrategy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -11,16 +19,11 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.DeserializationStrategy
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.SerializationStrategy
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
 
-private fun defaultAtomicReplace(from: Path, to: Path) {
+private fun defaultAtomicReplace(
+    from: Path,
+    to: Path,
+) {
     try {
         Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     } catch (_: AtomicMoveNotSupportedException) {
@@ -61,14 +64,15 @@ internal suspend fun <T> readJsonCache(
     file: File,
     json: Json,
     serializer: DeserializationStrategy<T>,
-): T? = withContext(Dispatchers.IO) {
-    runCatchingCancellable {
-        if (!file.exists()) return@runCatchingCancellable null
-        BufferedInputStream(FileInputStream(file)).use {
-            json.decodeFromStream(serializer, it)
-        }
-    }.getOrNull()
-}
+): T? =
+    withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            if (!file.exists()) return@runCatchingCancellable null
+            BufferedInputStream(FileInputStream(file)).use {
+                json.decodeFromStream(serializer, it)
+            }
+        }.getOrNull()
+    }
 
 @OptIn(ExperimentalSerializationApi::class)
 internal suspend fun <T> writeJsonCache(

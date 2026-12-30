@@ -20,12 +20,24 @@ object DownloadRetention {
     fun normalize(weeks: Int): Int = weeks.takeIf { it in WEEK_OPTIONS } ?: DEFAULT_WEEKS
 
     /** Providers with no timestamp keep their files unless retention is zero. */
-    internal fun isExpired(storedAtMillis: Long, weeks: Int, nowMillis: Long): Boolean =
+    internal fun isExpired(
+        storedAtMillis: Long,
+        weeks: Int,
+        nowMillis: Long,
+    ): Boolean =
         when (val retention = normalize(weeks)) {
-            FOREVER -> false
-            0 -> true
-            else -> storedAtMillis > 0L && nowMillis >= storedAtMillis &&
-                nowMillis - storedAtMillis >= retention * WEEK_MILLIS
+            FOREVER -> {
+                false
+            }
+
+            0 -> {
+                true
+            }
+
+            else -> {
+                storedAtMillis > 0L && nowMillis >= storedAtMillis &&
+                    nowMillis - storedAtMillis >= retention * WEEK_MILLIS
+            }
         }
 
     private const val WEEK_MILLIS = 7L * 24 * 60 * 60 * 1_000
@@ -35,7 +47,10 @@ object DownloadRetention {
 object DownloadCleanupScheduler {
     private const val WORK_NAME = "lspstore_download_cleanup"
 
-    fun sync(context: Context, weeks: Int) {
+    fun sync(
+        context: Context,
+        weeks: Int,
+    ) {
         val workManager = WorkManager.getInstance(context)
         if (DownloadRetention.normalize(weeks) == DownloadRetention.FOREVER) {
             workManager.cancelUniqueWork(WORK_NAME)
@@ -49,17 +64,21 @@ object DownloadCleanupScheduler {
     }
 }
 
-class DownloadCleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = try {
-        val container = (applicationContext as LspStoreApp).container
-        container.cleanupExpiredDownloads()
-        Result.success()
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (error: Throwable) {
-        Log.w(TAG, "Download cleanup failed", error)
-        Result.retry()
-    }
+class DownloadCleanupWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result =
+        try {
+            val container = (applicationContext as LspStoreApp).container
+            container.cleanupExpiredDownloads()
+            Result.success()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            Log.w(TAG, "Download cleanup failed", error)
+            Result.retry()
+        }
 
     private companion object {
         const val TAG = "DownloadCleanupWorker"

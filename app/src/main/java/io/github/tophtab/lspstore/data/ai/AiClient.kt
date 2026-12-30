@@ -12,7 +12,6 @@ import io.github.tophtab.lspstore.data.webdav.CredentialStore
 import io.github.tophtab.lspstore.data.webdav.decryptSecret
 import io.github.tophtab.lspstore.data.webdav.encryptSecret
 import io.github.tophtab.lspstore.data.webdav.isLegacyPlaintextSecret
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +25,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Where the AI settings live: a SharedPreferences file, edited from the
@@ -48,12 +48,12 @@ class AiConfigStore internal constructor(
     )
 
     private val prefs by lazy { prefsProvider() }
-    private val _config = MutableStateFlow(DEFAULT_CONFIG)
-    val configFlow: StateFlow<Config> = _config.asStateFlow()
+    private val configState = MutableStateFlow(DEFAULT_CONFIG)
+    val configFlow: StateFlow<Config> = configState.asStateFlow()
 
     init {
         scope?.launch(Dispatchers.IO) {
-            _config.compareAndSet(DEFAULT_CONFIG, readConfig())
+            configState.compareAndSet(DEFAULT_CONFIG, readConfig())
         }
     }
 
@@ -69,18 +69,20 @@ class AiConfigStore internal constructor(
 
     private fun readConfig(): Config {
         val rawKey = prefs.getString(KEY_KEY, null).orEmpty().trim()
-        val key = if (isLegacyPlaintextSecret(rawKey)) {
-            runCatching { credentials.encryptSecret(rawKey) }
-                .onSuccess { encrypted -> prefs.edit { putString(KEY_KEY, encrypted) } }
-            rawKey
-        } else {
-            credentials.decryptSecret(rawKey)
-        }
-        val enabled = if (prefs.contains(KEY_ENABLED)) {
-            prefs.getBoolean(KEY_ENABLED, false)
-        } else {
-            key.isNotBlank()
-        }
+        val key =
+            if (isLegacyPlaintextSecret(rawKey)) {
+                runCatching { credentials.encryptSecret(rawKey) }
+                    .onSuccess { encrypted -> prefs.edit { putString(KEY_KEY, encrypted) } }
+                rawKey
+            } else {
+                credentials.decryptSecret(rawKey)
+            }
+        val enabled =
+            if (prefs.contains(KEY_ENABLED)) {
+                prefs.getBoolean(KEY_ENABLED, false)
+            } else {
+                key.isNotBlank()
+            }
         return Config(
             baseUrl = prefs.getString(KEY_BASE, null)?.takeIf { it.isNotBlank() }?.let(::normalizeBaseUrl) ?: DEFAULT_BASE,
             model = prefs.getString(KEY_MODEL, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL,
@@ -89,21 +91,22 @@ class AiConfigStore internal constructor(
         )
     }
 
-    fun load(): Config = readConfig().also { _config.value = it }
+    fun load(): Config = readConfig().also { configState.value = it }
 
     fun setEnabled(enabled: Boolean) {
         val updated = readConfig().copy(enabled = enabled)
         prefs.edit { putBoolean(KEY_ENABLED, enabled) }
-        _config.value = updated
+        configState.value = updated
     }
 
     fun save(config: Config) {
-        val normalized = Config(
-            baseUrl = normalizeBaseUrl(config.baseUrl),
-            model = config.model.trim(),
-            key = config.key.trim(),
-            enabled = config.enabled,
-        )
+        val normalized =
+            Config(
+                baseUrl = normalizeBaseUrl(config.baseUrl),
+                model = config.model.trim(),
+                key = config.key.trim(),
+                enabled = config.enabled,
+            )
         val storedKey = credentials.encryptSecret(normalized.key)
         prefs.edit {
             putString(KEY_BASE, normalized.baseUrl)
@@ -111,7 +114,7 @@ class AiConfigStore internal constructor(
             putString(KEY_KEY, storedKey)
             putBoolean(KEY_ENABLED, normalized.enabled)
         }
-        _config.value = normalized
+        configState.value = normalized
     }
 
     companion object {
@@ -133,20 +136,26 @@ class AiConfigStore internal constructor(
         internal fun normalizeBaseUrl(raw: String): String {
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) return trimmed
-            val withScheme = when {
-                trimmed.startsWith("//") -> "https:$trimmed"
-                "://" in trimmed -> trimmed
-                else -> "https://$trimmed"
-            }
+            val withScheme =
+                when {
+                    trimmed.startsWith("//") -> "https:$trimmed"
+                    "://" in trimmed -> trimmed
+                    else -> "https://$trimmed"
+                }
             return withScheme.trimEnd('/')
         }
     }
 }
 
-class AiException(message: String) : Exception(message)
+class AiException(
+    message: String,
+) : Exception(message)
 
 @Serializable
-private data class ChatMessage(val role: String, val content: String)
+private data class ChatMessage(
+    val role: String,
+    val content: String,
+)
 
 @Serializable
 private data class ChatRequest(
@@ -158,15 +167,23 @@ private data class ChatRequest(
 )
 
 @Serializable
-private data class ChatResponse(val choices: List<Choice> = emptyList()) {
+private data class ChatResponse(
+    val choices: List<Choice> = emptyList(),
+) {
     @Serializable
-    data class Choice(val message: ChatMessage? = null)
+    data class Choice(
+        val message: ChatMessage? = null,
+    )
 }
 
 @Serializable
-private data class ModelListResponse(val data: List<Model> = emptyList()) {
+private data class ModelListResponse(
+    val data: List<Model> = emptyList(),
+) {
     @Serializable
-    data class Model(val id: String = "")
+    data class Model(
+        val id: String = "",
+    )
 }
 
 /** OpenAI-compatible chat completions (DeepSeek by default; any compatible host works). */
@@ -185,73 +202,99 @@ class AiClient internal constructor(
         json = json,
     )
 
-    suspend fun chat(system: String, user: String, maxTokens: Int = 1200): String {
+    suspend fun chat(
+        system: String,
+        user: String,
+        maxTokens: Int = 1200,
+    ): String {
         val config = loadConfig()
         if (!config.enabled) throw AiException(DISABLED)
         if (!config.configured) throw AiException(NOT_CONFIGURED)
-        val body = json.encodeToString(
-            ChatRequest.serializer(),
-            ChatRequest(
-                model = config.model,
-                messages = listOf(ChatMessage("system", system), ChatMessage("user", user)),
-                maxTokens = maxTokens,
-            ),
-        )
-        val request = Request.Builder()
-            .url(endpoint(config.baseUrl, "chat/completions"))
-            .header("Authorization", "Bearer ${config.key}")
-            .post(body.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
+        val body =
+            json.encodeToString(
+                ChatRequest.serializer(),
+                ChatRequest(
+                    model = config.model,
+                    messages = listOf(ChatMessage("system", system), ChatMessage("user", user)),
+                    maxTokens = maxTokens,
+                ),
+            )
+        val request =
+            Request
+                .Builder()
+                .url(endpoint(config.baseUrl, "chat/completions"))
+                .header("Authorization", "Bearer ${config.key}")
+                .post(body.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
         val text = send(request)
-        val content = runCatching { json.decodeFromString(ChatResponse.serializer(), text) }
-            .getOrNull()?.choices?.firstOrNull()?.message?.content?.trim()
+        val content =
+            runCatching { json.decodeFromString(ChatResponse.serializer(), text) }
+                .getOrNull()
+                ?.choices
+                ?.firstOrNull()
+                ?.message
+                ?.content
+                ?.trim()
         if (content.isNullOrBlank()) throw AiException("AI 没有返回内容")
         return content
     }
 
     /** Lists the models the configured endpoint offers for chat completions. */
-    suspend fun listModels(baseUrl: String, key: String): List<String> {
-        val request = Request.Builder()
-            .url(endpoint(baseUrl, "models"))
-            .header("Authorization", "Bearer $key")
-            .get()
-            .build()
+    suspend fun listModels(
+        baseUrl: String,
+        key: String,
+    ): List<String> {
+        val request =
+            Request
+                .Builder()
+                .url(endpoint(baseUrl, "models"))
+                .header("Authorization", "Bearer $key")
+                .get()
+                .build()
         val text = send(request)
         return runCatching { json.decodeFromString(ModelListResponse.serializer(), text) }
-            .getOrNull()?.data
+            .getOrNull()
+            ?.data
             ?.map { it.id.trim() }
             ?.filter { it.isNotEmpty() }
             ?.distinct()
             .orEmpty()
     }
 
-    private fun endpoint(baseUrl: String, path: String): String {
-        val root = AiConfigStore.normalizeBaseUrl(baseUrl)
-            .removeSuffix("/chat/completions")
-            .removeSuffix("/models")
-            .trimEnd('/')
+    private fun endpoint(
+        baseUrl: String,
+        path: String,
+    ): String {
+        val root =
+            AiConfigStore
+                .normalizeBaseUrl(baseUrl)
+                .removeSuffix("/chat/completions")
+                .removeSuffix("/models")
+                .trimEnd('/')
         val url = "$root/$path"
         if (url.toHttpUrlOrNull() == null) throw AiException("接口地址格式不对")
         return url
     }
 
     private suspend fun send(request: Request): String {
-        val (statusCode, text) = try {
-            client.executeCancellable(request) { response ->
-                response.code to response.body?.string().orEmpty()
+        val (statusCode, text) =
+            try {
+                client.executeCancellable(request) { response ->
+                    response.code to response.body?.string().orEmpty()
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (e: Exception) {
+                throw AiException("连不上 AI 服务：${e.message ?: e.javaClass.simpleName}")
             }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (e: Exception) {
-            throw AiException("连不上 AI 服务：${e.message ?: e.javaClass.simpleName}")
-        }
         if (statusCode !in 200..299) {
-            val hint = when (statusCode) {
-                401 -> "Key 无效或已过期"
-                402 -> "账户余额不足"
-                429 -> "请求太频繁，稍后再试"
-                else -> "HTTP $statusCode"
-            }
+            val hint =
+                when (statusCode) {
+                    401 -> "Key 无效或已过期"
+                    402 -> "账户余额不足"
+                    429 -> "请求太频繁，稍后再试"
+                    else -> "HTTP $statusCode"
+                }
             throw AiException("AI 服务出错（$hint）：${text.take(160)}")
         }
         return text

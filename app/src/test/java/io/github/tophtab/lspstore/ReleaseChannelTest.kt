@@ -1,13 +1,13 @@
 package io.github.tophtab.lspstore
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.time.Instant
 
 /**
@@ -16,19 +16,19 @@ import java.time.Instant
  * and simply add snapshots for "all".
  */
 class ReleaseChannelTest {
-
     private fun release(
         raw: String,
         publishedAt: String,
         isPrerelease: Boolean = false,
-    ): Release = uiRelease(
-        tag = raw,
-        names = listOf("$raw.apk"),
-        isPrerelease = isPrerelease,
-        publishedAt = Instant.parse(publishedAt),
-        descriptionHtml = null,
-        name = null,
-    )
+    ): Release =
+        uiRelease(
+            tag = raw,
+            names = listOf("$raw.apk"),
+            isPrerelease = isPrerelease,
+            publishedAt = Instant.parse(publishedAt),
+            descriptionHtml = null,
+            name = null,
+        )
 
     private fun detail(
         latestStable: ModuleVersion?,
@@ -37,21 +37,23 @@ class ReleaseChannelTest {
         stable: List<Release> = emptyList(),
         beta: List<Release> = emptyList(),
         snapshot: List<Release> = emptyList(),
-    ): ModuleDetail = uiDetail(
-        module = uiModule(
-            packageName = "a.b",
-            title = "T",
-            latest = latestStable?.raw,
-            latestBeta = latestBeta?.raw,
-            latestSnapshot = latestSnapshot?.raw,
-            latestTime = "2026-01-01T00:00:00Z",
-            latestBetaTime = "2026-01-02T00:00:00Z",
-            latestSnapshotTime = "2026-01-03T00:00:00Z",
-        ),
-        releases = stable,
-        betaReleases = beta,
-        snapshotReleases = snapshot,
-    )
+    ): ModuleDetail =
+        uiDetail(
+            module =
+                uiModule(
+                    packageName = "a.b",
+                    title = "T",
+                    latest = latestStable?.raw,
+                    latestBeta = latestBeta?.raw,
+                    latestSnapshot = latestSnapshot?.raw,
+                    latestTime = "2026-01-01T00:00:00Z",
+                    latestBetaTime = "2026-01-02T00:00:00Z",
+                    latestSnapshotTime = "2026-01-03T00:00:00Z",
+                ),
+            releases = stable,
+            betaReleases = beta,
+            snapshotReleases = snapshot,
+        )
 
     private fun tags(releases: List<Release>) = releases.map { it.tagName }
 
@@ -127,14 +129,15 @@ class ReleaseChannelTest {
         val stable = release("60-3.5.0", "2026-01-01T00:00:00Z")
         val beta = release("61-3.6.0-beta", "2026-01-02T00:00:00Z", isPrerelease = true)
         val snapshot = release("62-3.7.0-snapshot", "2026-01-03T00:00:00Z", isPrerelease = true)
-        val detail = detail(
-            latestStable = stable.version,
-            latestBeta = beta.version,
-            latestSnapshot = snapshot.version,
-            stable = listOf(stable),
-            beta = listOf(beta),
-            snapshot = listOf(snapshot),
-        )
+        val detail =
+            detail(
+                latestStable = stable.version,
+                latestBeta = beta.version,
+                latestSnapshot = snapshot.version,
+                stable = listOf(stable),
+                beta = listOf(beta),
+                snapshot = listOf(snapshot),
+            )
 
         assertEquals(
             listOf("62-3.7.0-snapshot", "61-3.6.0-beta", "60-3.5.0"),
