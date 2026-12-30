@@ -522,4 +522,7 @@
     <string name="settings_updates_section">Aktualizacje</string>
     <string name="settings_ai_translation">Tłumaczenie i AI</string>
     <string name="settings_data_storage">Pamięć i kopia zapasowa</string>
+    <string name="a11y_state_expanded">Rozwinięte</string>
+    <string name="a11y_state_collapsed">Zwinięte</string>
+    <string name="a11y_customize_check_interval">Dostosuj interwał sprawdzania</string>
 </resources>

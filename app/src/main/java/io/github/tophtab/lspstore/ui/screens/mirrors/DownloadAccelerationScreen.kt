@@ -2,18 +2,14 @@ package io.github.tophtab.lspstore.ui.screens.mirrors
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +43,7 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDialog
-import io.github.tophtab.lspstore.ui.design.KomiDivider
+import io.github.tophtab.lspstore.ui.design.KomiRadioRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiText
@@ -174,7 +170,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                     .padding(top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                KomiSettingsGroup {
+                KomiSettingsGroup(selectableGroup = true) {
                     DownloadMirrorRow(
                         title = stringResource(R.string.download_mirror_default),
                         subtitle = stringResource(R.string.download_mirror_default_desc),
@@ -215,7 +211,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                 }
 
                 KomiSettingsSectionHead(stringResource(R.string.download_mirror_section_community))
-                KomiSettingsGroup {
+                KomiSettingsGroup(selectableGroup = true) {
                     DOWNLOAD_MIRRORS.forEach { mirror ->
                         DownloadMirrorRow(
                             title = mirror.name,
@@ -323,49 +319,36 @@ private fun DownloadMirrorRow(
     trailingAction: (@Composable () -> Unit)? = null,
     last: Boolean = false,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectable(selected = selected, onClick = onSelect)
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = selected, onClick = onSelect)
-            Column(modifier = Modifier.weight(1f).padding(start = 6.dp, end = 6.dp)) {
-                KomiText(text = title, role = KomiTextRole.Body, fontSize = 14.sp, maxLines = 1)
-                KomiText(
-                    text = subtitle,
-                    role = KomiTextRole.Mono,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    maxLines = 2,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                status?.let {
-                    KomiText(
-                        text = it,
-                        role = KomiTextRole.Mono,
-                        color = if (statusError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        },
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                    )
+    KomiRadioRow(
+        title = title,
+        subtitle = subtitle,
+        subtitleRole = KomiTextRole.Mono,
+        selected = selected,
+        onSelect = onSelect,
+        last = last,
+        trailing = if (status != null || trailingAction != null) {
+            {
+                Column(horizontalAlignment = Alignment.End) {
+                    status?.let {
+                        KomiText(
+                            text = it,
+                            role = KomiTextRole.Mono,
+                            color = if (statusError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    trailingAction?.invoke()
                 }
-                trailingAction?.invoke()
             }
-        }
-        if (!last) {
-            KomiDivider(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-            )
-        }
-    }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable

@@ -87,7 +87,7 @@ internal fun ModuleActionsSheet(
                 icon: ImageVector,
                 label: String,
                 tint: Color = Color.Unspecified,
-                checked: Boolean = false,
+                checked: Boolean? = null,
                 action: () -> Unit,
             ) = ActionSheetRow(
                 icon = icon,

@@ -528,4 +528,7 @@
     <string name="settings_updates_section">Updates</string>
     <string name="settings_ai_translation">Translation &amp; AI</string>
     <string name="settings_data_storage">Storage &amp; backup</string>
+    <string name="a11y_state_expanded">Expanded</string>
+    <string name="a11y_state_collapsed">Collapsed</string>
+    <string name="a11y_customize_check_interval">Customize check interval</string>
 </resources>

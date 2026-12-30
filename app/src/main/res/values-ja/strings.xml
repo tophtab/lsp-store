@@ -465,4 +465,7 @@
     <string name="settings_updates_section">更新</string>
     <string name="settings_ai_translation">翻訳と AI</string>
     <string name="settings_data_storage">ストレージとバックアップ</string>
+    <string name="a11y_state_expanded">展開済み</string>
+    <string name="a11y_state_collapsed">折りたたみ済み</string>
+    <string name="a11y_customize_check_interval">確認間隔をカスタム</string>
 </resources>

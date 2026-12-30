@@ -560,4 +560,7 @@
     <string name="settings_updates_section">التحديثات</string>
     <string name="settings_ai_translation">الترجمة والذكاء الاصطناعي</string>
     <string name="settings_data_storage">التخزين والنسخ الاحتياطي</string>
+    <string name="a11y_state_expanded">موسّع</string>
+    <string name="a11y_state_collapsed">مطوي</string>
+    <string name="a11y_customize_check_interval">تخصيص فاصل الفحص</string>
 </resources>

@@ -3,11 +3,12 @@ package io.github.tophtab.lspstore.ui.screens.settings
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -21,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
@@ -188,7 +188,7 @@ internal fun PaletteSwatchPicker(
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     Row(
-        modifier = modifier,
+        modifier = modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -214,10 +214,13 @@ internal fun PaletteSwatchPicker(
                             Modifier
                         },
                     )
-                    .clickable(role = Role.RadioButton) { onSelect(palette) }
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(palette) },
+                    )
                     .semantics {
                         contentDescription = label
-                        this.selected = isSelected
                     },
                 contentAlignment = Alignment.Center,
             ) {

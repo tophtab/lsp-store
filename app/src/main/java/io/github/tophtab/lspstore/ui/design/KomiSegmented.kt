@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +32,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +92,7 @@ fun KomiSegmented(
         modifier = modifier,
         enabled = true,
         onLongSelect = null,
+        onLongClickLabel = null,
         style = SegmentedStyle(
             equalWidth = true,
             requireSelection = true,
@@ -130,6 +134,7 @@ fun KomiCompactSegmented(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onLongSelect: ((Int) -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val itemShape = RoundedCornerShape(8.dp)
@@ -140,6 +145,7 @@ fun KomiCompactSegmented(
         modifier = modifier,
         enabled = enabled,
         onLongSelect = onLongSelect,
+        onLongClickLabel = onLongClickLabel,
         style = SegmentedStyle(
             equalWidth = false,
             requireSelection = false,
@@ -167,6 +173,7 @@ private fun KomiSegmentedCore(
     modifier: Modifier,
     enabled: Boolean,
     onLongSelect: ((Int) -> Unit)?,
+    onLongClickLabel: String?,
     style: SegmentedStyle,
     thumb: @Composable () -> Unit,
 ) {
@@ -187,6 +194,7 @@ private fun KomiSegmentedCore(
             .then(if (enabled) Modifier else Modifier.alpha(0.42f))
             .clip(style.trackShape)
             .background(colors.surfaceContainerHigh)
+            .selectableGroup()
             .padding(style.trackPadding),
         contents = listOf(
             thumb,
@@ -214,13 +222,18 @@ private fun KomiSegmentedCore(
                             label = "${style.animLabelPrefix}-label-press",
                         )
                         val clickModifier = when {
-                            !itemEnabled -> Modifier.semantics { this.selected = selected }
+                            !itemEnabled -> Modifier.semantics(mergeDescendants = true) {
+                                this.selected = selected
+                                this.role = Role.Tab
+                                disabled()
+                            }
                             onLongSelect != null -> Modifier
                                 .semantics { this.selected = selected }
                                 .combinedClickable(
                                     interactionSource = interactionSource,
                                     indication = null,
                                     role = Role.Tab,
+                                    onLongClickLabel = onLongClickLabel,
                                     onClick = { onSelect(index) },
                                     onLongClick = { onLongSelect(index) },
                                 )

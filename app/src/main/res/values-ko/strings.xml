@@ -465,4 +465,7 @@
     <string name="settings_updates_section">업데이트</string>
     <string name="settings_ai_translation">번역 및 AI</string>
     <string name="settings_data_storage">저장공간 및 백업</string>
+    <string name="a11y_state_expanded">펼쳐짐</string>
+    <string name="a11y_state_collapsed">접힘</string>
+    <string name="a11y_customize_check_interval">확인 간격 사용자 지정</string>
 </resources>

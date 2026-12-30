@@ -172,6 +172,7 @@ internal fun UpdateSettingsGroup(
                                 ?: UpdateScheduler.INTERVAL_OPTIONS.getOrElse(index) { state.checkIntervalHours }
                             onCustomInterval(initial)
                         },
+                        onLongClickLabel = stringResource(R.string.a11y_customize_check_interval),
                     )
                 },
             )

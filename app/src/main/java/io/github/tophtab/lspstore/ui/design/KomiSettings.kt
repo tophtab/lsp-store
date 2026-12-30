@@ -14,11 +14,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
@@ -30,11 +34,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 /**
@@ -61,13 +70,19 @@ fun KomiSettingsSectionHead(
 @Composable
 fun KomiSettingsGroup(
     modifier: Modifier = Modifier,
+    selectableGroup: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     KomiSurface(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(4.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (selectableGroup) Modifier.selectableGroup() else Modifier),
+            content = content,
+        )
     }
 }
 
@@ -77,6 +92,7 @@ fun KomiSettingsRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
+    interactionModifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     last: Boolean = false,
@@ -87,7 +103,13 @@ fun KomiSettingsRow(
         val rowModifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
-            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
+            .then(
+                when {
+                    interactionModifier != Modifier -> interactionModifier
+                    onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)
+                    else -> Modifier
+                },
+            )
             .padding(horizontal = 12.dp, vertical = 12.dp)
         Layout(
             modifier = rowModifier,
@@ -201,14 +223,19 @@ fun KomiSettingsSwitchRow(
     KomiSettingsRow(
         title = title,
         subtitle = subtitle,
-        onClick = { onCheckedChange(!checked) },
+        interactionModifier = Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        ),
         modifier = modifier,
         last = last,
         enabled = enabled,
         trailing = {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 enabled = enabled,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = colors.onPrimary,
@@ -225,6 +252,60 @@ fun KomiSettingsSwitchRow(
             )
         },
     )
+}
+
+/**
+ * Radio-button option row with merged [Role.RadioButton] semantics.
+ * Place inside a `Modifier.selectableGroup()` container (e.g. `KomiSettingsGroup(selectableGroup = true)`).
+ */
+@Composable
+fun KomiRadioRow(
+    title: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    subtitleRole: KomiTextRole = KomiTextRole.Body,
+    trailing: (@Composable () -> Unit)? = null,
+    last: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .selectable(
+                    selected = selected,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = onSelect,
+                )
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = null, enabled = enabled)
+            Column(modifier = Modifier.weight(1f).padding(start = 6.dp, end = 6.dp)) {
+                KomiText(text = title, role = KomiTextRole.Body, fontSize = 14.sp, maxLines = 1)
+                subtitle?.let {
+                    KomiText(
+                        text = it,
+                        role = subtitleRole,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                    )
+                }
+            }
+            trailing?.invoke()
+        }
+        if (!last) {
+            KomiDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+            )
+        }
+    }
 }
 
 /**
@@ -246,11 +327,16 @@ fun KomiSettingsExpandableRow(
         animationSpec = tween(180),
         label = "expand-chevron",
     )
+    val stateLabel = stringResource(
+        if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+    )
     Column(modifier = modifier.fillMaxWidth()) {
         KomiSettingsRow(
             title = title,
             subtitle = subtitle,
-            onClick = onToggle,
+            interactionModifier = Modifier
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = stateLabel },
             last = true,
             trailing = {
                 Icon(

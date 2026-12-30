@@ -484,4 +484,7 @@
     <string name="settings_updates_section">अपडेट</string>
     <string name="settings_ai_translation">अनुवाद और AI</string>
     <string name="settings_data_storage">स्टोरेज और बैकअप</string>
+    <string name="a11y_state_expanded">विस्तारित</string>
+    <string name="a11y_state_collapsed">संक्षिप्त</string>
+    <string name="a11y_customize_check_interval">जाँच अंतराल अनुकूलित करें</string>
 </resources>

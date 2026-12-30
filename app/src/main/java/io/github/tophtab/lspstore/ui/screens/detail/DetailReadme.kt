@@ -63,6 +63,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -801,6 +804,9 @@ internal fun ReadmeTableRowView(
 internal fun ReadmeDetailsHeader(block: ReadmeBlock.Details, expanded: Boolean, onToggle: () -> Unit) {
     val shape = MaterialTheme.shapes.small
     val outline = MaterialTheme.colorScheme.outlineVariant
+    val stateLabel = stringResource(
+        if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -811,7 +817,8 @@ internal fun ReadmeDetailsHeader(block: ReadmeBlock.Details, expanded: Boolean, 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = stateLabel }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
