@@ -391,7 +391,7 @@ private fun ActionLabelContent(
                 text = it,
                 role = KomiTextRole.Label,
                 fontSize = 11.sp,
-                color = contentColor.copy(alpha = 0.85f),
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

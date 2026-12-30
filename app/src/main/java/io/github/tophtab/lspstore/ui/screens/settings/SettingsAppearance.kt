@@ -1,13 +1,17 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package io.github.tophtab.lspstore.ui.screens.settings
 
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -21,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
@@ -187,10 +190,10 @@ internal fun PaletteSwatchPicker(
     val ringColor = MaterialTheme.colorScheme.primary
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        modifier = modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         ThemePalette.entries.forEach { palette ->
             val isSelected = palette == selected
@@ -205,37 +208,45 @@ internal fun PaletteSwatchPicker(
 
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .then(
-                        if (isSelected) {
-                            Modifier.border(2.dp, ringColor, CircleShape)
-                        } else {
-                            Modifier
-                        },
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(palette) },
                     )
-                    .clickable(role = Role.RadioButton) { onSelect(palette) }
-                    .semantics {
-                        contentDescription = label
-                        this.selected = isSelected
-                    },
+                    .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
-                        .background(brush)
-                        .border(1.dp, surfaceColor.copy(alpha = 0.6f), CircleShape),
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(2.dp, ringColor, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = checkColor,
-                            modifier = Modifier.size(14.dp),
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(brush)
+                            .border(1.dp, surfaceColor.copy(alpha = 0.6f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = checkColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                     }
                 }
             }

@@ -522,4 +522,7 @@
     <string name="settings_updates_section">Обновления</string>
     <string name="settings_ai_translation">Перевод и ИИ</string>
     <string name="settings_data_storage">Хранилище и резервные копии</string>
+    <string name="a11y_state_expanded">Развёрнуто</string>
+    <string name="a11y_state_collapsed">Свёрнуто</string>
+    <string name="settings_check_interval_customize">Настроить интервал</string>
 </resources>

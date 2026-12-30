@@ -16,7 +16,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -40,7 +39,9 @@ import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.components.UninstallConfirmDialog
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
 fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (String) -> Unit) {
@@ -78,8 +79,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
         onConsumed = viewModel::clearMessage,
     )
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             // komi's detail bar keeps the title empty while the hero is visible;
             // the module identity lives in the hero below. A single action plus
@@ -175,6 +175,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
             )
         },
     ) { innerPadding ->
+        val split = innerPadding.splitBottomInset()
         val detail = state.detail
         when {
             state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
@@ -182,7 +183,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
             detail != null -> PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::load,
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(split.container),
             ) {
                 DetailContent(
                     readmeDocument = viewModel.readmeDocument,
@@ -198,6 +199,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                     onSelectChannel = viewModel::selectChannel,
                     onRunAiExplain = viewModel::runAiExplain,
                     onRunAiAnalyze = viewModel::runAiAnalyze,
+                    bottomInset = split.bottom,
                 )
             }
         }

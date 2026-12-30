@@ -7,6 +7,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +40,9 @@ fun KomiTopBar(
     onBack: (() -> Unit)? = null,
     backContentDescription: String? = null,
     scrolled: Boolean = false,
+    windowInsets: WindowInsets = WindowInsets.safeDrawing.only(
+        WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
+    ),
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -50,6 +57,7 @@ fun KomiTopBar(
 
     TopAppBar(
         modifier = modifier,
+        windowInsets = windowInsets,
         title = {
             KomiText(
                 text = title,

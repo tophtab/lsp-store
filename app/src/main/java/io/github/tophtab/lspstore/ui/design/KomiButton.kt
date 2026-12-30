@@ -107,7 +107,7 @@ fun KomiButton(
             modifier = layout,
             enabled = active,
             contentPadding = contentPadding,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = MaterialTheme.colorScheme.primary,
             ),

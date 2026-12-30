@@ -484,4 +484,7 @@
     <string name="settings_updates_section">আপডেট</string>
     <string name="settings_ai_translation">অনুবাদ ও AI</string>
     <string name="settings_data_storage">স্টোরেজ ও ব্যাকআপ</string>
+    <string name="a11y_state_expanded">প্রসারিত</string>
+    <string name="a11y_state_collapsed">সঙ্কুচিত</string>
+    <string name="settings_check_interval_customize">ব্যবধান কাস্টমাইজ করুন</string>
 </resources>

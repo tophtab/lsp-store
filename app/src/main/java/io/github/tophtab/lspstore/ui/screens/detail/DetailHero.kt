@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,20 +109,33 @@ internal fun DetailHero(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                KomiText(
-                    text = "@${module.contributor ?: "LSPosed"}",
-                    role = KomiTextRole.Label,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .clickable(enabled = module.contributor != null) {
-                            module.contributor?.let(onOpenAuthor)
-                        },
-                )
+                        .then(
+                            if (module.contributor != null) {
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(role = Role.Button) {
+                                        module.contributor.let(onOpenAuthor)
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    KomiText(
+                        text = "@${module.contributor ?: "LSPosed"}",
+                        role = KomiTextRole.Label,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (installed != null && !updateAvailable && !pending) {
                     Surface(
                         shape = CircleShape,
@@ -269,7 +284,7 @@ internal fun DetailHero(
                         text = stringResource(R.string.detail_contributors),
                         role = KomiTextRole.Label,
                         fontSize = 11.5.sp,
-                        color = colors.onSurfaceVariant.copy(alpha = 0.8f),
+                        color = colors.onSurfaceVariant,
                     )
                     otherCollaborators.forEach { collaborator ->
                         KomiText(

@@ -501,4 +501,7 @@
     <string name="settings_updates_section">更新</string>
     <string name="settings_ai_translation">翻譯與 AI</string>
     <string name="settings_data_storage">儲存與備份</string>
+    <string name="a11y_state_expanded">已展開</string>
+    <string name="a11y_state_collapsed">已折疊</string>
+    <string name="settings_check_interval_customize">自訂檢查間隔</string>
 </resources>

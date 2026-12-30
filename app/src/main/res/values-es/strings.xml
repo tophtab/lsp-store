@@ -503,4 +503,7 @@
     <string name="settings_updates_section">Actualizaciones</string>
     <string name="settings_ai_translation">Traducción e IA</string>
     <string name="settings_data_storage">Almacenamiento y copia</string>
+    <string name="a11y_state_expanded">Expandido</string>
+    <string name="a11y_state_collapsed">Contraído</string>
+    <string name="settings_check_interval_customize">Personalizar intervalo</string>
 </resources>

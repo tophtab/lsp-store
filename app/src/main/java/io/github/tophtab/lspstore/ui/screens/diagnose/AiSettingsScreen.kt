@@ -8,13 +8,13 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
@@ -28,7 +28,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +57,8 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiDivider
+import io.github.tophtab.lspstore.ui.design.KomiRadioRow
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSecureTextField
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
@@ -65,8 +66,7 @@ import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
-import io.github.tophtab.lspstore.ui.design.RadioButtonChecked
-import io.github.tophtab.lspstore.ui.design.RadioButtonUnchecked
+import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.toAiErrorMessage
 import kotlinx.coroutines.Dispatchers
@@ -176,8 +176,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.ai_settings_title),
@@ -186,15 +185,15 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             )
         },
     ) { innerPadding ->
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val split = innerPadding.splitBottomInset()
+        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(innerPadding)
-                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp),
+                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 KomiSettingsGroup {
@@ -390,26 +389,17 @@ private fun ModelPickerDialog(
                     if (filtered.isNotEmpty() || offerCustom) {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .selectableGroup(),
                         ) {
                             items(filtered, key = { "model:$it" }) { id ->
                                 val selected = id == currentModel.trim()
-                                KomiSettingsRow(
+                                KomiRadioRow(
                                     title = id,
-                                    leading = {
-                                        Icon(
-                                            if (selected) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked,
-                                            contentDescription = null,
-                                            tint = if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    },
-                                    onClick = { onSelect(id) },
-                                    trailing = {},
+                                    selected = selected,
+                                    onSelect = { onSelect(id) },
                                     last = !offerCustom && id == filtered.last(),
                                 )
                             }

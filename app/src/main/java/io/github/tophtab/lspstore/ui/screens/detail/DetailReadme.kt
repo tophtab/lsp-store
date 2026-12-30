@@ -16,15 +16,19 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
@@ -36,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +68,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -340,7 +348,7 @@ private fun ReadmeBlockBody(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(start = 12.dp, top = 12.dp, end = 38.dp, bottom = 12.dp),
+                            .padding(start = 12.dp, top = 12.dp, end = 48.dp, bottom = 12.dp),
                     ) {
                         KomiText(
                             text = block.text,
@@ -351,10 +359,7 @@ private fun ReadmeBlockBody(
                     }
                     IconButton(
                         onClick = { copyToClipboard(context, "code", block.text) },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(28.dp),
+                        modifier = Modifier.align(Alignment.TopEnd),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
@@ -605,17 +610,31 @@ private fun ReadmeBadgeImage(
 ) {
     var failed by remember(url) { mutableStateOf(false) }
     if (failed) return
-    AsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        onError = { failed = true },
-        modifier = Modifier
-            .height(20.dp)
-            .widthIn(max = 200.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-    )
+    val image: @Composable () -> Unit = {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            onError = { failed = true },
+            modifier = Modifier
+                .height(20.dp)
+                .widthIn(max = 200.dp)
+                .clip(RoundedCornerShape(4.dp)),
+        )
+    }
+    if (onClick != null) {
+        Box(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            image()
+        }
+    } else {
+        image()
+    }
 }
 
 /** Frameless horizontal screenshot gallery for pure-image Markdown tables. */
@@ -801,6 +820,9 @@ internal fun ReadmeTableRowView(
 internal fun ReadmeDetailsHeader(block: ReadmeBlock.Details, expanded: Boolean, onToggle: () -> Unit) {
     val shape = MaterialTheme.shapes.small
     val outline = MaterialTheme.colorScheme.outlineVariant
+    val stateLabel = stringResource(
+        if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -811,7 +833,9 @@ internal fun ReadmeDetailsHeader(block: ReadmeBlock.Details, expanded: Boolean, 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = stateLabel }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -898,7 +922,11 @@ internal fun ReadmeImageLightbox(imageUrl: String, onDismiss: () -> Unit) {
                 onClick = onDismiss,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .statusBarsPadding()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.End,
+                        ),
+                    )
                     .padding(12.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.55f)),

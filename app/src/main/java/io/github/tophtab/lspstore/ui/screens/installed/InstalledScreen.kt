@@ -1,13 +1,10 @@
 package io.github.tophtab.lspstore.ui.screens.installed
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import io.github.tophtab.lspstore.ui.design.History
@@ -17,7 +14,6 @@ import io.github.tophtab.lspstore.ui.design.UpdateDisabled
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,8 +37,10 @@ import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiExtendedFab
 import io.github.tophtab.lspstore.ui.design.KomiLoading
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSegment
 import io.github.tophtab.lspstore.ui.design.KomiSegmented
+import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
 fun InstalledScreen(
@@ -150,9 +148,7 @@ fun InstalledScreen(
     val showUpdateAllFab = !state.batchRunning && showRepository && query.isBlank() && eligibleUpdates.isNotEmpty()
     val fabVisible = showBatchStopFab || showUpdateAllFab
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+    KomiScaffold(
         floatingActionButton = {
             when {
                 showBatchStopFab -> KomiExtendedFab(
@@ -176,17 +172,17 @@ fun InstalledScreen(
             }
         },
     ) { innerPadding ->
+        val split = innerPadding.splitBottomInset()
         KomiConstrainedContent(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(split.container),
             maxWidth = 1120.dp,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .consumeWindowInsets(innerPadding)
-                    .imePadding(),
+                    .consumeWindowInsets(innerPadding),
             ) {
                 SearchBarRow(
                     query = query,
@@ -210,13 +206,13 @@ fun InstalledScreen(
                     }
                 }
                 when {
-                    state.isLoading -> KomiLoading(Modifier.weight(1f))
+                    state.isLoading -> KomiLoading(Modifier.weight(1f).padding(bottom = split.bottom))
                     state.error != null ->
-                        KomiError(state.error!!, viewModel::refresh, Modifier.weight(1f))
+                        KomiError(state.error!!, viewModel::refresh, Modifier.weight(1f).padding(bottom = split.bottom))
 
                     state.installedCount == 0 -> KomiEmpty(
                         message = stringResource(R.string.installed_empty),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(bottom = split.bottom),
                         actionLabel = stringResource(R.string.action_refresh),
                         onAction = viewModel::refresh,
                     )
@@ -233,7 +229,7 @@ fun InstalledScreen(
                         if (query.isNotBlank() && selectedEmpty) {
                             KomiEmpty(
                                 message = stringResource(R.string.search_empty),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).padding(bottom = split.bottom),
                                 actionLabel = stringResource(R.string.action_clear),
                                 onAction = { query = "" },
                             )
@@ -263,6 +259,7 @@ fun InstalledScreen(
                                     onTogglePreReleases = viewModel::togglePreReleases,
                                     onUninstall = ::requestUninstall,
                                 ),
+                                bottomInset = split.bottom,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             )
                         }

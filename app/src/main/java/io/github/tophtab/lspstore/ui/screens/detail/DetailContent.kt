@@ -88,6 +88,7 @@ internal fun DetailContent(
     onRunAiExplain: () -> Unit,
     onRunAiAnalyze: () -> Unit,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
 ) {
     val releases = detail.releasesFor(state.channel)
     val latestRelease = detail.latestReleaseFor(state.channel)
@@ -219,7 +220,7 @@ internal fun DetailContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 84.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 84.dp + bottomInset),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             detailItem(key = "hero", bottomSpace = 14.dp) {
@@ -386,7 +387,7 @@ internal fun DetailContent(
             onCancel = onCancel,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomInset),
         )
     }
 

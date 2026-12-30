@@ -4,25 +4,27 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,11 +32,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 /**
@@ -61,13 +68,19 @@ fun KomiSettingsSectionHead(
 @Composable
 fun KomiSettingsGroup(
     modifier: Modifier = Modifier,
+    selectableGroup: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     KomiSurface(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(4.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (selectableGroup) Modifier.selectableGroup() else Modifier),
+            content = content,
+        )
     }
 }
 
@@ -77,6 +90,7 @@ fun KomiSettingsRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
+    interactionModifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     last: Boolean = false,
@@ -84,18 +98,24 @@ fun KomiSettingsRow(
 ) {
     val contentAlpha = if (enabled) 1f else 0.42f
     Column(modifier = modifier.fillMaxWidth()) {
+        val clickOrSemantics = when {
+            interactionModifier != Modifier -> interactionModifier
+            onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)
+            else -> Modifier
+        }
         val rowModifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clip(MaterialTheme.shapes.small)
-            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .then(clickOrSemantics)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
         Layout(
             modifier = rowModifier,
             content = {
                 Box(modifier = Modifier.alpha(contentAlpha)) {
                     leading?.invoke()
                 }
-                Column(modifier = Modifier.alpha(contentAlpha)) {
+                Column(modifier = Modifier.alpha(contentAlpha).padding(vertical = 8.dp)) {
                     KomiText(
                         text = title,
                         role = KomiTextRole.Body,
@@ -117,12 +137,7 @@ fun KomiSettingsRow(
                 }
                 Box {
                     if (trailing != null) {
-                        // The settings row already carries >= 56dp vertical padding/touch area;
-                        // drop M3's 48dp touch-target inflation on Switch/TextButton so single-line
-                        // rows match segmented rows (56dp) instead of bloating to 72dp.
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                            trailing()
-                        }
+                        trailing()
                     } else if (onClick != null) {
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -136,7 +151,7 @@ fun KomiSettingsRow(
         ) { (leadingMeasurable, titleMeasurable, trailingMeasurable), constraints ->
             val maxW = constraints.maxWidth
             val gapPx = 12.dp.roundToPx()
-            val stackGapPx = 8.dp.roundToPx()
+            val stackGapPx = 4.dp.roundToPx()
             val minTitlePx = 100.dp.roundToPx()
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val leadingPlaceable = if (leading != null) leadingMeasurable.measure(loose) else null
@@ -153,7 +168,8 @@ fun KomiSettingsRow(
                     loose.copy(minWidth = titleMax, maxWidth = titleMax),
                 )
                 val topHeight = maxOf(leadingPlaceable?.height ?: 0, titlePlaceable.height)
-                val totalHeight = topHeight + stackGapPx + trailingPlaceable.height
+                val totalHeight = (topHeight + stackGapPx + trailingPlaceable.height)
+                    .coerceAtLeast(constraints.minHeight)
                 layout(maxW, totalHeight) {
                     leadingPlaceable?.placeRelative(0, (topHeight - leadingPlaceable.height) / 2)
                     titlePlaceable.placeRelative(leadingSpace, (topHeight - titlePlaceable.height) / 2)
@@ -164,6 +180,7 @@ fun KomiSettingsRow(
                     loose.copy(minWidth = sideTitleMax, maxWidth = sideTitleMax),
                 )
                 val totalHeight = maxOf(
+                    constraints.minHeight,
                     leadingPlaceable?.height ?: 0,
                     titlePlaceable.height,
                     trailingPlaceable?.height ?: 0,
@@ -201,21 +218,26 @@ fun KomiSettingsSwitchRow(
     KomiSettingsRow(
         title = title,
         subtitle = subtitle,
-        onClick = { onCheckedChange(!checked) },
+        interactionModifier = Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        ),
         modifier = modifier,
         last = last,
         enabled = enabled,
         trailing = {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 enabled = enabled,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = colors.onPrimary,
                     checkedTrackColor = colors.primary,
                     uncheckedThumbColor = colors.outline,
                     uncheckedTrackColor = colors.surfaceContainerHigh,
-                    uncheckedBorderColor = colors.outline.copy(alpha = 0.65f),
+                    uncheckedBorderColor = colors.outline,
                     disabledCheckedThumbColor = colors.onPrimary.copy(alpha = 0.6f),
                     disabledCheckedTrackColor = colors.primary.copy(alpha = 0.3f),
                     disabledUncheckedThumbColor = colors.outline.copy(alpha = 0.4f),
@@ -246,11 +268,16 @@ fun KomiSettingsExpandableRow(
         animationSpec = tween(180),
         label = "expand-chevron",
     )
+    val stateLabel = stringResource(
+        if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+    )
     Column(modifier = modifier.fillMaxWidth()) {
         KomiSettingsRow(
             title = title,
             subtitle = subtitle,
-            onClick = onToggle,
+            interactionModifier = Modifier
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = stateLabel },
             last = true,
             trailing = {
                 Icon(
@@ -270,6 +297,96 @@ fun KomiSettingsExpandableRow(
                     .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 content = content,
             )
+        }
+        if (!last) {
+            KomiDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+            )
+        }
+    }
+}
+
+/**
+ * Single-choice radio row inside a [KomiSettingsGroup] with `selectableGroup = true`.
+ * The main row owns [Role.RadioButton] selection while any [trailingAction] remains
+ * an independently focusable sibling.
+ */
+@Composable
+fun KomiRadioRow(
+    title: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    status: String? = null,
+    statusError: Boolean = false,
+    trailingAction: (@Composable () -> Unit)? = null,
+    last: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 56.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = onSelect,
+                    )
+                    .padding(
+                        start = 10.dp,
+                        top = 10.dp,
+                        bottom = 10.dp,
+                        end = if (trailingAction != null) 6.dp else 10.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = selected,
+                    onClick = null,
+                    enabled = enabled,
+                )
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+                    KomiText(text = title, role = KomiTextRole.Body, fontSize = 14.sp, maxLines = 1)
+                    if (!subtitle.isNullOrBlank()) {
+                        KomiText(
+                            text = subtitle,
+                            role = KomiTextRole.Mono,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                        )
+                    }
+                }
+                status?.let {
+                    KomiText(
+                        text = it,
+                        role = KomiTextRole.Mono,
+                        color = if (statusError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        },
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (trailingAction != null) {
+                Box(modifier = Modifier.padding(end = 6.dp)) {
+                    trailingAction()
+                }
+            }
         }
         if (!last) {
             KomiDivider(

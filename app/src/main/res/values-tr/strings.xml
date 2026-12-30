@@ -484,4 +484,7 @@
     <string name="settings_updates_section">Güncellemeler</string>
     <string name="settings_ai_translation">Çeviri ve yapay zeka</string>
     <string name="settings_data_storage">Depolama ve yedekleme</string>
+    <string name="a11y_state_expanded">Genişletildi</string>
+    <string name="a11y_state_collapsed">Daraltıldı</string>
+    <string name="settings_check_interval_customize">Aralığı özelleştir</string>
 </resources>
