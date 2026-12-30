@@ -33,6 +33,8 @@ import io.github.tophtab.lspstore.data.install.SystemInstallSerializer
 import io.github.tophtab.lspstore.data.install.assetCacheKey
 import io.github.tophtab.lspstore.data.install.isAssetCacheKey
 import io.github.tophtab.lspstore.data.probe.RangeProbe
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorTester
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.MirrorState
 import io.github.tophtab.lspstore.data.remote.MirrorTester
@@ -94,6 +96,7 @@ class AppContainer(context: Context) {
     internal val sharedOkHttpClient: OkHttpClient by lazy { createSharedOkHttpClient(appContext.cacheDir) }
 
     val mirrorState: MirrorState = MirrorState(initiallyLoaded = false)
+    val downloadMirrorState: DownloadMirrorState = DownloadMirrorState(initiallyLoaded = false)
     private val httpClient: OkHttpClient by lazy { createHttpClient(sharedOkHttpClient) }
 
     /** P1: SDK + ABI immediately, vendor OS / LSPosed API after the startup refresh. */
@@ -107,7 +110,9 @@ class AppContainer(context: Context) {
 
     /** P2: ranged probes with cache; failures degrade to the file-name layer. */
     private val probeHttpClient: OkHttpClient by lazy { createProbeHttpClient(sharedOkHttpClient) }
-    private val variantProbe: ApkProbe by lazy { RangeProbe(probeHttpClient, appContext.cacheDir, json) }
+    private val variantProbe: ApkProbe by lazy {
+        RangeProbe(probeHttpClient, appContext.cacheDir, json, downloadMirrorState)
+    }
     val resolveVariantUseCase: ResolveVariantUseCase by lazy { ResolveVariantUseCase(variantProbe) }
 
     val moduleRepository: ModuleRepository by lazy {
@@ -184,7 +189,9 @@ class AppContainer(context: Context) {
         cleanupExpiredDownloads()
     }
 
-    val downloadManager: DownloadManager by lazy { DownloadManager(appContext, apkExportStore, sharedOkHttpClient) }
+    val downloadManager: DownloadManager by lazy {
+        DownloadManager(appContext, apkExportStore, sharedOkHttpClient, downloadMirrorState)
+    }
     val installer: ApkInstaller by lazy { ApkInstaller(appContext, downloadManager) }
     private val systemInstallSerializer: SystemInstallSerializer = SystemInstallSerializer()
 
@@ -266,6 +273,7 @@ class AppContainer(context: Context) {
         TranslationRepository(translationHttpClient, settingsRepository, json)
     }
     val mirrorTester: MirrorTester by lazy { MirrorTester(httpClient) }
+    val downloadMirrorTester: DownloadMirrorTester by lazy { DownloadMirrorTester(sharedOkHttpClient, json) }
 
     private fun createPrepareModuleInstallUseCase(useForegroundService: Boolean) =
         PrepareModuleInstallUseCase(

@@ -5,6 +5,12 @@ import androidx.compose.ui.res.stringResource
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRRORS
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_AUTO
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_CUSTOM
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DEFAULT
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DIRECT
+import io.github.tophtab.lspstore.data.remote.customMirrorHostLabel
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
@@ -23,6 +29,7 @@ import kotlin.math.abs
 @Composable
 internal fun DownloadsAndInstallSettingsGroup(
     state: SettingsUiState,
+    onOpenDownloadMirrors: () -> Unit,
     onPickLocation: () -> Unit,
     onResetLocation: () -> Unit,
     onMaxDownloadsChange: (Int) -> Unit,
@@ -31,6 +38,11 @@ internal fun DownloadsAndInstallSettingsGroup(
 ) {
     KomiSettingsSectionHead(stringResource(R.string.settings_install_downloads))
     KomiSettingsGroup {
+        KomiSettingsRow(
+            title = stringResource(R.string.download_mirror_title),
+            subtitle = downloadMirrorLabel(state.downloadMirror, state.customDownloadMirror),
+            onClick = onOpenDownloadMirrors,
+        )
         KomiSettingsRow(
             title = stringResource(R.string.settings_download_location),
             subtitle = if (state.downloadLocation.isBlank()) {
@@ -231,6 +243,17 @@ internal fun ExploreSettingsGroup(
             )
         }
     }
+}
+
+@Composable
+private fun downloadMirrorLabel(selectedId: String, customTemplate: String): String = when (selectedId) {
+    DOWNLOAD_MIRROR_DEFAULT -> stringResource(R.string.download_mirror_default)
+    DOWNLOAD_MIRROR_DIRECT -> stringResource(R.string.download_mirror_direct)
+    DOWNLOAD_MIRROR_AUTO -> stringResource(R.string.download_mirror_auto)
+    DOWNLOAD_MIRROR_CUSTOM -> customMirrorHostLabel(customTemplate)
+        ?: stringResource(R.string.download_mirror_custom)
+    else -> DOWNLOAD_MIRRORS.firstOrNull { it.id == selectedId }?.name
+        ?: stringResource(R.string.download_mirror_default)
 }
 
 private fun UpdateMode.labelRes(): Int = when (this) {

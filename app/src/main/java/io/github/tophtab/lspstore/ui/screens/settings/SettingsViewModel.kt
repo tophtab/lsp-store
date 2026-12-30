@@ -54,6 +54,8 @@ data class SettingsUiState(
     val downloadLocation: String = "",
     /** Readable path of [downloadLocation], null while the default is used. */
     val downloadLocationLabel: String? = null,
+    val downloadMirror: String = "",
+    val customDownloadMirror: String = "",
     val downloadsSize: Long = 0,
     val indexCacheSize: Long = 0,
     /** Parsed import waiting for the user to pick merge or replace. */
@@ -157,6 +159,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 container.cleanupExpiredDownloads()
                 val size = container.downloadManager.downloadedBytes()
                 _state.update { it.copy(downloadLocationLabel = label, downloadsSize = size) }
+            }
+        }
+        viewModelScope.launch {
+            combine(
+                settingsRepository.downloadMirror,
+                settingsRepository.customDownloadMirror,
+            ) { id, custom -> id to custom }.collect { (id, custom) ->
+                _state.update { it.copy(downloadMirror = id, customDownloadMirror = custom) }
             }
         }
     }

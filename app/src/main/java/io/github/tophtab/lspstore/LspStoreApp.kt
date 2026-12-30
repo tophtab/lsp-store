@@ -11,6 +11,7 @@ import coil.decode.SvgDecoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.data.device.LauncherIcon
@@ -18,6 +19,7 @@ import io.github.tophtab.lspstore.data.device.PackageIconFetcher
 import io.github.tophtab.lspstore.data.device.PackageIconKeyer
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.install.PackageEventReceiver
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorSettings
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
@@ -166,6 +168,23 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             } finally {
                 // Ensure waiters never block forever if collection fails.
                 container.mirrorState.preferred = container.mirrorState.preferred
+            }
+        }
+        appScope.launch {
+            try {
+                runCatchingCancellable {
+                    combine(
+                        container.settingsRepository.downloadMirror,
+                        container.settingsRepository.customDownloadMirror,
+                        container.settingsRepository.downloadMirrorOrder,
+                        ::DownloadMirrorSettings,
+                    ).collect { settings ->
+                        container.downloadMirrorState.update(settings)
+                    }
+                }
+            } finally {
+                // Ensure waiters never block forever if collection fails.
+                container.downloadMirrorState.update(container.downloadMirrorState.settings)
             }
         }
     }

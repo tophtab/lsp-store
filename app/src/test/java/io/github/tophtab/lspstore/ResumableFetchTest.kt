@@ -408,4 +408,18 @@ class ResumableFetchTest {
         assertNull(contentRangeStart(null))
         assertNull(contentRangeStart(""))
     }
+
+    @Test
+    fun htmlResponseFailsImmediatelyWithoutRetry() {
+        val html = "<html><body>rate limited</body></html>".toByteArray()
+        TestServer {
+            Response(200, html, mapOf("Content-Type" to "text/html; charset=utf-8"))
+        }.use { server ->
+            val target = tempFile("html.apk")
+            assertThrows(IOException::class.java) {
+                runBlocking { download(server, target) }
+            }
+            assertEquals(1, server.ranges.size)
+        }
+    }
 }

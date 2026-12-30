@@ -13,6 +13,7 @@ object Routes {
     const val ABOUT = "about"
     const val LICENSES = "licenses"
     const val MIRRORS = "mirrors"
+    const val DOWNLOAD_MIRRORS = "download-mirrors"
     const val WEBDAV = "webdav"
     const val AI_SETTINGS = "ai-settings"
     const val AUTHOR_ARG = "author"

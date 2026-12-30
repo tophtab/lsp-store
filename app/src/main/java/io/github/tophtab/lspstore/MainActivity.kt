@@ -110,6 +110,7 @@ import io.github.tophtab.lspstore.ui.screens.library.IgnoredModulesScreen
 import io.github.tophtab.lspstore.ui.screens.library.InstallHistoryScreen
 import io.github.tophtab.lspstore.ui.screens.library.SkippedUpdatesScreen
 import io.github.tophtab.lspstore.ui.screens.licenses.LicensesScreen
+import io.github.tophtab.lspstore.ui.screens.mirrors.DownloadAccelerationScreen
 import io.github.tophtab.lspstore.ui.screens.mirrors.MirrorPickerScreen
 import io.github.tophtab.lspstore.ui.screens.onboarding.OnboardingScreen
 import io.github.tophtab.lspstore.ui.screens.settings.SettingsScreen
@@ -570,6 +571,7 @@ private fun AppNavHost(
                 SettingsScreen(
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
+                    onOpenDownloadMirrors = { navController.navigate(Routes.DOWNLOAD_MIRRORS) },
                     onOpenWebDav = { navController.navigate(Routes.WEBDAV) },
                     onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },
                     reselectTick = tickFor(Routes.SETTINGS),
@@ -579,6 +581,7 @@ private fun AppNavHost(
         composable(Routes.AI_SETTINGS) { AiSettingsScreen(onBack = popBack) }
         composable(Routes.WEBDAV) { WebDavSettingsScreen(onBack = popBack) }
         composable(Routes.MIRRORS) { MirrorPickerScreen(onBack = popBack) }
+        composable(Routes.DOWNLOAD_MIRRORS) { DownloadAccelerationScreen(onBack = popBack) }
         composable(Routes.LICENSES) { LicensesScreen(onBack = popBack) }
         composable(Routes.FAVOURITES) { FavouritesScreen(onBack = popBack, onOpenModule = openDetail) }
         composable(Routes.HISTORY) { InstallHistoryScreen(onBack = popBack, onOpenModule = openDetail) }

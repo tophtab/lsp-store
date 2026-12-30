@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.sha256Hex
 import java.io.File
@@ -56,6 +57,7 @@ class DownloadManager(
     private val context: Context,
     private val exporter: ApkExportStore,
     baseOkHttpClient: OkHttpClient? = null,
+    private val mirrorState: DownloadMirrorState = DownloadMirrorState(),
 ) {
     private val client = (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
         .cache(null)
@@ -63,7 +65,9 @@ class DownloadManager(
         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .build()
 
-    private val retry = DownloadRetry(network = AndroidNetworkMonitor(context))
+    private val networkMonitor = AndroidNetworkMonitor(context)
+    private val retry = DownloadRetry(network = networkMonitor)
+    private val fallbackRetry = DownloadRetry(maxAttempts = 2, network = networkMonitor)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -276,10 +280,8 @@ class DownloadManager(
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 previousJob?.join()
-                val urls = listOfNotNull(
-                    asset.downloadUrl.takeIf { it.isNotBlank() },
-                    asset.fallbackUrl?.takeIf { it.isNotBlank() },
-                ).distinct()
+                mirrorState.awaitLoaded()
+                val urls = mirrorState.resolveAssetUrls(asset)
                 var lastError: Throwable? = null
                 for ((index, url) in urls.withIndex()) {
                     if (index > 0) {
@@ -300,7 +302,7 @@ class DownloadManager(
                             onProgress = { downloaded, total ->
                                 taskStore.progress(attempt, downloaded, if (total > 0) total else asset.size)
                             },
-                            retry = retry,
+                            retry = if (index < urls.lastIndex) fallbackRetry else retry,
                         )
                         // The server's own total wins over the index metadata, which
                         // can be stale after an asset is re-uploaded under the same URL.
@@ -323,6 +325,7 @@ class DownloadManager(
                     } catch (t: Throwable) {
                         lastError = t
                         if (t is kotlinx.coroutines.CancellationException) throw t
+                        mirrorState.markUrlFailed(url)
                     }
                 }
                 throw lastError ?: IOException("No download URL available")

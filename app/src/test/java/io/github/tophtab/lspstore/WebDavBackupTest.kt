@@ -43,6 +43,8 @@ class WebDavBackupTest {
             amoled = false,
             dynamicColor = true,
             preferredMirror = "https://mirror.example/",
+            downloadMirror = "hk_gh_proxy_org",
+            customDownloadMirror = "https://custom.example/{url}",
             translation = TranslationSettings(
                 provider = TranslationProvider.DEEPL,
                 autoTranslate = true,
@@ -79,6 +81,8 @@ class WebDavBackupTest {
 
         assertFalse(text.contains("downloadLocation"))
         assertFalse(text.contains("download_location"))
+        assertFalse(text.contains("downloadMirrorOrder"))
+        assertFalse(text.contains("download_mirror_order"))
         assertFalse(text.contains("notifiedUpdateSignature"))
         assertFalse(text.contains("webdav"))
     }
@@ -192,14 +196,18 @@ class WebDavBackupTest {
     }
 
     @Test
-    fun `older settings backup without explore fields falls back to defaults`() {
+    fun `older settings backup without explore or download mirror fields falls back to defaults`() {
         val encoded = WebDavBackup.encode(sample())
             .replace(Regex(""",\s*"exploreMode":\s*"ADD_TAB""""), "")
             .replace(Regex(""",\s*"exploreCooldownDays":\s*14"""), "")
+            .replace(Regex(""",\s*"downloadMirror":\s*"hk_gh_proxy_org""""), "")
+            .replace(Regex(""",\s*"customDownloadMirror":\s*"https://custom\.example/\{url\}""""), "")
 
         val restored = WebDavBackup.decode(encoded)
         assertEquals(ExploreMode.OFF, restored.settings.exploreMode)
         assertEquals(7, restored.settings.exploreCooldownDays)
+        assertEquals("", restored.settings.downloadMirror)
+        assertEquals("", restored.settings.customDownloadMirror)
     }
 
     @Test

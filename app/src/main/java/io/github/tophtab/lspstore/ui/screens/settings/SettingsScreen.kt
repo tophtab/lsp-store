@@ -44,6 +44,7 @@ import io.github.tophtab.lspstore.ui.hasNotificationPermission
 fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onOpenMirrors: () -> Unit,
+    onOpenDownloadMirrors: () -> Unit,
     onOpenWebDav: () -> Unit,
     onOpenAiSettings: () -> Unit,
     reselectTick: Int = 0,
@@ -129,6 +130,7 @@ fun SettingsScreen(
                 )
                 DownloadsAndInstallSettingsGroup(
                     state = state,
+                    onOpenDownloadMirrors = onOpenDownloadMirrors,
                     onPickLocation = {
                         runCatching {
                             downloadLocationPicker.launch(state.downloadLocation.takeIf { it.isNotBlank() }?.toUri())
