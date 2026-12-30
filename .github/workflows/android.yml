@@ -369,7 +369,7 @@ jobs:
       - name: Verify and collect the APK
         id: apk
         env:
-          EXPECTED_CERT: ${{ vars.SIGNING_CERT_SHA256 }}
+          EXPECTED_CERT: ${{ vars.SIGNING_CERT_SHA256 || 'b733f85831f27656fbbf0c424b0a76ceef74dd7ac3261423b0311dc6c8804fcb' }}
         run: |
           set -euo pipefail
           APK="${PREBUILT_APK:-app/build/outputs/apk/release/app-release.apk}"
@@ -382,16 +382,25 @@ jobs:
           grep -q "Signer #1 certificate DN" "$RUNNER_TEMP/certs.txt" || {
             echo "::error::APK is not signed"; exit 1; }
 
-          # Optional pin: with the repository variable SIGNING_CERT_SHA256 set,
-          # a keystore mix-up fails here instead of on users' phones.
-          if [ -n "${EXPECTED_CERT}" ]; then
-            ACTUAL="$(sed -nE 's/^Signer #1 certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' "$RUNNER_TEMP/certs.txt")"
-            [ "$ACTUAL" = "$EXPECTED_CERT" ] || {
-              echo "::error::APK is signed with ${ACTUAL}, expected ${EXPECTED_CERT}"
-              exit 1
-            }
-          else
-            echo "::notice::SIGNING_CERT_SHA256 is not set; skipping the certificate pin"
+          # Mandatory fail-closed pin: defaults to the tracked public release
+          # certificate digest, overridable via the SIGNING_CERT_SHA256 variable.
+          EXPECTED_CERT="$(printf '%s' "${EXPECTED_CERT:-}" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          if [ -z "$EXPECTED_CERT" ]; then
+            echo "::error::expected signing certificate SHA-256 digest is empty"
+            exit 1
+          fi
+          if ! [[ "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::expected signing certificate SHA-256 digest is invalid: ${EXPECTED_CERT}"
+            exit 1
+          fi
+          ACTUAL="$(sed -nE 's/^Signer #1 certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' "$RUNNER_TEMP/certs.txt")"
+          if [ -z "$ACTUAL" ]; then
+            echo "::error::failed to extract Signer #1 SHA-256 digest from apksigner output"
+            exit 1
+          fi
+          if [ "$ACTUAL" != "$EXPECTED_CERT" ]; then
+            echo "::error::APK is signed with ${ACTUAL}, expected ${EXPECTED_CERT}"
+            exit 1
           fi
 
           BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK" | head -1)"
