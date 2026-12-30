@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -58,7 +57,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +88,7 @@ import io.github.tophtab.lspstore.ui.design.RadioButtonUnchecked
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
 import io.github.tophtab.lspstore.ui.theme.LocalKomiType
+import io.github.tophtab.lspstore.ui.theme.LocalSemanticColors
 
 /**
  * Parse on a worker and retain the page's result so lazy scroll restoration
@@ -99,7 +98,7 @@ import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 internal fun rememberReadmeBlocks(html: String?, baseUrl: String?, document: ReadmeDocument): List<ReadmeBlock>? {
     val dark = LocalIsDarkTheme.current
     val accent = MaterialTheme.colorScheme.primary
-    val inlineCode = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    val inlineCode = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
     val key = remember(html, baseUrl, dark, accent, inlineCode) {
         ReadmeDocumentKey(html.orEmpty(), baseUrl, dark, accent, inlineCode)
     }
@@ -153,11 +152,13 @@ internal fun ReadmeLazyItemView(
     val borderColor = colors.outlineVariant.copy(alpha = 0.7f)
     val guideColor = colors.outlineVariant
     val cornerRadius = 16.dp
-    val shape = RoundedCornerShape(
-        topStart = if (isFirst) cornerRadius else 0.dp,
-        topEnd = if (isFirst) cornerRadius else 0.dp,
-        bottomStart = if (isLast) cornerRadius else 0.dp,
-        bottomEnd = if (isLast) cornerRadius else 0.dp,
+    val zeroCorner = CornerSize(0.dp)
+    val mediumShape = MaterialTheme.shapes.medium
+    val shape = mediumShape.copy(
+        topStart = if (isFirst) mediumShape.topStart else zeroCorner,
+        topEnd = if (isFirst) mediumShape.topEnd else zeroCorner,
+        bottomStart = if (isLast) mediumShape.bottomStart else zeroCorner,
+        bottomEnd = if (isLast) mediumShape.bottomEnd else zeroCorner,
     )
 
     Box(
@@ -337,7 +338,7 @@ private fun ReadmeBlockBody(
         is ReadmeBlock.Code -> {
             val context = LocalContext.current
             KomiSurface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentPadding = PaddingValues(0.dp),
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -350,7 +351,6 @@ private fun ReadmeBlockBody(
                         KomiText(
                             text = block.text,
                             role = KomiTextRole.Mono,
-                            fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -451,12 +451,14 @@ private fun ReadmeBlockBody(
 
         is ReadmeBlock.Image -> {
             val externalLink = isExternalImageLink(block.url, block.linkUrl)
+            val fallbackDescription = stringResource(R.string.a11y_readme_image)
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = if (block.centered) Alignment.Center else Alignment.CenterStart,
             ) {
                 ReadmeContentImage(
                     url = block.url,
+                    contentDescription = block.alt.ifBlank { fallbackDescription },
                     onClick = when {
                         externalLink -> ({ uriHandler.openUri(block.linkUrl!!) })
                         onImageClick != null -> ({ onImageClick(block.url) })
@@ -474,9 +476,11 @@ private fun ReadmeBlockBody(
             ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val fallbackBadge = stringResource(R.string.a11y_readme_badge)
             block.badges.forEach { badge ->
                 ReadmeBadgeImage(
                     url = badge.imageUrl,
+                    contentDescription = badge.alt.ifBlank { fallbackBadge },
                     onClick = badge.linkUrl?.let { link -> { uriHandler.openUri(link) } },
                 )
             }
@@ -498,26 +502,24 @@ private fun ReadmeAlertCard(
     bodyStyle: TextStyle,
     onImageClick: ((String) -> Unit)?,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val isDark = LocalIsDarkTheme.current
-    val accent = when (alert.kind) {
-        ReadmeAlertKind.NOTE -> colors.primary
-        ReadmeAlertKind.TIP -> if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
-        ReadmeAlertKind.IMPORTANT -> if (isDark) Color(0xFFC4B5FD) else Color(0xFF7C3AED)
-        ReadmeAlertKind.WARNING -> if (isDark) Color(0xFFF5B942) else Color(0xFFB4690E)
-        ReadmeAlertKind.CAUTION -> colors.error
+    val semantic = LocalSemanticColors.current
+    val role = when (alert.kind) {
+        ReadmeAlertKind.NOTE -> semantic.info
+        ReadmeAlertKind.TIP -> semantic.positive
+        ReadmeAlertKind.IMPORTANT -> semantic.important
+        ReadmeAlertKind.WARNING -> semantic.warning
+        ReadmeAlertKind.CAUTION -> semantic.danger
     }
-    val bg = lerp(colors.surfaceContainerLow, accent, if (isDark) 0.14f else 0.08f)
     val shape = MaterialTheme.shapes.small
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(bg)
-            .border(0.5.dp, accent.copy(alpha = if (isDark) 0.35f else 0.25f), shape)
+            .background(role.container)
+            .border(0.5.dp, role.border, shape)
             .drawBehind {
-                drawRect(color = accent, size = Size(3.dp.toPx(), size.height))
+                drawRect(color = role.accent, size = Size(3.dp.toPx(), size.height))
             }
             .padding(start = 13.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
     ) {
@@ -525,9 +527,8 @@ private fun ReadmeAlertCard(
             KomiText(
                 text = alert.title,
                 role = KomiTextRole.Label,
-                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = accent,
+                color = role.onContainer,
             )
             alert.blocks.forEach { child ->
                 ReadmeBlockBody(child, bodyStyle, onImageClick)
@@ -566,6 +567,7 @@ private fun ReadmeTaskItem(
 @Composable
 private fun ReadmeContentImage(
     url: String,
+    contentDescription: String,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -585,12 +587,12 @@ private fun ReadmeContentImage(
                     Modifier
                 },
             )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(
             model = url,
-            contentDescription = null,
+            contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
             onState = { state = it },
             modifier = Modifier
@@ -603,6 +605,7 @@ private fun ReadmeContentImage(
 @Composable
 private fun ReadmeBadgeImage(
     url: String,
+    contentDescription: String,
     onClick: (() -> Unit)?,
 ) {
     var failed by remember(url) { mutableStateOf(false) }
@@ -610,20 +613,20 @@ private fun ReadmeBadgeImage(
     val image: @Composable () -> Unit = {
         AsyncImage(
             model = url,
-            contentDescription = null,
+            contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
             onError = { failed = true },
             modifier = Modifier
                 .height(20.dp)
                 .widthIn(max = 200.dp)
-                .clip(RoundedCornerShape(4.dp)),
+                .clip(MaterialTheme.shapes.extraSmall),
         )
     }
     if (onClick != null) {
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(MaterialTheme.shapes.extraSmall)
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -641,6 +644,7 @@ internal fun ReadmeGalleryView(
     onImageClick: ((String) -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
+    val fallbackScreenshot = stringResource(R.string.a11y_readme_screenshot)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -651,6 +655,7 @@ internal fun ReadmeGalleryView(
             var state by remember(image.url) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
             if (state !is AsyncImagePainter.State.Error) {
                 val loading = state is AsyncImagePainter.State.Loading || state is AsyncImagePainter.State.Empty
+                val description = image.caption.ifBlank { image.alt }.ifBlank { fallbackScreenshot }
                 Column(
                     modifier = Modifier.width(168.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -662,12 +667,12 @@ internal fun ReadmeGalleryView(
                             .clip(MaterialTheme.shapes.small)
                             .background(colors.surfaceContainerHigh)
                             .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.7f), MaterialTheme.shapes.small)
-                            .then(if (onImageClick != null) Modifier.clickable { onImageClick(image.url) } else Modifier),
+                            .then(if (onImageClick != null) Modifier.clickable(role = Role.Button) { onImageClick(image.url) } else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         AsyncImage(
                             model = image.url,
-                            contentDescription = image.caption.ifBlank { null },
+                            contentDescription = description,
                             contentScale = ContentScale.Fit,
                             onState = { state = it },
                             modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
@@ -676,8 +681,7 @@ internal fun ReadmeGalleryView(
                     if (image.caption.isNotEmpty()) {
                         KomiText(
                             text = image.caption,
-                            role = KomiTextRole.Label,
-                            fontSize = 11.5.sp,
+                            role = KomiTextRole.LabelSmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -732,7 +736,7 @@ internal fun ReadmeTableRowPanel(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (item.row.isHeader) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(if (item.row.isHeader) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow)
             .drawBehind {
                 val stroke = 0.75.dp.toPx()
                 val half = stroke / 2f
@@ -770,9 +774,10 @@ internal fun ReadmeTableRowView(
                 if (imageUrl != null) {
                     val caption = cell.captionText
                     val badge = isBadgeUrl(imageUrl)
+                    val fallback = stringResource(if (badge) R.string.a11y_readme_badge else R.string.a11y_readme_image)
                     AsyncImage(
                         model = imageUrl,
-                        contentDescription = caption.ifBlank { null },
+                        contentDescription = caption.ifBlank { cell.alt }.ifBlank { fallback },
                         contentScale = ContentScale.Fit,
                         modifier = if (badge) {
                             Modifier.height(18.dp).widthIn(max = 160.dp)
@@ -782,7 +787,7 @@ internal fun ReadmeTableRowView(
                                 .heightIn(max = 320.dp)
                                 .clip(MaterialTheme.shapes.extraSmall)
                                 .then(
-                                    if (onImageClick != null) Modifier.clickable { onImageClick(imageUrl) }
+                                    if (onImageClick != null) Modifier.clickable(role = Role.Button) { onImageClick(imageUrl) }
                                     else Modifier,
                                 )
                         },
@@ -845,9 +850,8 @@ internal fun ReadmeDetailsHeader(block: ReadmeBlock.Details, expanded: Boolean, 
             )
             KomiText(
                 text = block.title.ifBlank { stringResource(R.string.detail_readme_details) },
-                role = KomiTextRole.Label,
+                role = KomiTextRole.BodySmall,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -903,7 +907,7 @@ internal fun ReadmeImageLightbox(imageUrl: String, onDismiss: () -> Unit) {
         ) {
             AsyncImage(
                 model = imageUrl,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.a11y_readme_image),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()

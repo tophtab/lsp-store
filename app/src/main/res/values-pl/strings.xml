@@ -525,4 +525,10 @@
     <string name="a11y_state_expanded">Rozwinięte</string>
     <string name="a11y_state_collapsed">Zwinięte</string>
     <string name="settings_check_interval_customize">Dostosuj interwał</string>
+    <string name="a11y_stars_count">%1$s gwiazdek</string>
+    <string name="a11y_onboarding_step">Krok %1$d z %2$d</string>
+    <string name="a11y_readme_image">Obraz README</string>
+    <string name="a11y_readme_badge">Odznaka</string>
+    <string name="a11y_readme_screenshot">Zrzut ekranu</string>
+    <string name="a11y_mirror_probe_done">Zakończono test serwerów lustrzanych</string>
 </resources>

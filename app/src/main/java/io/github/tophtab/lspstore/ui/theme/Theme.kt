@@ -50,15 +50,22 @@ fun LspStoreTheme(
         else -> paletteColorScheme(palette = palette, dark = effectiveDark, amoled = amoled)
     }
     val colorScheme = if (!starry && effectiveDark && amoled && dynamicActive) {
-        baseScheme.toAmoled()
+        baseScheme.toDynamicAmoled()
     } else {
         baseScheme
     }
+    val semanticColors = semanticColorsFor(
+        colorScheme = colorScheme,
+        dark = effectiveDark,
+        amoled = amoled && !starry,
+        starry = starry,
+    )
 
     CompositionLocalProvider(
         LocalKomiType provides ClassicType,
         LocalIsDarkTheme provides effectiveDark,
         LocalIsStarryTheme provides starry,
+        LocalSemanticColors provides semanticColors,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

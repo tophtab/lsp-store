@@ -6,20 +6,23 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -27,26 +30,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
+import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 import kotlin.math.roundToInt
 
 data class KomiSegment(
@@ -59,17 +58,29 @@ private val ThumbSpring = spring<Float>(
     stiffness = 650f,
 )
 
+private fun CornerSize.insetBy(inset: Dp): CornerSize = object : CornerSize {
+    override fun toPx(shapeSize: androidx.compose.ui.geometry.Size, density: androidx.compose.ui.unit.Density): Float =
+        (this@insetBy.toPx(shapeSize, density) - with(density) { inset.toPx() }).coerceAtLeast(0f)
+}
+
+private fun CornerBasedShape.insetBy(inset: Dp): Shape = copy(
+    topStart = topStart.insetBy(inset),
+    topEnd = topEnd.insetBy(inset),
+    bottomEnd = bottomEnd.insetBy(inset),
+    bottomStart = bottomStart.insetBy(inset),
+)
+
 private data class SegmentedStyle(
     val equalWidth: Boolean,
     val requireSelection: Boolean,
-    val trackShape: RoundedCornerShape,
-    val itemShape: RoundedCornerShape,
+    val trackShape: Shape,
+    val itemShape: Shape,
     val trackPadding: Dp,
     val gap: Dp,
     val labelHorizontalPadding: Dp,
     val labelVerticalPadding: Dp,
     val visualPillHeight: Dp,
-    val fontSize: TextUnit,
+    val textRole: KomiTextRole,
     val labelAnimMillis: Int,
     val animLabelPrefix: String,
     val labelColor: (selected: Boolean, itemEnabled: Boolean) -> Color,
@@ -85,7 +96,9 @@ fun KomiSegmented(
 ) {
     val isDark = LocalIsDarkTheme.current
     val colors = MaterialTheme.colorScheme
-    val thumbShape = RoundedCornerShape(9.dp)
+    val trackPadding = 3.dp
+    val trackShape = MaterialTheme.shapes.small
+    val thumbShape = remember(trackShape, trackPadding) { trackShape.insetBy(trackPadding) }
     val thumbColor = if (isDark) colors.primaryContainer else colors.surfaceContainerLowest
     KomiSegmentedCore(
         segments = segments,
@@ -98,14 +111,14 @@ fun KomiSegmented(
         style = SegmentedStyle(
             equalWidth = true,
             requireSelection = true,
-            trackShape = RoundedCornerShape(12.dp),
+            trackShape = trackShape,
             itemShape = thumbShape,
-            trackPadding = 3.dp,
+            trackPadding = trackPadding,
             gap = 3.dp,
             labelHorizontalPadding = 8.dp,
             labelVerticalPadding = 8.dp,
             visualPillHeight = 34.dp,
-            fontSize = 13.sp,
+            textRole = KomiTextRole.LabelLarge,
             labelAnimMillis = 180,
             animLabelPrefix = "seg",
             labelColor = { selected, itemEnabled ->
@@ -140,7 +153,9 @@ fun KomiCompactSegmented(
     onLongClickLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val itemShape = RoundedCornerShape(8.dp)
+    val trackPadding = 2.dp
+    val trackShape = MaterialTheme.shapes.small
+    val itemShape = remember(trackShape, trackPadding) { trackShape.insetBy(trackPadding) }
     KomiSegmentedCore(
         segments = segments,
         selectedIndex = selectedIndex,
@@ -152,17 +167,23 @@ fun KomiCompactSegmented(
         style = SegmentedStyle(
             equalWidth = false,
             requireSelection = false,
-            trackShape = RoundedCornerShape(10.dp),
+            trackShape = trackShape,
             itemShape = itemShape,
-            trackPadding = 2.dp,
+            trackPadding = trackPadding,
             gap = 2.dp,
             labelHorizontalPadding = 9.dp,
             labelVerticalPadding = 6.dp,
             visualPillHeight = 28.dp,
-            fontSize = 12.sp,
+            textRole = KomiTextRole.Label,
             labelAnimMillis = 160,
             animLabelPrefix = "compact-seg",
-            labelColor = { selected, _ -> if (selected) colors.onPrimary else colors.onSurfaceVariant },
+            labelColor = { selected, itemEnabled ->
+                when {
+                    !itemEnabled && enabled -> colors.onSurface.copy(alpha = 0.36f)
+                    selected -> colors.onPrimary
+                    else -> colors.onSurfaceVariant
+                }
+            },
         ),
         thumb = { Box(modifier = Modifier.clip(itemShape).background(colors.primary)) },
     )
@@ -183,9 +204,9 @@ private fun KomiSegmentedCore(
     if (segments.isEmpty()) return
     val hasSelection = style.requireSelection || selectedIndex in segments.indices
     val clampedIndex = selectedIndex.coerceIn(0, segments.lastIndex)
-    val isDark = LocalIsDarkTheme.current
     val colors = MaterialTheme.colorScheme
-    val pressBaseColor = colors.onSurface
+    val indication = LocalIndication.current
+    val textFontSize = LocalKomiType.current.styleFor(style.textRole, MaterialTheme.typography).fontSize
     val thumbPosition = animateFloatAsState(
         targetValue = clampedIndex.toFloat(),
         animationSpec = ThumbSpring,
@@ -203,77 +224,58 @@ private fun KomiSegmentedCore(
                 segments.forEachIndexed { index, segment ->
                     key(index) {
                         val interactionSource = remember { MutableInteractionSource() }
-                        val isPressed by interactionSource.collectIsPressedAsState()
                         val itemEnabled = enabled && segment.enabled
                         val selected = hasSelection && index == clampedIndex
-                        val pressed = isPressed && itemEnabled
-                        val pressAlpha = animateFloatAsState(
-                            targetValue = if (pressed && !selected) (if (isDark) 0.08f else 0.06f) else 0f,
-                            animationSpec = tween(90),
-                            label = "${style.animLabelPrefix}-press",
-                        )
                         val fg by animateColorAsState(
                             targetValue = style.labelColor(selected, itemEnabled),
                             animationSpec = tween(style.labelAnimMillis),
                             label = "${style.animLabelPrefix}-fg",
                         )
-                        val labelPressAlpha = animateFloatAsState(
-                            targetValue = if (pressed) 0.72f else 1f,
-                            animationSpec = tween(80),
-                            label = "${style.animLabelPrefix}-label-press",
-                        )
-                        val clickModifier = when {
-                            !itemEnabled -> Modifier.semantics {
-                                role = Role.Tab
-                                this.selected = selected
-                                disabled()
-                            }
-                            onLongSelect != null -> Modifier
+                        val clickModifier = if (onLongSelect != null) {
+                            Modifier
                                 .semantics { this.selected = selected }
                                 .combinedClickable(
                                     interactionSource = interactionSource,
-                                    indication = null,
+                                    indication = indication,
+                                    enabled = itemEnabled,
                                     role = Role.Tab,
                                     onLongClickLabel = onLongClickLabel,
                                     onClick = { onSelect(index) },
                                     onLongClick = { onLongSelect(index) },
                                 )
-                            else -> Modifier.selectable(
+                        } else {
+                            Modifier.selectable(
                                 selected = selected,
-                                enabled = true,
+                                enabled = itemEnabled,
                                 role = Role.Tab,
                                 interactionSource = interactionSource,
-                                indication = null,
+                                indication = indication,
                                 onClick = { onSelect(index) },
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .then(clickModifier),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        CompositionLocalProvider(LocalContentColor provides fg) {
                             Box(
                                 modifier = Modifier
-                                    .then(if (style.equalWidth) Modifier.fillMaxWidth() else Modifier)
+                                    .heightIn(min = 48.dp)
                                     .clip(style.itemShape)
-                                    .drawBehind {
-                                        val alpha = pressAlpha.value
-                                        if (alpha > 0f) drawRect(pressBaseColor.copy(alpha = alpha))
-                                    }
-                                    .padding(horizontal = style.labelHorizontalPadding, vertical = style.labelVerticalPadding),
+                                    .then(clickModifier),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                KomiText(
-                                    text = segment.label,
-                                    role = KomiTextRole.Label,
-                                    color = fg,
-                                    fontSize = style.fontSize,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.graphicsLayer { alpha = labelPressAlpha.value },
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .then(if (style.equalWidth) Modifier.fillMaxWidth() else Modifier)
+                                        .padding(horizontal = style.labelHorizontalPadding, vertical = style.labelVerticalPadding),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    KomiText(
+                                        text = segment.label,
+                                        role = style.textRole,
+                                        color = fg,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
@@ -298,7 +300,7 @@ private fun KomiSegmentedCore(
 
         val visualPillHeightPx = maxOf(
             style.visualPillHeight.roundToPx(),
-            (style.fontSize.toPx() * 1.4f).roundToInt() + (style.labelVerticalPadding * 2).roundToPx(),
+            (textFontSize.toPx() * 1.4f).roundToInt() + (style.labelVerticalPadding * 2).roundToPx(),
         )
         val visualTrackHeightPx = visualPillHeightPx + trackPadPx * 2
         val rowHeight = maxOf(visualTrackHeightPx, minTouchPx)

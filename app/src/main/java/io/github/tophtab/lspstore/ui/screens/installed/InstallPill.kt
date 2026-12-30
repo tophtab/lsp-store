@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -31,12 +31,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
@@ -130,7 +130,7 @@ internal fun InstallPill(
         Box(
             modifier = Modifier
                 .widthIn(min = 90.dp)
-                .height(34.dp)
+                .heightIn(min = 34.dp)
                 .clip(CircleShape)
                 .background(baseBg),
             contentAlignment = Alignment.Center,
@@ -140,6 +140,7 @@ internal fun InstallPill(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
+                        .clearAndSetSemantics {}
                         .drawWithContent {
                             clipRect(right = size.width * animatedFill.coerceIn(0f, 1f)) {
                                 drawRect(fillBg)
@@ -162,7 +163,7 @@ private fun PillLabelRow(
     color: Color,
 ) {
     Row(
-        modifier = Modifier.padding(horizontal = 10.dp),
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -178,10 +179,9 @@ private fun PillLabelRow(
             text = label,
             role = KomiTextRole.Mono,
             color = color,
-            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

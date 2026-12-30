@@ -50,9 +50,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -68,6 +73,7 @@ import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
+import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiText
@@ -93,58 +99,71 @@ fun OnboardingScreen() {
         scope.launch { settings.setOnboardingComplete(true) }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding()
-            .padding(horizontal = 20.dp),
+            .safeDrawingPadding(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KomiText(
-                text = stringResource(R.string.app_name),
-                role = KomiTextRole.Display,
-                fontSize = 26.sp,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
-            StepIndicator(total = steps.size, currentIndex = currentIndex)
-        }
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp)) {
-            when (steps[currentIndex]) {
-                OnboardingStep.WELCOME -> WelcomeStep()
-                OnboardingStep.APPEARANCE -> AppearanceStep(
-                    theme = theme,
-                    onThemeModeChange = { scope.launch { settings.setThemeMode(it) } },
-                    onPaletteChange = { palette ->
-                        scope.launch {
-                            settings.setThemePalette(palette)
-                            if (theme.dynamicColor) settings.setDynamicColor(false)
-                        }
-                    },
-                    onAmoledChange = { scope.launch { settings.setAmoled(it) } },
-                    onDynamicColorChange = { scope.launch { settings.setDynamicColor(it) } },
+        KomiConstrainedContent(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KomiText(
+                        text = stringResource(R.string.app_name),
+                        role = KomiTextRole.Headline,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    StepIndicator(total = steps.size, currentIndex = currentIndex)
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp)) {
+                    when (steps[currentIndex]) {
+                        OnboardingStep.WELCOME -> WelcomeStep()
+                        OnboardingStep.APPEARANCE -> AppearanceStep(
+                            theme = theme,
+                            onThemeModeChange = { scope.launch { settings.setThemeMode(it) } },
+                            onPaletteChange = { palette ->
+                                scope.launch {
+                                    settings.setThemePalette(palette)
+                                    if (theme.dynamicColor) settings.setDynamicColor(false)
+                                }
+                            },
+                            onAmoledChange = { scope.launch { settings.setAmoled(it) } },
+                            onDynamicColorChange = { scope.launch { settings.setDynamicColor(it) } },
+                        )
+                        OnboardingStep.PERMISSIONS -> PermissionsStep(permissions)
+                    }
+                }
+                ActionRow(
+                    isFirst = isFirst,
+                    isLast = isLast,
+                    onBack = { if (!isFirst) currentIndex-- },
+                    onSkip = ::finish,
+                    onNext = { if (isLast) finish() else currentIndex++ },
                 )
-                OnboardingStep.PERMISSIONS -> PermissionsStep(permissions)
+                Spacer(Modifier.height(12.dp))
             }
         }
-        ActionRow(
-            isFirst = isFirst,
-            isLast = isLast,
-            onBack = { if (!isFirst) currentIndex-- },
-            onSkip = ::finish,
-            onNext = { if (isLast) finish() else currentIndex++ },
-        )
-        Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
 private fun StepIndicator(total: Int, currentIndex: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val description = stringResource(R.string.a11y_onboarding_step, currentIndex + 1, total)
+    Row(
+        modifier = Modifier.clearAndSetSemantics {
+            contentDescription = description
+            liveRegion = LiveRegionMode.Polite
+        },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         repeat(total) { index ->
             val active = index <= currentIndex
             Box(
@@ -179,7 +198,7 @@ private fun WelcomeStep() {
             text = stringResource(R.string.onboarding_welcome_title),
             role = KomiTextRole.Display,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { heading() },
         )
         Spacer(Modifier.height(10.dp))
         KomiText(
@@ -208,8 +227,8 @@ private fun AppearanceStep(
     ) {
         KomiText(
             text = stringResource(R.string.onboarding_appearance_title),
-            role = KomiTextRole.Display,
-            fontSize = 24.sp,
+            role = KomiTextRole.DisplaySmall,
+            modifier = Modifier.semantics { heading() },
         )
         KomiText(
             text = stringResource(R.string.onboarding_appearance_subtitle),
@@ -243,8 +262,8 @@ private fun PermissionsStep(permissions: OnboardingPermissions) {
     ) {
         KomiText(
             text = stringResource(R.string.onboarding_permissions_title),
-            role = KomiTextRole.Display,
-            fontSize = 24.sp,
+            role = KomiTextRole.DisplaySmall,
+            modifier = Modifier.semantics { heading() },
         )
         KomiText(
             text = stringResource(R.string.onboarding_permissions_subtitle),
@@ -295,7 +314,7 @@ private fun PermissionRow(
             Surface(
                 modifier = Modifier.size(36.dp),
                 shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -317,7 +336,6 @@ private fun PermissionRow(
                         text = stringResource(R.string.onboarding_granted),
                         role = KomiTextRole.Label,
                         color = MaterialTheme.colorScheme.primary,
-                        fontSize = 12.sp,
                     )
                 }
             } else {

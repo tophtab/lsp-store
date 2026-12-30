@@ -5,6 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 
 /**
@@ -98,10 +99,14 @@ internal fun ColorScheme.toAmoled(
     surfaceContainerHigh: Color = Color(0xFF1E2024),
     surfaceContainerHighest: Color = Color(0xFF27292F),
     outlineVariant: Color = Color(0xFF202227),
+    surfaceVariant: Color = surfaceContainerHigh,
+    surfaceBright: Color = lerp(Color.Black, this.surfaceBright, 0.82f),
 ): ColorScheme = copy(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
     surfaceDim = Color(0xFF000000),
+    surfaceBright = surfaceBright,
+    surfaceVariant = surfaceVariant,
     surfaceContainerLowest = Color(0xFF000000),
     surfaceContainerLow = surfaceContainerLow,
     surfaceContainer = surfaceContainer,
@@ -109,6 +114,32 @@ internal fun ColorScheme.toAmoled(
     surfaceContainerHighest = surfaceContainerHighest,
     outlineVariant = outlineVariant,
 )
+
+/**
+ * Darkens a dynamic dark [ColorScheme] toward pure black for AMOLED displays
+ * while preserving wallpaper hue/chroma and monotonic container elevation.
+ */
+internal fun ColorScheme.toDynamicAmoled(): ColorScheme {
+    val low = lerp(Color.Black, surfaceContainerLow, 0.65f)
+    val mid = lerp(Color.Black, surfaceContainer, 0.72f)
+    val high = lerp(Color.Black, surfaceContainerHigh, 0.78f)
+    val highest = lerp(Color.Black, surfaceContainerHighest, 0.84f)
+    val bright = lerp(Color.Black, surfaceBright, 0.82f)
+    val outlineVar = lerp(Color.Black, outlineVariant, 0.75f)
+    return copy(
+        background = Color(0xFF000000),
+        surface = Color(0xFF000000),
+        surfaceDim = Color(0xFF000000),
+        surfaceBright = bright,
+        surfaceVariant = high,
+        surfaceContainerLowest = Color(0xFF000000),
+        surfaceContainerLow = low,
+        surfaceContainer = mid,
+        surfaceContainerHigh = high,
+        surfaceContainerHighest = highest,
+        outlineVariant = outlineVar,
+    )
+}
 
 val TealAmoledScheme = TealDarkScheme.toAmoled(
     surfaceContainerLow = Color(0xFF111518),
@@ -320,23 +351,33 @@ fun paletteColorScheme(
     ThemePalette.STARRY -> StarryScheme
 }
 
-fun paletteSwatchBrush(palette: ThemePalette, dark: Boolean): Brush = when (palette) {
+fun paletteSwatchColors(palette: ThemePalette, dark: Boolean): List<Color> = when (palette) {
     ThemePalette.TEAL -> {
-        val c = if (dark) Color(0xFF58D5D0) else Color(0xFF0B7278)
-        Brush.linearGradient(listOf(c, c))
+        val c = paletteColorScheme(palette, dark = dark).primary
+        listOf(c, c)
     }
 
     ThemePalette.COBALT -> {
-        val c = if (dark) Color(0xFF78A6FF) else Color(0xFF1E59DB)
-        Brush.linearGradient(listOf(c, c))
+        val c = paletteColorScheme(palette, dark = dark).primary
+        listOf(c, c)
     }
 
     ThemePalette.MONOCHROME -> {
-        val c = if (dark) Color(0xFFE5E7EB) else Color(0xFF17181C)
-        Brush.linearGradient(listOf(c, c))
+        val c = paletteColorScheme(palette, dark = dark).primary
+        listOf(c, c)
     }
 
-    ThemePalette.STARRY -> Brush.linearGradient(
-        listOf(Color(0xFF7C4DFF), Color(0xFF266EFF), Color(0xFFFF5CAA)),
+    ThemePalette.STARRY -> listOf(
+        Color(0xFF6B3DF0),
+        Color(0xFF1F63EB),
+        Color(0xFFC2186A),
     )
 }
+
+fun paletteSwatchCheckColor(palette: ThemePalette, dark: Boolean): Color = when (palette) {
+    ThemePalette.STARRY -> Color.White
+    else -> paletteColorScheme(palette, dark = dark).onPrimary
+}
+
+fun paletteSwatchBrush(palette: ThemePalette, dark: Boolean): Brush =
+    Brush.linearGradient(paletteSwatchColors(palette, dark))

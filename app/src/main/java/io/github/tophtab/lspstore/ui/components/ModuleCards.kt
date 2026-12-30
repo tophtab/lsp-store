@@ -46,7 +46,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -322,14 +325,24 @@ fun ModuleCard(
         }
     }
     val ready = gesture.isReady && interactionsEnabled
+    val ignoreActionLabel = stringResource(R.string.detail_ignore_module)
     KomiSurface(
         modifier = modifier
             .fillMaxWidth()
             .then(
                 if (interactionsEnabled) {
-                    Modifier.pointerInput(module.packageName, gesture, coordinator) {
-                        detectIgnoreHold(gesture, coordinator)
-                    }
+                    Modifier
+                        .semantics {
+                            customActions = listOf(
+                                CustomAccessibilityAction(ignoreActionLabel) {
+                                    onIgnore()
+                                    true
+                                },
+                            )
+                        }
+                        .pointerInput(module.packageName, gesture, coordinator) {
+                            detectIgnoreHold(gesture, coordinator)
+                        }
                 } else {
                     Modifier.clearAndSetSemantics { }
                 },
@@ -368,9 +381,8 @@ fun ModuleCard(
                     ) {
                         KomiText(
                             text = "@${module.contributor ?: "LSPosed"}",
-                            role = KomiTextRole.Body,
+                            role = KomiTextRole.Label,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -378,8 +390,7 @@ fun ModuleCard(
                         KomiDiamond()
                         KomiText(
                             text = module.packageName,
-                            role = KomiTextRole.Mono,
-                            fontSize = 11.sp,
+                            role = KomiTextRole.MonoSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -390,8 +401,7 @@ fun ModuleCard(
             module.summary?.takeIf { it.isNotBlank() }?.let { summary ->
                 KomiText(
                     text = summary,
-                    role = KomiTextRole.Body,
-                    fontSize = 13.5.sp,
+                    role = KomiTextRole.BodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 11.dp),
@@ -454,9 +464,8 @@ fun ModuleCard(
                                         ModuleCardStatus.FAVOURITE -> stringResource(R.string.label_favourite)
                                         ModuleCardStatus.SEEN -> stringResource(R.string.explore_label_seen)
                                     },
-                                    role = KomiTextRole.Label,
+                                    role = KomiTextRole.LabelSmall,
                                     color = pillFg,
-                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
@@ -474,9 +483,8 @@ fun ModuleCard(
                 if (ready) {
                     KomiText(
                         text = stringResource(R.string.module_ignore_ready),
-                        role = KomiTextRole.Body,
+                        role = KomiTextRole.BodySmall,
                         color = MaterialTheme.colorScheme.primary,
-                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

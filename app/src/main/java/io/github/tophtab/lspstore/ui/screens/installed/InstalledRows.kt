@@ -81,8 +81,7 @@ internal fun UpdateRow(
             Column(modifier = Modifier.weight(1f)) {
                 KomiText(
                     text = info.module.title,
-                    role = KomiTextRole.Title,
-                    fontSize = 15.sp,
+                    role = KomiTextRole.TitleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -92,9 +91,8 @@ internal fun UpdateRow(
                         info.installed.versionName ?: "?",
                         info.latest.versionName,
                     ),
-                    role = KomiTextRole.Mono,
+                    role = KomiTextRole.MonoSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -195,16 +193,14 @@ internal fun InstalledRow(
             Column(modifier = Modifier.weight(1f, fill = true)) {
                 KomiText(
                     text = module.label,
-                    role = KomiTextRole.Title,
-                    fontSize = 15.sp,
+                    role = KomiTextRole.TitleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 KomiText(
                     text = module.versionName ?: "?",
-                    role = KomiTextRole.Mono,
+                    role = KomiTextRole.MonoSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp).fillMaxWidth(),

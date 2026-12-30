@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -256,7 +256,6 @@ fun InstallHistoryScreen(
                 text = stringResource(R.string.history_clear_message),
                 role = KomiTextRole.Body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.5.sp,
             )
         }
     }
@@ -277,11 +276,9 @@ private fun PinnedHistoryHeaderBar(
             .padding(horizontal = 12.dp)
             .graphicsLayer { this.translationY = translationY.toFloat() }
             .onSizeChanged { onMeasuredHeight(it.height) },
-        shape = RoundedCornerShape(
-            topStart = 0.dp,
-            topEnd = 0.dp,
-            bottomStart = 16.dp,
-            bottomEnd = 16.dp,
+        shape = MaterialTheme.shapes.medium.copy(
+            topStart = CornerSize(0.dp),
+            topEnd = CornerSize(0.dp),
         ),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -345,7 +342,7 @@ private fun HistoryHeaderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenModule)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenModule)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -359,21 +356,19 @@ private fun HistoryHeaderRow(
         Column(modifier = Modifier.weight(1f)) {
             KomiText(
                 text = entry.title,
-                role = KomiTextRole.Title,
-                fontSize = 15.sp,
+                role = KomiTextRole.TitleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (versionText.isNotEmpty()) {
                 KomiText(
                     text = versionText,
-                    role = KomiTextRole.Mono,
+                    role = KomiTextRole.MonoSmall,
                     color = if (entry.succeeded) {
                         MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -381,13 +376,12 @@ private fun HistoryHeaderRow(
             }
             KomiText(
                 text = metaText,
-                role = KomiTextRole.Label,
+                role = KomiTextRole.LabelSmall,
                 color = if (entry.succeeded) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
                     MaterialTheme.colorScheme.error
                 },
-                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -499,8 +493,7 @@ private fun ReleaseChangelogSection(release: Release) {
         ) {
             KomiText(
                 text = release.version?.versionName ?: release.tagName,
-                role = KomiTextRole.Title,
-                fontSize = 13.5.sp,
+                role = KomiTextRole.TitleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
@@ -510,9 +503,8 @@ private fun ReleaseChangelogSection(release: Release) {
             if (publishedText.isNotEmpty()) {
                 KomiText(
                     text = publishedText,
-                    role = KomiTextRole.Label,
+                    role = KomiTextRole.LabelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
                     maxLines = 1,
                 )
             }

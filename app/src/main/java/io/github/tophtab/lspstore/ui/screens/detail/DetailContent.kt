@@ -54,6 +54,7 @@ import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.domain.variant.selectInstallAsset
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.htmlToPlainText
+import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
@@ -163,7 +164,7 @@ internal fun DetailContent(
     val notesText = remember(currentRelease?.descriptionHtml) { htmlToPlainText(currentRelease?.descriptionHtml) }
     val dark = LocalIsDarkTheme.current
     val accent = MaterialTheme.colorScheme.primary
-    val inlineCode = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    val inlineCode = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
     val notesRichBlocks = remember(currentRelease?.descriptionHtml, detail.module.url, dark, accent, inlineCode) {
         val html = currentRelease?.descriptionHtml?.takeIf { it.isNotBlank() } ?: return@remember null
         val links = ReadmeLinks(
@@ -217,12 +218,16 @@ internal fun DetailContent(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
+        KomiConstrainedContent(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 84.dp + bottomInset),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+            maxWidth = 840.dp,
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 84.dp + bottomInset),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
             detailItem(key = "hero", bottomSpace = 14.dp) {
                 DetailHero(
                     module = detail.module,
@@ -373,6 +378,7 @@ internal fun DetailContent(
                 detailItem(key = "logs", bottomSpace = 0.dp) {
                     InstallLogCard(lines = state.installLogs)
                 }
+            }
             }
         }
 

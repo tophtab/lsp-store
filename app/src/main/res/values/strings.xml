@@ -531,4 +531,10 @@
     <string name="a11y_state_expanded">Expanded</string>
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="settings_check_interval_customize">Customize interval</string>
+    <string name="a11y_stars_count">%1$s stars</string>
+    <string name="a11y_onboarding_step">Step %1$d of %2$d</string>
+    <string name="a11y_readme_image">README image</string>
+    <string name="a11y_readme_badge">Badge</string>
+    <string name="a11y_readme_screenshot">Screenshot</string>
+    <string name="a11y_mirror_probe_done">Mirror test finished</string>
 </resources>

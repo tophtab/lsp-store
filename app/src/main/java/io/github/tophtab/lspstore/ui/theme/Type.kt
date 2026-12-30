@@ -29,11 +29,20 @@ val GeistMono = FontFamily(
 
 enum class KomiTextRole {
     Display,
+    DisplaySmall,
+    Headline,
     Title,
+    TitleMedium,
+    TitleSmall,
     Stamp,
+    BodyLarge,
     Body,
+    BodySmall,
+    LabelLarge,
     Label,
+    LabelSmall,
     Mono,
+    MonoSmall,
 }
 
 @Immutable
@@ -45,13 +54,25 @@ data class KomiType(
     val label: TextStyle,
     val mono: TextStyle,
 ) {
-    fun styleFor(role: KomiTextRole): TextStyle = when (role) {
-        KomiTextRole.Display -> display
-        KomiTextRole.Title -> title
+    val monoSmall: TextStyle
+        get() = mono.copy(fontSize = 11.sp, lineHeight = 15.sp)
+
+    fun styleFor(role: KomiTextRole, typography: Typography = Typography): TextStyle = when (role) {
+        KomiTextRole.Display -> typography.displayMedium
+        KomiTextRole.DisplaySmall -> typography.displaySmall
+        KomiTextRole.Headline -> typography.headlineSmall
+        KomiTextRole.Title -> typography.titleLarge
+        KomiTextRole.TitleMedium -> typography.titleMedium
+        KomiTextRole.TitleSmall -> typography.titleSmall
         KomiTextRole.Stamp -> stamp
-        KomiTextRole.Body -> body
-        KomiTextRole.Label -> label
+        KomiTextRole.BodyLarge -> typography.bodyLarge
+        KomiTextRole.Body -> typography.bodyMedium
+        KomiTextRole.BodySmall -> typography.bodySmall
+        KomiTextRole.LabelLarge -> typography.labelLarge
+        KomiTextRole.Label -> typography.labelMedium
+        KomiTextRole.LabelSmall -> typography.labelSmall
         KomiTextRole.Mono -> mono
+        KomiTextRole.MonoSmall -> monoSmall
     }
 }
 
@@ -110,10 +131,10 @@ val Typography = Typography(
     titleLarge = ClassicType.title,
     titleMedium = ClassicType.title.copy(fontSize = 16.sp, lineHeight = 22.sp),
     titleSmall = ClassicType.title.copy(fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = classicBody.copy(fontSize = 15.sp),
+    bodyLarge = classicBody.copy(fontSize = 16.sp, lineHeight = 24.sp),
     bodyMedium = classicBody,
     bodySmall = classicBody.copy(fontSize = 13.sp, lineHeight = 18.sp),
-    labelLarge = ClassicType.label.copy(fontSize = 13.sp),
+    labelLarge = ClassicType.label.copy(fontSize = 14.sp, lineHeight = 20.sp),
     labelMedium = ClassicType.label,
-    labelSmall = ClassicType.label.copy(fontSize = 11.sp, lineHeight = 14.sp),
+    labelSmall = ClassicType.label.copy(fontSize = 11.sp, lineHeight = 15.sp),
 )

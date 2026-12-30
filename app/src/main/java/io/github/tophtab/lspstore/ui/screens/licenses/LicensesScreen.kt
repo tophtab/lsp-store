@@ -13,9 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
@@ -62,9 +62,8 @@ fun LicensesScreen(onBack: () -> Unit) {
                 item {
                     KomiText(
                         text = stringResource(R.string.licenses_intro),
-                        role = KomiTextRole.Body,
+                        role = KomiTextRole.BodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -76,31 +75,28 @@ fun LicensesScreen(onBack: () -> Unit) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { runCatching { uriHandler.openUri(entry.url) } }
+                                        .clickable(role = Role.Button) { runCatching { uriHandler.openUri(entry.url) } }
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         KomiText(
                                             text = entry.name,
                                             role = KomiTextRole.Body,
-                                            fontSize = 14.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         KomiText(
                                             text = entry.url,
-                                            role = KomiTextRole.Mono,
+                                            role = KomiTextRole.MonoSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 10.5.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     KomiText(
                                         text = entry.license,
-                                        role = KomiTextRole.Label,
+                                        role = KomiTextRole.LabelSmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontSize = 11.sp,
                                         maxLines = 1,
                                     )
                                 }
@@ -119,7 +115,6 @@ fun LicensesScreen(onBack: () -> Unit) {
                         text = stringResource(R.string.licenses_app),
                         role = KomiTextRole.Label,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
                     )
