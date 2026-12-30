@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -182,13 +184,20 @@ private fun KomiSegmentedCore(
         label = "${style.animLabelPrefix}-thumb",
     )
 
+    val minInteractiveSize = LocalMinimumInteractiveComponentSize.current
+    val minTouchDp = if (minInteractiveSize == Dp.Unspecified) 0.dp else minInteractiveSize.coerceAtLeast(0.dp)
+
     Layout(
         modifier = modifier
-            .then(if (enabled) Modifier else Modifier.alpha(0.42f))
-            .clip(style.trackShape)
-            .background(colors.surfaceContainerHigh)
-            .padding(style.trackPadding),
+            .then(if (enabled) Modifier else Modifier.alpha(0.42f)),
         contents = listOf(
+            {
+                Box(
+                    modifier = Modifier
+                        .clip(style.trackShape)
+                        .background(colors.surfaceContainerHigh),
+                )
+            },
             thumb,
             {
                 segments.forEachIndexed { index, segment ->
@@ -216,6 +225,7 @@ private fun KomiSegmentedCore(
                         val clickModifier = when {
                             !itemEnabled -> Modifier.semantics { this.selected = selected }
                             onLongSelect != null -> Modifier
+                                .minimumInteractiveComponentSize()
                                 .semantics { this.selected = selected }
                                 .combinedClickable(
                                     interactionSource = interactionSource,
@@ -224,47 +234,60 @@ private fun KomiSegmentedCore(
                                     onClick = { onSelect(index) },
                                     onLongClick = { onLongSelect(index) },
                                 )
-                            else -> Modifier.selectable(
-                                selected = selected,
-                                enabled = true,
-                                role = Role.Tab,
-                                interactionSource = interactionSource,
-                                indication = null,
-                                onClick = { onSelect(index) },
-                            )
+                            else -> Modifier
+                                .minimumInteractiveComponentSize()
+                                .selectable(
+                                    selected = selected,
+                                    enabled = true,
+                                    role = Role.Tab,
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onSelect(index) },
+                                )
                         }
                         Box(
-                            modifier = Modifier
-                                .clip(style.itemShape)
-                                .drawBehind {
-                                    val alpha = pressAlpha.value
-                                    if (alpha > 0f) drawRect(pressBaseColor.copy(alpha = alpha))
-                                }
-                                .then(clickModifier)
-                                .padding(horizontal = style.labelHorizontalPadding, vertical = style.labelVerticalPadding),
+                            modifier = clickModifier,
                             contentAlignment = Alignment.Center,
                         ) {
-                            KomiText(
-                                text = segment.label,
-                                role = KomiTextRole.Label,
-                                color = fg,
-                                fontSize = style.fontSize,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.graphicsLayer { alpha = labelPressAlpha.value },
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(style.itemShape)
+                                    .drawBehind {
+                                        val alpha = pressAlpha.value
+                                        if (alpha > 0f) drawRect(pressBaseColor.copy(alpha = alpha))
+                                    }
+                                    .padding(horizontal = style.labelHorizontalPadding, vertical = style.labelVerticalPadding),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                KomiText(
+                                    text = segment.label,
+                                    role = KomiTextRole.Label,
+                                    color = fg,
+                                    fontSize = style.fontSize,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.graphicsLayer { alpha = labelPressAlpha.value },
+                                )
+                            }
                         }
                     }
                 }
             },
         ),
-    ) { (thumbMeasurables, labelMeasurables), constraints ->
+    ) { (trackMeasurables, thumbMeasurables, labelMeasurables), constraints ->
+        val trackPadPx = style.trackPadding.roundToPx()
         val gapPx = style.gap.roundToPx()
+        val minTouchPx = minTouchDp.roundToPx()
         val count = labelMeasurables.size
         val slotStarts = IntArray(count)
         val slotWidths = IntArray(count)
         val labelPlaceables: List<Placeable>
+        val innerMaxWidth = if (constraints.hasBoundedWidth) {
+            (constraints.maxWidth - trackPadPx * 2).coerceAtLeast(0)
+        } else {
+            Constraints.Infinity
+        }
         val totalWidth: Int
 
         if (style.equalWidth) {
@@ -272,14 +295,17 @@ private fun KomiSegmentedCore(
             val desiredWidth = if (constraints.hasBoundedWidth) {
                 constraints.maxWidth
             } else {
-                val maxIntrinsic = labelMeasurables.maxOfOrNull { it.maxIntrinsicWidth(constraints.maxHeight) } ?: 0
-                maxIntrinsic * count + totalGaps
+                val maxIntrinsic = labelMeasurables.maxOfOrNull {
+                    maxOf(it.maxIntrinsicWidth(constraints.maxHeight), minTouchPx)
+                } ?: 0
+                maxIntrinsic * count + totalGaps + trackPadPx * 2
             }
             totalWidth = desiredWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
-            val slotWidthFloat = (totalWidth - totalGaps).coerceAtLeast(0).toFloat() / count
+            val innerWidth = (totalWidth - trackPadPx * 2).coerceAtLeast(0)
+            val slotWidthFloat = (innerWidth - totalGaps).coerceAtLeast(0).toFloat() / count
             for (i in 0 until count) {
-                slotStarts[i] = (i * (slotWidthFloat + gapPx)).roundToInt()
-                val end = ((i + 1) * slotWidthFloat + i * gapPx).roundToInt()
+                slotStarts[i] = trackPadPx + (i * (slotWidthFloat + gapPx)).roundToInt()
+                val end = trackPadPx + ((i + 1) * slotWidthFloat + i * gapPx).roundToInt()
                 slotWidths[i] = (end - slotStarts[i]).coerceAtLeast(0)
             }
             labelPlaceables = labelMeasurables.mapIndexed { i, measurable ->
@@ -290,27 +316,32 @@ private fun KomiSegmentedCore(
         } else {
             val totalGaps = gapPx * (count - 1)
             val intrinsics = IntArray(count) { i ->
-                labelMeasurables[i].maxIntrinsicWidth(constraints.maxHeight)
+                maxOf(labelMeasurables[i].maxIntrinsicWidth(constraints.maxHeight), minTouchPx)
             }
             val desiredContent = intrinsics.sum()
             val maxContent = if (constraints.hasBoundedWidth) {
-                (constraints.maxWidth - totalGaps).coerceAtLeast(0)
+                (innerMaxWidth - totalGaps).coerceAtLeast(0)
             } else {
                 desiredContent
             }
             val overflow = constraints.hasBoundedWidth && desiredContent > maxContent && desiredContent > 0
-            var cursor = 0
+            var cursor = trackPadPx
+            val maxRight = if (constraints.hasBoundedWidth) {
+                (constraints.maxWidth - trackPadPx).coerceAtLeast(trackPadPx)
+            } else {
+                Constraints.Infinity
+            }
             labelPlaceables = labelMeasurables.mapIndexed { i, measurable ->
                 if (i > 0) cursor += gapPx
                 slotStarts[i] = cursor
                 val slotMax = if (overflow) {
                     if (i == count - 1) {
-                        (constraints.maxWidth - cursor).coerceAtLeast(0)
+                        (maxRight - cursor).coerceAtLeast(0)
                     } else {
                         ((intrinsics[i].toLong() * maxContent) / desiredContent).toInt().coerceAtLeast(0)
                     }
                 } else if (constraints.hasBoundedWidth) {
-                    (constraints.maxWidth - cursor).coerceAtLeast(0)
+                    (maxRight - cursor).coerceAtLeast(0)
                 } else {
                     Constraints.Infinity
                 }
@@ -321,23 +352,35 @@ private fun KomiSegmentedCore(
                 cursor += placeable.width
                 placeable
             }
-            totalWidth = cursor.coerceIn(constraints.minWidth, constraints.maxWidth)
+            totalWidth = (cursor + trackPadPx).coerceIn(constraints.minWidth, constraints.maxWidth)
         }
 
-        val rowHeight = (labelPlaceables.maxOfOrNull { it.height } ?: 0)
-            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val estimatedVisualSlotHeight = (style.fontSize.toPx() * 1.4f).roundToInt() +
+            style.labelVerticalPadding.roundToPx() * 2
+        val measuredSlotHeight = labelPlaceables.maxOfOrNull { it.height } ?: 0
+        val totalHeight = maxOf(
+            measuredSlotHeight,
+            estimatedVisualSlotHeight + trackPadPx * 2,
+        ).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val visualSlotHeight = estimatedVisualSlotHeight.coerceAtMost((totalHeight - trackPadPx * 2).coerceAtLeast(0))
+        val visualTrackHeight = (visualSlotHeight + trackPadPx * 2).coerceAtMost(totalHeight)
+        val trackTop = (totalHeight - visualTrackHeight) / 2
+        val thumbTop = (totalHeight - visualSlotHeight) / 2
+
         val pos = thumbPosition.value.coerceIn(0f, (count - 1).toFloat())
         val low = pos.toInt().coerceIn(0, count - 1)
         val high = (low + 1).coerceIn(0, count - 1)
         val fraction = pos - low
         val thumbX = lerp(slotStarts[low], slotStarts[high], fraction)
         val thumbWidth = if (hasSelection) lerp(slotWidths[low], slotWidths[high], fraction).coerceAtLeast(0) else 0
-        val thumbPlaceable = thumbMeasurables.first().measure(Constraints.fixed(thumbWidth, rowHeight))
+        val trackPlaceable = trackMeasurables.first().measure(Constraints.fixed(totalWidth, visualTrackHeight))
+        val thumbPlaceable = thumbMeasurables.first().measure(Constraints.fixed(thumbWidth, visualSlotHeight))
 
-        layout(totalWidth, rowHeight) {
-            if (hasSelection) thumbPlaceable.placeRelative(x = thumbX, y = 0)
+        layout(totalWidth, totalHeight) {
+            trackPlaceable.placeRelative(x = 0, y = trackTop)
+            if (hasSelection) thumbPlaceable.placeRelative(x = thumbX, y = thumbTop)
             labelPlaceables.forEachIndexed { i, placeable ->
-                placeable.placeRelative(x = slotStarts[i], y = (rowHeight - placeable.height) / 2)
+                placeable.placeRelative(x = slotStarts[i], y = (totalHeight - placeable.height) / 2)
             }
         }
     }

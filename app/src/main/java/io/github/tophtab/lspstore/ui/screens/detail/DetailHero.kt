@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,20 +108,32 @@ internal fun DetailHero(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                KomiText(
-                    text = "@${module.contributor ?: "LSPosed"}",
-                    role = KomiTextRole.Label,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                val contributor = module.contributor
+                Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .clickable(enabled = module.contributor != null) {
-                            module.contributor?.let(onOpenAuthor)
-                        },
-                )
+                        .then(
+                            if (contributor != null) {
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onOpenAuthor(contributor) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    KomiText(
+                        text = "@${contributor ?: "LSPosed"}",
+                        role = KomiTextRole.Label,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (installed != null && !updateAvailable && !pending) {
                     Surface(
                         shape = CircleShape,
@@ -162,6 +175,7 @@ internal fun DetailHero(
 
             Row(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(6.dp))
                     .clickable { copyToClipboard(context, module.title, module.packageName) }
                     .padding(vertical = 2.dp),

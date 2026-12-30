@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -340,7 +341,7 @@ private fun ReadmeBlockBody(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(start = 12.dp, top = 12.dp, end = 38.dp, bottom = 12.dp),
+                            .padding(start = 12.dp, top = 12.dp, end = 48.dp, bottom = 12.dp),
                     ) {
                         KomiText(
                             text = block.text,
@@ -351,10 +352,7 @@ private fun ReadmeBlockBody(
                     }
                     IconButton(
                         onClick = { copyToClipboard(context, "code", block.text) },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(28.dp),
+                        modifier = Modifier.align(Alignment.TopEnd),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
@@ -605,17 +603,28 @@ private fun ReadmeBadgeImage(
 ) {
     var failed by remember(url) { mutableStateOf(false) }
     if (failed) return
-    AsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        onError = { failed = true },
-        modifier = Modifier
-            .height(20.dp)
-            .widthIn(max = 200.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-    )
+    Box(
+        modifier = if (onClick != null) {
+            Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onClick)
+        } else {
+            Modifier
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            onError = { failed = true },
+            modifier = Modifier
+                .height(20.dp)
+                .widthIn(max = 200.dp)
+                .clip(RoundedCornerShape(4.dp)),
+        )
+    }
 }
 
 /** Frameless horizontal screenshot gallery for pure-image Markdown tables. */
@@ -811,6 +820,7 @@ internal fun ReadmeDetailsHeader(block: ReadmeBlock.Details, expanded: Boolean, 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .clickable(onClick = onToggle)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

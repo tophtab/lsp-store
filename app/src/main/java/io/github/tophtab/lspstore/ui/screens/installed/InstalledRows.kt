@@ -65,7 +65,7 @@ internal fun UpdateRow(
     KomiSurface(
         modifier = modifier.fillMaxWidth(),
         onClick = onOpen,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ModuleAvatar(
@@ -208,11 +208,8 @@ internal fun InstalledRow(
             }
 
             if (onLink != null) {
-                Spacer(Modifier.width(2.dp))
-                IconButton(
-                    onClick = onLink,
-                    modifier = Modifier.size(40.dp),
-                ) {
+                Spacer(Modifier.width(4.dp))
+                IconButton(onClick = onLink) {
                     Icon(
                         Icons.Filled.Link,
                         contentDescription = stringResource(R.string.import_link),
@@ -223,10 +220,9 @@ internal fun InstalledRow(
             }
 
             if (launchIntent != null) {
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(4.dp))
                 IconButton(
                     onClick = { runCatching { context.startActivity(launchIntent) } },
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.OpenInNew,
@@ -244,7 +240,7 @@ internal fun InstalledRow(
     KomiSurface(
         modifier = modifier.fillMaxWidth(),
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         content = content,
     )
 

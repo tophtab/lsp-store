@@ -14,15 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +29,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,13 +82,42 @@ fun KomiSettingsRow(
     last: Boolean = false,
     enabled: Boolean = true,
 ) {
+    KomiSettingsRowImpl(
+        title = title,
+        modifier = modifier,
+        subtitle = subtitle,
+        interactionModifier = if (onClick != null) {
+            Modifier.clickable(enabled = enabled, onClick = onClick)
+        } else {
+            Modifier
+        },
+        showChevron = onClick != null && trailing == null,
+        leading = leading,
+        trailing = trailing,
+        last = last,
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun KomiSettingsRowImpl(
+    title: String,
+    modifier: Modifier,
+    subtitle: String?,
+    interactionModifier: Modifier,
+    showChevron: Boolean,
+    leading: (@Composable () -> Unit)?,
+    trailing: (@Composable () -> Unit)?,
+    last: Boolean,
+    enabled: Boolean,
+) {
     val contentAlpha = if (enabled) 1f else 0.42f
     Column(modifier = modifier.fillMaxWidth()) {
         val rowModifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
-            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .then(interactionModifier)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
         Layout(
             modifier = rowModifier,
             content = {
@@ -117,13 +146,8 @@ fun KomiSettingsRow(
                 }
                 Box {
                     if (trailing != null) {
-                        // The settings row already carries >= 56dp vertical padding/touch area;
-                        // drop M3's 48dp touch-target inflation on Switch/TextButton so single-line
-                        // rows match segmented rows (56dp) instead of bloating to 72dp.
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                            trailing()
-                        }
-                    } else if (onClick != null) {
+                        trailing()
+                    } else if (showChevron) {
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
@@ -136,11 +160,13 @@ fun KomiSettingsRow(
         ) { (leadingMeasurable, titleMeasurable, trailingMeasurable), constraints ->
             val maxW = constraints.maxWidth
             val gapPx = 12.dp.roundToPx()
-            val stackGapPx = 8.dp.roundToPx()
+            val stackGapPx = 4.dp.roundToPx()
             val minTitlePx = 100.dp.roundToPx()
+            val minContentHeightPx = 48.dp.roundToPx()
+            val textExtraVerticalPadPx = 8.dp.roundToPx()
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val leadingPlaceable = if (leading != null) leadingMeasurable.measure(loose) else null
-            val hasTrailing = trailing != null || onClick != null
+            val hasTrailing = trailing != null || showChevron
             val trailingPlaceable = if (hasTrailing) trailingMeasurable.measure(loose) else null
             val leadingSpace = if (leadingPlaceable != null) leadingPlaceable.width + gapPx else 0
             val trailingSpace = if (trailingPlaceable != null) trailingPlaceable.width + gapPx else 0
@@ -153,19 +179,27 @@ fun KomiSettingsRow(
                     loose.copy(minWidth = titleMax, maxWidth = titleMax),
                 )
                 val topHeight = maxOf(leadingPlaceable?.height ?: 0, titlePlaceable.height)
-                val totalHeight = topHeight + stackGapPx + trailingPlaceable.height
+                val totalHeight = textExtraVerticalPadPx + topHeight + stackGapPx + trailingPlaceable.height
                 layout(maxW, totalHeight) {
-                    leadingPlaceable?.placeRelative(0, (topHeight - leadingPlaceable.height) / 2)
-                    titlePlaceable.placeRelative(leadingSpace, (topHeight - titlePlaceable.height) / 2)
-                    trailingPlaceable.placeRelative(0, topHeight + stackGapPx)
+                    leadingPlaceable?.placeRelative(
+                        0,
+                        textExtraVerticalPadPx + (topHeight - leadingPlaceable.height) / 2,
+                    )
+                    titlePlaceable.placeRelative(
+                        leadingSpace,
+                        textExtraVerticalPadPx + (topHeight - titlePlaceable.height) / 2,
+                    )
+                    trailingPlaceable.placeRelative(0, textExtraVerticalPadPx + topHeight + stackGapPx)
                 }
             } else {
                 val titlePlaceable = titleMeasurable.measure(
                     loose.copy(minWidth = sideTitleMax, maxWidth = sideTitleMax),
                 )
+                val textBlockHeight = maxOf(leadingPlaceable?.height ?: 0, titlePlaceable.height) +
+                    textExtraVerticalPadPx * 2
                 val totalHeight = maxOf(
-                    leadingPlaceable?.height ?: 0,
-                    titlePlaceable.height,
+                    minContentHeightPx,
+                    textBlockHeight,
                     trailingPlaceable?.height ?: 0,
                 )
                 layout(maxW, totalHeight) {
@@ -198,17 +232,24 @@ fun KomiSettingsSwitchRow(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    KomiSettingsRow(
+    KomiSettingsRowImpl(
         title = title,
         subtitle = subtitle,
-        onClick = { onCheckedChange(!checked) },
+        interactionModifier = Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        ),
+        showChevron = false,
+        leading = null,
         modifier = modifier,
         last = last,
         enabled = enabled,
         trailing = {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 enabled = enabled,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = colors.onPrimary,
