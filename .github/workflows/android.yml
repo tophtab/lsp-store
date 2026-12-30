@@ -126,7 +126,7 @@ jobs:
           # the SDK location the apksigner/aapt2 calls below rely on.
           packages: 'platforms;android-37.1 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
       # One invocation on purpose: lint analysis and the unit-test compile share
       # configuration and dependency resolution, so Gradle overlaps them rather
@@ -278,7 +278,7 @@ jobs:
             echo "version_only=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: env.PREBUILT_APK == ''
         with:
           # The action writes a new cache entry on every run (its key includes
