@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
@@ -9,18 +7,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
+import io.github.tophtab.lspstore.data.cache.readJsonCache
+import io.github.tophtab.lspstore.data.cache.writeJsonCache
 import io.github.tophtab.lspstore.data.device.AndroidInstalledPackageSource
 import io.github.tophtab.lspstore.data.device.InstalledPackageScanner
 import io.github.tophtab.lspstore.data.device.InstalledPackageSource
 import io.github.tophtab.lspstore.data.device.PackageFingerprint
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.installedCopyForRepo
-import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileInputStream
 
 interface InstalledModulesRepository {
     /** Last scan from this or a previous app session, if any. */
@@ -129,22 +124,11 @@ class InstalledModulesRepositoryImpl internal constructor(
         return module
     }
 
-    private suspend fun readCache(): InstalledCache? = withContext(Dispatchers.IO) {
-        runCatching {
-            if (!cacheFile.exists()) return@runCatching null
-            BufferedInputStream(FileInputStream(cacheFile)).use {
-                json.decodeFromStream(InstalledCache.serializer(), it)
-            }
-        }.getOrNull()
-    }
+    private suspend fun readCache(): InstalledCache? =
+        readJsonCache(cacheFile, json, InstalledCache.serializer())
 
-    private suspend fun writeCache(cache: InstalledCache) = withContext(Dispatchers.IO) {
-        runCatching {
-            writeCacheAtomically(cacheFile) { output ->
-                json.encodeToStream(InstalledCache.serializer(), cache, output)
-            }
-        }
-    }
+    private suspend fun writeCache(cache: InstalledCache) =
+        writeJsonCache(cacheFile, json, InstalledCache.serializer(), cache)
 }
 
 @Serializable
