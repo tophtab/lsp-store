@@ -216,8 +216,10 @@ internal fun InstalledRow(
             }
 
             if (onLink != null) {
+                Spacer(Modifier.width(2.dp))
                 IconButton(
                     onClick = onLink,
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.Filled.Link,
@@ -229,8 +231,10 @@ internal fun InstalledRow(
             }
 
             if (launchIntent != null) {
+                Spacer(Modifier.width(2.dp))
                 IconButton(
                     onClick = { runCatching { context.startActivity(launchIntent) } },
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.OpenInNew,
@@ -241,6 +245,7 @@ internal fun InstalledRow(
                 }
             }
 
+            Spacer(Modifier.width(4.dp))
             MoreActionsButton { actionsOpen = true }
         }
     }

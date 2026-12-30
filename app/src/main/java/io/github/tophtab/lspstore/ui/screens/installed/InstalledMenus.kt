@@ -40,6 +40,7 @@ import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 internal fun MoreActionsButton(onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
+        modifier = Modifier.size(40.dp),
     ) {
         Icon(
             Icons.Filled.MoreVert,
