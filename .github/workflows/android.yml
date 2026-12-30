@@ -30,9 +30,11 @@ permissions:
 
 concurrency:
   # Keyed by event as well as ref: a manual build must not cancel the master
-  # build whose artifact it is about to reuse, and vice versa.
+  # build whose artifact it is about to reuse, and vice versa. Only pull
+  # request runs are cancelled in-progress; master, release tag, and manual
+  # runs queue so builds and release publishing finish cleanly.
   group: android-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Pull requests: lint and unit tests, but never in the same job as the signing
