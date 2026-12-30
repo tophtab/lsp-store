@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -140,16 +139,17 @@ internal fun InstallPill(
     Box(
         modifier =
             Modifier
+                .widthIn(min = 90.dp)
+                .heightIn(min = 34.dp)
+                .clip(CircleShape)
+                .background(baseBg)
                 .then(
                     if (onCancel != null) {
-                        Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .clickable(
-                                onClickLabel = actionLabel,
-                                role = Role.Button,
-                                onClick = onCancel,
-                            )
+                        Modifier.clickable(
+                            onClickLabel = actionLabel,
+                            role = Role.Button,
+                            onClick = onCancel,
+                        )
                     } else {
                         Modifier
                     },
@@ -160,32 +160,22 @@ internal fun InstallPill(
                 },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .widthIn(min = 90.dp)
-                    .heightIn(min = 34.dp)
-                    .clip(CircleShape)
-                    .background(baseBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            PillLabelRow(icon = icon, label = label, color = baseFg)
-            if (!failed && animatedFill > 0f) {
-                Box(
-                    modifier =
-                        Modifier
-                            .matchParentSize()
-                            .clearAndSetSemantics {}
-                            .drawWithContent {
-                                clipRect(right = size.width * animatedFill.coerceIn(0f, 1f)) {
-                                    drawRect(fillBg)
-                                    this@drawWithContent.drawContent()
-                                }
-                            },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PillLabelRow(icon = icon, label = label, color = fillFg)
-                }
+        PillLabelRow(icon = icon, label = label, color = baseFg)
+        if (!failed && animatedFill > 0f) {
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .clearAndSetSemantics {}
+                        .drawWithContent {
+                            clipRect(right = size.width * animatedFill.coerceIn(0f, 1f)) {
+                                drawRect(fillBg)
+                                this@drawWithContent.drawContent()
+                            }
+                        },
+                contentAlignment = Alignment.Center,
+            ) {
+                PillLabelRow(icon = icon, label = label, color = fillFg)
             }
         }
     }

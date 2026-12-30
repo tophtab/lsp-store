@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,14 +110,19 @@ internal fun DetailHero(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
+                KomiText(
+                    text = "@${module.contributor ?: "LSPosed"}",
+                    role = KomiTextRole.BodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier =
                         Modifier
                             .weight(1f, fill = false)
                             .then(
                                 if (module.contributor != null) {
                                     Modifier
-                                        .minimumInteractiveComponentSize()
                                         .clip(MaterialTheme.shapes.extraSmall)
                                         .clickable(role = Role.Button) {
                                             module.contributor.let(onOpenAuthor)
@@ -127,17 +131,7 @@ internal fun DetailHero(
                                     Modifier
                                 },
                             ),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    KomiText(
-                        text = "@${module.contributor ?: "LSPosed"}",
-                        role = KomiTextRole.BodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
                 if (installed != null && !updateAvailable && !pending) {
                     Surface(
                         shape = CircleShape,

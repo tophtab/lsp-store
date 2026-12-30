@@ -20,11 +20,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,17 +111,16 @@ fun KomiSettingsRow(
         val rowModifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
                 .clip(MaterialTheme.shapes.small)
                 .then(clickOrSemantics)
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         Layout(
             modifier = rowModifier,
             content = {
                 Box(modifier = Modifier.alpha(contentAlpha)) {
                     leading?.invoke()
                 }
-                Column(modifier = Modifier.alpha(contentAlpha).padding(vertical = 8.dp)) {
+                Column(modifier = Modifier.alpha(contentAlpha)) {
                     KomiText(
                         text = title,
                         role = KomiTextRole.Body,
@@ -139,7 +140,12 @@ fun KomiSettingsRow(
                 }
                 Box {
                     if (trailing != null) {
-                        trailing()
+                        // The settings row already carries >= 56dp vertical padding/touch area;
+                        // drop M3's 48dp touch-target inflation on Switch/TextButton so single-line
+                        // rows match segmented rows (56dp) instead of bloating to 72dp.
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                            trailing()
+                        }
                     } else if (onClick != null) {
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -153,7 +159,7 @@ fun KomiSettingsRow(
         ) { (leadingMeasurable, titleMeasurable, trailingMeasurable), constraints ->
             val maxW = constraints.maxWidth
             val gapPx = 12.dp.roundToPx()
-            val stackGapPx = 4.dp.roundToPx()
+            val stackGapPx = 8.dp.roundToPx()
             val minTitlePx = 100.dp.roundToPx()
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val leadingPlaceable = if (leading != null) leadingMeasurable.measure(loose) else null
@@ -171,9 +177,7 @@ fun KomiSettingsRow(
                         loose.copy(minWidth = titleMax, maxWidth = titleMax),
                     )
                 val topHeight = maxOf(leadingPlaceable?.height ?: 0, titlePlaceable.height)
-                val totalHeight =
-                    (topHeight + stackGapPx + trailingPlaceable.height)
-                        .coerceAtLeast(constraints.minHeight)
+                val totalHeight = topHeight + stackGapPx + trailingPlaceable.height
                 layout(maxW, totalHeight) {
                     leadingPlaceable?.placeRelative(0, (topHeight - leadingPlaceable.height) / 2)
                     titlePlaceable.placeRelative(leadingSpace, (topHeight - titlePlaceable.height) / 2)
@@ -186,7 +190,6 @@ fun KomiSettingsRow(
                     )
                 val totalHeight =
                     maxOf(
-                        constraints.minHeight,
                         leadingPlaceable?.height ?: 0,
                         titlePlaceable.height,
                         trailingPlaceable?.height ?: 0,

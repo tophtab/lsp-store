@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -374,7 +373,7 @@ private fun ReadmeBlockBody(
                             Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(start = 12.dp, top = 12.dp, end = 48.dp, bottom = 12.dp),
+                                .padding(start = 12.dp, top = 12.dp, end = 38.dp, bottom = 12.dp),
                     ) {
                         KomiText(
                             text = block.text,
@@ -384,7 +383,11 @@ private fun ReadmeBlockBody(
                     }
                     IconButton(
                         onClick = { copyToClipboard(context, "code", block.text) },
-                        modifier = Modifier.align(Alignment.TopEnd),
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(28.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
@@ -659,33 +662,18 @@ private fun ReadmeBadgeImage(
 ) {
     var failed by remember(url) { mutableStateOf(false) }
     if (failed) return
-    val image: @Composable () -> Unit = {
-        AsyncImage(
-            model = url,
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Fit,
-            onError = { failed = true },
-            modifier =
-                Modifier
-                    .height(20.dp)
-                    .widthIn(max = 200.dp)
-                    .clip(MaterialTheme.shapes.extraSmall),
-        )
-    }
-    if (onClick != null) {
-        Box(
-            modifier =
-                Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .clickable(role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            image()
-        }
-    } else {
-        image()
-    }
+    AsyncImage(
+        model = url,
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Fit,
+        onError = { failed = true },
+        modifier =
+            Modifier
+                .height(20.dp)
+                .widthIn(max = 200.dp)
+                .clip(MaterialTheme.shapes.extraSmall)
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+    )
 }
 
 /** Frameless horizontal screenshot gallery for pure-image Markdown tables. */
@@ -917,7 +905,6 @@ internal fun ReadmeDetailsHeader(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
                     .clickable(role = Role.Button, onClick = onToggle)
                     .semantics { stateDescription = stateLabel }
                     .padding(horizontal = 12.dp, vertical = 10.dp),

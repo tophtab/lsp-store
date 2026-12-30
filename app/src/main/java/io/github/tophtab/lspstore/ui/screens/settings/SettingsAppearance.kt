@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package io.github.tophtab.lspstore.ui.screens.settings
 
 import android.os.Build
@@ -7,8 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -203,10 +200,10 @@ internal fun PaletteSwatchPicker(
     val ringColor = MaterialTheme.colorScheme.primary
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
 
-    FlowRow(
+    Row(
         modifier = modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemePalette.entries.forEach { palette ->
             val isSelected = palette == selected
@@ -217,9 +214,15 @@ internal fun PaletteSwatchPicker(
             Box(
                 modifier =
                     Modifier
-                        .size(48.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
-                        .selectable(
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(2.dp, ringColor, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ).selectable(
                             selected = isSelected,
                             role = Role.RadioButton,
                             onClick = { onSelect(palette) },
@@ -229,34 +232,19 @@ internal fun PaletteSwatchPicker(
                 Box(
                     modifier =
                         Modifier
-                            .size(30.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.border(2.dp, ringColor, CircleShape)
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                            .background(brush)
+                            .border(1.dp, surfaceColor.copy(alpha = 0.6f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(brush)
-                                .border(1.dp, surfaceColor.copy(alpha = 0.6f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = checkColor,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = checkColor,
+                            modifier = Modifier.size(14.dp),
+                        )
                     }
                 }
             }
