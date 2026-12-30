@@ -25,15 +25,17 @@ keytool -genkeypair -v \
 | `KEY_PASSWORD` | 私钥口令 |
 | `XPOSED_REPO_TOKEN` | 可选。对 `Xposed-Modules-Repo/io.github.tophtab.lspstore` 有 `contents: write` 的 PAT（fine-grained）。没有就跳过镜像步骤，手动发 |
 
-另外建议加一个**仓库变量**（不是 secret，`Variables` 标签页）`SIGNING_CERT_SHA256`，值是 release 证书的
-SHA-256 指纹——CI 会在发布前比对，签名用错 keystore 时当场失败，而不是等用户手机上装出第二个 app：
+CI 对 `master` push、`v*` tag 发版以及手动（`workflow_dispatch`）构建**强制校验** release
+证书的 SHA-256 指纹（fail-closed：指纹为空、格式不合法或与 APK 签名不匹配时当场失败），
+防止签名用错 keystore 导致已安装用户无法覆盖升级。`.github/workflows/android.yml` 默认已固定本仓库
+公开的 release 证书 SHA-256 指纹（`b733f85831f27656fbbf0c424b0a76ceef74dd7ac3261423b0311dc6c8804fcb`）；
+如果是 fork 仓库或有计划地轮换密钥，可在 `Variables` 标签页设置**仓库变量**（不是 secret）
+`SIGNING_CERT_SHA256` 覆盖默认值：
 
 ```bash
 keytool -list -v -keystore release.keystore.jks -alias lspstore | grep SHA256:
-# 取冒号后的 64 位小写 hex，去掉冒号
+# 支持直接填 64 位 hex，或保留 keytool 输出的大写与冒号（CI 会自动规范化为小写无冒号 hex）
 ```
-
-没设这个变量也能发版，只是少一道校验（日志里会有 `::notice::`）。
 
 ### 2. 模块索引仓库
 
