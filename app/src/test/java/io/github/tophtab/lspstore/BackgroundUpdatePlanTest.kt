@@ -5,10 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import io.github.tophtab.lspstore.domain.model.InstalledModule
-import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
-import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateOutcome
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan.WorkAction
@@ -16,32 +13,12 @@ import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdatePlan.WorkAction
 /** Pure decisions of the background check: notification dedup, targets and retries. */
 class BackgroundUpdatePlanTest {
 
-    private fun update(repoPackage: String, installedPackage: String, code: Long) = UpdateInfo(
-        module = Module(
-            packageName = repoPackage,
-            title = repoPackage.substringAfterLast('.'),
-            summary = null,
-            url = null,
-            homepageUrl = null,
-            sourceUrl = null,
-            updatedAt = null,
-            stars = 0,
-            contributor = null,
-            contributorAvatarUrl = null,
-            latestRelease = ModuleVersion(code, "1.$code", "$code-1.$code"),
-            latestBetaRelease = null,
-            latestSnapshotRelease = null,
-            latestReleaseTime = null,
-        ),
-        installed = InstalledModule(
-            packageName = installedPackage,
-            versionCode = code - 1,
-            versionName = "1.${code - 1}",
-            label = installedPackage,
-            isXposedModule = true,
-            description = null,
-        ),
-        latest = ModuleVersion(code, "1.$code", "$code-1.$code"),
+    private fun update(repoPackage: String, installedPackage: String, code: Long) = uiUpdate(
+        packageName = repoPackage,
+        installedPackage = installedPackage,
+        latest = "$code-1.$code",
+        installedCode = code - 1,
+        installedName = "1.${code - 1}",
     )
 
     @Test

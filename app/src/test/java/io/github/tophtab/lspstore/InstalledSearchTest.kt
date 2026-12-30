@@ -1,7 +1,5 @@
 package io.github.tophtab.lspstore
 
-import io.github.tophtab.lspstore.domain.model.InstalledModule
-import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.ui.screens.installed.matching
@@ -15,12 +13,11 @@ class InstalledSearchTest {
         label: String,
         packageName: String = "dev.$label",
         description: String? = null,
-    ) = InstalledModule(
+    ) = uiInstalled(
         packageName = packageName,
-        versionCode = 1,
-        versionName = "1.0",
         label = label,
-        isXposedModule = true,
+        code = 1,
+        name = "1.0",
         description = description,
     )
 
@@ -28,21 +25,11 @@ class InstalledSearchTest {
         title: String,
         packageName: String = "dev.$title",
         summary: String? = null,
-    ) = Module(
+    ) = uiModule(
         packageName = packageName,
         title = title,
         summary = summary,
-        url = null,
-        homepageUrl = null,
-        sourceUrl = null,
-        updatedAt = null,
-        stars = 0,
-        contributor = null,
-        contributorAvatarUrl = null,
-        latestRelease = null,
-        latestBetaRelease = null,
-        latestSnapshotRelease = null,
-        latestReleaseTime = null,
+        latest = null,
     )
 
     @Test

@@ -78,9 +78,10 @@ internal fun uiRelease(
     isPrerelease: Boolean = false,
     publishedAt: Instant? = null,
     descriptionHtml: String? = "Release notes",
+    name: String? = tag,
 ): Release = Release(
     tagName = tag,
-    name = tag,
+    name = name,
     url = null,
     isPrerelease = isPrerelease,
     publishedAt = publishedAt,

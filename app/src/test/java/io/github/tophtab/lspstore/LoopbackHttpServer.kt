@@ -141,3 +141,22 @@ internal fun HttpExchange.respondText(
     contentType: String = "application/json",
     headers: Map<String, String> = emptyMap(),
 ) = respond(status, body.toByteArray(Charsets.UTF_8), contentType, headers)
+
+internal fun HttpExchange.respondTruncated(
+    status: Int,
+    body: ByteArray,
+    advertisedLength: Long = body.size.toLong(),
+    contentType: String? = null,
+    headers: Map<String, String> = emptyMap(),
+    beforeBody: () -> Unit = {},
+) {
+    contentType?.let { responseHeaders.add("Content-Type", it) }
+    headers.forEach { (k, v) -> responseHeaders.add(k, v) }
+    responseHeaders.add("Connection", "close")
+    sendResponseHeaders(status, advertisedLength)
+    beforeBody()
+    if (body.isNotEmpty()) {
+        responseBody.write(body)
+        responseBody.flush()
+    }
+}
