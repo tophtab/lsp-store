@@ -55,6 +55,7 @@ gh attestation verify LSP-Store-<version>.apk --repo tophtab/lsp-store
 ### Credits
 
 - [Komi Store](https://github.com/komi-store/komi-store): the inspiration and prototype reference; the design language, layout and interaction patterns are borrowed from it
+- [sendtolele123-hub](https://github.com/sendtolele123-hub): designer of the fish-tag ("鱼签") app icon and colour palette ([icon-studies](https://github.com/sendtolele123-hub/icon-studies/tree/main/lsp-store), MIT licence)
 - [LSPosed](https://github.com/LSPosed/LSPosed): the module framework and the public repository behind every module in the store
 - [ScopeView](https://github.com/Xposed-Modules-Repo/io.github.zhongjitianqianguai.scopeview): a similar project; iron sharpens iron
 - [LINUX DO 社区](https://linux.do/): 学AI，上L站
