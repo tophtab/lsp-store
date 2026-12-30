@@ -1,0 +1,52 @@
+name: Stitch auto-merge
+
+# Automatically enable GitHub's native squash auto-merge for non-draft pull
+# requests opened by Stitch (`google-labs-stitch[bot]`) from branches in this
+# repository targeting `master`. GitHub itself enforces branch protection, the
+# required `checks` status check, and mergeability before merging.
+#
+# Security isolation:
+# - Uses `pull_request` (not `pull_request_target`) so fork PRs never receive a
+#   write token at the platform level.
+# - Enforces a strict job-level allowlist rejecting forks, null head repos, and
+#   any author other than `google-labs-stitch[bot]`.
+# - Never checks out or executes any code or scripts from the pull request.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: stitch-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    if: >-
+      github.event.pull_request.head.repo != null &&
+      github.event.pull_request.head.repo.fork == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'google-labs-stitch[bot]' &&
+      github.event.pull_request.base.ref == 'master' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.auto_merge == null
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable squash auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR_NUMBER" \
+            --repo "$GH_REPO" \
+            --auto \
+            --squash \
+            --match-head-commit "$PR_HEAD_SHA"
