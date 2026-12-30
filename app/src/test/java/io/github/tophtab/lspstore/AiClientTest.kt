@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore
 
+import android.content.SharedPreferences
 import io.github.tophtab.lspstore.data.ai.AiClient
 import io.github.tophtab.lspstore.data.ai.AiConfigStore
 import io.github.tophtab.lspstore.data.ai.AiException
@@ -9,6 +10,8 @@ import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createProbeHttpClient
 import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
+import io.github.tophtab.lspstore.data.webdav.CredentialStore
+import io.github.tophtab.lspstore.data.webdav.ENCRYPTED_SECRET_PREFIX
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -20,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 
 class AiClientTest {
@@ -222,4 +226,82 @@ class AiClientTest {
             shared.connectionPool.evictAll()
         }
     }
+
+    @Test
+    fun aiConfigStoreEncryptsKeyMigratesLegacyPlaintextAndFailsClosed() {
+        val values = linkedMapOf<String, Any?>()
+        val prefs = inMemorySharedPreferences(values)
+        var invalidated = false
+        val credentials = object : CredentialStore {
+            override fun encrypt(plaintext: String): String =
+                Base64.getEncoder().encodeToString("ai:${plaintext.reversed()}".toByteArray(Charsets.UTF_8))
+
+            override fun decrypt(stored: String): String? {
+                if (invalidated) return null
+                val decoded = runCatching {
+                    String(Base64.getDecoder().decode(stored), Charsets.UTF_8)
+                }.getOrNull() ?: return null
+                return decoded.takeIf { it.startsWith("ai:") }?.removePrefix("ai:")?.reversed()
+            }
+        }
+        val store = AiConfigStore(prefsProvider = { prefs }, credentials = credentials)
+
+        store.save(AiConfigStore.Config("https://api.example.com/v1", "deepseek-chat", "sk-secret-key", enabled = true))
+        val storedCipher = values[AiConfigStore.KEY_KEY] as String
+        assertTrue(storedCipher.startsWith(ENCRYPTED_SECRET_PREFIX))
+        assertFalse("sk-secret-key" in storedCipher)
+        assertEquals("sk-secret-key", store.configFlow.value.key)
+        assertEquals("sk-secret-key", store.load().key)
+
+        // Blank keys remain empty rather than encrypting an empty payload.
+        store.save(AiConfigStore.Config("https://api.example.com/v1", "deepseek-chat", "   ", enabled = false))
+        assertEquals("", values[AiConfigStore.KEY_KEY])
+        assertEquals("", store.load().key)
+
+        // Legacy plaintext key is returned intact and transparently migrated to ciphertext.
+        values[AiConfigStore.KEY_KEY] = "sk-legacy-plain"
+        values[AiConfigStore.KEY_ENABLED] = true
+        val migrated = store.load()
+        assertEquals("sk-legacy-plain", migrated.key)
+        assertTrue(migrated.ready)
+        val migratedStored = values[AiConfigStore.KEY_KEY] as String
+        assertTrue(migratedStored.startsWith(ENCRYPTED_SECRET_PREFIX))
+        assertFalse("sk-legacy-plain" in migratedStored)
+
+        // Invalidated keystore fails closed to an empty string without crashing.
+        invalidated = true
+        val afterInvalidation = store.load()
+        assertEquals("", afterInvalidation.key)
+        assertFalse(afterInvalidation.configured)
+        assertFalse(afterInvalidation.ready)
+    }
+
+    private fun inMemorySharedPreferences(values: MutableMap<String, Any?>): SharedPreferences =
+        object : SharedPreferences {
+            override fun getAll(): MutableMap<String, *> = LinkedHashMap(values)
+            override fun getString(key: String?, defValue: String?): String? = values[key] as? String ?: defValue
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+            override fun getInt(key: String?, defValue: Int): Int = values[key] as? Int ?: defValue
+            override fun getLong(key: String?, defValue: Long): Long = values[key] as? Long ?: defValue
+            override fun getFloat(key: String?, defValue: Float): Float = values[key] as? Float ?: defValue
+            override fun getBoolean(key: String?, defValue: Boolean): Boolean = values[key] as? Boolean ?: defValue
+            override fun contains(key: String?): Boolean = values.containsKey(key)
+            override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+            override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+            override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+                private val pending = linkedMapOf<String, Any?>()
+                override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
+                override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { if (key != null) pending[key] = values }
+                override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+                override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+                override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+                override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+                override fun remove(key: String?) = apply { if (key != null) pending[key] = null }
+                override fun clear() = apply { values.clear(); pending.clear() }
+                override fun commit(): Boolean { apply(); return true }
+                override fun apply() {
+                    pending.forEach { (k, v) -> if (v == null) values.remove(k) else values[k] = v }
+                }
+            }
+        }
 }

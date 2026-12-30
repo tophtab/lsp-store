@@ -38,7 +38,7 @@ class WebDavSyncTest {
     private class FakeCredentials : WebDavCredentialStore {
         var password: String? = "app-password"
         var encrypted = "encrypted"
-        override fun encrypt(password: String): String = "encrypted:$password".also { encrypted = it }
+        override fun encrypt(plaintext: String): String = "encrypted:$plaintext".also { encrypted = it }
         override fun decrypt(stored: String): String? = password
     }
 
