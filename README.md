@@ -52,4 +52,4 @@ LSPosed 模块的更新与浏览工具
 - [LSPosed](https://github.com/LSPosed/LSPosed)：模块框架，以及商店中所有模块所依赖的公共仓库
 - [域见 ScopeView](https://github.com/Xposed-Modules-Repo/io.github.zhongjitianqianguai.scopeview)：同类项目，他山之石，可以攻玉
 - [LINUX DO 社区](https://linux.do/)：学AI，上L站
-- 酷安：[@隆一_RONN](https://www.coolapk.com/u/1359424)、[@爱吃一品鸽蛋的寻梦人](https://www.coolapk.com/u/20016293)、[@湛江幼儿师范专科学校图书馆](https://www.coolapk.com/u/1920819)、[@果核智能](https://www.coolapk.com/u/42331456)：推广与推荐，包括且不限，不定期更新
+- 酷安：[隆一_RONN](https://www.coolapk.com/u/1359424)、[爱吃一品鸽蛋的寻梦人](https://www.coolapk.com/u/20016293)、[湛江幼儿师范专科学校图书馆](https://www.coolapk.com/u/1920819)、[果核智能](https://www.coolapk.com/u/42331456)：推广与推荐，包括且不限，不定期更新
