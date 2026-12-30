@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.device.getApplicationInfoCompat
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
@@ -375,7 +376,7 @@ internal fun ScopeSection(scope: List<String>) {
                 if (pkg == "android" || pkg == "system") {
                     ResolvedScopeItem(pkg, pkg, installed = true)
                 } else {
-                    val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+                    val info = runCatching { pm.getApplicationInfoCompat(pkg) }.getOrNull()
                     if (info != null) {
                         val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrNull()
                             ?.takeIf { it.isNotBlank() } ?: pkg

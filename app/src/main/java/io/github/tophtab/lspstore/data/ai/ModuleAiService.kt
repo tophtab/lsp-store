@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.text.Html
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
+import io.github.tophtab.lspstore.data.device.getPackageInfoCompat
 import io.github.tophtab.lspstore.data.device.readSystemProperty
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
@@ -128,7 +129,7 @@ class ModuleAiService(
     }
 
     private fun isInstalled(pkg: String): Boolean =
-        runCatching { appContext.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+        runCatching { appContext.packageManager.getPackageInfoCompat(pkg); true }.getOrDefault(false)
 
     private suspend fun deviceContext(): String = withContext(Dispatchers.IO) {
         val p = deviceProfile()

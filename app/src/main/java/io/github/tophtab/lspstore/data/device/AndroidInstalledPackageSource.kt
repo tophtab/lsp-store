@@ -14,10 +14,10 @@ internal class AndroidInstalledPackageSource(private val context: Context) : Ins
     // Enumerate without metadata/providers: one large Binder reply with those
     // flags can fail the entire list. Expensive fields stay in per-package reads.
     override fun allPackages(): List<InstalledPackageCandidate> =
-        context.packageManager.getInstalledPackages(0).map(::candidate)
+        context.packageManager.getInstalledPackagesCompat().map(::candidate)
 
     override fun packageNamed(packageName: String): InstalledPackageCandidate? = try {
-        candidate(context.packageManager.getPackageInfo(packageName, 0))
+        candidate(context.packageManager.getPackageInfoCompat(packageName))
     } catch (_: PackageManager.NameNotFoundException) {
         null
     }
@@ -60,7 +60,7 @@ internal class AndroidInstalledPackageSource(private val context: Context) : Ins
     private fun read(pkg: PackageInfo, app: ApplicationInfo): InstalledPackageRead {
         val pm = context.packageManager
         val extras = runCatching {
-            pm.getPackageInfo(pkg.packageName, PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS)
+            pm.getPackageInfoCompat(pkg.packageName, PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS)
         }.getOrNull()
         val meta = extras?.applicationInfo?.metaData
         val legacy = meta != null && (
