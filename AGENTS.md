@@ -16,9 +16,11 @@ protected by a ruleset that only accepts squash merges of pull requests.
 
    `Fixes`, `Closes` and `Resolves` all work. One keyword per issue; the merge
    commit then shows "closed this as completed in #<pr>".
-3. Let the `checks` workflow pass: full `lintDebug` (warnings included) and unit
-   tests. A PR builds no APK; the master push that follows builds and signs the
-   release.
+3. Run `./gradlew :app:lintDebug :app:testDebugUnitTest` locally and let the
+   `checks` job pass (enforced by the `master` ruleset): full `lintDebug`
+   (warnings included) and unit tests. Docs-only PRs skip Gradle setup and
+   report success; a PR builds no APK, and the `master` push that follows
+   builds and signs the release.
 4. Merge with **Squash and merge** and delete the branch. The PR body keeps the
    keyword even when the squash commit message is rewritten.
 5. If the change needs a released build before it can be verified, still merge the
