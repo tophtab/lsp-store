@@ -1,6 +1,7 @@
 package io.github.tophtab.lspstore.domain.model
 
 import java.io.File
+import java.net.URI
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.Locale
@@ -27,6 +28,17 @@ inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
 /** Parses an ISO-8601 timestamp string into an [Instant], or null when blank/invalid. */
 fun parseInstantOrNull(raw: String?): Instant? =
     raw?.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+/** Returns a trimmed HTTP or HTTPS URL with a non-blank host, or null if invalid or disallowed. */
+fun sanitizeHttpUrl(raw: String?): String? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+    val scheme = uri.scheme ?: return null
+    if (!scheme.equals("https", ignoreCase = true) && !scheme.equals("http", ignoreCase = true)) {
+        return null
+    }
+    return trimmed.takeIf { !uri.host.isNullOrBlank() }
+}
 
 /** Normalizes version names for cross-source equality (LSPosed uses `_` where APKs use spaces). */
 fun normalizeVersionName(name: String?): String =

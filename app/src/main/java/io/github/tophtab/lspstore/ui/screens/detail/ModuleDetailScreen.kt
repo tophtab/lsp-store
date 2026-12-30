@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.domain.model.ModuleDetail
+import io.github.tophtab.lspstore.domain.model.sanitizeHttpUrl
 import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.PullToRefreshBox
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
@@ -64,7 +66,7 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
             viewModel.uninstall()
         }
     }
-    val sourceUrl = state.detail?.sourceUrl ?: state.detail?.module?.url
+    val sourceUrl = resolveSourceUrl(state.detail)
     val canTranslate = state.detail?.let { detail ->
         !detail.module.summary.isNullOrBlank() ||
             !detail.readmeHtml.isNullOrBlank() ||
@@ -152,7 +154,11 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
                         }
                     }
                     if (sourceUrl != null) {
-                        IconButton(onClick = { runCatching { uriHandler.openUri(sourceUrl) } }) {
+                        IconButton(onClick = {
+                            sanitizeHttpUrl(sourceUrl)?.let { safeUrl ->
+                                runCatching { uriHandler.openUri(safeUrl) }
+                            }
+                        }) {
                             Icon(
                                 Icons.Filled.OpenInBrowser,
                                 contentDescription = stringResource(R.string.detail_open_source),
@@ -218,3 +224,6 @@ fun ModuleDetailScreen(packageName: String, onBack: () -> Unit, onOpenAuthor: (S
     }
 
 }
+
+internal fun resolveSourceUrl(detail: ModuleDetail?): String? =
+    sanitizeHttpUrl(detail?.sourceUrl) ?: sanitizeHttpUrl(detail?.module?.url)
