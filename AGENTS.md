@@ -16,15 +16,27 @@ protected by a ruleset that only accepts squash merges of pull requests.
 
    `Fixes`, `Closes` and `Resolves` all work. One keyword per issue; the merge
    commit then shows "closed this as completed in #<pr>".
-3. Run `./gradlew :app:lintDebug :app:testDebugUnitTest` locally and let the
-   `checks` job pass (enforced by the `master` ruleset): full `lintDebug`
-   (warnings included) and unit tests. Docs-only PRs skip Gradle setup and
-   report success; a PR builds no APK, and the `master` push that follows
-   builds and signs the release.
+3. Run `./gradlew :app:lintDebug :app:testDebugUnitTest spotlessCheck` locally
+   (auto-format Kotlin and Gradle scripts with `./gradlew spotlessApply`) and
+   let the `checks` job pass (enforced by the `master` ruleset): full
+   `lintDebug` (warnings included), unit tests, and Spotless style checks.
+   Docs-only PRs skip Gradle setup and report success; a PR builds no APK, and
+   the `master` push that follows builds and signs the release.
 4. Merge with **Squash and merge** and delete the branch. The PR body keeps the
    keyword even when the squash commit message is rewritten.
 5. If the change needs a released build before it can be verified, still merge the
    PR first, then follow `docs/release-process.md`.
+
+## Pre-commit hooks
+
+Install the pre-commit hooks once per clone to check trailing whitespace,
+end-of-file newlines, YAML syntax, shell scripts (`tools/sync_module_repo.sh`),
+and Kotlin formatting before committing:
+
+```bash
+pre-commit install
+pre-commit run --all-files
+```
 
 ## Releases
 
@@ -45,4 +57,3 @@ tag.
   in-file fixtures rather than creating per-PR grab-bag `*FixesTest.kt` files.
   Keep each test focused on one invariant without duplicating large HTTP server
   or reflection-proxy harnesses.
-

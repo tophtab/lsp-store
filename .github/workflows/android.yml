@@ -140,7 +140,7 @@ jobs:
             EXTRA=(--refresh-dependencies)
           fi
           LOG="$RUNNER_TEMP/gradle-checks.log"
-          if ./gradlew :app:lintDebug :app:testDebugUnitTest "${EXTRA[@]}" --stacktrace 2>&1 | tee "$LOG"; then
+          if ./gradlew :app:lintDebug :app:testDebugUnitTest spotlessCheck "${EXTRA[@]}" --stacktrace 2>&1 | tee "$LOG"; then
             exit 0
           fi
           # A Gradle home restored from an older run can claim a test-only jar is
@@ -149,7 +149,7 @@ jobs:
           # manual run above is what puts a complete entry back.
           if grep -qE "Could not find .*\.jar" "$LOG"; then
             echo "::warning::dependency cache is incomplete; retrying with --refresh-dependencies"
-            ./gradlew :app:lintDebug :app:testDebugUnitTest --refresh-dependencies --stacktrace
+            ./gradlew :app:lintDebug :app:testDebugUnitTest spotlessCheck --refresh-dependencies --stacktrace
           else
             exit 1
           fi
