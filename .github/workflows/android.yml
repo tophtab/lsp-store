@@ -16,14 +16,10 @@ on:
       - 'fastlane/**'
       - 'module-repo/**'
       - 'release-notes/**'
+  # Trigger on every pull request (including docs-only PRs) so the `checks` job
+  # can be required in the master ruleset without leaving docs PRs stuck
+  # pending. Path filtering happens inside the `checks` job instead.
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'assets/**'
-      - 'docs/**'
-      - 'fastlane/**'
-      - 'module-repo/**'
-      - 'release-notes/**'
   # A manual run builds the selected branch and leaves the APK as an artifact
   # (same 30-day retention as a master push). It never publishes a release:
   # releases are created only by pushing a tag.
@@ -58,11 +54,66 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Check for code changes
+        id: filter
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::notice::workflow_dispatch run; running checks"
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$PR_BASE" ]; then
+            echo "::notice::pull request base commit unknown; running checks"
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "${PR_BASE}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$PR_BASE" 2>/dev/null || true
+          fi
+          if ! git cat-file -e "${PR_BASE}^{commit}" 2>/dev/null; then
+            echo "::notice::could not resolve pull request base commit ${PR_BASE}; running checks"
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED_FILE="$(mktemp)"
+          trap 'rm -f "$CHANGED_FILE"' EXIT
+          if ! git diff --name-only --no-renames -z "$PR_BASE" HEAD > "$CHANGED_FILE"; then
+            echo "::notice::git diff failed; running checks"
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          COUNT=0
+          CODE_CHANGED=false
+          while IFS= read -r -d '' path; do
+            COUNT=$((COUNT + 1))
+            case "$path" in
+              *.md|assets/*|docs/*|fastlane/*|module-repo/*|release-notes/*)
+                ;;
+              *)
+                CODE_CHANGED=true
+                break
+                ;;
+            esac
+          done < "$CHANGED_FILE"
+          if [ "$COUNT" -eq 0 ]; then
+            echo "::notice::empty diff against base commit; running checks"
+            CODE_CHANGED=true
+          elif [ "$CODE_CHANGED" = "false" ]; then
+            echo "::notice::only ignored docs/metadata paths changed; skipping Gradle checks"
+          else
+            echo "::notice::code or build files changed; running checks"
+          fi
+          echo "code_changed=${CODE_CHANGED}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v4
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
         with:
           # The ubuntu-latest image stopped exporting ANDROID_HOME and putting
           # cmdline-tools on PATH, so this is not optional (a plain
@@ -71,10 +122,12 @@ jobs:
           packages: 'platforms;android-37.1 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
       # One invocation on purpose: lint analysis and the unit-test compile share
       # configuration and dependency resolution, so Gradle overlaps them rather
       # than paying for both separately.
       - name: Lint and unit tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
         run: |
           set -o pipefail
           # A manual run from master refreshes the restored dependency metadata.
