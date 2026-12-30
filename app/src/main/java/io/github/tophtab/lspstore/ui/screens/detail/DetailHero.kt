@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package io.github.tophtab.lspstore.ui.screens.detail
 
 import android.content.ClipData
@@ -14,7 +12,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.device.getApplicationInfoCompat
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
@@ -375,7 +373,7 @@ internal fun ScopeSection(scope: List<String>) {
                 if (pkg == "android" || pkg == "system") {
                     ResolvedScopeItem(pkg, pkg, installed = true)
                 } else {
-                    val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+                    val info = runCatching { pm.getApplicationInfoCompat(pkg) }.getOrNull()
                     if (info != null) {
                         val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrNull()
                             ?.takeIf { it.isNotBlank() } ?: pkg

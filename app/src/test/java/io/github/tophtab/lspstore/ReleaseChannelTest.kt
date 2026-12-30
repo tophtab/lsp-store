@@ -4,11 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.Release
-import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
 import java.time.Instant
 
@@ -23,24 +21,13 @@ class ReleaseChannelTest {
         raw: String,
         publishedAt: String,
         isPrerelease: Boolean = false,
-    ): Release = Release(
-        tagName = raw,
-        name = null,
-        url = null,
+    ): Release = uiRelease(
+        tag = raw,
+        names = listOf("$raw.apk"),
         isPrerelease = isPrerelease,
         publishedAt = Instant.parse(publishedAt),
         descriptionHtml = null,
-        version = ModuleVersion.parse(raw),
-        assets = listOf(
-            ReleaseAsset(
-                name = "$raw.apk",
-                downloadUrl = "https://example.test/$raw.apk",
-                fallbackUrl = null,
-                size = 1024,
-                downloadCount = 0,
-                contentType = null,
-            ),
-        ),
+        name = null,
     )
 
     private fun detail(
@@ -50,33 +37,20 @@ class ReleaseChannelTest {
         stable: List<Release> = emptyList(),
         beta: List<Release> = emptyList(),
         snapshot: List<Release> = emptyList(),
-    ): ModuleDetail = ModuleDetail(
-        module = Module(
+    ): ModuleDetail = uiDetail(
+        module = uiModule(
             packageName = "a.b",
             title = "T",
-            summary = null,
-            url = null,
-            homepageUrl = null,
-            sourceUrl = null,
-            updatedAt = null,
-            stars = 0,
-            contributor = null,
-            contributorAvatarUrl = null,
-            latestRelease = latestStable,
-            latestBetaRelease = latestBeta,
-            latestSnapshotRelease = latestSnapshot,
-            latestReleaseTime = "2026-01-01T00:00:00Z",
-            latestBetaReleaseTime = "2026-01-02T00:00:00Z",
-            latestSnapshotReleaseTime = "2026-01-03T00:00:00Z",
+            latest = latestStable?.raw,
+            latestBeta = latestBeta?.raw,
+            latestSnapshot = latestSnapshot?.raw,
+            latestTime = "2026-01-01T00:00:00Z",
+            latestBetaTime = "2026-01-02T00:00:00Z",
+            latestSnapshotTime = "2026-01-03T00:00:00Z",
         ),
-        readmeHtml = null,
-        collaborators = emptyList(),
-        scope = emptyList(),
         releases = stable,
         betaReleases = beta,
         snapshotReleases = snapshot,
-        sourceUrl = null,
-        homepageUrl = null,
     )
 
     private fun tags(releases: List<Release>) = releases.map { it.tagName }

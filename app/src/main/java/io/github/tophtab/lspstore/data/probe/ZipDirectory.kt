@@ -42,14 +42,6 @@ internal object ZipDirectory {
         return null
     }
 
-    fun parseDirectory(bytes: ByteArray, entryCount: Int): List<ZipEntry> {
-        val entries = ArrayList<ZipEntry>(entryCount.coerceAtMost(4096))
-        forEachDirectoryEntry(bytes, entryCount) { name, method, compressedSize, uncompressedSize, localOffset ->
-            entries += ZipEntry(name, method, compressedSize, uncompressedSize, localOffset)
-        }
-        return entries
-    }
-
     /** Extracts only [wantedNames] entries and distinct `lib/<abi>/` names without allocating every entry. */
     fun scanApkDirectory(
         bytes: ByteArray,
@@ -102,13 +94,6 @@ internal object ZipDirectory {
         val extraLength = localHeader.le16(28)
         return 30L + nameLength + extraLength
     }
-
-    fun abisOf(entries: List<ZipEntry>): Set<String> = entries.asSequence()
-        .map { it.name }
-        .filter { it.startsWith("lib/") }
-        .mapNotNull { name -> name.split('/').takeIf { it.size >= 3 }?.get(1) }
-        .filter { it.isNotBlank() }
-        .toSet()
 }
 
 internal fun ByteArray.le16(offset: Int): Int =

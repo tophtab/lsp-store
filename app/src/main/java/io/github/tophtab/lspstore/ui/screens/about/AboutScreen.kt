@@ -11,13 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -46,16 +43,13 @@ import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
-import io.github.tophtab.lspstore.ui.design.KomiScaffold
+import io.github.tophtab.lspstore.ui.design.KomiScrollableSubScreen
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.design.KomiTopBar
-import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.versionLabel
 import kotlinx.coroutines.flow.first
@@ -121,29 +115,13 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
-    KomiScaffold(
-        topBar = {
-            KomiTopBar(
-                title = stringResource(R.string.settings_about),
-                onBack = onBack,
-                backContentDescription = stringResource(R.string.action_back),
-            )
-        },
-    ) { innerPadding ->
-        val split = innerPadding.splitBottomInset()
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 28.dp + split.bottom),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                KomiSurface(
-                    modifier = Modifier.padding(top = 8.dp),
-                    contentPadding = PaddingValues(18.dp),
-                ) {
+    KomiScrollableSubScreen(
+        title = stringResource(R.string.settings_about),
+        onBack = onBack,
+    ) {
+        KomiSurface(
+            contentPadding = PaddingValues(18.dp),
+        ) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
@@ -224,8 +202,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                     },
                     onOpenLicenses = onOpenLicenses,
                 )
-            }
-        }
     }
 }
 

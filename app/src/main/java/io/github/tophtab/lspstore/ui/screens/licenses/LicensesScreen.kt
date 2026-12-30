@@ -19,11 +19,10 @@ import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
-import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
+import io.github.tophtab.lspstore.ui.design.KomiSubScreenScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.design.KomiTopBar
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
@@ -50,14 +49,9 @@ private val libraries = listOf(
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
-    KomiScaffold(
-        topBar = {
-            KomiTopBar(
-                title = stringResource(R.string.licenses_title),
-                onBack = onBack,
-                backContentDescription = stringResource(R.string.action_back),
-            )
-        },
+    KomiSubScreenScaffold(
+        title = stringResource(R.string.licenses_title),
+        onBack = onBack,
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {

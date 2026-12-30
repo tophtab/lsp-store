@@ -202,11 +202,12 @@ class RangeProbeTest {
     fun failedModulePropReadDoesNotPersistPartialMetadata() = runBlocking {
         val apk = apkBytes(ManifestFixture(meta = emptyMap(), provider = false).bytes())
         val end = ZipDirectory.findEndRecord(apk)!!
-        val entries = ZipDirectory.parseDirectory(
+        val (entries, _) = ZipDirectory.scanApkDirectory(
             apk.copyOfRange(end.directoryOffset.toInt(), (end.directoryOffset + end.directorySize).toInt()),
             end.entryCount,
+            setOf("META-INF/xposed/module.prop"),
         )
-        val prop = entries.single { it.name == "META-INF/xposed/module.prop" }
+        val prop = entries.single()
         var unavailable = true
         val source = ByteRangeSource { _, start, finish ->
             if (unavailable && start == prop.localHeaderOffset) null

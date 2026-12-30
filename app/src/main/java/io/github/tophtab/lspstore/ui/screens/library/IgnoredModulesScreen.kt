@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,16 +29,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.appViewModel
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
+import io.github.tophtab.lspstore.ui.design.KomiAdaptiveGridContainer
 import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
-import io.github.tophtab.lspstore.ui.design.KomiScaffold
+import io.github.tophtab.lspstore.ui.design.KomiSubScreenScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
-import io.github.tophtab.lspstore.ui.design.KomiTopBar
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
@@ -49,21 +46,16 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
     val viewModel = appViewModel(::IgnoredModulesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    KomiScaffold(
-        topBar = {
-            KomiTopBar(
-                title = stringResource(R.string.library_ignored_modules),
-                onBack = onBack,
-                backContentDescription = stringResource(R.string.action_back),
-                actions = {
-                    IconButton(onClick = viewModel::openAddKeyword) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.library_add_ignore_keyword),
-                        )
-                    }
-                },
-            )
+    KomiSubScreenScaffold(
+        title = stringResource(R.string.library_ignored_modules),
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = viewModel::openAddKeyword) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.library_add_ignore_keyword),
+                )
+            }
         },
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
@@ -77,17 +69,10 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
                 onAction = viewModel::openAddKeyword,
             )
         } else {
-            KomiConstrainedContent(
+            KomiAdaptiveGridContainer(
+                bottomInset = split.bottom,
                 modifier = Modifier.fillMaxSize().padding(split.container),
-                maxWidth = 1120.dp,
             ) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + split.bottom),
-                    verticalItemSpacing = 10.dp,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
                     if (state.keywords.isNotEmpty()) {
                         item(span = StaggeredGridItemSpan.FullLine, key = "keywords-header") {
                             IgnoredSectionHeader(
@@ -154,7 +139,6 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
                             }
                         }
                     }
-                }
             }
         }
     }

@@ -1,9 +1,11 @@
 package io.github.tophtab.lspstore.data.remote
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -16,6 +18,7 @@ import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Non-2xx HTTP status surfaced as an [IOException] for localized error mapping. */
 class HttpStatusException(
@@ -130,8 +133,13 @@ suspend fun <T> OkHttpClient.executeCancellable(
     block: (Response) -> T,
 ): T = withContext(Dispatchers.IO) {
     val call = newCall(request)
-    val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
-        if (cause != null) call.cancel()
+    val done = AtomicBoolean(false)
+    val cancelWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            if (!done.get()) call.cancel()
+        }
     }
     try {
         runInterruptible { call.execute().use(block) }
@@ -139,7 +147,8 @@ suspend fun <T> OkHttpClient.executeCancellable(
         currentCoroutineContext().ensureActive()
         throw error
     } finally {
-        cancelHandle?.dispose()
+        done.set(true)
+        cancelWatcher.cancel()
     }
 }
 

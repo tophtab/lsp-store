@@ -42,6 +42,7 @@ class WebDavClientTest {
         val method: String,
         val path: String,
         val authorization: String?,
+        val contentType: String?,
         val ifNoneMatch: String?,
         val ifMatch: String?,
         val body: ByteArray,
@@ -55,6 +56,7 @@ class WebDavClientTest {
                 method = exchange.requestMethod,
                 path = exchange.requestURI.path,
                 authorization = exchange.requestHeaders.getFirst("Authorization"),
+                contentType = exchange.requestHeaders.getFirst("Content-Type"),
                 ifNoneMatch = exchange.requestHeaders.getFirst("If-None-Match"),
                 ifMatch = exchange.requestHeaders.getFirst("If-Match"),
                 body = body,
@@ -134,6 +136,8 @@ class WebDavClientTest {
             client().create(WebDavBackup.encode(backup()))
             assertEquals(listOf("MKCOL", "PUT"), requests.map { it.method })
             assertEquals("/dav/LSP-Store/", requests[0].path)
+            assertTrue(requests[0].body.isEmpty())
+            assertNull(requests[0].contentType)
             assertEquals("/dav/LSP-Store/lsp-store-backup.json", requests[1].path)
             assertEquals("*", requests[1].ifNoneMatch)
             assertEquals(backup(), WebDavBackup.decode(requests[1].body.toString(Charsets.UTF_8)))

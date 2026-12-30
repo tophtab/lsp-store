@@ -1,6 +1,8 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.cache.readJsonCache
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
+import io.github.tophtab.lspstore.data.cache.writeJsonCache
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.MirrorState
 import io.github.tophtab.lspstore.data.remote.createHttpClient
@@ -12,9 +14,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -246,6 +253,43 @@ class IndexRefreshTest {
         writeCacheAtomically(nested, "new complete cache")
         assertEquals("new complete cache", nested.readText())
         assertEquals(listOf("cache.json"), nested.parentFile!!.listFiles()!!.map { it.name })
+    }
+
+    @Test
+    fun `json cache helpers round-trip, handle corrupt or unwritable targets, and propagate cancellation`() = runBlocking {
+        val json = createJson()
+        val serializer = MapSerializer(String.serializer(), String.serializer())
+        val missing = File(directory.root, "missing.json")
+        assertNull(readJsonCache(missing, json, serializer))
+
+        val file = File(directory.root, "nested-json/cache.json")
+        val payload = mapOf("k" to "v")
+        writeJsonCache(file, json, serializer, payload)
+        assertEquals(payload, readJsonCache(file, json, serializer))
+
+        file.writeText("{not valid json")
+        assertNull(readJsonCache(file, json, serializer))
+
+        val unwritable = directory.newFolder("unwritable.json")
+        writeJsonCache(unwritable, json, serializer, payload)
+        assertTrue(unwritable.isDirectory)
+
+        val cancelledJob = Job().apply { cancel() }
+        var readCancelled = false
+        try {
+            withContext(cancelledJob) { readJsonCache(file, json, serializer) }
+        } catch (_: CancellationException) {
+            readCancelled = true
+        }
+        assertTrue(readCancelled)
+
+        var writeCancelled = false
+        try {
+            withContext(cancelledJob) { writeJsonCache(file, json, serializer, payload) }
+        } catch (_: CancellationException) {
+            writeCancelled = true
+        }
+        assertTrue(writeCancelled)
     }
 
     @Test

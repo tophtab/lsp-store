@@ -18,6 +18,7 @@ import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.device.AutostartReminder
 import io.github.tophtab.lspstore.data.device.DeviceProfileProvider
 import io.github.tophtab.lspstore.data.device.LauncherIcon
+import io.github.tophtab.lspstore.data.device.getPackageInfoCompat
 import io.github.tophtab.lspstore.data.install.ApkExportStore
 import io.github.tophtab.lspstore.data.install.ApkInstaller
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
@@ -471,7 +472,7 @@ class AppContainer(context: Context) {
         // lookup is enough; a full installed scan here would run on every event
         // of an update-all.
         val packageInfo = runCatching {
-            appContext.packageManager.getPackageInfo(packageName, 0)
+            appContext.packageManager.getPackageInfoCompat(packageName)
         }.getOrNull()
         if (
             pendingInstallLanded(

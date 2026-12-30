@@ -1,13 +1,24 @@
 package io.github.tophtab.lspstore.data.cache
 
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationStrategy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 
 private fun defaultAtomicReplace(from: Path, to: Path) {
     try {
@@ -42,5 +53,35 @@ internal fun writeCacheAtomically(
         replace(temporary, target)
     } finally {
         runCatching { Files.deleteIfExists(temporary) }
+    }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+internal suspend fun <T> readJsonCache(
+    file: File,
+    json: Json,
+    serializer: DeserializationStrategy<T>,
+): T? = withContext(Dispatchers.IO) {
+    runCatchingCancellable {
+        if (!file.exists()) return@runCatchingCancellable null
+        BufferedInputStream(FileInputStream(file)).use {
+            json.decodeFromStream(serializer, it)
+        }
+    }.getOrNull()
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+internal suspend fun <T> writeJsonCache(
+    file: File,
+    json: Json,
+    serializer: SerializationStrategy<T>,
+    value: T,
+) {
+    withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            writeCacheAtomically(file) { output ->
+                json.encodeToStream(serializer, value, output)
+            }
+        }
     }
 }

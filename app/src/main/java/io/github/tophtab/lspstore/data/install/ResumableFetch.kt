@@ -5,16 +5,12 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
+import io.github.tophtab.lspstore.data.remote.executeCancellable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -138,12 +134,6 @@ internal class DownloadRetry(
     }
 }
 
-/**
- * A request the server answered with an HTTP error. Only 408, 429 and 5xx are
- * worth retrying; a 404 or a refusal of the range will not change on a retry.
- */
-internal class HttpStatusException(val code: Int) : IOException("HTTP $code")
-
 /** A mirror/proxy answered with an HTML page (e.g. error or rate-limit notice) instead of the asset. */
 internal class UnexpectedContentTypeException(contentType: String) :
     IOException("Unexpected content type: $contentType")
@@ -151,7 +141,7 @@ internal class UnexpectedContentTypeException(contentType: String) :
 internal fun isTransientDownloadError(error: Throwable): Boolean = when (error) {
     is CleartextNotPermittedException -> false
     is UnexpectedContentTypeException -> false
-    is HttpStatusException -> error.code == 408 || error.code == 429 || error.code >= 500
+    is HttpStatusException -> error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500
     // Socket resets, timeouts, DNS while a network comes up, dropped TLS.
     is IOException -> true
     else -> false
@@ -168,7 +158,7 @@ private suspend fun fetchOnce(
     resumeFrom: Long,
     allowHttp: Boolean,
     onProgress: (Long, Long) -> Unit,
-): Long? = coroutineScope {
+): Long? {
     val parsedUrl = url.toHttpUrlOrNull()
         ?: throw IOException("Invalid download URL")
     if (!allowHttp && !parsedUrl.isHttps) {
@@ -179,23 +169,9 @@ private suspend fun fetchOnce(
         .apply { if (resumeFrom > 0) header("Range", "bytes=$resumeFrom-") }
         .build()
 
-    val call = client.newCall(request)
-    // Cancelling a coroutine does not interrupt OkHttp's blocking socket reads.
-    // Keep a child listening for cancellation until the response is fully closed.
-    val cancelCall = launch(start = CoroutineStart.UNDISPATCHED) {
-        try {
-            awaitCancellation()
-        } finally {
-            call.cancel()
-        }
-    }
-    try {
-        withContext(Dispatchers.IO) {
-            currentCoroutineContext().ensureActive()
-            writeResponse(call.execute(), target, resumeFrom, onProgress, currentCoroutineContext())
-        }
-    } finally {
-        cancelCall.cancel()
+    val transferContext = currentCoroutineContext()
+    return client.executeCancellable(request) { response ->
+        writeResponse(response, target, resumeFrom, onProgress, transferContext)
     }
 }
 
@@ -206,56 +182,54 @@ private fun writeResponse(
     onProgress: (Long, Long) -> Unit,
     transferContext: CoroutineContext,
 ): Long? {
-    response.use {
-        transferContext.ensureActive()
-        if (response.code == 416 && resumeFrom > 0) return null
-        if (!response.isSuccessful) throw HttpStatusException(response.code)
-        val contentType = response.header("Content-Type").orEmpty()
-        if (contentType.startsWith("text/html", ignoreCase = true)) {
-            throw UnexpectedContentTypeException(contentType)
-        }
-
-        val body = response.body ?: throw IOException("Empty response")
-        val appending = response.code == 206 && resumeFrom > 0
-        // A 206 must start exactly where we asked, otherwise appending would
-        // splice unrelated bytes into the file.
-        val contentRange = response.header("Content-Range")
-        val partStart = contentRangeStart(contentRange)
-        if (appending && partStart != resumeFrom) return null
-
-        val contentLength = body.contentLength()
-        val total = when {
-            !appending -> contentLength
-            else -> contentRangeTotal(contentRange)
-                ?: if (contentLength >= 0L) resumeFrom + contentLength else -1L
-        }
-
-        RandomAccessFile(target, "rw").use { file ->
-            if (appending) {
-                file.setLength(resumeFrom)
-                file.seek(resumeFrom)
-            } else {
-                file.setLength(0)
-                file.seek(0L)
-            }
-            var downloaded = if (appending) resumeFrom else 0L
-            onProgress(downloaded, total)
-
-            body.byteStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    transferContext.ensureActive()
-                    file.write(buffer, 0, read)
-                    downloaded += read
-                    onProgress(downloaded, total)
-                }
-            }
-        }
-        return if (total > 0L) total else 0L
+    transferContext.ensureActive()
+    if (response.code == 416 && resumeFrom > 0) return null
+    if (!response.isSuccessful) throw HttpStatusException(response.code)
+    val contentType = response.header("Content-Type").orEmpty()
+    if (contentType.startsWith("text/html", ignoreCase = true)) {
+        throw UnexpectedContentTypeException(contentType)
     }
+
+    val body = response.body ?: throw IOException("Empty response")
+    val appending = response.code == 206 && resumeFrom > 0
+    // A 206 must start exactly where we asked, otherwise appending would
+    // splice unrelated bytes into the file.
+    val contentRange = response.header("Content-Range")
+    val partStart = contentRangeStart(contentRange)
+    if (appending && partStart != resumeFrom) return null
+
+    val contentLength = body.contentLength()
+    val total = when {
+        !appending -> contentLength
+        else -> contentRangeTotal(contentRange)
+            ?: if (contentLength >= 0L) resumeFrom + contentLength else -1L
+    }
+
+    RandomAccessFile(target, "rw").use { file ->
+        if (appending) {
+            file.setLength(resumeFrom)
+            file.seek(resumeFrom)
+        } else {
+            file.setLength(0)
+            file.seek(0L)
+        }
+        var downloaded = if (appending) resumeFrom else 0L
+        onProgress(downloaded, total)
+
+        body.byteStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read == 0) continue
+                transferContext.ensureActive()
+                file.write(buffer, 0, read)
+                downloaded += read
+                onProgress(downloaded, total)
+            }
+        }
+    }
+    return if (total > 0L) total else 0L
 }
 
 /**

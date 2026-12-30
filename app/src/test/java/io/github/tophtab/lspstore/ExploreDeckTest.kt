@@ -5,7 +5,6 @@ import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreDeck
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,21 +17,13 @@ class ExploreDeckTest {
         date: String? = null,
         summary: String? = null,
         stars: Int = 0,
-    ) = Module(
+    ) = uiModule(
         packageName = "dev.$name",
         title = name,
         summary = summary,
-        url = null,
-        homepageUrl = null,
-        sourceUrl = null,
-        updatedAt = null,
         stars = stars,
-        contributor = null,
-        contributorAvatarUrl = null,
-        latestRelease = date?.let { ModuleVersion(1, "1", "1-1") },
-        latestBetaRelease = null,
-        latestSnapshotRelease = null,
-        latestReleaseTime = date,
+        latest = date?.let { "1-1" },
+        latestTime = date,
     )
 
     @Test

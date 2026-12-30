@@ -1,12 +1,5 @@
 package io.github.tophtab.lspstore.ui.screens.mirrors
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,21 +8,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.remote.MIRRORS
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiRadioRow
-import io.github.tophtab.lspstore.ui.design.KomiScaffold
+import io.github.tophtab.lspstore.ui.design.KomiScrollableSubScreen
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
-import io.github.tophtab.lspstore.ui.design.KomiTopBar
-import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -71,27 +59,11 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
-    KomiScaffold(
-        topBar = {
-            KomiTopBar(
-                title = stringResource(R.string.mirror_title),
-                onBack = onBack,
-                backContentDescription = stringResource(R.string.action_back),
-            )
-        },
-    ) { innerPadding ->
-        val split = innerPadding.splitBottomInset()
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .consumeWindowInsets(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                KomiSettingsGroup(selectableGroup = true) {
+    KomiScrollableSubScreen(
+        title = stringResource(R.string.mirror_title),
+        onBack = onBack,
+    ) {
+        KomiSettingsGroup(selectableGroup = true) {
                     KomiRadioRow(
                         title = stringResource(R.string.mirror_auto),
                         subtitle = stringResource(R.string.mirror_auto_desc),
@@ -125,7 +97,5 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
                     loading = testing,
                     fullWidth = true,
                 )
-            }
-        }
     }
 }
