@@ -23,6 +23,17 @@ class HttpStatusException(
     message: String = "HTTP $statusCode",
 ) : IOException(message)
 
+/** Thrown when an HTTPS-only transport is asked to send a cleartext request. */
+class CleartextNotPermittedException(
+    message: String = "HTTPS is required",
+) : IOException(message)
+
+/** Rejects any non-HTTPS request before it reaches the network. */
+internal fun OkHttpClient.Builder.requireHttps(): OkHttpClient.Builder = addInterceptor { chain ->
+    if (!chain.request().url.isHttps) throw CleartextNotPermittedException()
+    chain.proceed(chain.request())
+}
+
 fun createJson(): Json = Json {
     ignoreUnknownKeys = true
     isLenient = true
@@ -39,6 +50,7 @@ fun createStorageJson(): Json = Json {
 
 /** Single shared base client so API calls, downloads and Coil reuse one pool and dispatcher. */
 fun createSharedOkHttpClient(cacheDir: File? = null): OkHttpClient = OkHttpClient.Builder()
+    .followSslRedirects(false)
     // Allow HTTP/2 multiplexing to fetch paginated index pages without hitting OkHttp's default 5/host cap.
     .dispatcher(Dispatcher().apply { maxRequestsPerHost = 24 })
     .apply {
@@ -55,6 +67,7 @@ private fun derivedClient(
     keepCache: Boolean = false,
     configure: OkHttpClient.Builder.() -> Unit = {},
 ): OkHttpClient = (base?.newBuilder() ?: OkHttpClient.Builder())
+    .followSslRedirects(false)
     .connectTimeout(connectMs, TimeUnit.MILLISECONDS)
     .readTimeout(readMs, TimeUnit.MILLISECONDS)
     .callTimeout(readMs, TimeUnit.MILLISECONDS)
@@ -75,16 +88,22 @@ private fun OkHttpClient.Builder.defaultHeaders(accept: String) = addInterceptor
 /** Repository API transport: keeps the shared HTTP disk cache and sends JSON defaults. */
 fun createHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient =
     derivedClient(baseOkHttpClient, keepCache = true) {
+        requireHttps()
         defaultHeaders("application/json")
     }
 
 /** Translation transport: no JSON Accept or app User-Agent so Google's form endpoint works as expected. */
 fun createTranslationHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient =
-    derivedClient(baseOkHttpClient, readMs = 60_000L)
+    derivedClient(baseOkHttpClient, readMs = 60_000L) {
+        followRedirects(false)
+        followSslRedirects(false)
+        requireHttps()
+    }
 
 /** Ranged APK probing: short timeouts, no disk cache, wildcard Accept. */
 fun createProbeHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient =
     derivedClient(baseOkHttpClient, connectMs = 8_000L, readMs = 15_000L) {
+        requireHttps()
         defaultHeaders("*/*")
     }
 
@@ -97,7 +116,10 @@ fun createWebDavHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient
 
 /** OpenAI-compatible AI transport: long read budget for streaming-free completions. */
 fun createAiHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient =
-    derivedClient(baseOkHttpClient, readMs = 120_000L)
+    derivedClient(baseOkHttpClient, readMs = 120_000L) {
+        followRedirects(false)
+        followSslRedirects(false)
+    }
 
 /**
  * Executes [request] on [Dispatchers.IO] and cancels the underlying OkHttp call

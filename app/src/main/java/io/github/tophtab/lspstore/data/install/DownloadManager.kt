@@ -15,8 +15,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
 import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
+import io.github.tophtab.lspstore.data.remote.requireHttps
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.sha256Hex
 import java.io.File
@@ -59,8 +62,10 @@ class DownloadManager(
     baseOkHttpClient: OkHttpClient? = null,
     private val mirrorState: DownloadMirrorState = DownloadMirrorState(),
 ) {
-    private val client = (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
+    internal val client = (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
         .cache(null)
+        .followSslRedirects(false)
+        .requireHttps()
         .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .build()
@@ -284,6 +289,11 @@ class DownloadManager(
                 val urls = mirrorState.resolveAssetUrls(asset)
                 var lastError: Throwable? = null
                 for ((index, url) in urls.withIndex()) {
+                    if (url.toHttpUrlOrNull()?.isHttps != true) {
+                        lastError = CleartextNotPermittedException()
+                        mirrorState.markUrlFailed(url)
+                        continue
+                    }
                     if (index > 0) {
                         // Discard partial bytes from a different mirror/origin
                         // before trying the fallback so slices are never mixed.

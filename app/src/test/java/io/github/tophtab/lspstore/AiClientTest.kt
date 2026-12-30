@@ -5,8 +5,12 @@ import io.github.tophtab.lspstore.data.ai.AiConfigStore
 import io.github.tophtab.lspstore.data.ai.AiException
 import io.github.tophtab.lspstore.data.ai.ModuleAiService
 import io.github.tophtab.lspstore.data.remote.createAiHttpClient
+import io.github.tophtab.lspstore.data.remote.createHttpClient
+import io.github.tophtab.lspstore.data.remote.createProbeHttpClient
 import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
+import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
 import kotlinx.coroutines.runBlocking
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -15,7 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.IOException
 import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicInteger
 
 class AiClientTest {
     @get:Rule val tempFolder = TemporaryFolder()
@@ -127,6 +133,73 @@ class AiClientTest {
             http.connectionPool.evictAll()
             socket.close()
             server.join(2_000)
+        }
+    }
+
+    @Test
+    fun httpClientsBlockSslDowngradesWhilePreservingHttpsRedirectsAndLanHttpAi() = runBlocking {
+        val shared = createSharedOkHttpClient()
+        val repo = createHttpClient(shared)
+        val probe = createProbeHttpClient(shared)
+        val translation = createTranslationHttpClient(shared)
+        val ai = createAiHttpClient(shared)
+        try {
+            assertFalse(shared.followSslRedirects)
+            assertFalse(repo.followSslRedirects)
+            assertFalse(probe.followSslRedirects)
+            assertFalse(translation.followSslRedirects)
+            assertFalse(ai.followSslRedirects)
+            assertTrue(repo.followRedirects)
+            assertTrue(probe.followRedirects)
+            assertFalse(translation.followRedirects)
+            assertFalse(ai.followRedirects)
+
+            val httpHits = AtomicInteger(0)
+            LoopbackHttpServer { ex ->
+                httpHits.incrementAndGet()
+                ex.respondText(200, """{"ok":true}""")
+            }.use { httpServer ->
+                assertThrows(IOException::class.java) {
+                    repo.newCall(Request.Builder().url(httpServer.url("/index.json")).build()).execute().close()
+                }
+                assertEquals(0, httpHits.get())
+
+                lateinit var httpsServer: LoopbackHttpsServer
+                httpsServer = LoopbackHttpsServer { ex ->
+                    when (ex.requestURI.path) {
+                        "/downgrade" -> ex.respond(302, headers = mapOf("Location" to httpServer.url("/target")))
+                        "/v1/models" -> ex.respond(307, headers = mapOf("Location" to httpServer.url("/v1/models")))
+                        "/redirect" -> ex.respond(302, headers = mapOf("Location" to httpsServer.url("/final")))
+                        "/final" -> ex.respondText(200, """{"ok":true}""")
+                        else -> ex.respond(404)
+                    }
+                }
+                httpsServer.use {
+                    val trustedRepo = httpsServer.trustOn(repo)
+                    val downgradeResponse = trustedRepo.newCall(
+                        Request.Builder().url(httpsServer.url("/downgrade")).build(),
+                    ).execute()
+                    downgradeResponse.use { assertEquals(302, it.code) }
+                    assertEquals(0, httpHits.get())
+
+                    val okResponse = trustedRepo.newCall(
+                        Request.Builder().url(httpsServer.url("/redirect")).build(),
+                    ).execute()
+                    okResponse.use { assertEquals(200, it.code) }
+
+                    val aiClient = AiClient(
+                        loadConfig = { AiConfigStore.Config(httpsServer.url("/v1"), "test", "sk-secret") },
+                        client = httpsServer.trustOn(ai),
+                    )
+                    assertThrows(AiException::class.java) {
+                        runBlocking { aiClient.listModels(httpsServer.url("/v1"), "sk-secret") }
+                    }
+                    assertEquals(0, httpHits.get())
+                }
+            }
+        } finally {
+            shared.dispatcher.executorService.shutdown()
+            shared.connectionPool.evictAll()
         }
     }
 }

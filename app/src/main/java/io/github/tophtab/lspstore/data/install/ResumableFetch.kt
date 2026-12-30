@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -43,6 +45,7 @@ internal suspend fun fetchResumable(
     expectedSize: Long,
     onProgress: (Long, Long) -> Unit,
     retry: DownloadRetry = DownloadRetry(),
+    allowHttp: Boolean = false,
 ): Long {
     currentCoroutineContext().ensureActive()
     var offset = resumeOffset(resumeFrom, expectedSize)
@@ -54,7 +57,7 @@ internal suspend fun fetchResumable(
         try {
             var from = offset
             while (true) {
-                val total = fetchOnce(client, url, target, from) { downloaded, total ->
+                val total = fetchOnce(client, url, target, from, allowHttp) { downloaded, total ->
                     // Once a response arrives, its size is authoritative. A stale
                     // index must not discard bytes on every mid-stream retry.
                     resumeSize = total.coerceAtLeast(0L)
@@ -146,6 +149,7 @@ internal class UnexpectedContentTypeException(contentType: String) :
     IOException("Unexpected content type: $contentType")
 
 internal fun isTransientDownloadError(error: Throwable): Boolean = when (error) {
+    is CleartextNotPermittedException -> false
     is UnexpectedContentTypeException -> false
     is HttpStatusException -> error.code == 408 || error.code == 429 || error.code >= 500
     // Socket resets, timeouts, DNS while a network comes up, dropped TLS.
@@ -162,10 +166,16 @@ private suspend fun fetchOnce(
     url: String,
     target: File,
     resumeFrom: Long,
+    allowHttp: Boolean,
     onProgress: (Long, Long) -> Unit,
 ): Long? = coroutineScope {
+    val parsedUrl = url.toHttpUrlOrNull()
+        ?: throw IOException("Invalid download URL")
+    if (!allowHttp && !parsedUrl.isHttps) {
+        throw CleartextNotPermittedException()
+    }
     val request = Request.Builder()
-        .url(url)
+        .url(parsedUrl)
         .apply { if (resumeFrom > 0) header("Range", "bytes=$resumeFrom-") }
         .build()
 

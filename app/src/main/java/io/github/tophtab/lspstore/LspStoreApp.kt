@@ -20,6 +20,7 @@ import io.github.tophtab.lspstore.data.device.PackageIconKeyer
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.install.PackageEventReceiver
 import io.github.tophtab.lspstore.data.remote.DownloadMirrorSettings
+import io.github.tophtab.lspstore.data.remote.requireHttps
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.di.AppContainer
@@ -104,6 +105,8 @@ class LspStoreApp : Application(), ImageLoaderFactory {
             .okHttpClient {
                 container.sharedOkHttpClient.newBuilder()
                     .cache(null)
+                    .followSslRedirects(false)
+                    .requireHttps()
                     .addInterceptor { chain ->
                         chain.proceed(
                             chain.request().newBuilder()
