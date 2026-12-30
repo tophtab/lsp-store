@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -29,14 +27,13 @@ import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.LibraryModuleHeading
 import io.github.tophtab.lspstore.ui.components.ModuleAvatar
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
+import io.github.tophtab.lspstore.ui.design.KomiAdaptiveGridContainer
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiInfoChip
 import io.github.tophtab.lspstore.ui.design.KomiLoading
-import io.github.tophtab.lspstore.ui.design.KomiScaffold
+import io.github.tophtab.lspstore.ui.design.KomiSubScreenScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSurface
-import io.github.tophtab.lspstore.ui.design.KomiTopBar
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
@@ -47,14 +44,9 @@ fun FavouritesScreen(
     val viewModel = appViewModel(::FavouritesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    KomiScaffold(
-        topBar = {
-            KomiTopBar(
-                title = stringResource(R.string.library_favourites),
-                onBack = onBack,
-                backContentDescription = stringResource(R.string.action_back),
-            )
-        },
+    KomiSubScreenScaffold(
+        title = stringResource(R.string.library_favourites),
+        onBack = onBack,
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         when {
@@ -63,25 +55,17 @@ fun FavouritesScreen(
                 KomiError(state.error!!, viewModel::refresh, Modifier.padding(innerPadding))
             state.modules.isEmpty() ->
                 KomiEmpty(stringResource(R.string.library_empty_favourites), Modifier.padding(innerPadding))
-            else -> KomiConstrainedContent(
+            else -> KomiAdaptiveGridContainer(
+                bottomInset = split.bottom,
                 modifier = Modifier.fillMaxSize().padding(split.container),
-                maxWidth = 1120.dp,
             ) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + split.bottom),
-                    verticalItemSpacing = 10.dp,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(state.modules, key = { it.packageName }) { module ->
-                        FavouriteRow(
-                            module = module,
-                            installed = state.installedCopies[module.packageName],
-                            onClick = { onOpenModule(module.packageName) },
-                            onRemove = { viewModel.remove(module.packageName) },
-                        )
-                    }
+                items(state.modules, key = { it.packageName }) { module ->
+                    FavouriteRow(
+                        module = module,
+                        installed = state.installedCopies[module.packageName],
+                        onClick = { onOpenModule(module.packageName) },
+                        onRemove = { viewModel.remove(module.packageName) },
+                    )
                 }
             }
         }

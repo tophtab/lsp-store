@@ -2,12 +2,8 @@ package io.github.tophtab.lspstore.ui.screens.author
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -15,9 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.appViewModel
@@ -27,12 +22,12 @@ import io.github.tophtab.lspstore.ui.components.ModuleCard
 import io.github.tophtab.lspstore.ui.components.ModuleCardStatus
 import io.github.tophtab.lspstore.ui.components.ModuleListExit
 import io.github.tophtab.lspstore.ui.components.rememberModuleListExitState
+import io.github.tophtab.lspstore.ui.design.KomiAdaptiveGridContainer
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
-import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSectionHeader
-import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.KomiSubScreenScaffold
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
@@ -42,14 +37,9 @@ fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> U
     val listState = rememberLazyStaggeredGridState()
     val listExit = rememberModuleListExitState(state.modules, key = author)
 
-    KomiScaffold(
-        topBar = {
-            KomiTopBar(
-                title = state.author,
-                onBack = onBack,
-                backContentDescription = stringResource(R.string.action_back),
-            )
-        },
+    KomiSubScreenScaffold(
+        title = state.author,
+        onBack = onBack,
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         when {
@@ -59,15 +49,11 @@ fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> U
             state.modules.isEmpty() && !listExit.hasContent ->
                 KomiEmpty(stringResource(R.string.author_no_modules), Modifier.padding(innerPadding))
             else -> ModuleListExit(listExit, Modifier.fillMaxSize().padding(split.container)) { displayed ->
-                LazyVerticalStaggeredGrid(
+                KomiAdaptiveGridContainer(
+                    bottomInset = split.bottom,
+                    modifier = Modifier.fillMaxSize(),
+                    gridModifier = Modifier.clipToBounds(),
                     state = listState,
-                    columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clipToBounds(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + split.bottom),
-                    verticalItemSpacing = 10.dp,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item(key = "author-count", span = StaggeredGridItemSpan.FullLine) {
                         KomiSectionHeader(

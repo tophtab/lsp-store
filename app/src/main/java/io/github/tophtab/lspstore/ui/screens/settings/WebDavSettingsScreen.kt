@@ -3,15 +3,11 @@ package io.github.tophtab.lspstore.ui.screens.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,15 +38,12 @@ import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
-import io.github.tophtab.lspstore.ui.design.KomiScaffold
+import io.github.tophtab.lspstore.ui.design.KomiScrollableSubScreen
 import io.github.tophtab.lspstore.ui.design.KomiSecureTextField
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
 import io.github.tophtab.lspstore.ui.design.KomiTextField
-import io.github.tophtab.lspstore.ui.design.KomiTopBar
-import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -121,27 +114,11 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
-    KomiScaffold(
-        topBar = {
-            KomiTopBar(
-                title = stringResource(R.string.settings_webdav),
-                onBack = onBack,
-                backContentDescription = stringResource(R.string.action_back),
-            )
-        },
-    ) { innerPadding ->
-        val split = innerPadding.splitBottomInset()
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .consumeWindowInsets(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                KomiSettingsGroup {
+    KomiScrollableSubScreen(
+        title = stringResource(R.string.settings_webdav),
+        onBack = onBack,
+    ) {
+        KomiSettingsGroup {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -246,8 +223,6 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
                         },
                     )
                 }
-            }
-        }
     }
 
     if (intervalOpen) {
