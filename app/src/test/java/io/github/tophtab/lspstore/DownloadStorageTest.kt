@@ -3,8 +3,8 @@ package io.github.tophtab.lspstore
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.assetCacheKey
 import io.github.tophtab.lspstore.data.install.exportedApkName
+import io.github.tophtab.lspstore.data.install.forEachExpiredWorkingFile
 import io.github.tophtab.lspstore.data.install.invalidateCachedDownload
-import io.github.tophtab.lspstore.data.install.pruneWorkingDownloads
 import io.github.tophtab.lspstore.data.install.shouldDeleteExportedApk
 import io.github.tophtab.lspstore.data.install.workingApkKey
 import org.junit.Assert.assertEquals
@@ -88,7 +88,13 @@ class DownloadStorageTest {
         val idle = File(dir, "$idleKey-idle.apk").apply { writeBytes(ByteArray(64)); setLastModified(now) }
         val orphan = File(dir, "leftover.tmp").apply { writeBytes(ByteArray(16)); setLastModified(now) }
         val subdir = File(dir, "nested").apply { mkdir() }
-        assertEquals(setOf(idleKey), pruneWorkingDownloads(dir, weeks = 0, nowMillis = now, protectedKeys = setOf(activeKey)))
+        fun prune(directory: File, weeks: Int, protectedKeys: Set<String> = emptySet()): Set<String> = buildSet {
+            forEachExpiredWorkingFile(directory, weeks, now) { file, key ->
+                if (key != null && key in protectedKeys) return@forEachExpiredWorkingFile
+                if (file.delete() && key != null) add(key)
+            }
+        }
+        assertEquals(setOf(idleKey), prune(dir, weeks = 0, protectedKeys = setOf(activeKey)))
         assertTrue(active.exists() && subdir.exists())
         assertFalse(idle.exists() || orphan.exists())
 
@@ -100,8 +106,8 @@ class DownloadStorageTest {
         val expired = File(finiteDir, "$expiredKey-old.apk").apply { writeBytes(ByteArray(16)); setLastModified(boundary) }
         val kept = File(finiteDir, "$protectedKey-p.apk").apply { writeBytes(ByteArray(16)); setLastModified(boundary - 1_000) }
         val fresh = File(finiteDir, "$freshKey-new.apk").apply { writeBytes(ByteArray(16)); setLastModified(boundary + 1_000) }
-        assertTrue(pruneWorkingDownloads(finiteDir, weeks = DownloadRetention.FOREVER, nowMillis = now).isEmpty())
-        assertEquals(setOf(expiredKey), pruneWorkingDownloads(finiteDir, weeks = 1, nowMillis = now, protectedKeys = setOf(protectedKey)))
+        assertTrue(prune(finiteDir, weeks = DownloadRetention.FOREVER).isEmpty())
+        assertEquals(setOf(expiredKey), prune(finiteDir, weeks = 1, protectedKeys = setOf(protectedKey)))
         assertFalse(expired.exists())
         assertTrue(kept.exists() && fresh.exists())
 

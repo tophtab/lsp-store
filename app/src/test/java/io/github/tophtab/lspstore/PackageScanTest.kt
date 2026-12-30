@@ -47,19 +47,30 @@ class PackageScanTest {
     @Test
     fun modernArchiveMarkersSplitsAndUnreadableFiles() {
         listOf("META-INF/xposed/java_init.list", "META-INF/xposed/module.prop", "META-INF/xposed/native_init.list")
-            .forEach { assertEquals(true, ModuleMarker.readModernModule(tempApk(it).absolutePath, null)) }
+            .forEach {
+                assertEquals(
+                    ModuleMarker.ArchiveMarker.MODERN,
+                    ModuleMarker.readArchiveMarker(tempApk(it).absolutePath, null),
+                )
+            }
 
         val plain = tempApk("META-INF/androidx.core_core.version")
         val split = tempApk("META-INF/xposed/java_init.list")
-        assertEquals(true, ModuleMarker.readModernModule(plain.absolutePath, arrayOf(split.absolutePath)))
-        assertEquals(false, ModuleMarker.readModernModule(plain.absolutePath, null))
-        assertNull(ModuleMarker.readModernModule(plain.absolutePath, arrayOf("/missing.apk")))
-        assertNull(ModuleMarker.readModernModule(null, null))
-        assertNull(ModuleMarker.readModernModule("  ", emptyArray()))
-        assertNull(ModuleMarker.readModernModule("/does/not/exist.apk", arrayOf("/also/missing.apk")))
+        assertEquals(
+            ModuleMarker.ArchiveMarker.MODERN,
+            ModuleMarker.readArchiveMarker(plain.absolutePath, arrayOf(split.absolutePath)),
+        )
+        assertEquals(
+            ModuleMarker.ArchiveMarker.NONE,
+            ModuleMarker.readArchiveMarker(plain.absolutePath, null),
+        )
+        assertNull(ModuleMarker.readArchiveMarker(plain.absolutePath, arrayOf("/missing.apk")))
+        assertNull(ModuleMarker.readArchiveMarker(null, null))
+        assertNull(ModuleMarker.readArchiveMarker("  ", emptyArray()))
+        assertNull(ModuleMarker.readArchiveMarker("/does/not/exist.apk", arrayOf("/also/missing.apk")))
 
         plain.writeText("not a zip")
-        assertNull(ModuleMarker.readModernModule(plain.absolutePath, null))
+        assertNull(ModuleMarker.readArchiveMarker(plain.absolutePath, null))
     }
 
     @Test

@@ -30,10 +30,6 @@ object ModuleMarker {
 
     internal enum class ArchiveMarker { NONE, LEGACY, MODERN }
 
-    /** null means an unreadable archive, so a scan must allow another attempt. */
-    internal fun readModernModule(sourceDir: String?, splitSourceDirs: Array<String>?): Boolean? =
-        readArchiveMarker(sourceDir, splitSourceDirs)?.let { it == ArchiveMarker.MODERN }
-
     internal fun readArchiveMarker(sourceDir: String?, splitSourceDirs: Array<String>?): ArchiveMarker? {
         val apks = buildList {
             if (!sourceDir.isNullOrBlank()) add(sourceDir)
