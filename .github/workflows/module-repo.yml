@@ -21,8 +21,9 @@ permissions:
   contents: read
 
 concurrency:
+  # Queue runs instead of cancelling an active sync mid-loop.
   group: module-repo
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sync:
