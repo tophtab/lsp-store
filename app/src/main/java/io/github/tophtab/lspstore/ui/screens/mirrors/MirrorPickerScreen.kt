@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore.ui.screens.mirrors
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -8,7 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.remote.MIRRORS
@@ -31,12 +39,14 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
     var latencies by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var failures by remember { mutableStateOf<Set<String>>(emptySet()) }
     var testing by remember { mutableStateOf(false) }
+    var probeCompleted by remember { mutableStateOf(false) }
     var testTick by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     val savedMessage = stringResource(R.string.mirror_saved)
 
     LaunchedEffect(testTick) {
         testing = true
+        probeCompleted = false
         latencies = emptyMap()
         failures = emptySet()
         try {
@@ -45,6 +55,7 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
             }
             latencies = results.mapNotNull { (host, result) -> result.getOrNull()?.let { host to it } }.toMap()
             failures = results.filter { it.second.isFailure }.mapTo(mutableSetOf()) { it.first }
+            probeCompleted = true
         } finally {
             testing = false
         }
@@ -97,5 +108,16 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
                     loading = testing,
                     fullWidth = true,
                 )
+                if (!testing && probeCompleted) {
+                    val doneText = stringResource(R.string.a11y_mirror_probe_done)
+                    Box(
+                        modifier = Modifier
+                            .size(0.dp)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = doneText
+                            },
+                    )
+                }
     }
 }

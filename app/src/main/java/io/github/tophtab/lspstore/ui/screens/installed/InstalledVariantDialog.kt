@@ -28,11 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.variant.VariantResolver
@@ -59,13 +61,13 @@ internal fun VariantPickerDialog(
         title = stringResource(R.string.installed_choose_variant),
         dismissLabel = stringResource(R.string.action_cancel),
         onDismiss = onDismiss,
+        scrollable = false,
     ) {
         Column {
             KomiText(
                 text = picker.title,
-                role = KomiTextRole.Body,
+                role = KomiTextRole.BodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -74,7 +76,6 @@ internal fun VariantPickerDialog(
                 text = stringResource(R.string.variant_picker_subtitle),
                 role = KomiTextRole.Label,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
             )
             Spacer(Modifier.height(8.dp))
             when {
@@ -91,9 +92,9 @@ internal fun VariantPickerDialog(
 
                 picker.error != null -> KomiText(
                     text = picker.error,
-                    role = KomiTextRole.Body,
+                    role = KomiTextRole.BodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
 
                 else -> {
@@ -168,17 +169,15 @@ private fun VariantChoiceRow(
             badge?.let {
                 KomiText(
                     text = it,
-                    role = KomiTextRole.Label,
+                    role = KomiTextRole.LabelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 10.sp,
                     maxLines = 1,
                 )
             }
             KomiText(
                 text = label,
                 role = KomiTextRole.Body,
-                fontSize = 13.5.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -186,9 +185,8 @@ private fun VariantChoiceRow(
             subtitle?.let {
                 KomiText(
                     text = it,
-                    role = KomiTextRole.Label,
+                    role = KomiTextRole.LabelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

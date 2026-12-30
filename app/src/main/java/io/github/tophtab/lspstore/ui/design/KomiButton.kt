@@ -26,9 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 enum class KomiButtonVariant { Primary, Tonal, Outline, Text, Destructive }
@@ -38,14 +36,15 @@ enum class KomiButtonSize { Small, Medium }
 private data class ButtonMetrics(
     val height: Dp,
     val horizontal: Dp,
-    val font: TextUnit,
+    val vertical: Dp,
+    val textRole: KomiTextRole,
     val icon: Dp,
     val gap: Dp,
 )
 
 private fun metricsFor(size: KomiButtonSize): ButtonMetrics = when (size) {
-    KomiButtonSize.Small -> ButtonMetrics(34.dp, 14.dp, 12.sp, 15.dp, 6.dp)
-    KomiButtonSize.Medium -> ButtonMetrics(44.dp, 20.dp, 13.5.sp, 18.dp, 8.dp)
+    KomiButtonSize.Small -> ButtonMetrics(34.dp, 14.dp, 6.dp, KomiTextRole.Label, 15.dp, 6.dp)
+    KomiButtonSize.Medium -> ButtonMetrics(44.dp, 20.dp, 8.dp, KomiTextRole.LabelLarge, 18.dp, 8.dp)
 }
 
 @Composable
@@ -62,7 +61,7 @@ fun KomiButton(
 ) {
     val metrics = metricsFor(size)
     val active = enabled && !loading
-    val contentPadding = PaddingValues(horizontal = metrics.horizontal)
+    val contentPadding = PaddingValues(horizontal = metrics.horizontal, vertical = metrics.vertical)
     val layout = modifier
         .heightIn(min = metrics.height)
         .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
@@ -168,12 +167,11 @@ fun KomiExtendedFab(
         text = {
             KomiText(
                 text = label,
-                role = KomiTextRole.Label,
+                role = KomiTextRole.LabelLarge,
                 color = MaterialTheme.colorScheme.onPrimary,
-                fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
         },
     )
@@ -201,9 +199,8 @@ private fun RowScope.ButtonContent(
         }
         KomiText(
             text = label,
-            role = KomiTextRole.Label,
+            role = metrics.textRole,
             color = contentColor,
-            fontSize = metrics.font,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

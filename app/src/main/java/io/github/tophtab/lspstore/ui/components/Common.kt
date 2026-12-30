@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import io.github.tophtab.lspstore.ui.design.Extension
 import androidx.compose.material3.Icon
@@ -23,7 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -37,7 +35,7 @@ import java.time.Instant
 @Composable
 fun ModuleAvatar(module: Module, size: Int = 48, installed: InstalledModule? = null) {
     val avatar = module.contributorAvatarUrl
-    val shape = RoundedCornerShape(14.dp)
+    val shape = MaterialTheme.shapes.small
     val monogram = module.title.trim().take(2).uppercase()
     when {
         installed != null -> PackageAvatar(
@@ -54,7 +52,7 @@ fun ModuleAvatar(module: Module, size: Int = 48, installed: InstalledModule? = n
             modifier = Modifier
                 .size(size.dp)
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         )
 
         else -> MonogramTile(monogram, size, shape)
@@ -77,7 +75,7 @@ fun PackageAvatar(packageName: String, label: String?, lastUpdateTime: Long, siz
             .precision(Precision.EXACT)
             .build()
     }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = MaterialTheme.shapes.small
     Box(Modifier.size(size.dp).clip(shape)) {
         Box(Modifier.clearAndSetSemantics {}) {
             MonogramTile(label.orEmpty().trim().take(2).uppercase(), size, shape)
@@ -97,10 +95,11 @@ private fun MonogramTile(
     size: Int,
     shape: androidx.compose.ui.graphics.Shape,
 ) {
+    val glyphFontSize = with(LocalDensity.current) { (size * 0.36f).dp.toSp() }
     Surface(
         modifier = Modifier.size(size.dp),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (monogram.isBlank()) {
@@ -115,7 +114,7 @@ private fun MonogramTile(
                     text = monogram,
                     role = KomiTextRole.Title,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = (size * 0.36f).sp,
+                    fontSize = glyphFontSize,
                     maxLines = 1,
                 )
             }

@@ -505,4 +505,10 @@
     <string name="a11y_state_expanded">已展开</string>
     <string name="a11y_state_collapsed">已折叠</string>
     <string name="settings_check_interval_customize">自定义检查间隔</string>
+    <string name="a11y_stars_count">%1$s 星标</string>
+    <string name="a11y_onboarding_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="a11y_readme_image">README 图片</string>
+    <string name="a11y_readme_badge">徽章</string>
+    <string name="a11y_readme_screenshot">截图</string>
+    <string name="a11y_mirror_probe_done">镜像测速完成</string>
 </resources>

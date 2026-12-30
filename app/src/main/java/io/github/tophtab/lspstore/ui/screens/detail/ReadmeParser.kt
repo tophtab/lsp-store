@@ -19,11 +19,13 @@ internal enum class ReadmeAlertKind(val defaultTitle: String) {
 internal data class ReadmeBadge(
     val imageUrl: String,
     val linkUrl: String? = null,
+    val alt: String = "",
 )
 
 internal data class ReadmeGalleryImage(
     val url: String,
     val caption: String = "",
+    val alt: String = "",
 )
 
 internal sealed interface ReadmeBlock {
@@ -59,6 +61,7 @@ internal sealed interface ReadmeBlock {
         override val path: String = "",
         val linkUrl: String? = null,
         val centered: Boolean = false,
+        val alt: String = "",
     ) : ReadmeBlock
     data class Badges(
         val badges: List<ReadmeBadge>,
@@ -72,7 +75,12 @@ internal sealed interface ReadmeBlock {
     data class Divider(override val path: String = "") : ReadmeBlock
 }
 
-internal data class ReadmeTableCell(val annotated: AnnotatedString, val imageUrl: String? = null, val isHeader: Boolean = false)
+internal data class ReadmeTableCell(
+    val annotated: AnnotatedString,
+    val imageUrl: String? = null,
+    val isHeader: Boolean = false,
+    val alt: String = "",
+)
 
 /** Images render separately, so captions cannot retain HTML's OBJ placeholder. */
 internal val ReadmeTableCell.captionText: String
@@ -90,7 +98,7 @@ internal fun ReadmeBlock.Table.toGalleryImages(): List<ReadmeGalleryImage>? {
         if (nonBlank.isEmpty()) {
             emptyList()
         } else if (nonBlank.all { it.imageUrl != null && !isBadgeUrl(it.imageUrl) }) {
-            nonBlank.map { ReadmeGalleryImage(it.imageUrl!!, it.captionText) }
+            nonBlank.map { ReadmeGalleryImage(it.imageUrl!!, it.captionText, it.alt) }
         } else {
             return null
         }
@@ -100,7 +108,7 @@ internal fun ReadmeBlock.Table.toGalleryImages(): List<ReadmeGalleryImage>? {
         val nonBlank = row.cells.filter { it.imageUrl != null || it.annotated.text.isNotBlank() }
         if (nonBlank.isEmpty()) continue
         if (!nonBlank.all { it.imageUrl != null && !isBadgeUrl(it.imageUrl) }) return null
-        nonBlank.forEach { bodyImages += ReadmeGalleryImage(it.imageUrl!!, it.captionText) }
+        nonBlank.forEach { bodyImages += ReadmeGalleryImage(it.imageUrl!!, it.captionText, it.alt) }
     }
     val all = headerImages + bodyImages
     return all.takeIf { it.size >= 2 }
@@ -124,11 +132,12 @@ internal fun parseReadme(
         val rows = node.descendants(setOf("table")).filter { it.tag == "tr" }.map { row ->
             val cells = row.children.filter { it.tag == "td" || it.tag == "th" }.map { cell ->
                 val picture = cell.descendants(setOf("table")).firstOrNull { it.tag == "picture" }
+                val imgNode = picture?.children?.firstOrNull { it.tag == "img" }
+                    ?: cell.descendants(setOf("table")).firstOrNull { it.tag == "img" && it.attributes["src"] != null }
                 val image = picture?.let { resolvePictureUrl(it, baseUrl, dark) }
-                    ?: cell.descendants(setOf("table")).filter { it.tag == "img" }.firstNotNullOfOrNull {
-                        it.attributes["src"]?.let { src -> resolveReadmeUrl(src, baseUrl, dark) }
-                    }
-                ReadmeTableCell(annotate(inline(cell.children)), image, cell.tag == "th")
+                    ?: imgNode?.attributes?.get("src")?.let { src -> resolveReadmeUrl(src, baseUrl, dark) }
+                val alt = imgNode?.let(::extractImageAlt).orEmpty()
+                ReadmeTableCell(annotate(inline(cell.children)), image, cell.tag == "th", alt)
             }
             val isHeaderRow = cells.isNotEmpty() && cells.all { it.isHeader }
             ReadmeTableRow(cells, isHeaderRow, row.path)
@@ -190,14 +199,16 @@ internal fun parseReadme(
                 }
                 node.tag == "picture" -> {
                     flush()
+                    val alt = node.children.firstOrNull { it.tag == "img" }?.let(::extractImageAlt).orEmpty()
                     resolvePictureUrl(node, baseUrl, dark)?.let {
-                        output += ReadmeBlock.Image(it, node.path, linkUrl = activeLink, centered = nodeCentered)
+                        output += ReadmeBlock.Image(it, node.path, linkUrl = activeLink, centered = nodeCentered, alt = alt)
                     }
                 }
                 node.tag == "img" -> {
                     flush()
+                    val alt = extractImageAlt(node)
                     node.attributes["src"]?.let { resolveReadmeUrl(it, baseUrl, dark) }?.let {
-                        output += ReadmeBlock.Image(it, node.path, linkUrl = activeLink, centered = nodeCentered)
+                        output += ReadmeBlock.Image(it, node.path, linkUrl = activeLink, centered = nodeCentered, alt = alt)
                     }
                 }
                 node.tag == "a" && node.hasBlocks -> {
@@ -314,6 +325,13 @@ private fun extractTaskCheckbox(children: List<ReadmeHtmlNode>): Pair<Boolean?, 
     return null to children
 }
 
+private fun extractImageAlt(node: ReadmeHtmlNode): String {
+    val raw = node.attributes["alt"]?.takeIf { it.isNotBlank() }
+        ?: node.attributes["title"]?.takeIf { it.isNotBlank() }
+        ?: return ""
+    return decodeHtmlEntities(raw).trim()
+}
+
 internal fun resolvePictureUrl(node: ReadmeHtmlNode, baseUrl: String?, dark: Boolean): String? {
     val targetScheme = if (dark) "dark" else "light"
     val matchingSource = node.children.firstOrNull { child ->
@@ -397,7 +415,7 @@ internal fun groupBadges(blocks: List<ReadmeBlock>): List<ReadmeBlock> {
                 path = block.path
                 centered = block.centered
             }
-            pending += ReadmeBadge(block.url, block.linkUrl)
+            pending += ReadmeBadge(block.url, block.linkUrl, block.alt)
         } else {
             flush()
             grouped += block

@@ -506,4 +506,10 @@
     <string name="a11y_state_expanded">Espanso</string>
     <string name="a11y_state_collapsed">Compresso</string>
     <string name="settings_check_interval_customize">Personalizza intervallo</string>
+    <string name="a11y_stars_count">%1$s stelle</string>
+    <string name="a11y_onboarding_step">Passaggio %1$d di %2$d</string>
+    <string name="a11y_readme_image">Immagine README</string>
+    <string name="a11y_readme_badge">Badge</string>
+    <string name="a11y_readme_screenshot">Screenshot</string>
+    <string name="a11y_mirror_probe_done">Test dei mirror completato</string>
 </resources>

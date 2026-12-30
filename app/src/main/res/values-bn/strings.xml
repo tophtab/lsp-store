@@ -487,4 +487,10 @@
     <string name="a11y_state_expanded">প্রসারিত</string>
     <string name="a11y_state_collapsed">সঙ্কুচিত</string>
     <string name="settings_check_interval_customize">ব্যবধান কাস্টমাইজ করুন</string>
+    <string name="a11y_stars_count">%1$s তারকা</string>
+    <string name="a11y_onboarding_step">ধাপ %1$d / %2$d</string>
+    <string name="a11y_readme_image">README ছবি</string>
+    <string name="a11y_readme_badge">ব্যাজ</string>
+    <string name="a11y_readme_screenshot">স্ক্রিনশট</string>
+    <string name="a11y_mirror_probe_done">মিরর পরীক্ষা সম্পন্ন হয়েছে</string>
 </resources>

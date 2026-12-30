@@ -487,4 +487,10 @@
     <string name="a11y_state_expanded">Genişletildi</string>
     <string name="a11y_state_collapsed">Daraltıldı</string>
     <string name="settings_check_interval_customize">Aralığı özelleştir</string>
+    <string name="a11y_stars_count">%1$s yıldız</string>
+    <string name="a11y_onboarding_step">Adım %1$d / %2$d</string>
+    <string name="a11y_readme_image">README görseli</string>
+    <string name="a11y_readme_badge">Rozet</string>
+    <string name="a11y_readme_screenshot">Ekran görüntüsü</string>
+    <string name="a11y_mirror_probe_done">Yansı testi tamamlandı</string>
 </resources>

@@ -23,13 +23,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
@@ -46,11 +47,10 @@ import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 internal fun SectionHeading(title: String, modifier: Modifier = Modifier) {
     KomiText(
         text = title,
-        role = KomiTextRole.Title,
-        fontSize = 18.sp,
+        role = KomiTextRole.TitleMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onBackground,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().semantics { heading() },
     )
 }
 
@@ -63,7 +63,6 @@ internal fun InstallLogCard(lines: List<String>) {
                 KomiText(
                     text = "\u2022 $line",
                     role = KomiTextRole.Mono,
-                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -81,7 +80,7 @@ internal fun WhatsNewCard(
     onImageClick: ((String) -> Unit)? = null,
 ) {
     val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val bodyStyle = LocalKomiType.current.styleFor(KomiTextRole.Body).copy(fontSize = 13.5.sp)
+    val bodyStyle = LocalKomiType.current.styleFor(KomiTextRole.Body, MaterialTheme.typography)
     var overflows by remember(release.tagName, notes, richBlocks) { mutableStateOf(false) }
 
     KomiSurface(
@@ -97,8 +96,7 @@ internal fun WhatsNewCard(
             ) {
                 KomiText(
                     text = release.version?.versionName ?: release.tagName,
-                    role = KomiTextRole.Title,
-                    fontSize = 15.sp,
+                    role = KomiTextRole.TitleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -108,7 +106,6 @@ internal fun WhatsNewCard(
                 KomiText(
                     text = rememberRelativeTime(release.publishedAt),
                     role = KomiTextRole.Label,
-                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -127,7 +124,6 @@ internal fun WhatsNewCard(
                             text = notes,
                             role = KomiTextRole.Body,
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.5.sp,
                         )
                     }
                 }

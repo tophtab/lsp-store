@@ -15,10 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -28,9 +31,16 @@ fun KomiStat(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     iconTint: Color = tint,
+    contentDescription: String? = null,
 ) {
     Row(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (contentDescription != null) {
+                Modifier.clearAndSetSemantics { this.contentDescription = contentDescription }
+            } else {
+                Modifier
+            },
+        ),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -42,9 +52,8 @@ fun KomiStat(
         )
         KomiText(
             text = value,
-            role = KomiTextRole.Body,
+            role = KomiTextRole.BodySmall,
             color = tint,
-            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -65,11 +74,13 @@ fun KomiDiamond(modifier: Modifier = Modifier) {
 @Composable
 fun KomiStarValue(stars: Int, modifier: Modifier = Modifier) {
     if (stars <= 0) return
+    val formatted = compactCount(stars)
     KomiStat(
         icon = Icons.Filled.Star,
-        value = compactCount(stars),
+        value = formatted,
         modifier = modifier,
         iconTint = MaterialTheme.colorScheme.primary,
+        contentDescription = stringResource(R.string.a11y_stars_count, formatted),
     )
 }
 

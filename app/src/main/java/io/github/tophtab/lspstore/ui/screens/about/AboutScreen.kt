@@ -133,15 +133,13 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                             Column {
                                 KomiText(
                                     text = stringResource(R.string.app_name),
-                                    role = KomiTextRole.Display,
-                                    fontSize = 24.sp,
+                                    role = KomiTextRole.DisplaySmall,
                                     maxLines = 1,
                                 )
                                 KomiText(
                                     text = stringResource(R.string.about_version, versionLabel),
                                     role = KomiTextRole.Mono,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp,
                                 )
                             }
                         }
@@ -149,7 +147,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                         KomiText(
                             text = stringResource(R.string.about_body),
                             role = KomiTextRole.Body,
-                            fontSize = 13.5.sp,
                         )
                     }
                 }
@@ -165,14 +162,12 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                         ) {
                             KomiText(
                                 text = stringResource(R.string.about_source_title),
-                                role = KomiTextRole.Title,
-                                fontSize = 14.sp,
+                                role = KomiTextRole.TitleSmall,
                             )
                             KomiText(
                                 text = stringResource(R.string.about_source_body),
-                                role = KomiTextRole.Body,
+                                role = KomiTextRole.BodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.5.sp,
                             )
                         }
                         Spacer(Modifier.width(12.dp))

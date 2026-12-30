@@ -34,10 +34,14 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.InstallStage
@@ -187,7 +191,6 @@ internal fun InstallControls(
                 text = notApplicableReason,
                 role = KomiTextRole.Label,
                 color = MaterialTheme.colorScheme.error,
-                fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -253,7 +256,7 @@ private fun OpenAppActionButton(onClick: () -> Unit) {
             .heightIn(min = 52.dp)
             .clip(shape)
             .background(colors.primaryContainer)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -269,9 +272,8 @@ private fun OpenAppActionButton(onClick: () -> Unit) {
             )
             KomiText(
                 text = stringResource(R.string.detail_open_app),
-                role = KomiTextRole.Title,
+                role = KomiTextRole.LabelLarge,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
                 color = colors.onPrimaryContainer,
                 maxLines = 1,
             )
@@ -320,7 +322,12 @@ private fun InstallActionButton(
             .heightIn(min = 52.dp)
             .clip(shape)
             .background(baseBg)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                if (active && progress != null) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         ActionLabelContent(
@@ -333,6 +340,7 @@ private fun InstallActionButton(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .clearAndSetSemantics {}
                     .drawWithContent {
                         clipRect(right = size.width * animatedProgress) {
                             drawRect(colors.primary)
@@ -377,9 +385,8 @@ private fun ActionLabelContent(
             }
             KomiText(
                 text = label,
-                role = KomiTextRole.Title,
+                role = KomiTextRole.TitleSmall,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.5.sp,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -389,8 +396,7 @@ private fun ActionLabelContent(
             Spacer(Modifier.height(2.dp))
             KomiText(
                 text = it,
-                role = KomiTextRole.Label,
-                fontSize = 11.sp,
+                role = KomiTextRole.LabelSmall,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

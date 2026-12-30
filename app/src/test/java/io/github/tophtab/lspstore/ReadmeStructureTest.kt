@@ -344,4 +344,25 @@ class ReadmeStructureTest {
         val gallery = items.filterIsInstance<ReadmeLazyItem.Gallery>().single()
         assertEquals(listOf("Home", "Settings"), gallery.images.map { it.caption })
     }
+
+    @Test
+    fun imagesBadgesPicturesAndTablesExtractAltAndTitleAttributes() {
+        val html = """
+            <img src="images/hero.png" alt="Hero &amp; banner">
+            <picture><source media="(prefers-color-scheme: dark)" srcset="dark.png"><img src="light.png" title="Theme preview"></picture>
+            <p><img src="https://img.shields.io/badge/build-passing-green" alt="Build status"></p>
+            <table><tr><td><img src="images/s1.png" alt="First screen"></td><td><img src="images/s2.png" title="Second screen"></td></tr></table>
+        """.trimIndent()
+        val parsed = blocks(html, dark = true)
+        val hero = parsed[0] as ReadmeBlock.Image
+        assertEquals("Hero & banner", hero.alt)
+        val pic = parsed[1] as ReadmeBlock.Image
+        assertEquals("Theme preview", pic.alt)
+        val badges = parsed[2] as ReadmeBlock.Badges
+        assertEquals("Build status", badges.badges.single().alt)
+        val table = parsed[3] as ReadmeBlock.Table
+        assertEquals(listOf("First screen", "Second screen"), table.rows.single().cells.map { it.alt })
+        val gallery = table.toGalleryImages()!!
+        assertEquals(listOf("First screen", "Second screen"), gallery.map { it.alt })
+    }
 }

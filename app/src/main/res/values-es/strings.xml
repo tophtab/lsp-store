@@ -506,4 +506,10 @@
     <string name="a11y_state_expanded">Expandido</string>
     <string name="a11y_state_collapsed">Contraído</string>
     <string name="settings_check_interval_customize">Personalizar intervalo</string>
+    <string name="a11y_stars_count">%1$s estrellas</string>
+    <string name="a11y_onboarding_step">Paso %1$d de %2$d</string>
+    <string name="a11y_readme_image">Imagen del README</string>
+    <string name="a11y_readme_badge">Insignia</string>
+    <string name="a11y_readme_screenshot">Captura de pantalla</string>
+    <string name="a11y_mirror_probe_done">Prueba de espejos finalizada</string>
 </resources>

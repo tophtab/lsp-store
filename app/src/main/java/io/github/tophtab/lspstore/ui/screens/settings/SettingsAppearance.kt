@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +38,7 @@ import io.github.tophtab.lspstore.ui.design.KomiSettingsSwitchRow
 import io.github.tophtab.lspstore.ui.labelRes
 import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
 import io.github.tophtab.lspstore.ui.theme.paletteSwatchBrush
+import io.github.tophtab.lspstore.ui.theme.paletteSwatchCheckColor
 
 private val ThemeModeOrder = listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SYSTEM)
 
@@ -199,12 +199,7 @@ internal fun PaletteSwatchPicker(
             val isSelected = palette == selected
             val brush = paletteSwatchBrush(palette, dark = isDark)
             val label = stringResource(palette.labelRes())
-            val checkColor = when {
-                palette == ThemePalette.MONOCHROME && isDark -> Color(0xFF111215)
-                palette == ThemePalette.TEAL && isDark -> Color(0xFF003336)
-                palette == ThemePalette.COBALT && isDark -> Color(0xFF062052)
-                else -> Color.White
-            }
+            val checkColor = paletteSwatchCheckColor(palette, dark = isDark)
 
             Box(
                 modifier = Modifier

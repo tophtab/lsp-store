@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.device.getApplicationInfoCompat
 import io.github.tophtab.lspstore.domain.model.InstalledModule
@@ -114,7 +112,7 @@ internal fun DetailHero(
                             if (module.contributor != null) {
                                 Modifier
                                     .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(MaterialTheme.shapes.extraSmall)
                                     .clickable(role = Role.Button) {
                                         module.contributor.let(onOpenAuthor)
                                     }
@@ -126,8 +124,7 @@ internal fun DetailHero(
                 ) {
                     KomiText(
                         text = "@${module.contributor ?: "LSPosed"}",
-                        role = KomiTextRole.Label,
-                        fontSize = 13.sp,
+                        role = KomiTextRole.BodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.primary,
                         maxLines = 1,
@@ -147,8 +144,7 @@ internal fun DetailHero(
                         ).joinToString(" ")
                         KomiText(
                             text = installedText,
-                            role = KomiTextRole.Label,
-                            fontSize = 11.sp,
+                            role = KomiTextRole.LabelSmall,
                             fontWeight = FontWeight.Medium,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -163,8 +159,7 @@ internal fun DetailHero(
 
             KomiText(
                 text = module.title,
-                role = KomiTextRole.Display,
-                fontSize = 24.sp,
+                role = KomiTextRole.DisplaySmall,
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurface,
                 maxLines = 2,
@@ -175,16 +170,18 @@ internal fun DetailHero(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { copyToClipboard(context, module.title, module.packageName) }
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.diagnostics_copy),
+                    ) { copyToClipboard(context, module.title, module.packageName) }
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 KomiText(
                     text = module.packageName,
-                    role = KomiTextRole.Mono,
-                    fontSize = 11.5.sp,
+                    role = KomiTextRole.MonoSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -192,7 +189,7 @@ internal fun DetailHero(
                 )
                 Icon(
                     imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = stringResource(R.string.diagnostics_copy),
+                    contentDescription = null,
                     tint = colors.onSurfaceVariant.copy(alpha = 0.75f),
                     modifier = Modifier.size(12.dp),
                 )
@@ -203,7 +200,6 @@ internal fun DetailHero(
                 KomiText(
                     text = summary,
                     role = KomiTextRole.Body,
-                    fontSize = 14.sp,
                     color = colors.onSurfaceVariant,
                 )
             }
@@ -235,7 +231,6 @@ internal fun DetailHero(
                         KomiText(
                             text = "${compactCount(totalReleaseCount)} ${stringResource(R.string.detail_stat_releases)}",
                             role = KomiTextRole.Label,
-                            fontSize = 12.5.sp,
                             color = colors.onSurfaceVariant,
                         )
                     }
@@ -243,7 +238,6 @@ internal fun DetailHero(
                         KomiText(
                             text = formatByteSize(selectedAssetSize),
                             role = KomiTextRole.Label,
-                            fontSize = 12.5.sp,
                             color = colors.onSurfaceVariant,
                         )
                     }
@@ -261,7 +255,6 @@ internal fun DetailHero(
                             KomiText(
                                 text = stringResource(R.string.module_updated_relative, updatedRelative),
                                 role = KomiTextRole.Label,
-                                fontSize = 12.5.sp,
                                 color = colors.onSurfaceVariant,
                             )
                         }
@@ -280,8 +273,7 @@ internal fun DetailHero(
                 ) {
                     KomiText(
                         text = stringResource(R.string.detail_contributors),
-                        role = KomiTextRole.Label,
-                        fontSize = 11.5.sp,
+                        role = KomiTextRole.LabelSmall,
                         color = colors.onSurfaceVariant,
                     )
                     otherCollaborators.forEach { collaborator ->
@@ -289,7 +281,6 @@ internal fun DetailHero(
                             text = collaborator,
                             role = KomiTextRole.Label,
                             color = colors.onSurfaceVariant,
-                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -338,7 +329,6 @@ internal fun HeroStatusPill(
                 text = label,
                 role = KomiTextRole.Label,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -405,7 +395,7 @@ internal fun ScopeSection(scope: List<String>) {
             visibleItems.forEach { item ->
                 if (item.installed) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = colors.surfaceContainerLow,
                         contentColor = colors.onSurface,
                         border = BorderStroke(0.75.dp, colors.primary.copy(alpha = 0.25f)),
@@ -423,9 +413,8 @@ internal fun ScopeSection(scope: List<String>) {
                             )
                             KomiText(
                                 text = item.label,
-                                role = KomiTextRole.Label,
+                                role = KomiTextRole.LabelSmall,
                                 color = colors.onSurface,
-                                fontSize = 11.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -438,7 +427,7 @@ internal fun ScopeSection(scope: List<String>) {
             if (hasOverflow) {
                 Surface(
                     onClick = { expanded = !expanded },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = colors.primaryContainer,
                     contentColor = colors.onPrimaryContainer,
                 ) {
@@ -448,10 +437,9 @@ internal fun ScopeSection(scope: List<String>) {
                         } else {
                             "+${resolved.size - SCOPE_COLLAPSED_LIMIT}"
                         },
-                        role = KomiTextRole.Label,
+                        role = KomiTextRole.LabelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onPrimaryContainer,
-                        fontSize = 11.5.sp,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )

@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 fun KomiSurface(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    shape: Shape = MaterialTheme.shapes.medium,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     elevation: Dp = 0.dp,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
@@ -34,7 +36,7 @@ fun KomiSurface(
         Surface(
             onClick = onClick,
             modifier = modifier,
-            shape = MaterialTheme.shapes.medium,
+            shape = shape,
             color = color,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = border,
@@ -44,7 +46,7 @@ fun KomiSurface(
     } else {
         Surface(
             modifier = modifier,
-            shape = MaterialTheme.shapes.medium,
+            shape = shape,
             color = color,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = border,

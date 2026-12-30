@@ -317,6 +317,7 @@ private fun ModelPickerDialog(
         title = stringResource(R.string.ai_model_pick),
         dismissLabel = stringResource(R.string.action_cancel),
         onDismiss = onDismiss,
+        scrollable = false,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             KomiTextField(
@@ -356,9 +357,8 @@ private fun ModelPickerDialog(
                     if (error != null) {
                         KomiText(
                             text = error,
-                            role = KomiTextRole.Body,
+                            role = KomiTextRole.BodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.5.sp,
                         )
                     }
                     if (filtered.isNotEmpty() || offerCustom) {

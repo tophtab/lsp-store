@@ -468,4 +468,10 @@
     <string name="a11y_state_expanded">펼쳐짐</string>
     <string name="a11y_state_collapsed">접힘</string>
     <string name="settings_check_interval_customize">주기 사용자 지정</string>
+    <string name="a11y_stars_count">별표 %1$s개</string>
+    <string name="a11y_onboarding_step">%2$d단계 중 %1$d단계</string>
+    <string name="a11y_readme_image">README 이미지</string>
+    <string name="a11y_readme_badge">배지</string>
+    <string name="a11y_readme_screenshot">스크린샷</string>
+    <string name="a11y_mirror_probe_done">미러 테스트 완료</string>
 </resources>

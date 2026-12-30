@@ -1,10 +1,12 @@
 package io.github.tophtab.lspstore.ui.screens.mirrors
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,10 +23,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRRORS
@@ -71,6 +76,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
     var latencies by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var failures by remember { mutableStateOf<Set<String>>(emptySet()) }
     var testing by remember { mutableStateOf(false) }
+    var probeCompleted by remember { mutableStateOf(false) }
     var testTick by remember { mutableIntStateOf(0) }
     var customDialogOpen by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -90,6 +96,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
 
     LaunchedEffect(testTick) {
         testing = true
+        probeCompleted = false
         latencies = emptyMap()
         failures = emptySet()
         container.downloadMirrorState.clearFailures()
@@ -113,6 +120,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             latencies = measured
             failures = results.filter { it.second.isFailure }.mapTo(mutableSetOf()) { it.first }
             persistRanking(measured)
+            probeCompleted = true
         } finally {
             testing = false
         }
@@ -274,6 +282,17 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                     loading = testing,
                     fullWidth = true,
                 )
+                if (!testing && probeCompleted) {
+                    val doneText = stringResource(R.string.a11y_mirror_probe_done)
+                    Box(
+                        modifier = Modifier
+                            .size(0.dp)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = doneText
+                            },
+                    )
+                }
             }
         }
     }
@@ -337,9 +356,8 @@ private fun CustomDownloadMirrorDialog(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             KomiText(
                 text = stringResource(R.string.download_mirror_custom_dialog_desc),
-                role = KomiTextRole.Body,
+                role = KomiTextRole.BodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
             )
             KomiTextField(
                 value = input,
@@ -357,9 +375,9 @@ private fun CustomDownloadMirrorDialog(
             if (invalid) {
                 KomiText(
                     text = stringResource(R.string.download_mirror_custom_invalid),
-                    role = KomiTextRole.Body,
+                    role = KomiTextRole.BodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }

@@ -31,6 +31,9 @@ class NavigationLayoutTest {
             Case(800, 479, false, NavPlacement.MediumBar),
             Case(800, 480, false, NavPlacement.Rail),
             Case(1280, 800, true, NavPlacement.MediumBar),
+            Case(700, 850, false, NavPlacement.MediumBar),
+            Case(700, 700, false, NavPlacement.MediumBar),
+            Case(1100, 920, false, NavPlacement.Rail),
         ).forEach { (w, h, tabletop, expected) ->
             assertEquals("${w}x${h}/tabletop=$tabletop", expected, navPlacement(w, h, tabletop))
         }

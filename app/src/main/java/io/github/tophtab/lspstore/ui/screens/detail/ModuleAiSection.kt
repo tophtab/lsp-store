@@ -1,6 +1,7 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,12 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.design.ExpandLess
 import io.github.tophtab.lspstore.ui.design.ExpandMore
@@ -37,7 +35,7 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
-import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
+import io.github.tophtab.lspstore.ui.theme.LocalSemanticColors
 
 internal data class AiBodyLine(
     val text: String,
@@ -129,35 +127,28 @@ private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
     if (error == null && text == null) return
 
     val colors = MaterialTheme.colorScheme
-    val isDark = LocalIsDarkTheme.current
+    val semantic = LocalSemanticColors.current
     var collapsed by rememberSaveable(title, text) { mutableStateOf(false) }
 
     val verdictLine = text?.lineSequence()?.firstOrNull { line ->
         line.startsWith("结论") || line.startsWith("Verdict", ignoreCase = true)
     }
-    val verdictAccent = when {
+    val verdictRole = when {
         !verdict || verdictLine == null -> null
-        "不建议" in verdictLine || "not recommended" in verdictLine.lowercase() -> colors.error
-        "没必要" in verdictLine || "unnecessary" in verdictLine.lowercase() ->
-            if (isDark) Color(0xFFF5B942) else Color(0xFFB4690E)
-        "推荐" in verdictLine || "recommended" in verdictLine.lowercase() ->
-            if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
-        else -> colors.primary
+        "不建议" in verdictLine || "not recommended" in verdictLine.lowercase() -> semantic.danger
+        "没必要" in verdictLine || "unnecessary" in verdictLine.lowercase() -> semantic.warning
+        "推荐" in verdictLine || "recommended" in verdictLine.lowercase() -> semantic.positive
+        else -> semantic.info
     }
-    val cardBg = if (verdictAccent != null) {
-        lerp(colors.surfaceContainerLow, verdictAccent, if (isDark) 0.14f else 0.08f)
-    } else {
-        colors.surfaceContainerLow
-    }
-    val borderColor = verdictAccent?.copy(alpha = if (isDark) 0.35f else 0.25f)
-        ?: colors.outlineVariant.copy(alpha = 0.7f)
+    val cardBg = verdictRole?.container ?: colors.surfaceContainerLow
+    val borderColor = verdictRole?.border ?: colors.outlineVariant.copy(alpha = 0.7f)
     val body = remember(text, verdict, verdictLine) {
         if (text == null) ""
         else if (verdict && verdictLine != null) text.replaceFirst(verdictLine, "").trim()
         else text
     }
     val sections = remember(body) { if (body.isBlank()) emptyList() else parseAiBody(body) }
-    val bulletTint = verdictAccent ?: colors.primary
+    val bulletTint = verdictRole?.accent ?: colors.primary
 
     KomiSurface(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp).animateContentSize(),
@@ -172,17 +163,17 @@ private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (verdict && verdictLine != null) {
-                    val accent = verdictAccent ?: colors.primary
+                    val role = verdictRole ?: semantic.info
                     Surface(
                         shape = CircleShape,
-                        color = accent.copy(alpha = if (isDark) 0.22f else 0.14f),
+                        color = role.container,
+                        border = BorderStroke(0.75.dp, role.border),
                     ) {
                         KomiText(
                             text = verdictLine.replace("：", " · ").replace(":", " · "),
                             role = KomiTextRole.Label,
-                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = accent,
+                            color = role.onContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
@@ -228,7 +219,6 @@ private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
                                 KomiText(
                                     text = heading,
                                     role = KomiTextRole.Label,
-                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.onSurfaceVariant,
                                 )
@@ -242,14 +232,12 @@ private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
                                         KomiText(
                                             text = "\u2022",
                                             role = KomiTextRole.Body,
-                                            fontSize = 13.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = bulletTint,
                                         )
                                         KomiText(
                                             text = line.text,
                                             role = KomiTextRole.Body,
-                                            fontSize = 13.5.sp,
                                             color = colors.onSurface,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -258,7 +246,6 @@ private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
                                     KomiText(
                                         text = line.text,
                                         role = KomiTextRole.Body,
-                                        fontSize = 13.5.sp,
                                         color = colors.onSurface,
                                     )
                                 }

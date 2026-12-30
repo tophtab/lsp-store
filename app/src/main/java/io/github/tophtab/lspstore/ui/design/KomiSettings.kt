@@ -34,13 +34,13 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
@@ -54,14 +54,14 @@ fun KomiSettingsSectionHead(
 ) {
     KomiText(
         text = label,
-        role = KomiTextRole.Label,
+        role = KomiTextRole.LabelLarge,
         color = MaterialTheme.colorScheme.primary,
-        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 6.dp, top = 12.dp, bottom = 6.dp),
+            .padding(start = 6.dp, top = 12.dp, bottom = 6.dp)
+            .semantics { heading() },
     )
 }
 
@@ -100,7 +100,7 @@ fun KomiSettingsRow(
     Column(modifier = modifier.fillMaxWidth()) {
         val clickOrSemantics = when {
             interactionModifier != Modifier -> interactionModifier
-            onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)
+            onClick != null -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             else -> Modifier
         }
         val rowModifier = Modifier
@@ -120,7 +120,6 @@ fun KomiSettingsRow(
                         text = title,
                         role = KomiTextRole.Body,
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -128,9 +127,8 @@ fun KomiSettingsRow(
                     subtitle?.let {
                         KomiText(
                             text = it,
-                            role = KomiTextRole.Body,
+                            role = KomiTextRole.BodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.5.sp,
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
@@ -357,13 +355,12 @@ fun KomiRadioRow(
                     enabled = enabled,
                 )
                 Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
-                    KomiText(text = title, role = KomiTextRole.Body, fontSize = 14.sp, maxLines = 1)
+                    KomiText(text = title, role = KomiTextRole.Body, maxLines = 1)
                     if (!subtitle.isNullOrBlank()) {
                         KomiText(
                             text = subtitle,
-                            role = KomiTextRole.Mono,
+                            role = KomiTextRole.MonoSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp,
                             maxLines = 2,
                         )
                     }
@@ -371,13 +368,12 @@ fun KomiRadioRow(
                 status?.let {
                     KomiText(
                         text = it,
-                        role = KomiTextRole.Mono,
+                        role = KomiTextRole.MonoSmall,
                         color = if (statusError) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         },
-                        fontSize = 11.sp,
                         maxLines = 1,
                     )
                 }

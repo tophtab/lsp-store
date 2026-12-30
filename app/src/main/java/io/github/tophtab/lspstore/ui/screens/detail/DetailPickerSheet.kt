@@ -24,9 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
@@ -45,9 +46,8 @@ internal fun <T> DetailPickerSheet(
             text = title,
             role = KomiTextRole.Title,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(vertical = 6.dp),
+            modifier = Modifier.padding(vertical = 6.dp).semantics { heading() },
         )
         Spacer(Modifier.height(8.dp))
         header?.invoke()

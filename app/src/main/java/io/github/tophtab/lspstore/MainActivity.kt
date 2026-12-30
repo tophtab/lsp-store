@@ -359,9 +359,10 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     // can be spread evenly down the full height; the suite's rail only supports
     // top, center and bottom alignment.
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
+    val containerDpSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize
     val placement = navPlacement(
-        widthDp = adaptiveInfo.windowSizeClass.minWidthDp,
-        heightDp = adaptiveInfo.windowSizeClass.minHeightDp,
+        widthDp = containerDpSize.width.value.toInt(),
+        heightDp = containerDpSize.height.value.toInt(),
         tabletop = adaptiveInfo.windowPosture.isTabletop,
     )
 

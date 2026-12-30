@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,10 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Module
@@ -57,7 +60,8 @@ internal fun ModulePickerDialog(
     }
     Dialog(onDismissRequest = onDismiss) {
         KomiSurface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             contentPadding = PaddingValues(16.dp),
             elevation = 8.dp,
         ) {
@@ -65,6 +69,7 @@ internal fun ModulePickerDialog(
                 KomiText(
                     text = stringResource(R.string.import_pick_module),
                     role = KomiTextRole.Title,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Spacer(Modifier.height(10.dp))
                 KomiTextField(
@@ -79,7 +84,7 @@ internal fun ModulePickerDialog(
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.height(320.dp),
+                    modifier = Modifier.weight(1f, fill = false).heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(results, key = { it.packageName }) { module ->
@@ -114,15 +119,13 @@ private fun PickerRow(module: Module, onClick: () -> Unit) {
                 KomiText(
                     text = module.title,
                     role = KomiTextRole.Body,
-                    fontSize = 13.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 KomiText(
                     text = module.packageName,
-                    role = KomiTextRole.Label,
+                    role = KomiTextRole.LabelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

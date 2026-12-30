@@ -172,9 +172,8 @@ internal fun PickerField(
             Column(modifier = Modifier.weight(1f)) {
                 KomiText(
                     text = label,
-                    role = KomiTextRole.Label,
+                    role = KomiTextRole.LabelSmall,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -182,7 +181,6 @@ internal fun PickerField(
                     text = value,
                     role = KomiTextRole.Stamp,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.5.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -191,8 +189,7 @@ internal fun PickerField(
                 subtitle?.let {
                     KomiText(
                         text = it,
-                        role = KomiTextRole.Label,
-                        fontSize = 11.5.sp,
+                        role = KomiTextRole.LabelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

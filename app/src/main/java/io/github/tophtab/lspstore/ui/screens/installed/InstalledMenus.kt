@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
@@ -77,7 +79,7 @@ internal fun ModuleActionsSheet(
             KomiText(
                 text = title,
                 role = KomiTextRole.Title,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
