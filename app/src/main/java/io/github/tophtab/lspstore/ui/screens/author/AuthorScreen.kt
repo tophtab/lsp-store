@@ -11,8 +11,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -32,8 +30,10 @@ import io.github.tophtab.lspstore.ui.components.rememberModuleListExitState
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSectionHeader
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
 fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> Unit) {
@@ -42,8 +42,7 @@ fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> U
     val listState = rememberLazyStaggeredGridState()
     val listExit = rememberModuleListExitState(state.modules, key = author)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = state.author,
@@ -52,20 +51,21 @@ fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> U
             )
         },
     ) { innerPadding ->
+        val split = innerPadding.splitBottomInset()
         when {
             state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
             state.error != null ->
                 KomiError(state.error!!, viewModel::refresh, Modifier.padding(innerPadding))
             state.modules.isEmpty() && !listExit.hasContent ->
                 KomiEmpty(stringResource(R.string.author_no_modules), Modifier.padding(innerPadding))
-            else -> ModuleListExit(listExit, Modifier.fillMaxSize().padding(innerPadding)) { displayed ->
+            else -> ModuleListExit(listExit, Modifier.fillMaxSize().padding(split.container)) { displayed ->
                 LazyVerticalStaggeredGrid(
                     state = listState,
                     columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .clipToBounds(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + split.bottom),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {

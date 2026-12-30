@@ -197,7 +197,6 @@ private fun AiResult(slot: AiSlotState, title: String, verdict: Boolean) {
                 if (sections.isNotEmpty()) {
                     IconButton(
                         onClick = { collapsed = !collapsed },
-                        modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
                             imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,

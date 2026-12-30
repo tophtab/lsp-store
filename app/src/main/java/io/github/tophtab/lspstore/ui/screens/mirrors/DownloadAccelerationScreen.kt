@@ -2,19 +2,14 @@ package io.github.tophtab.lspstore.ui.screens.mirrors
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -47,12 +41,14 @@ import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDialog
-import io.github.tophtab.lspstore.ui.design.KomiDivider
+import io.github.tophtab.lspstore.ui.design.KomiRadioRow
+import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -154,8 +150,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(R.string.download_mirror_title),
@@ -164,18 +159,19 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             )
         },
     ) { innerPadding ->
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val split = innerPadding.splitBottomInset()
+        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(innerPadding)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp),
+                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                KomiSettingsGroup {
-                    DownloadMirrorRow(
+                KomiSettingsGroup(selectableGroup = true) {
+                    KomiRadioRow(
                         title = stringResource(R.string.download_mirror_default),
                         subtitle = stringResource(R.string.download_mirror_default_desc),
                         selected = selectedId == DOWNLOAD_MIRROR_DEFAULT,
@@ -189,7 +185,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                         statusError = DOWNLOAD_MIRROR_DEFAULT in failures,
                         onSelect = { select(DOWNLOAD_MIRROR_DEFAULT) },
                     )
-                    DownloadMirrorRow(
+                    KomiRadioRow(
                         title = stringResource(R.string.download_mirror_direct),
                         subtitle = stringResource(R.string.download_mirror_direct_desc),
                         selected = selectedId == DOWNLOAD_MIRROR_DIRECT,
@@ -203,7 +199,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                         statusError = DOWNLOAD_MIRROR_DIRECT in failures,
                         onSelect = { select(DOWNLOAD_MIRROR_DIRECT) },
                     )
-                    DownloadMirrorRow(
+                    KomiRadioRow(
                         title = stringResource(R.string.download_mirror_auto),
                         subtitle = stringResource(R.string.download_mirror_auto_desc),
                         selected = selectedId == DOWNLOAD_MIRROR_AUTO,
@@ -215,9 +211,9 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                 }
 
                 KomiSettingsSectionHead(stringResource(R.string.download_mirror_section_community))
-                KomiSettingsGroup {
+                KomiSettingsGroup(selectableGroup = true) {
                     DOWNLOAD_MIRRORS.forEach { mirror ->
-                        DownloadMirrorRow(
+                        KomiRadioRow(
                             title = mirror.name,
                             subtitle = mirror.template,
                             selected = selectedId == mirror.id,
@@ -232,7 +228,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                             onSelect = { select(mirror.id) },
                         )
                     }
-                    DownloadMirrorRow(
+                    KomiRadioRow(
                         title = stringResource(R.string.download_mirror_custom),
                         subtitle = normalizedCustom ?: stringResource(R.string.download_mirror_custom_empty),
                         selected = selectedId == DOWNLOAD_MIRROR_CUSTOM && normalizedCustom != null,
@@ -310,62 +306,6 @@ private fun statusLabel(
     }
     testing -> stringResource(R.string.mirror_testing)
     else -> null
-}
-
-@Composable
-private fun DownloadMirrorRow(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    status: String?,
-    statusError: Boolean,
-    onSelect: () -> Unit,
-    trailingAction: (@Composable () -> Unit)? = null,
-    last: Boolean = false,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectable(selected = selected, onClick = onSelect)
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = selected, onClick = onSelect)
-            Column(modifier = Modifier.weight(1f).padding(start = 6.dp, end = 6.dp)) {
-                KomiText(text = title, role = KomiTextRole.Body, fontSize = 14.sp, maxLines = 1)
-                KomiText(
-                    text = subtitle,
-                    role = KomiTextRole.Mono,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    maxLines = 2,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                status?.let {
-                    KomiText(
-                        text = it,
-                        role = KomiTextRole.Mono,
-                        color = if (statusError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        },
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                    )
-                }
-                trailingAction?.invoke()
-            }
-        }
-        if (!last) {
-            KomiDivider(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-            )
-        }
-    }
 }
 
 @Composable
