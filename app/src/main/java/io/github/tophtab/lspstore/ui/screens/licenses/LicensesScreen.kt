@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDivider
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
 import io.github.tophtab.lspstore.ui.design.KomiSubScreenScaffold
@@ -55,72 +54,74 @@ fun LicensesScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(bottom = 28.dp + split.bottom),
-            ) {
-                item {
-                    KomiText(
-                        text = stringResource(R.string.licenses_intro),
-                        role = KomiTextRole.BodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                item { KomiSettingsSectionHead(stringResource(R.string.licenses_title)) }
-                item {
-                    KomiSurface {
-                        Column {
-                            libraries.forEachIndexed { index, entry ->
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable(role = Role.Button) { runCatching { uriHandler.openUri(entry.url) } }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        KomiText(
-                                            text = entry.name,
-                                            role = KomiTextRole.Body,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        KomiText(
-                                            text = entry.url,
-                                            role = KomiTextRole.MonoSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+        LazyColumn(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(split.container)
+                    .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 28.dp + split.bottom),
+        ) {
+            item {
+                KomiText(
+                    text = stringResource(R.string.licenses_intro),
+                    role = KomiTextRole.BodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            item { KomiSettingsSectionHead(stringResource(R.string.licenses_title)) }
+            item {
+                KomiSurface {
+                    Column {
+                        libraries.forEachIndexed { index, entry ->
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) { runCatching { uriHandler.openUri(entry.url) } }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     KomiText(
-                                        text = entry.license,
-                                        role = KomiTextRole.LabelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        text = entry.name,
+                                        role = KomiTextRole.Body,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    KomiText(
+                                        text = entry.url,
+                                        role = KomiTextRole.MonoSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                if (index != libraries.lastIndex) {
-                                    KomiDivider(
-                                        modifier = Modifier.padding(start = 16.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                    )
-                                }
+                                KomiText(
+                                    text = entry.license,
+                                    role = KomiTextRole.LabelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (index != libraries.lastIndex) {
+                                KomiDivider(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
                             }
                         }
                     }
                 }
-                item {
-                    KomiText(
-                        text = stringResource(R.string.licenses_app),
-                        role = KomiTextRole.Label,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
-                    )
-                }
+            }
+            item {
+                KomiText(
+                    text = stringResource(R.string.licenses_app),
+                    role = KomiTextRole.Label,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
+                )
             }
         }
     }

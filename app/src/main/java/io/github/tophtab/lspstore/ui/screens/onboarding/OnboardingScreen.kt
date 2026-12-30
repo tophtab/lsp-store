@@ -73,7 +73,6 @@ import io.github.tophtab.lspstore.ui.design.Download
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsRow
 import io.github.tophtab.lspstore.ui.design.KomiText
@@ -99,68 +98,60 @@ fun OnboardingScreen() {
         scope.launch { settings.setOnboardingComplete(true) }
     }
 
-    Box(
+    Column(
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .safeDrawingPadding(),
+                .safeDrawingPadding()
+                .padding(horizontal = 20.dp),
     ) {
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 20.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    KomiText(
-                        text = stringResource(R.string.app_name),
-                        role = KomiTextRole.Headline,
-                        maxLines = 1,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KomiText(
+                text = stringResource(R.string.app_name),
+                role = KomiTextRole.Headline,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            StepIndicator(total = steps.size, currentIndex = currentIndex)
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp)) {
+            when (steps[currentIndex]) {
+                OnboardingStep.WELCOME -> {
+                    WelcomeStep()
+                }
+
+                OnboardingStep.APPEARANCE -> {
+                    AppearanceStep(
+                        theme = theme,
+                        onThemeModeChange = { scope.launch { settings.setThemeMode(it) } },
+                        onPaletteChange = { palette ->
+                            scope.launch {
+                                settings.setThemePalette(palette)
+                                if (theme.dynamicColor) settings.setDynamicColor(false)
+                            }
+                        },
+                        onAmoledChange = { scope.launch { settings.setAmoled(it) } },
+                        onDynamicColorChange = { scope.launch { settings.setDynamicColor(it) } },
                     )
-                    Spacer(Modifier.weight(1f))
-                    StepIndicator(total = steps.size, currentIndex = currentIndex)
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp)) {
-                    when (steps[currentIndex]) {
-                        OnboardingStep.WELCOME -> {
-                            WelcomeStep()
-                        }
 
-                        OnboardingStep.APPEARANCE -> {
-                            AppearanceStep(
-                                theme = theme,
-                                onThemeModeChange = { scope.launch { settings.setThemeMode(it) } },
-                                onPaletteChange = { palette ->
-                                    scope.launch {
-                                        settings.setThemePalette(palette)
-                                        if (theme.dynamicColor) settings.setDynamicColor(false)
-                                    }
-                                },
-                                onAmoledChange = { scope.launch { settings.setAmoled(it) } },
-                                onDynamicColorChange = { scope.launch { settings.setDynamicColor(it) } },
-                            )
-                        }
-
-                        OnboardingStep.PERMISSIONS -> {
-                            PermissionsStep(permissions)
-                        }
-                    }
+                OnboardingStep.PERMISSIONS -> {
+                    PermissionsStep(permissions)
                 }
-                ActionRow(
-                    isFirst = isFirst,
-                    isLast = isLast,
-                    onBack = { if (!isFirst) currentIndex-- },
-                    onSkip = ::finish,
-                    onNext = { if (isLast) finish() else currentIndex++ },
-                )
-                Spacer(Modifier.height(12.dp))
             }
         }
+        ActionRow(
+            isFirst = isFirst,
+            isLast = isLast,
+            onBack = { if (!isFirst) currentIndex-- },
+            onSkip = ::finish,
+            onNext = { if (isLast) finish() else currentIndex++ },
+        )
+        Spacer(Modifier.height(12.dp))
     }
 }
 

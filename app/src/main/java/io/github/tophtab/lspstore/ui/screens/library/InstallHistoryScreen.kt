@@ -56,7 +56,6 @@ import io.github.tophtab.lspstore.ui.components.htmlToPlainText
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiLoading
@@ -196,55 +195,48 @@ fun InstallHistoryScreen(
             }
 
             else -> {
-                KomiConstrainedContent(
+                Box(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .padding(split.container),
-                    maxWidth = 1120.dp,
+                            .padding(split.container)
+                            .clipToBounds(),
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .clipToBounds(),
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp + split.bottom),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp + split.bottom),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(state.entries, key = { it.id }) { entry ->
-                                val expanded = entry.id in state.expandedIds
-                                HistoryRow(
-                                    entry = entry,
-                                    expanded = expanded,
-                                    changelog = state.changelogs[entry.id],
-                                    onOpenModule = { onOpenModule(entry.repoPackageName) },
-                                    onToggleExpand = { viewModel.toggleExpand(entry) },
-                                    onRetryChangelog = { viewModel.retryChangelog(entry) },
-                                )
-                            }
-                        }
-
-                        val pinned = pinnedHeader
-                        val pinnedEntry = pinned?.let { entriesById[it.id] }
-                        if (pinned != null && pinnedEntry != null) {
-                            PinnedHistoryHeaderBar(
-                                entry = pinnedEntry,
-                                translationY = pinned.translationY,
-                                onMeasuredHeight = { pinnedHeaderHeightPx = it },
-                                onOpenModule = { onOpenModule(pinnedEntry.repoPackageName) },
-                                onCollapse = {
-                                    viewModel.toggleExpand(pinnedEntry)
-                                    coroutineScope.launch {
-                                        listState.scrollToItem(pinned.index, 0)
-                                    }
-                                },
-                                modifier = Modifier.align(Alignment.TopCenter),
+                        items(state.entries, key = { it.id }) { entry ->
+                            val expanded = entry.id in state.expandedIds
+                            HistoryRow(
+                                entry = entry,
+                                expanded = expanded,
+                                changelog = state.changelogs[entry.id],
+                                onOpenModule = { onOpenModule(entry.repoPackageName) },
+                                onToggleExpand = { viewModel.toggleExpand(entry) },
+                                onRetryChangelog = { viewModel.retryChangelog(entry) },
                             )
                         }
+                    }
+
+                    val pinned = pinnedHeader
+                    val pinnedEntry = pinned?.let { entriesById[it.id] }
+                    if (pinned != null && pinnedEntry != null) {
+                        PinnedHistoryHeaderBar(
+                            entry = pinnedEntry,
+                            translationY = pinned.translationY,
+                            onMeasuredHeight = { pinnedHeaderHeightPx = it },
+                            onOpenModule = { onOpenModule(pinnedEntry.repoPackageName) },
+                            onCollapse = {
+                                viewModel.toggleExpand(pinnedEntry)
+                                coroutineScope.launch {
+                                    listState.scrollToItem(pinned.index, 0)
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
                     }
                 }
             }

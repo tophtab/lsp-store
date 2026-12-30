@@ -44,7 +44,6 @@ import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiRadioRow
 import io.github.tophtab.lspstore.ui.design.KomiScaffold
@@ -174,138 +173,137 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
         },
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .consumeWindowInsets(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 8.dp, bottom = 28.dp + split.bottom),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                KomiSettingsGroup(selectableGroup = true) {
-                    KomiRadioRow(
-                        title = stringResource(R.string.download_mirror_default),
-                        subtitle = stringResource(R.string.download_mirror_default_desc),
-                        selected = selectedId == DOWNLOAD_MIRROR_DEFAULT,
-                        status =
-                            statusLabel(
-                                id = DOWNLOAD_MIRROR_DEFAULT,
-                                latencies = latencies,
-                                failures = failures,
-                                testing = testing,
-                                fastestId = fastestId,
-                            ),
-                        statusError = DOWNLOAD_MIRROR_DEFAULT in failures,
-                        onSelect = { select(DOWNLOAD_MIRROR_DEFAULT) },
-                    )
-                    KomiRadioRow(
-                        title = stringResource(R.string.download_mirror_direct),
-                        subtitle = stringResource(R.string.download_mirror_direct_desc),
-                        selected = selectedId == DOWNLOAD_MIRROR_DIRECT,
-                        status =
-                            statusLabel(
-                                id = DOWNLOAD_MIRROR_DIRECT,
-                                latencies = latencies,
-                                failures = failures,
-                                testing = testing,
-                                fastestId = fastestId,
-                            ),
-                        statusError = DOWNLOAD_MIRROR_DIRECT in failures,
-                        onSelect = { select(DOWNLOAD_MIRROR_DIRECT) },
-                    )
-                    KomiRadioRow(
-                        title = stringResource(R.string.download_mirror_auto),
-                        subtitle = stringResource(R.string.download_mirror_auto_desc),
-                        selected = selectedId == DOWNLOAD_MIRROR_AUTO,
-                        status = null,
-                        statusError = false,
-                        onSelect = { select(DOWNLOAD_MIRROR_AUTO) },
-                        last = true,
-                    )
-                }
-
-                KomiSettingsSectionHead(stringResource(R.string.download_mirror_section_community))
-                KomiSettingsGroup(selectableGroup = true) {
-                    DOWNLOAD_MIRRORS.forEach { mirror ->
-                        KomiRadioRow(
-                            title = mirror.name,
-                            subtitle = mirror.template,
-                            selected = selectedId == mirror.id,
-                            status =
-                                statusLabel(
-                                    id = mirror.id,
-                                    latencies = latencies,
-                                    failures = failures,
-                                    testing = testing,
-                                    fastestId = fastestId,
-                                ),
-                            statusError = mirror.id in failures,
-                            onSelect = { select(mirror.id) },
-                        )
-                    }
-                    KomiRadioRow(
-                        title = stringResource(R.string.download_mirror_custom),
-                        subtitle = normalizedCustom ?: stringResource(R.string.download_mirror_custom_empty),
-                        selected = selectedId == DOWNLOAD_MIRROR_CUSTOM && normalizedCustom != null,
-                        status =
-                            if (normalizedCustom != null) {
-                                statusLabel(
-                                    id = DOWNLOAD_MIRROR_CUSTOM,
-                                    latencies = latencies,
-                                    failures = failures,
-                                    testing = testing,
-                                    fastestId = fastestId,
-                                )
-                            } else {
-                                null
-                            },
-                        statusError = normalizedCustom != null && DOWNLOAD_MIRROR_CUSTOM in failures,
-                        onSelect = {
-                            if (normalizedCustom == null || selectedId == DOWNLOAD_MIRROR_CUSTOM) {
-                                customDialogOpen = true
-                            } else {
-                                select(DOWNLOAD_MIRROR_CUSTOM)
-                            }
-                        },
-                        trailingAction =
-                            if (normalizedCustom != null) {
-                                {
-                                    KomiButton(
-                                        onClick = { customDialogOpen = true },
-                                        label = stringResource(R.string.download_mirror_custom_edit),
-                                        variant = KomiButtonVariant.Text,
-                                        size = KomiButtonSize.Small,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        last = true,
-                    )
-                }
-
-                KomiButton(
-                    onClick = { if (!testing) testTick++ },
-                    label = stringResource(if (testing) R.string.mirror_testing else R.string.mirror_test_all),
-                    enabled = !testing,
-                    loading = testing,
-                    fullWidth = true,
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(split.container)
+                    .consumeWindowInsets(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KomiSettingsGroup(selectableGroup = true) {
+                KomiRadioRow(
+                    title = stringResource(R.string.download_mirror_default),
+                    subtitle = stringResource(R.string.download_mirror_default_desc),
+                    selected = selectedId == DOWNLOAD_MIRROR_DEFAULT,
+                    status =
+                        statusLabel(
+                            id = DOWNLOAD_MIRROR_DEFAULT,
+                            latencies = latencies,
+                            failures = failures,
+                            testing = testing,
+                            fastestId = fastestId,
+                        ),
+                    statusError = DOWNLOAD_MIRROR_DEFAULT in failures,
+                    onSelect = { select(DOWNLOAD_MIRROR_DEFAULT) },
                 )
-                if (!testing && probeCompleted) {
-                    val doneText = stringResource(R.string.a11y_mirror_probe_done)
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(0.dp)
-                                .semantics {
-                                    liveRegion = LiveRegionMode.Polite
-                                    contentDescription = doneText
-                                },
+                KomiRadioRow(
+                    title = stringResource(R.string.download_mirror_direct),
+                    subtitle = stringResource(R.string.download_mirror_direct_desc),
+                    selected = selectedId == DOWNLOAD_MIRROR_DIRECT,
+                    status =
+                        statusLabel(
+                            id = DOWNLOAD_MIRROR_DIRECT,
+                            latencies = latencies,
+                            failures = failures,
+                            testing = testing,
+                            fastestId = fastestId,
+                        ),
+                    statusError = DOWNLOAD_MIRROR_DIRECT in failures,
+                    onSelect = { select(DOWNLOAD_MIRROR_DIRECT) },
+                )
+                KomiRadioRow(
+                    title = stringResource(R.string.download_mirror_auto),
+                    subtitle = stringResource(R.string.download_mirror_auto_desc),
+                    selected = selectedId == DOWNLOAD_MIRROR_AUTO,
+                    status = null,
+                    statusError = false,
+                    onSelect = { select(DOWNLOAD_MIRROR_AUTO) },
+                    last = true,
+                )
+            }
+
+            KomiSettingsSectionHead(stringResource(R.string.download_mirror_section_community))
+            KomiSettingsGroup(selectableGroup = true) {
+                DOWNLOAD_MIRRORS.forEach { mirror ->
+                    KomiRadioRow(
+                        title = mirror.name,
+                        subtitle = mirror.template,
+                        selected = selectedId == mirror.id,
+                        status =
+                            statusLabel(
+                                id = mirror.id,
+                                latencies = latencies,
+                                failures = failures,
+                                testing = testing,
+                                fastestId = fastestId,
+                            ),
+                        statusError = mirror.id in failures,
+                        onSelect = { select(mirror.id) },
                     )
                 }
+                KomiRadioRow(
+                    title = stringResource(R.string.download_mirror_custom),
+                    subtitle = normalizedCustom ?: stringResource(R.string.download_mirror_custom_empty),
+                    selected = selectedId == DOWNLOAD_MIRROR_CUSTOM && normalizedCustom != null,
+                    status =
+                        if (normalizedCustom != null) {
+                            statusLabel(
+                                id = DOWNLOAD_MIRROR_CUSTOM,
+                                latencies = latencies,
+                                failures = failures,
+                                testing = testing,
+                                fastestId = fastestId,
+                            )
+                        } else {
+                            null
+                        },
+                    statusError = normalizedCustom != null && DOWNLOAD_MIRROR_CUSTOM in failures,
+                    onSelect = {
+                        if (normalizedCustom == null || selectedId == DOWNLOAD_MIRROR_CUSTOM) {
+                            customDialogOpen = true
+                        } else {
+                            select(DOWNLOAD_MIRROR_CUSTOM)
+                        }
+                    },
+                    trailingAction =
+                        if (normalizedCustom != null) {
+                            {
+                                KomiButton(
+                                    onClick = { customDialogOpen = true },
+                                    label = stringResource(R.string.download_mirror_custom_edit),
+                                    variant = KomiButtonVariant.Text,
+                                    size = KomiButtonSize.Small,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    last = true,
+                )
+            }
+
+            KomiButton(
+                onClick = { if (!testing) testTick++ },
+                label = stringResource(if (testing) R.string.mirror_testing else R.string.mirror_test_all),
+                enabled = !testing,
+                loading = testing,
+                fullWidth = true,
+            )
+            if (!testing && probeCompleted) {
+                val doneText = stringResource(R.string.a11y_mirror_probe_done)
+                Box(
+                    modifier =
+                        Modifier
+                            .size(0.dp)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = doneText
+                            },
+                )
             }
         }
     }

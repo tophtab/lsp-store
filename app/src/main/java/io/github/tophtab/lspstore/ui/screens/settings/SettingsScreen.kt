@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -21,7 +19,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -97,105 +94,94 @@ fun SettingsScreen(
 
     KomiScaffold { innerPadding ->
         val split = innerPadding.splitBottomInset()
-        // The scroll container spans the whole page so a drag in the empty
-        // margin either side of the 640dp column still scrolls; only the
-        // content itself is width-capped and centered.
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(split.container)
                     .consumeWindowInsets(innerPadding)
-                    .verticalScroll(scrollState),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 12.dp, bottom = 28.dp + split.bottom),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .widthIn(max = 640.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 28.dp + split.bottom),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AppearanceSettingsGroup(
-                    state = state,
-                    onThemeModeChange = viewModel::setThemeMode,
-                    onPaletteChange = viewModel::setThemePalette,
-                    onAmoledChange = viewModel::setAmoled,
-                    onDynamicColorChange = viewModel::setDynamicColor,
-                    onHideIconChange = { checked ->
-                        if (checked) {
-                            hideIconConfirm = true
-                        } else {
-                            viewModel.setHideLauncherIcon(false)
-                        }
-                    },
-                )
-                DownloadsAndInstallSettingsGroup(
-                    state = state,
-                    onOpenDownloadMirrors = onOpenDownloadMirrors,
-                    onPickLocation = {
-                        runCatching {
-                            downloadLocationPicker.launch(state.downloadLocation.takeIf { it.isNotBlank() }?.toUri())
-                        }.onFailure {
-                            viewModel.showMessage(R.string.settings_download_location_failed)
-                        }
-                    },
-                    onResetLocation = viewModel::resetDownloadLocation,
-                    onMaxDownloadsChange = viewModel::setMaxConcurrentDownloads,
-                    onRetentionChange = viewModel::setDownloadRetentionWeeks,
-                    onRootInstallChange = viewModel::setRootInstall,
-                )
-                UpdateSettingsGroup(
-                    state = state,
-                    onModeChange = { mode ->
-                        if (mode != UpdateMode.OFF) requestNotificationPermission()
-                        viewModel.setUpdateMode(mode)
-                    },
-                    onIntervalChange = viewModel::setCheckIntervalHours,
-                    onCustomInterval = { initial ->
-                        customIntervalInitial = initial
-                        customIntervalOpen = true
-                    },
-                    onWifiOnlyChange = viewModel::setWifiOnly,
-                )
-                TranslationAndAiSettingsGroup(
-                    settings = state.translation,
-                    expanded = translationExpanded,
-                    onToggle = { translationExpanded = !translationExpanded },
-                    onUpdate = viewModel::updateTranslation,
-                    onOpenAiSettings = onOpenAiSettings,
-                )
-                ExploreSettingsGroup(
-                    exploreMode = state.exploreMode,
-                    exploreCooldownDays = state.exploreCooldownDays,
-                    onExploreModeChange = viewModel::setExploreMode,
-                    onExploreCooldownDaysChange = viewModel::setExploreCooldownDays,
-                    onResetExploreSeen = viewModel::resetExploreSeen,
-                )
-                StorageAndBackupSettingsGroup(
-                    state = state,
-                    onClearDownloads = viewModel::clearDownloadedApks,
-                    onClearIndexCache = viewModel::clearIndexCache,
-                    onExport = {
-                        runCatching { backupExport.launch(viewModel.backupFileName()) }
-                            .onFailure { viewModel.showMessage(R.string.backup_export_failed) }
-                    },
-                    onImport = {
-                        runCatching {
-                            backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                        }.onFailure {
-                            viewModel.showMessage(R.string.backup_import_failed)
-                        }
-                    },
-                    onOpenWebDav = onOpenWebDav,
-                )
-                AdvancedSettingsGroup(
-                    onOpenMirrors = onOpenMirrors,
-                    onOpenAbout = onOpenAbout,
-                )
-            }
+            AppearanceSettingsGroup(
+                state = state,
+                onThemeModeChange = viewModel::setThemeMode,
+                onPaletteChange = viewModel::setThemePalette,
+                onAmoledChange = viewModel::setAmoled,
+                onDynamicColorChange = viewModel::setDynamicColor,
+                onHideIconChange = { checked ->
+                    if (checked) {
+                        hideIconConfirm = true
+                    } else {
+                        viewModel.setHideLauncherIcon(false)
+                    }
+                },
+            )
+            DownloadsAndInstallSettingsGroup(
+                state = state,
+                onOpenDownloadMirrors = onOpenDownloadMirrors,
+                onPickLocation = {
+                    runCatching {
+                        downloadLocationPicker.launch(state.downloadLocation.takeIf { it.isNotBlank() }?.toUri())
+                    }.onFailure {
+                        viewModel.showMessage(R.string.settings_download_location_failed)
+                    }
+                },
+                onResetLocation = viewModel::resetDownloadLocation,
+                onMaxDownloadsChange = viewModel::setMaxConcurrentDownloads,
+                onRetentionChange = viewModel::setDownloadRetentionWeeks,
+                onRootInstallChange = viewModel::setRootInstall,
+            )
+            UpdateSettingsGroup(
+                state = state,
+                onModeChange = { mode ->
+                    if (mode != UpdateMode.OFF) requestNotificationPermission()
+                    viewModel.setUpdateMode(mode)
+                },
+                onIntervalChange = viewModel::setCheckIntervalHours,
+                onCustomInterval = { initial ->
+                    customIntervalInitial = initial
+                    customIntervalOpen = true
+                },
+                onWifiOnlyChange = viewModel::setWifiOnly,
+            )
+            TranslationAndAiSettingsGroup(
+                settings = state.translation,
+                expanded = translationExpanded,
+                onToggle = { translationExpanded = !translationExpanded },
+                onUpdate = viewModel::updateTranslation,
+                onOpenAiSettings = onOpenAiSettings,
+            )
+            ExploreSettingsGroup(
+                exploreMode = state.exploreMode,
+                exploreCooldownDays = state.exploreCooldownDays,
+                onExploreModeChange = viewModel::setExploreMode,
+                onExploreCooldownDaysChange = viewModel::setExploreCooldownDays,
+                onResetExploreSeen = viewModel::resetExploreSeen,
+            )
+            StorageAndBackupSettingsGroup(
+                state = state,
+                onClearDownloads = viewModel::clearDownloadedApks,
+                onClearIndexCache = viewModel::clearIndexCache,
+                onExport = {
+                    runCatching { backupExport.launch(viewModel.backupFileName()) }
+                        .onFailure { viewModel.showMessage(R.string.backup_export_failed) }
+                },
+                onImport = {
+                    runCatching {
+                        backupImport.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    }.onFailure {
+                        viewModel.showMessage(R.string.backup_import_failed)
+                    }
+                },
+                onOpenWebDav = onOpenWebDav,
+            )
+            AdvancedSettingsGroup(
+                onOpenMirrors = onOpenMirrors,
+                onOpenAbout = onOpenAbout,
+            )
         }
     }
 
