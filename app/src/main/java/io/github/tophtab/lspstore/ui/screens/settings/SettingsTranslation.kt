@@ -94,7 +94,11 @@ internal fun TranslationAndAiSettingsGroup(
                         KomiText(
                             text = stringResource(R.string.settings_translation_https_note),
                             role = KomiTextRole.Label,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (settings.hasValidLibreUrl) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
                             fontSize = 12.sp,
                         )
                         KomiTextField(

@@ -12,12 +12,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -105,9 +109,15 @@ class TranslationLogicTest {
                 check(name == "getTranslationSettings") { "Unexpected $name" }
                 settings
             }
-            val client = createTranslationHttpClient()
+            val client = OkHttpClient()
             try {
-                val repo = TranslationRepository(client, settingsRepo, maxCacheEntries = 100, maxCacheChars = 20)
+                val repo = TranslationRepository(
+                    client,
+                    settingsRepo,
+                    maxCacheEntries = 100,
+                    maxCacheChars = 20,
+                    allowHttp = true,
+                )
                 val one = repo.translate("one").getOrThrow()
                 val two = repo.translate("two").getOrThrow()
                 assertEquals(2, calls.get())
@@ -136,6 +146,64 @@ class TranslationLogicTest {
                 assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
             } finally {
                 slowRelease.countDown()
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
+            }
+        }
+    }
+
+    @Test
+    fun `libre translate enforces https in settings repository and client without leaking api key`() = runBlocking {
+        assertTrue(TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = "").isConfigured)
+        assertTrue(TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = "https://libre.example").isConfigured)
+        assertFalse(TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = "http://libre.example").isConfigured)
+        assertFalse(TranslationSettings(TranslationProvider.LIBRE_TRANSLATE, libreUrl = "not-a-url").isConfigured)
+
+        val httpHits = AtomicInteger(0)
+        LoopbackHttpServer { ex ->
+            httpHits.incrementAndGet()
+            ex.respondText(200, """{"translatedText":"leaked"}""")
+        }.use { httpServer ->
+            val secretKey = "libre-secret-api-key"
+            val settings = MutableStateFlow(
+                TranslationSettings(
+                    provider = TranslationProvider.LIBRE_TRANSLATE,
+                    libreUrl = httpServer.url(),
+                    libreKey = secretKey,
+                ),
+            )
+            val settingsRepo = strictProxy(SettingsRepository::class.java) { name, _ ->
+                check(name == "getTranslationSettings") { "Unexpected $name" }
+                settings
+            }
+            val client = createTranslationHttpClient()
+            assertFalse(client.followRedirects)
+            assertFalse(client.followSslRedirects)
+            assertThrows(IOException::class.java) {
+                client.newCall(Request.Builder().url(httpServer.url("/translate")).build()).execute().close()
+            }
+            try {
+                val repo = TranslationRepository(client, settingsRepo)
+                val result = repo.translate("hello")
+                assertTrue(result.isFailure)
+                assertEquals(0, httpHits.get())
+                assertFalse(result.exceptionOrNull()?.message.orEmpty().contains(secretKey))
+
+                LoopbackHttpsServer { ex ->
+                    ex.respond(307, headers = mapOf("Location" to httpServer.url("/translate")))
+                }.use { httpsServer ->
+                    val trustedClient = httpsServer.trustOn(client)
+                    settings.value = TranslationSettings(
+                        provider = TranslationProvider.LIBRE_TRANSLATE,
+                        libreUrl = httpsServer.url(),
+                        libreKey = secretKey,
+                    )
+                    val redirectRepo = TranslationRepository(trustedClient, settingsRepo)
+                    val redirectResult = redirectRepo.translate("hello")
+                    assertTrue(redirectResult.isFailure)
+                    assertEquals(0, httpHits.get())
+                }
+            } finally {
                 client.dispatcher.executorService.shutdown()
                 client.connectionPool.evictAll()
             }

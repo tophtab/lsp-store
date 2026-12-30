@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.data.translation
 
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
 import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.data.remote.JSON_MEDIA_TYPE
 import io.github.tophtab.lspstore.data.remote.createJson
@@ -22,6 +23,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -33,6 +35,7 @@ class TranslationRepository(
     private val json: Json = createJson(),
     maxCacheEntries: Int = MAX_CACHE_ENTRIES,
     maxCacheChars: Int = MAX_CACHE_CHARS,
+    private val allowHttp: Boolean = false,
 ) {
     private val cache = BoundedTextCache(maxEntries = maxCacheEntries, maxChars = maxCacheChars)
 
@@ -63,7 +66,12 @@ class TranslationRepository(
     ): Result<String> {
         if (input.isBlank()) return Result.success(input)
         val settings = settingsRepository.translationSettings.first()
-        if (!settings.isConfigured) {
+        val configured = settings.isConfigured || (
+            allowHttp &&
+                settings.provider == TranslationProvider.LIBRE_TRANSLATE &&
+                settings.libreUrl.trim().toHttpUrlOrNull() != null
+            )
+        if (!configured) {
             return Result.failure(IllegalStateException("Translation provider is not configured"))
         }
         val target = translationTarget(settings.provider)
@@ -76,7 +84,7 @@ class TranslationRepository(
 
     private fun providerCacheId(settings: TranslationSettings): String =
         if (settings.provider == TranslationProvider.LIBRE_TRANSLATE) {
-            "${settings.provider.name}:${settings.libreUrl.ifBlank { DEFAULT_LIBRE_URL }.trimEnd('/')}"
+            "${settings.provider.name}:${settings.libreUrl.trim().ifBlank { DEFAULT_LIBRE_URL }.trimEnd('/')}"
         } else {
             settings.provider.name
         }
@@ -130,7 +138,12 @@ class TranslationRepository(
         settings: TranslationSettings,
         target: String,
     ): String {
-        val base = settings.libreUrl.ifBlank { DEFAULT_LIBRE_URL }.trimEnd('/')
+        val base = settings.libreUrl.trim().ifBlank { DEFAULT_LIBRE_URL }.trimEnd('/')
+        val parsedBase = base.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Invalid LibreTranslate URL")
+        if (!allowHttp && !parsedBase.isHttps) {
+            throw CleartextNotPermittedException("LibreTranslate requires an HTTPS URL")
+        }
         val payload = buildJsonObject {
             put("q", text)
             put("source", "auto")

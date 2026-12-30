@@ -29,6 +29,7 @@ import io.github.tophtab.lspstore.data.install.contentRangeStart
 import io.github.tophtab.lspstore.data.install.contentRangeTotal
 import io.github.tophtab.lspstore.data.install.fetchResumable
 import io.github.tophtab.lspstore.data.install.resumeOffset
+import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 
 /**
  * The store resumes APK downloads with `Range`, both after an explicit pause and
@@ -151,6 +152,7 @@ class ResumableFetchTest {
             expectedSize = expectedSize,
             onProgress = { downloaded, total -> progress += downloaded to total },
             retry = retry,
+            allowHttp = true,
         )
         return serverSize to progress
     }
@@ -270,6 +272,7 @@ class ResumableFetchTest {
                     expectedSize = payload.size.toLong(),
                     onProgress = { _, _ -> transferContext.cancel() },
                     retry = fastRetry,
+                    allowHttp = true,
                 )
                 completed = true
             }
@@ -299,6 +302,7 @@ class ResumableFetchTest {
                     expectedSize = payload.size.toLong(),
                     onProgress = { _, _ -> startedReading.complete(Unit) },
                     retry = fastRetry,
+                    allowHttp = true,
                 )
             }
             try {
@@ -420,6 +424,84 @@ class ResumableFetchTest {
                 runBlocking { download(server, target) }
             }
             assertEquals(1, server.ranges.size)
+        }
+    }
+
+    @Test
+    fun cleartextUrlIsRejectedImmediatelyWithoutContactingServer() {
+        TestServer { Response(200, payload) }.use { server ->
+            val target = tempFile("cleartext.apk")
+            assertThrows(IOException::class.java) {
+                runBlocking {
+                    fetchResumable(
+                        client = client,
+                        url = server.url,
+                        target = target,
+                        resumeFrom = 0L,
+                        expectedSize = payload.size.toLong(),
+                        onProgress = { _, _ -> },
+                        retry = fastRetry,
+                    )
+                }
+            }
+            assertEquals(0, server.ranges.size)
+            assertEquals(0L, target.length())
+        }
+    }
+
+    @Test
+    fun httpsToHttpRedirectIsBlockedWhileHttpsToHttpsRedirectSucceeds() = runBlocking {
+        val httpHits = AtomicInteger(0)
+        LoopbackHttpServer { ex ->
+            httpHits.incrementAndGet()
+            ex.respond(200, payload)
+        }.use { httpServer ->
+            lateinit var httpsServer: LoopbackHttpsServer
+            httpsServer = LoopbackHttpsServer { ex ->
+                when (ex.requestURI.path) {
+                    "/downgrade" -> ex.respond(302, headers = mapOf("Location" to httpServer.url("/asset.apk")))
+                    "/cdn-redirect" -> ex.respond(302, headers = mapOf("Location" to httpsServer.url("/asset.apk")))
+                    "/asset.apk" -> ex.respond(200, payload)
+                    else -> ex.respond(404)
+                }
+            }
+            httpsServer.use {
+                val downloadClient = httpsServer.trustOn(createSharedOkHttpClient())
+                try {
+                    val downgradedTarget = tempFile("downgraded.apk")
+                    val error = assertThrows(HttpStatusException::class.java) {
+                        runBlocking {
+                            fetchResumable(
+                                client = downloadClient,
+                                url = httpsServer.url("/downgrade"),
+                                target = downgradedTarget,
+                                resumeFrom = 0L,
+                                expectedSize = payload.size.toLong(),
+                                onProgress = { _, _ -> },
+                                retry = fastRetry,
+                            )
+                        }
+                    }
+                    assertEquals(302, error.code)
+                    assertEquals(0, httpHits.get())
+
+                    val okTarget = tempFile("redirected.apk")
+                    val total = fetchResumable(
+                        client = downloadClient,
+                        url = httpsServer.url("/cdn-redirect"),
+                        target = okTarget,
+                        resumeFrom = 0L,
+                        expectedSize = payload.size.toLong(),
+                        onProgress = { _, _ -> },
+                        retry = fastRetry,
+                    )
+                    assertEquals(payload.size.toLong(), total)
+                    assertArrayEquals(payload, okTarget.readBytes())
+                } finally {
+                    downloadClient.dispatcher.executorService.shutdown()
+                    downloadClient.connectionPool.evictAll()
+                }
+            }
         }
     }
 }

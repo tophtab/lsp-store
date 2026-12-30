@@ -25,6 +25,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import kotlin.coroutines.cancellation.CancellationException
@@ -36,12 +37,17 @@ fun interface ByteRangeSource {
 
 private const val MAX_RESPONSE_BYTES = 8L * 1024 * 1024
 
-class HttpRangeSource(private val client: OkHttpClient) : ByteRangeSource {
+class HttpRangeSource @JvmOverloads constructor(
+    private val client: OkHttpClient,
+    private val allowHttp: Boolean = false,
+) : ByteRangeSource {
     override suspend fun read(url: String, start: Long, endInclusive: Long): ByteArray? {
         if (start < 0 || endInclusive < start || endInclusive - start >= MAX_RESPONSE_BYTES) return null
+        val parsedUrl = url.toHttpUrlOrNull() ?: return null
+        if (!allowHttp && !parsedUrl.isHttps) return null
         val length = endInclusive - start + 1
         val request = Request.Builder()
-            .url(url)
+            .url(parsedUrl)
             .header("Range", "bytes=$start-$endInclusive")
             .header("Accept", "*/*")
             .header("Accept-Encoding", "identity")

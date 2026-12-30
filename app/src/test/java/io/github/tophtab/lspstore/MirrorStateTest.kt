@@ -16,6 +16,7 @@ import io.github.tophtab.lspstore.data.remote.MirrorTester
 import io.github.tophtab.lspstore.data.remote.RepoEndpoint
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
+import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 import io.github.tophtab.lspstore.data.remote.isThirdPartyDownloadMirror
 import io.github.tophtab.lspstore.data.remote.normalizeCustomMirrorTemplate
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
@@ -86,7 +87,7 @@ class MirrorStateTest {
             release.await(5, TimeUnit.SECONDS)
             ex.respond(200)
         }.use { server ->
-            val client = createHttpClient()
+            val client = createSharedOkHttpClient()
             try {
                 val mirror = Mirror("Test", server.url(), setOf(RepoEndpoint.LIST))
                 val deferred = async(Dispatchers.Default) { MirrorTester(client).test(mirror) }
@@ -226,7 +227,7 @@ class MirrorStateTest {
                 else -> ex.respond(404)
             }
         }.use { server ->
-            val tester = DownloadMirrorTester(createHttpClient(), probeAssetUrl = server.url("/module.apk"))
+            val tester = DownloadMirrorTester(createSharedOkHttpClient(), probeAssetUrl = server.url("/module.apk"))
             assertTrue(tester.test(null).isSuccess)
             mode = "html"
             assertTrue(tester.test(null).isFailure)
@@ -281,7 +282,7 @@ class MirrorStateTest {
         }.use { server ->
             cdnUrl = server.url("/cdn.apk?sign=abc")
             val tester = DownloadMirrorTester(
-                createHttpClient(),
+                createSharedOkHttpClient(),
                 officialDetailUrl = server.url("/detail.json"),
             )
             assertTrue(tester.testOfficialCdn().isSuccess)
