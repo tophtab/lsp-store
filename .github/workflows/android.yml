@@ -178,6 +178,8 @@ jobs:
     permissions:
       contents: write # publish the release
       actions: read # look up the artifact a master push left behind
+      id-token: write # sign GitHub build provenance attestations
+      attestations: write # publish GitHub build provenance attestations
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -445,6 +447,15 @@ jobs:
           path: out/*.apk
           retention-days: 30
           if-no-files-found: error
+
+      # Generate a SLSA build provenance attestation for the release APK before
+      # publishing so a failed attestation blocks GitHub Release creation and
+      # mirroring.
+      - name: Attest build provenance
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/${{ steps.apk.outputs.asset }}
 
       - name: Publish GitHub release
         if: github.event_name == 'push' && github.ref_type == 'tag'
