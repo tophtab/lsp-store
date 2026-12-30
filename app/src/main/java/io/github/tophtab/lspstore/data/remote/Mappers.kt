@@ -12,6 +12,7 @@ import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.parseInstantOrNull
+import io.github.tophtab.lspstore.domain.model.sanitizeHttpUrl
 
 /**
  * Converts the single-file `/modules.json` payload into the same list DTO used by
@@ -81,9 +82,9 @@ private fun buildModule(
     packageName = name,
     title = description?.takeIf { it.isNotBlank() } ?: name,
     summary = summary?.takeIf { it.isNotBlank() },
-    url = url,
-    homepageUrl = homepageUrl?.takeIf { it.isNotBlank() },
-    sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
+    url = sanitizeHttpUrl(url),
+    homepageUrl = sanitizeHttpUrl(homepageUrl),
+    sourceUrl = sanitizeHttpUrl(sourceUrl),
     updatedAt = parseInstantOrNull(updatedAt),
     stars = stars,
     contributor = contributor,
@@ -105,8 +106,8 @@ fun OnlineModuleDto.toDetail(): ModuleDetail = ModuleDetail(
     releases = releases.map { it.toRelease() },
     betaReleases = betaReleases.map { it.toRelease() },
     snapshotReleases = snapshotReleases.map { it.toRelease() },
-    sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
-    homepageUrl = homepageUrl?.takeIf { it.isNotBlank() },
+    sourceUrl = sanitizeHttpUrl(sourceUrl),
+    homepageUrl = sanitizeHttpUrl(homepageUrl),
 )
 
 private fun CollaboratorDto.displayName(): String? =
