@@ -87,7 +87,7 @@ fun KomiSubScreenScaffold(
     )
 }
 
-/** Scrollable constrained sub-screen with standard insets, padding and item spacing. */
+/** Scrollable sub-screen with standard insets, padding and item spacing. */
 @Composable
 fun KomiScrollableSubScreen(
     title: String,
@@ -103,23 +103,22 @@ fun KomiScrollableSubScreen(
         actions = actions,
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
-        KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .consumeWindowInsets(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 8.dp, bottom = 28.dp + split.bottom),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
-        }
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(split.container)
+                    .consumeWindowInsets(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
     }
 }
 
-/** Adaptive 320.dp staggered grid centered within the 1120.dp wide-screen constraint. */
+/** Adaptive 320.dp staggered grid filling the available width. */
 @Composable
 fun KomiAdaptiveGridContainer(
     bottomInset: Dp,
@@ -128,20 +127,15 @@ fun KomiAdaptiveGridContainer(
     state: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     content: LazyStaggeredGridScope.() -> Unit,
 ) {
-    KomiConstrainedContent(
-        modifier = modifier,
-        maxWidth = 1120.dp,
-    ) {
-        LazyVerticalStaggeredGrid(
-            state = state,
-            columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
-            modifier = gridModifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + bottomInset),
-            verticalItemSpacing = 10.dp,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
-    }
+    LazyVerticalStaggeredGrid(
+        state = state,
+        columns = StaggeredGridCells.Adaptive(minSize = 320.dp),
+        modifier = modifier.then(gridModifier).fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + bottomInset),
+        verticalItemSpacing = 10.dp,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
 }
 
 /**

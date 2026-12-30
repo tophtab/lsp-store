@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.ui.design.Block
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiLoading
@@ -178,108 +177,77 @@ internal fun CatalogBrowseScaffold(
             }
 
             else -> {
-                KomiConstrainedContent(
+                Column(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .padding(split.container),
-                    maxWidth = 1120.dp,
+                            .padding(split.container)
+                            .consumeWindowInsets(innerPadding),
                 ) {
-                    Column(
+                    SearchBarRow(
+                        query = searchQuery,
+                        placeholder = stringResource(R.string.import_search_hint),
+                        onQueryChange = onSearchQueryChange,
+                        onClear = onClearSearch,
+                    ) {
+                        IconButton(onClick = onOpenFavourites) {
+                            Icon(
+                                Icons.Outlined.FavoriteBorder,
+                                contentDescription = stringResource(R.string.library_favourites),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = onOpenIgnoredModules) {
+                            Icon(
+                                Icons.Filled.Block,
+                                contentDescription = stringResource(R.string.library_ignored_modules),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    KomiSegmented(
+                        segments = segments,
+                        selectedIndex = resolvedTab,
+                        onSelect = onSelectTab,
                         modifier =
                             Modifier
-                                .fillMaxSize()
-                                .consumeWindowInsets(innerPadding),
-                    ) {
-                        SearchBarRow(
-                            query = searchQuery,
-                            placeholder = stringResource(R.string.import_search_hint),
-                            onQueryChange = onSearchQueryChange,
-                            onClear = onClearSearch,
-                        ) {
-                            IconButton(onClick = onOpenFavourites) {
-                                Icon(
-                                    Icons.Outlined.FavoriteBorder,
-                                    contentDescription = stringResource(R.string.library_favourites),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = onOpenIgnoredModules) {
-                                Icon(
-                                    Icons.Filled.Block,
-                                    contentDescription = stringResource(R.string.library_ignored_modules),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
 
-                        KomiSegmented(
-                            segments = segments,
-                            selectedIndex = resolvedTab,
-                            onSelect = onSelectTab,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-
-                        // The refresh container starts below the segment row, so the
-                        // indicator appears between the capsules and the list and only a
-                        // pull on the list refreshes. Pulling on the header does not.
-                        if (searching) {
-                            if (!searchExit.hasContent) {
-                                KomiEmpty(
-                                    message = stringResource(R.string.search_empty),
-                                    modifier = Modifier.weight(1f).padding(bottom = split.bottom),
-                                )
-                            } else {
-                                KomiText(
-                                    text =
-                                        pluralStringResource(
-                                            R.plurals.search_count,
-                                            searchExit.items.size,
-                                            searchExit.items.size,
-                                        ),
-                                    role = KomiTextRole.Label,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                                    maxLines = 1,
-                                )
-                                CatalogModuleGrid(
-                                    exit = searchExit,
-                                    gridState = searchGridState,
-                                    gridKey = resolvedTab,
-                                    isRefreshing = isRefreshing,
-                                    onRefresh = onRefresh,
-                                    onOpenModule = { module -> onOpenModule(module, true) },
-                                    onIgnoreModule = handleIgnore,
-                                    cardStatus = { module -> cardStatus(module, true) },
-                                    cardDimmed = { module -> cardDimmed(module, true) },
-                                    bottomInset = split.bottom,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                )
-                            }
-                        } else if (!feedExit.hasContent) {
+                    // The refresh container starts below the segment row, so the
+                    // indicator appears between the capsules and the list and only a
+                    // pull on the list refreshes. Pulling on the header does not.
+                    if (searching) {
+                        if (!searchExit.hasContent) {
                             KomiEmpty(
-                                message = emptyMessage,
+                                message = stringResource(R.string.search_empty),
                                 modifier = Modifier.weight(1f).padding(bottom = split.bottom),
-                                actionLabel = emptyActionLabel,
-                                onAction = onEmptyAction,
                             )
                         } else {
+                            KomiText(
+                                text =
+                                    pluralStringResource(
+                                        R.plurals.search_count,
+                                        searchExit.items.size,
+                                        searchExit.items.size,
+                                    ),
+                                role = KomiTextRole.Label,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                maxLines = 1,
+                            )
                             CatalogModuleGrid(
-                                exit = feedExit,
-                                gridState = feedGridState,
+                                exit = searchExit,
+                                gridState = searchGridState,
                                 gridKey = resolvedTab,
                                 isRefreshing = isRefreshing,
                                 onRefresh = onRefresh,
-                                onOpenModule = { module -> onOpenModule(module, false) },
+                                onOpenModule = { module -> onOpenModule(module, true) },
                                 onIgnoreModule = handleIgnore,
-                                cardStatus = { module -> cardStatus(module, false) },
-                                cardDimmed = { module -> cardDimmed(module, false) },
+                                cardStatus = { module -> cardStatus(module, true) },
+                                cardDimmed = { module -> cardDimmed(module, true) },
                                 bottomInset = split.bottom,
                                 modifier =
                                     Modifier
@@ -287,6 +255,30 @@ internal fun CatalogBrowseScaffold(
                                         .weight(1f),
                             )
                         }
+                    } else if (!feedExit.hasContent) {
+                        KomiEmpty(
+                            message = emptyMessage,
+                            modifier = Modifier.weight(1f).padding(bottom = split.bottom),
+                            actionLabel = emptyActionLabel,
+                            onAction = onEmptyAction,
+                        )
+                    } else {
+                        CatalogModuleGrid(
+                            exit = feedExit,
+                            gridState = feedGridState,
+                            gridKey = resolvedTab,
+                            isRefreshing = isRefreshing,
+                            onRefresh = onRefresh,
+                            onOpenModule = { module -> onOpenModule(module, false) },
+                            onIgnoreModule = handleIgnore,
+                            cardStatus = { module -> cardStatus(module, false) },
+                            cardDimmed = { module -> cardDimmed(module, false) },
+                            bottomInset = split.bottom,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                        )
                     }
                 }
             }

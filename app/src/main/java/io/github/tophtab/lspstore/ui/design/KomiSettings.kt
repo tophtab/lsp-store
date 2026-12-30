@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -405,19 +404,6 @@ fun KomiRadioRow(
                 modifier = Modifier.padding(horizontal = 12.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             )
-        }
-    }
-}
-
-@Composable
-fun KomiConstrainedContent(
-    modifier: Modifier = Modifier,
-    maxWidth: Dp = 640.dp,
-    content: @Composable () -> Unit,
-) {
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Box(modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth()) {
-            content()
         }
     }
 }

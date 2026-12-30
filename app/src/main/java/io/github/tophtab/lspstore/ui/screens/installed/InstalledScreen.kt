@@ -29,7 +29,6 @@ import io.github.tophtab.lspstore.ui.components.SearchBarRow
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.components.UninstallConfirmDialog
 import io.github.tophtab.lspstore.ui.design.History
-import io.github.tophtab.lspstore.ui.design.KomiConstrainedContent
 import io.github.tophtab.lspstore.ui.design.KomiEmpty
 import io.github.tophtab.lspstore.ui.design.KomiError
 import io.github.tophtab.lspstore.ui.design.KomiExtendedFab
@@ -189,106 +188,99 @@ fun InstalledScreen(
         },
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
-        KomiConstrainedContent(
+        Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(split.container),
-            maxWidth = 1120.dp,
+                    .padding(split.container)
+                    .consumeWindowInsets(innerPadding),
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .consumeWindowInsets(innerPadding),
+            SearchBarRow(
+                query = query,
+                placeholder = stringResource(R.string.installed_search_hint),
+                onQueryChange = { query = it },
+                onClear = { query = "" },
             ) {
-                SearchBarRow(
-                    query = query,
-                    placeholder = stringResource(R.string.installed_search_hint),
-                    onQueryChange = { query = it },
-                    onClear = { query = "" },
-                ) {
-                    IconButton(onClick = onOpenHistory) {
-                        Icon(
-                            Icons.Filled.History,
-                            contentDescription = stringResource(R.string.history_title),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = onOpenSkipped) {
-                        Icon(
-                            Icons.Filled.UpdateDisabled,
-                            contentDescription = stringResource(R.string.library_skipped),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                IconButton(onClick = onOpenHistory) {
+                    Icon(
+                        Icons.Filled.History,
+                        contentDescription = stringResource(R.string.history_title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                when {
-                    state.isLoading -> {
-                        KomiLoading(Modifier.weight(1f).padding(bottom = split.bottom))
-                    }
+                IconButton(onClick = onOpenSkipped) {
+                    Icon(
+                        Icons.Filled.UpdateDisabled,
+                        contentDescription = stringResource(R.string.library_skipped),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            when {
+                state.isLoading -> {
+                    KomiLoading(Modifier.weight(1f).padding(bottom = split.bottom))
+                }
 
-                    state.error != null -> {
-                        KomiError(state.error!!, viewModel::refresh, Modifier.weight(1f).padding(bottom = split.bottom))
-                    }
+                state.error != null -> {
+                    KomiError(state.error!!, viewModel::refresh, Modifier.weight(1f).padding(bottom = split.bottom))
+                }
 
-                    state.installedCount == 0 -> {
+                state.installedCount == 0 -> {
+                    KomiEmpty(
+                        message = stringResource(R.string.installed_empty),
+                        modifier = Modifier.weight(1f).padding(bottom = split.bottom),
+                        actionLabel = stringResource(R.string.action_refresh),
+                        onAction = viewModel::refresh,
+                    )
+                }
+
+                else -> {
+                    KomiSegmented(
+                        segments = segments,
+                        selectedIndex = selectedIndex,
+                        onSelect = { selected = it },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                    )
+                    if (query.isNotBlank() && selectedEmpty) {
                         KomiEmpty(
-                            message = stringResource(R.string.installed_empty),
+                            message = stringResource(R.string.search_empty),
                             modifier = Modifier.weight(1f).padding(bottom = split.bottom),
-                            actionLabel = stringResource(R.string.action_refresh),
-                            onAction = viewModel::refresh,
+                            actionLabel = stringResource(R.string.action_clear),
+                            onAction = { query = "" },
                         )
-                    }
-
-                    else -> {
-                        KomiSegmented(
-                            segments = segments,
-                            selectedIndex = selectedIndex,
-                            onSelect = { selected = it },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                    } else {
+                        // The refresh container starts below the segment row, so the
+                        // indicator appears between the capsules and the list and only
+                        // a pull on the list refreshes.
+                        InstalledList(
+                            state = state,
+                            progressFor = progressFor,
+                            updates = updates,
+                            upToDate = upToDate,
+                            unknown = unknown,
+                            showRepository = showRepository,
+                            listState = listState,
+                            fabVisible = fabVisible,
+                            onRefresh = viewModel::refresh,
+                            actions =
+                                InstalledListActions(
+                                    onOpenModule = onOpenModule,
+                                    onLinkModule = viewModel::openLinkPicker,
+                                    onUnlinkModule = viewModel::unlinkModule,
+                                    onUpdate = viewModel::update,
+                                    onCancel = viewModel::cancelRow,
+                                    onChooseVariant = { viewModel.openVariantPicker(it) },
+                                    onSkipVersion = viewModel::skipVersion,
+                                    onToggleIgnoreUpdate = viewModel::toggleIgnoreUpdate,
+                                    onTogglePreReleases = viewModel::togglePreReleases,
+                                    onUninstall = ::requestUninstall,
+                                ),
+                            bottomInset = split.bottom,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
                         )
-                        if (query.isNotBlank() && selectedEmpty) {
-                            KomiEmpty(
-                                message = stringResource(R.string.search_empty),
-                                modifier = Modifier.weight(1f).padding(bottom = split.bottom),
-                                actionLabel = stringResource(R.string.action_clear),
-                                onAction = { query = "" },
-                            )
-                        } else {
-                            // The refresh container starts below the segment row, so the
-                            // indicator appears between the capsules and the list and only
-                            // a pull on the list refreshes.
-                            InstalledList(
-                                state = state,
-                                progressFor = progressFor,
-                                updates = updates,
-                                upToDate = upToDate,
-                                unknown = unknown,
-                                showRepository = showRepository,
-                                listState = listState,
-                                fabVisible = fabVisible,
-                                onRefresh = viewModel::refresh,
-                                actions =
-                                    InstalledListActions(
-                                        onOpenModule = onOpenModule,
-                                        onLinkModule = viewModel::openLinkPicker,
-                                        onUnlinkModule = viewModel::unlinkModule,
-                                        onUpdate = viewModel::update,
-                                        onCancel = viewModel::cancelRow,
-                                        onChooseVariant = { viewModel.openVariantPicker(it) },
-                                        onSkipVersion = viewModel::skipVersion,
-                                        onToggleIgnoreUpdate = viewModel::toggleIgnoreUpdate,
-                                        onTogglePreReleases = viewModel::togglePreReleases,
-                                        onUninstall = ::requestUninstall,
-                                    ),
-                                bottomInset = split.bottom,
-                                modifier = Modifier.fillMaxWidth().weight(1f),
-                            )
-                        }
                     }
                 }
             }
