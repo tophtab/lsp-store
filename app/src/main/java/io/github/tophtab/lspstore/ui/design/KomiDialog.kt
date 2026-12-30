@@ -54,9 +54,10 @@ fun KomiDialog(
                     )
                 }
                 Box(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                    modifier =
+                        Modifier
+                            .weight(1f, fill = false)
+                            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                 ) {
                     content()
                 }

@@ -32,19 +32,20 @@ data class LicenseEntry(
     val url: String,
 )
 
-private val libraries = listOf(
-    LicenseEntry("Kotlin", "Apache-2.0", "https://github.com/JetBrains/kotlin"),
-    LicenseEntry("Kotlin Coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
-    LicenseEntry("kotlinx.serialization", "Apache-2.0", "https://github.com/Kotlin/kotlinx.serialization"),
-    LicenseEntry("Compose Multiplatform / Jetpack Compose", "Apache-2.0", "https://github.com/JetBrains/compose-multiplatform"),
-    LicenseEntry("AndroidX Core / Lifecycle / Navigation", "Apache-2.0", "https://github.com/androidx/androidx"),
-    LicenseEntry("AndroidX WorkManager", "Apache-2.0", "https://github.com/androidx/androidx"),
-    LicenseEntry("AndroidX DataStore", "Apache-2.0", "https://github.com/androidx/androidx"),
-    LicenseEntry("OkHttp", "Apache-2.0", "https://github.com/square/okhttp"),
-    LicenseEntry("Coil", "Apache-2.0", "https://github.com/coil-kt/coil"),
-    LicenseEntry("Material Icons", "Apache-2.0", "https://github.com/google/material-design-icons"),
-    LicenseEntry("Geist / Geist Mono", "SIL OFL 1.1", "https://github.com/vercel/geist-font"),
-)
+private val libraries =
+    listOf(
+        LicenseEntry("Kotlin", "Apache-2.0", "https://github.com/JetBrains/kotlin"),
+        LicenseEntry("Kotlin Coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
+        LicenseEntry("kotlinx.serialization", "Apache-2.0", "https://github.com/Kotlin/kotlinx.serialization"),
+        LicenseEntry("Compose Multiplatform / Jetpack Compose", "Apache-2.0", "https://github.com/JetBrains/compose-multiplatform"),
+        LicenseEntry("AndroidX Core / Lifecycle / Navigation", "Apache-2.0", "https://github.com/androidx/androidx"),
+        LicenseEntry("AndroidX WorkManager", "Apache-2.0", "https://github.com/androidx/androidx"),
+        LicenseEntry("AndroidX DataStore", "Apache-2.0", "https://github.com/androidx/androidx"),
+        LicenseEntry("OkHttp", "Apache-2.0", "https://github.com/square/okhttp"),
+        LicenseEntry("Coil", "Apache-2.0", "https://github.com/coil-kt/coil"),
+        LicenseEntry("Material Icons", "Apache-2.0", "https://github.com/google/material-design-icons"),
+        LicenseEntry("Geist / Geist Mono", "SIL OFL 1.1", "https://github.com/vercel/geist-font"),
+    )
 
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
@@ -73,10 +74,11 @@ fun LicensesScreen(onBack: () -> Unit) {
                         Column {
                             libraries.forEachIndexed { index, entry ->
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(role = Role.Button) { runCatching { uriHandler.openUri(entry.url) } }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable(role = Role.Button) { runCatching { uriHandler.openUri(entry.url) } }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         KomiText(

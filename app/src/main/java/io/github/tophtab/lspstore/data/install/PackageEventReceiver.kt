@@ -3,8 +3,8 @@ package io.github.tophtab.lspstore.data.install
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.LspStoreApp
+import kotlinx.coroutines.launch
 
 /**
  * Port of komi-store's `PackageEventReceiver`.
@@ -15,22 +15,33 @@ import io.github.tophtab.lspstore.LspStoreApp
  * for an unrelated package must not touch the pending hand-off or its slot.
  */
 class PackageEventReceiver : BroadcastReceiver() {
-
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val packageName = intent.data?.schemeSpecificPart ?: return
         val app = context.applicationContext as? LspStoreApp ?: return
-        val removed = when (intent.action) {
-            Intent.ACTION_PACKAGE_ADDED,
-            Intent.ACTION_PACKAGE_REPLACED,
-            -> false
+        val removed =
+            when (intent.action) {
+                Intent.ACTION_PACKAGE_ADDED,
+                Intent.ACTION_PACKAGE_REPLACED,
+                -> {
+                    false
+                }
 
-            Intent.ACTION_PACKAGE_FULLY_REMOVED -> true
-            Intent.ACTION_PACKAGE_REMOVED -> {
-                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
-                true
+                Intent.ACTION_PACKAGE_FULLY_REMOVED -> {
+                    true
+                }
+
+                Intent.ACTION_PACKAGE_REMOVED -> {
+                    if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                    true
+                }
+
+                else -> {
+                    return
+                }
             }
-            else -> return
-        }
         // Keep the process alive until the DataStore write/scan finishes.
         val pendingResult = goAsync()
         app.appScope.launch {

@@ -11,7 +11,11 @@ import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
-internal fun UninstallConfirmDialog(label: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun UninstallConfirmDialog(
+    label: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     KomiDialog(
         onDismissRequest = onDismiss,
         title = label,

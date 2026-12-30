@@ -3,7 +3,6 @@ package io.github.tophtab.lspstore.ui.screens.detail
 import io.github.tophtab.lspstore.data.translation.ContentLanguage
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -11,6 +10,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Page translations share the ViewModel scope and publish into its single state flow. */
 internal class DetailTranslationController(
@@ -63,44 +63,57 @@ internal class DetailTranslationController(
         translateReadme(detail, force)
     }
 
-    private fun translateSummary(detail: ModuleDetail, force: Boolean) {
+    private fun translateSummary(
+        detail: ModuleDetail,
+        force: Boolean,
+    ) {
         val summary = detail.module.summary
         if (summary.isNullOrBlank() || readState().translatedSummary != null) return
         if (!force && ContentLanguage.isLanguage(summary, targetLanguage())) return
         if (summaryJob?.isActive == true) return
         val request = generation
-        summaryJob = scope.launch {
-            translateText(summary, translate, request) { translated ->
-                updateState { it.copy(translatedSummary = translated) }
+        summaryJob =
+            scope.launch {
+                translateText(summary, translate, request) { translated ->
+                    updateState { it.copy(translatedSummary = translated) }
+                }
             }
-        }
     }
 
-    private fun translateReadme(detail: ModuleDetail, force: Boolean) {
+    private fun translateReadme(
+        detail: ModuleDetail,
+        force: Boolean,
+    ) {
         val html = detail.readmeHtml
         if (html.isNullOrBlank() || readState().translatedReadmeHtml != null) return
         if (!force && ContentLanguage.isLanguage(ContentLanguage.fromHtml(html), targetLanguage())) return
         if (readmeJob?.isActive == true) return
         val request = generation
-        readmeJob = scope.launch {
-            translateText(html, translateHtml, request) { translated ->
-                updateState { it.copy(translatedReadmeHtml = translated) }
+        readmeJob =
+            scope.launch {
+                translateText(html, translateHtml, request) { translated ->
+                    updateState { it.copy(translatedReadmeHtml = translated) }
+                }
             }
-        }
     }
 
     /** Manual requests ignore the language heuristic; automatic requests retain it. */
-    fun translateNotes(tagName: String, text: String, manual: Boolean = false) {
+    fun translateNotes(
+        tagName: String,
+        text: String,
+        manual: Boolean = false,
+    ) {
         if (!readState().showTranslation) return
         if (text.isBlank() || readState().translatedNotes.containsKey(tagName)) return
         if (!manual && ContentLanguage.isLanguage(text, targetLanguage())) return
         if (notesJobs[tagName]?.isActive == true) return
         val request = generation
-        notesJobs[tagName] = scope.launch {
-            translateText(text, translate, request) { translated ->
-                updateState { it.copy(translatedNotes = it.translatedNotes + (tagName to translated)) }
+        notesJobs[tagName] =
+            scope.launch {
+                translateText(text, translate, request) { translated ->
+                    updateState { it.copy(translatedNotes = it.translatedNotes + (tagName to translated)) }
+                }
             }
-        }
     }
 
     private suspend fun translateText(
@@ -131,9 +144,10 @@ internal class DetailTranslationController(
     private fun showTranslationFailure() {
         updateState { current ->
             if (!current.showTranslation) return@updateState current
-            val nothingTranslated = activeTranslations.size == 1 &&
-                current.translatedSummary == null &&
-                current.translatedReadmeHtml == null && current.translatedNotes.isEmpty()
+            val nothingTranslated =
+                activeTranslations.size == 1 &&
+                    current.translatedSummary == null &&
+                    current.translatedReadmeHtml == null && current.translatedNotes.isEmpty()
             current.copy(
                 message = current.message ?: failureMessage(),
                 showTranslation = if (nothingTranslated) false else current.showTranslation,
@@ -158,21 +172,23 @@ internal class DetailTranslationController(
     private fun maybeAutoTranslate() {
         if (autoTranslateSuppressed || readState().showTranslation) return
         val detail = readState().detail ?: return
-        val needsTranslation = ContentLanguage.needsTranslation(
-            targetLanguage(),
-            detail.module.summary,
-            detail.readmeHtml?.let(ContentLanguage::fromHtml),
-            detail.latestReleaseFor(readState().channel)?.descriptionHtml?.let(ContentLanguage::fromHtml),
-        )
+        val needsTranslation =
+            ContentLanguage.needsTranslation(
+                targetLanguage(),
+                detail.module.summary,
+                detail.readmeHtml?.let(ContentLanguage::fromHtml),
+                detail.latestReleaseFor(readState().channel)?.descriptionHtml?.let(ContentLanguage::fromHtml),
+            )
         if (!needsTranslation || automaticJob?.isActive == true) return
         val request = generation
-        automaticJob = scope.launch {
-            val preference = settings.first()
-            currentCoroutineContext().ensureActive()
-            if (request != generation || autoTranslateSuppressed || readState().showTranslation) return@launch
-            if (!preference.autoTranslate || !preference.isConfigured) return@launch
-            updateState { it.copy(showTranslation = true) }
-            translatePage(force = false)
-        }
+        automaticJob =
+            scope.launch {
+                val preference = settings.first()
+                currentCoroutineContext().ensureActive()
+                if (request != generation || autoTranslateSuppressed || readState().showTranslation) return@launch
+                if (!preference.autoTranslate || !preference.isConfigured) return@launch
+                updateState { it.copy(showTranslation = true) }
+                translatePage(force = false)
+            }
     }
 }

@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.RadioButtonChecked
-import io.github.tophtab.lspstore.ui.design.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,9 +40,10 @@ import io.github.tophtab.lspstore.domain.variant.VariantResolver
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.RadioButtonChecked
+import io.github.tophtab.lspstore.ui.design.RadioButtonUnchecked
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.variant.variantCandidateText
-import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 internal fun VariantPickerDialog(
@@ -79,33 +79,39 @@ internal fun VariantPickerDialog(
             )
             Spacer(Modifier.height(8.dp))
             when {
-                picker.isLoading -> Box(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
+                picker.isLoading -> {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+
+                picker.error != null -> {
+                    KomiText(
+                        text = picker.error,
+                        role = KomiTextRole.BodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
 
-                picker.error != null -> KomiText(
-                    text = picker.error,
-                    role = KomiTextRole.BodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-
                 else -> {
                     val eligible = picker.candidates
-                    val current = picker.selectedAssetName
-                        ?.takeIf { name -> eligible.any { it.asset.name == name } }
+                    val current =
+                        picker.selectedAssetName
+                            ?.takeIf { name -> eligible.any { it.asset.name == name } }
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                            .selectableGroup(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 360.dp)
+                                .selectableGroup(),
                     ) {
                         item {
                             VariantChoiceRow(
@@ -117,24 +123,29 @@ internal fun VariantPickerDialog(
                         }
                         items(eligible, key = { it.asset.name }) { candidate ->
                             val text = remember(candidate, resolver, configuration) { context.variantCandidateText(candidate, resolver) }
-                            val subtitle = listOfNotNull(
-                                Formatter.formatShortFileSize(context, candidate.asset.size),
-                                text.tags,
-                                text.recommendation,
-                            ).joinToString(" - ")
+                            val subtitle =
+                                listOfNotNull(
+                                    Formatter.formatShortFileSize(context, candidate.asset.size),
+                                    text.tags,
+                                    text.recommendation,
+                                ).joinToString(" - ")
                             VariantChoiceRow(
                                 label = candidate.asset.name,
                                 subtitle = subtitle,
                                 selected = current == candidate.asset.name,
-                                badge = when {
-                                    candidate.recommended ->
-                                        stringResource(R.string.variant_recommended)
-                                    else -> null
-                                },
+                                badge =
+                                    when {
+                                        candidate.recommended -> {
+                                            stringResource(R.string.variant_recommended)
+                                        }
+
+                                        else -> {
+                                            null
+                                        }
+                                    },
                                 onClick = { onSelect(candidate.asset.name) },
                             )
                         }
-
                     }
                 }
             }
@@ -151,18 +162,23 @@ private fun VariantChoiceRow(
     badge: String? = null,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
             imageVector = if (selected) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint =
+                if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             modifier = Modifier.size(20.dp),
         )
         Column(modifier = Modifier.weight(1f)) {

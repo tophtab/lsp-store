@@ -1,20 +1,20 @@
 package io.github.tophtab.lspstore.data.install
 
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
+import io.github.tophtab.lspstore.data.remote.executeCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
-import io.github.tophtab.lspstore.data.remote.HttpStatusException
-import io.github.tophtab.lspstore.data.remote.executeCancellable
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 
 /**
  * Downloads [url] into [target], continuing from [resumeFrom] when the server
@@ -53,12 +53,13 @@ internal suspend fun fetchResumable(
         try {
             var from = offset
             while (true) {
-                val total = fetchOnce(client, url, target, from, allowHttp) { downloaded, total ->
-                    // Once a response arrives, its size is authoritative. A stale
-                    // index must not discard bytes on every mid-stream retry.
-                    resumeSize = total.coerceAtLeast(0L)
-                    onProgress(downloaded, total)
-                }
+                val total =
+                    fetchOnce(client, url, target, from, allowHttp) { downloaded, total ->
+                        // Once a response arrives, its size is authoritative. A stale
+                        // index must not discard bytes on every mid-stream retry.
+                        resumeSize = total.coerceAtLeast(0L)
+                        onProgress(downloaded, total)
+                    }
                 if (total != null) {
                     // A body that ends quietly before the advertised size (a
                     // proxy or a server that closes exactly on a packet
@@ -101,10 +102,11 @@ internal class DownloadRetry(
     private val network: NetworkMonitor = NetworkMonitor.AlwaysOnline,
     private val sleep: suspend (ms: Long) -> Unit = { delay(it) },
 ) {
-
     /** Whether [attempt] (1-based) may run again after [error]. */
-    fun canRetry(attempt: Int, error: Throwable): Boolean =
-        attempt < maxAttempts && isTransientDownloadError(error)
+    fun canRetry(
+        attempt: Int,
+        error: Throwable,
+    ): Boolean = attempt < maxAttempts && isTransientDownloadError(error)
 
     /**
      * Waits before attempt [nextAttempt] (2 for the first retry). Returns false
@@ -121,7 +123,9 @@ internal class DownloadRetry(
     fun backoffMs(nextAttempt: Int): Long {
         val index = (nextAttempt - 2).coerceAtLeast(0)
         // Shift rather than pow so the cap applies before the value can overflow.
-        return if (index >= 32) maxDelayMs else {
+        return if (index >= 32) {
+            maxDelayMs
+        } else {
             (baseDelayMs shl index).coerceAtMost(maxDelayMs)
         }
     }
@@ -135,17 +139,23 @@ internal class DownloadRetry(
 }
 
 /** A mirror/proxy answered with an HTML page (e.g. error or rate-limit notice) instead of the asset. */
-internal class UnexpectedContentTypeException(contentType: String) :
-    IOException("Unexpected content type: $contentType")
+internal class UnexpectedContentTypeException(
+    contentType: String,
+) : IOException("Unexpected content type: $contentType")
 
-internal fun isTransientDownloadError(error: Throwable): Boolean = when (error) {
-    is CleartextNotPermittedException -> false
-    is UnexpectedContentTypeException -> false
-    is HttpStatusException -> error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500
-    // Socket resets, timeouts, DNS while a network comes up, dropped TLS.
-    is IOException -> true
-    else -> false
-}
+internal fun isTransientDownloadError(error: Throwable): Boolean =
+    when (error) {
+        is CleartextNotPermittedException -> false
+
+        is UnexpectedContentTypeException -> false
+
+        is HttpStatusException -> error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500
+
+        // Socket resets, timeouts, DNS while a network comes up, dropped TLS.
+        is IOException -> true
+
+        else -> false
+    }
 
 /**
  * Returns the asset size the server reported (0 when unknown), or null when the
@@ -159,15 +169,18 @@ private suspend fun fetchOnce(
     allowHttp: Boolean,
     onProgress: (Long, Long) -> Unit,
 ): Long? {
-    val parsedUrl = url.toHttpUrlOrNull()
-        ?: throw IOException("Invalid download URL")
+    val parsedUrl =
+        url.toHttpUrlOrNull()
+            ?: throw IOException("Invalid download URL")
     if (!allowHttp && !parsedUrl.isHttps) {
         throw CleartextNotPermittedException()
     }
-    val request = Request.Builder()
-        .url(parsedUrl)
-        .apply { if (resumeFrom > 0) header("Range", "bytes=$resumeFrom-") }
-        .build()
+    val request =
+        Request
+            .Builder()
+            .url(parsedUrl)
+            .apply { if (resumeFrom > 0) header("Range", "bytes=$resumeFrom-") }
+            .build()
 
     val transferContext = currentCoroutineContext()
     return client.executeCancellable(request) { response ->
@@ -199,11 +212,17 @@ private fun writeResponse(
     if (appending && partStart != resumeFrom) return null
 
     val contentLength = body.contentLength()
-    val total = when {
-        !appending -> contentLength
-        else -> contentRangeTotal(contentRange)
-            ?: if (contentLength >= 0L) resumeFrom + contentLength else -1L
-    }
+    val total =
+        when {
+            !appending -> {
+                contentLength
+            }
+
+            else -> {
+                contentRangeTotal(contentRange)
+                    ?: if (contentLength >= 0L) resumeFrom + contentLength else -1L
+            }
+        }
 
     RandomAccessFile(target, "rw").use { file ->
         if (appending) {
@@ -236,21 +255,34 @@ private fun writeResponse(
  * Offset a resume may safely continue from, or 0 when the file must be fetched
  * again from the start. `expectedSize` is 0 when the asset size is unknown.
  */
-internal fun resumeOffset(partialLength: Long, expectedSize: Long): Long = when {
-    partialLength <= 0L -> 0L
-    expectedSize > 0L && partialLength >= expectedSize -> 0L
-    else -> partialLength
-}
+internal fun resumeOffset(
+    partialLength: Long,
+    expectedSize: Long,
+): Long =
+    when {
+        partialLength <= 0L -> 0L
+        expectedSize > 0L && partialLength >= expectedSize -> 0L
+        else -> partialLength
+    }
 
-private val CONTENT_RANGE_PARTS = Regex(
-    "(?:bytes\\s+)?(?:(\\d+)\\s*-\\s*\\d+|\\*)\\s*/\\s*(\\d+|\\*)",
-    RegexOption.IGNORE_CASE,
-)
+private val CONTENT_RANGE_PARTS =
+    Regex(
+        "(?:bytes\\s+)?(?:(\\d+)\\s*-\\s*\\d+|\\*)\\s*/\\s*(\\d+|\\*)",
+        RegexOption.IGNORE_CASE,
+    )
 
 /** Start byte of a `Content-Range: bytes 100-999/1000` header, or null. */
 internal fun contentRangeStart(header: String?): Long? =
-    CONTENT_RANGE_PARTS.matchEntire(header?.trim().orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+    CONTENT_RANGE_PARTS
+        .matchEntire(header?.trim().orEmpty())
+        ?.groupValues
+        ?.get(1)
+        ?.toLongOrNull()
 
 /** Total of a `Content-Range: bytes 100-999/1000` header, or null. */
 internal fun contentRangeTotal(header: String?): Long? =
-    CONTENT_RANGE_PARTS.matchEntire(header?.trim().orEmpty())?.groupValues?.get(2)?.toLongOrNull()
+    CONTENT_RANGE_PARTS
+        .matchEntire(header?.trim().orEmpty())
+        ?.groupValues
+        ?.get(2)
+        ?.toLongOrNull()

@@ -87,11 +87,12 @@ internal fun AppearanceSettingsRows(
     showStarryDescription: Boolean,
     endsGroup: Boolean,
 ) {
-    val caps = appearanceCapabilities(
-        palette = themePalette,
-        themeMode = themeMode,
-        dynamicColor = dynamicColor,
-    )
+    val caps =
+        appearanceCapabilities(
+            palette = themePalette,
+            themeMode = themeMode,
+            dynamicColor = dynamicColor,
+        )
     val starryOverrideHint = stringResource(R.string.settings_appearance_starry_active)
 
     KomiSettingsRow(
@@ -109,14 +110,25 @@ internal fun AppearanceSettingsRows(
     )
     KomiSettingsRow(
         title = stringResource(R.string.settings_palette),
-        subtitle = when {
-            dynamicColor && caps.dynamicColorVisible -> stringResource(R.string.settings_dynamic)
-            caps.starryActive && showStarryDescription ->
-                stringResource(R.string.settings_starry_theme) + " · " +
-                    stringResource(R.string.settings_starry_theme_desc)
-            caps.starryActive -> stringResource(R.string.settings_starry_theme)
-            else -> stringResource(themePalette.labelRes())
-        },
+        subtitle =
+            when {
+                dynamicColor && caps.dynamicColorVisible -> {
+                    stringResource(R.string.settings_dynamic)
+                }
+
+                caps.starryActive && showStarryDescription -> {
+                    stringResource(R.string.settings_starry_theme) + " · " +
+                        stringResource(R.string.settings_starry_theme_desc)
+                }
+
+                caps.starryActive -> {
+                    stringResource(R.string.settings_starry_theme)
+                }
+
+                else -> {
+                    stringResource(themePalette.labelRes())
+                }
+            },
         trailing = {
             PaletteSwatchPicker(
                 selected = if (dynamicColor && caps.dynamicColorVisible) null else themePalette,
@@ -126,11 +138,12 @@ internal fun AppearanceSettingsRows(
     )
     KomiSettingsSwitchRow(
         title = stringResource(R.string.settings_amoled),
-        subtitle = when {
-            caps.starryActive -> starryOverrideHint
-            themeMode == ThemeMode.LIGHT -> stringResource(R.string.settings_amoled_light_hint)
-            else -> stringResource(R.string.settings_amoled_desc)
-        },
+        subtitle =
+            when {
+                caps.starryActive -> starryOverrideHint
+                themeMode == ThemeMode.LIGHT -> stringResource(R.string.settings_amoled_light_hint)
+                else -> stringResource(R.string.settings_amoled_desc)
+            },
         checked = amoled,
         onCheckedChange = onAmoledChange,
         enabled = caps.amoledEnabled,
@@ -202,36 +215,38 @@ internal fun PaletteSwatchPicker(
             val checkColor = paletteSwatchCheckColor(palette, dark = isDark)
 
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(palette) },
-                    )
-                    .semantics { contentDescription = label },
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(palette) },
+                        ).semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (isSelected) {
-                                Modifier.border(2.dp, ringColor, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        ),
+                    modifier =
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .then(
+                                if (isSelected) {
+                                    Modifier.border(2.dp, ringColor, CircleShape)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(brush)
-                            .border(1.dp, surfaceColor.copy(alpha = 0.6f), CircleShape),
+                        modifier =
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(brush)
+                                .border(1.dp, surfaceColor.copy(alpha = 0.6f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isSelected) {

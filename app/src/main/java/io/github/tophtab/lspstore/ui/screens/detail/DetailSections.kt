@@ -44,7 +44,10 @@ import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 
 @Composable
-internal fun SectionHeading(title: String, modifier: Modifier = Modifier) {
+internal fun SectionHeading(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
     KomiText(
         text = title,
         role = KomiTextRole.TitleMedium,
@@ -129,15 +132,16 @@ internal fun WhatsNewCard(
                 }
                 if (!expanded && overflows) {
                     Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.45f to cardColor.copy(alpha = 0f),
-                                    0.80f to cardColor.copy(alpha = 0.65f),
-                                    1.0f to cardColor,
+                        modifier =
+                            Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.45f to cardColor.copy(alpha = 0f),
+                                        0.80f to cardColor.copy(alpha = 0.65f),
+                                        1.0f to cardColor,
+                                    ),
                                 ),
-                            ),
                     )
                 }
             }
@@ -165,9 +169,12 @@ private fun WhatsNewBlocks(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
             when (block) {
-                is ReadmeBlock.Details -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    block.blocks.forEach { ReadmeBlockView(it, bodyStyle, onImageClick) }
+                is ReadmeBlock.Details -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        block.blocks.forEach { ReadmeBlockView(it, bodyStyle, onImageClick) }
+                    }
                 }
+
                 is ReadmeBlock.Table -> {
                     val rows = listOfNotNull(block.header) + block.rows
                     Column {
@@ -185,7 +192,10 @@ private fun WhatsNewBlocks(
                         }
                     }
                 }
-                else -> ReadmeBlockView(block, bodyStyle, onImageClick)
+
+                else -> {
+                    ReadmeBlockView(block, bodyStyle, onImageClick)
+                }
             }
         }
     }
@@ -208,9 +218,10 @@ private fun CollapsibleOverflowBox(
         modifier = Modifier.fillMaxWidth().clipToBounds(),
     ) { measurables, constraints ->
         val maxCollapsedPx = maxCollapsedHeight.roundToPx()
-        val placeable = measurables.firstOrNull()?.measure(
-            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
-        )
+        val placeable =
+            measurables.firstOrNull()?.measure(
+                constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+            )
         val fullHeight = placeable?.height ?: 0
         val overflows = fullHeight > maxCollapsedPx
         onOverflowChanged(overflows)

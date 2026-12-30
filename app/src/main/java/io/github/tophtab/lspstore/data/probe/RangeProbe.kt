@@ -8,11 +8,6 @@ import io.github.tophtab.lspstore.data.remote.executeCancellable
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
-import java.io.File
-import java.io.InputStream
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
-import java.util.zip.Inflater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,80 +26,107 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.Inflater
 import kotlin.coroutines.cancellation.CancellationException
 
 /** A transport that can return an exact byte range, or the whole file from 0. */
 fun interface ByteRangeSource {
-    suspend fun read(url: String, start: Long, endInclusive: Long): ByteArray?
+    suspend fun read(
+        url: String,
+        start: Long,
+        endInclusive: Long,
+    ): ByteArray?
 }
 
 private const val MAX_RESPONSE_BYTES = 8L * 1024 * 1024
 
-class HttpRangeSource @JvmOverloads constructor(
-    private val client: OkHttpClient,
-    private val allowHttp: Boolean = false,
-) : ByteRangeSource {
-    override suspend fun read(url: String, start: Long, endInclusive: Long): ByteArray? {
-        if (start < 0 || endInclusive < start || endInclusive - start >= MAX_RESPONSE_BYTES) return null
-        val parsedUrl = url.toHttpUrlOrNull() ?: return null
-        if (!allowHttp && !parsedUrl.isHttps) return null
-        val length = endInclusive - start + 1
-        val request = Request.Builder()
-            .url(parsedUrl)
-            .header("Range", "bytes=$start-$endInclusive")
-            .header("Accept", "*/*")
-            .header("Accept-Encoding", "identity")
-            .get()
-            .build()
-        return try {
-            client.executeCancellable(request) { response ->
-                val advertised = response.header("Content-Length")?.toLongOrNull()
-                if (advertised != null && advertised != length) return@executeCancellable null
-                val encoding = response.header("Content-Encoding")
-                if (encoding != null && !encoding.equals("identity", ignoreCase = true)) {
-                    return@executeCancellable null
+class HttpRangeSource
+    @JvmOverloads
+    constructor(
+        private val client: OkHttpClient,
+        private val allowHttp: Boolean = false,
+    ) : ByteRangeSource {
+        override suspend fun read(
+            url: String,
+            start: Long,
+            endInclusive: Long,
+        ): ByteArray? {
+            if (start < 0 || endInclusive < start || endInclusive - start >= MAX_RESPONSE_BYTES) return null
+            val parsedUrl = url.toHttpUrlOrNull() ?: return null
+            if (!allowHttp && !parsedUrl.isHttps) return null
+            val length = endInclusive - start + 1
+            val request =
+                Request
+                    .Builder()
+                    .url(parsedUrl)
+                    .header("Range", "bytes=$start-$endInclusive")
+                    .header("Accept", "*/*")
+                    .header("Accept-Encoding", "identity")
+                    .get()
+                    .build()
+            return try {
+                client.executeCancellable(request) { response ->
+                    val advertised = response.header("Content-Length")?.toLongOrNull()
+                    if (advertised != null && advertised != length) return@executeCancellable null
+                    val encoding = response.header("Content-Encoding")
+                    if (encoding != null && !encoding.equals("identity", ignoreCase = true)) {
+                        return@executeCancellable null
+                    }
+                    val valid =
+                        when (response.code) {
+                            206 -> validContentRange(response.header("Content-Range"), start, endInclusive)
+
+                            // An ignored Range is accepted only for the complete bounded file.
+                            200 -> start == 0L && advertised == length
+
+                            else -> false
+                        }
+                    val body = response.body
+                    if (!valid || body == null) null else readExactRange(body.byteStream(), length.toInt())
                 }
-                val valid = when (response.code) {
-                    206 -> validContentRange(response.header("Content-Range"), start, endInclusive)
-                    // An ignored Range is accepted only for the complete bounded file.
-                    200 -> start == 0L && advertised == length
-                    else -> false
-                }
-                val body = response.body
-                if (!valid || body == null) null else readExactRange(body.byteStream(), length.toInt())
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                null
             }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            null
+        }
+
+        private fun validContentRange(
+            header: String?,
+            start: Long,
+            end: Long,
+        ): Boolean {
+            val match = CONTENT_RANGE.matchEntire(header?.trim().orEmpty()) ?: return false
+            val actualStart = match.groupValues[1].toLongOrNull() ?: return false
+            val actualEnd = match.groupValues[2].toLongOrNull() ?: return false
+            val total = match.groupValues[3]
+            return actualStart == start && actualEnd == end &&
+                (total == "*" || total.toLongOrNull()?.let { it > end } == true)
+        }
+
+        private fun readExactRange(
+            stream: InputStream,
+            length: Int,
+        ): ByteArray? {
+            val bytes = ByteArray(length)
+            var offset = 0
+            while (offset < length) {
+                val read = stream.read(bytes, offset, length - offset)
+                if (read < 0) return null
+                offset += read
+            }
+            // Unknown/chunked lengths must reach EOF. Read at most one extra byte.
+            return if (stream.read() < 0) bytes else null
+        }
+
+        private companion object {
+            val CONTENT_RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)", RegexOption.IGNORE_CASE)
         }
     }
-
-    private fun validContentRange(header: String?, start: Long, end: Long): Boolean {
-        val match = CONTENT_RANGE.matchEntire(header?.trim().orEmpty()) ?: return false
-        val actualStart = match.groupValues[1].toLongOrNull() ?: return false
-        val actualEnd = match.groupValues[2].toLongOrNull() ?: return false
-        val total = match.groupValues[3]
-        return actualStart == start && actualEnd == end &&
-            (total == "*" || total.toLongOrNull()?.let { it > end } == true)
-    }
-
-    private fun readExactRange(stream: InputStream, length: Int): ByteArray? {
-        val bytes = ByteArray(length)
-        var offset = 0
-        while (offset < length) {
-            val read = stream.read(bytes, offset, length - offset)
-            if (read < 0) return null
-            offset += read
-        }
-        // Unknown/chunked lengths must reach EOF. Read at most one extra byte.
-        return if (stream.read() < 0) bytes else null
-    }
-
-    private companion object {
-        val CONTENT_RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)", RegexOption.IGNORE_CASE)
-    }
-}
 
 /**
  * P2 Range probe: central directory + AndroidManifest.xml +
@@ -119,7 +141,6 @@ class RangeProbe(
     private val clock: () -> Long = System::currentTimeMillis,
     private val mirrorState: DownloadMirrorState = DownloadMirrorState(),
 ) : ApkProbe {
-
     constructor(
         client: OkHttpClient,
         cacheDir: File,
@@ -141,8 +162,7 @@ class RangeProbe(
 
     override suspend fun cached(asset: ReleaseAsset): ApkMeta? = cacheGet(cacheKey(asset))
 
-    override suspend fun fetch(asset: ReleaseAsset): ApkMeta? =
-        inFlight.withLock(cacheKey(asset)) { fetchOnce(asset) }
+    override suspend fun fetch(asset: ReleaseAsset): ApkMeta? = inFlight.withLock(cacheKey(asset)) { fetchOnce(asset) }
 
     private suspend fun fetchOnce(asset: ReleaseAsset): ApkMeta? {
         val key = cacheKey(asset)
@@ -150,19 +170,20 @@ class RangeProbe(
         if (failedRecently(key)) return null
         mirrorState.awaitLoaded()
         val urls = mirrorState.resolveAssetUrls(asset)
-        val meta = semaphore.withPermit {
-            withTimeoutOrNull(TIMEOUT_MS) {
-                urls.firstNotNullOfOrNull { url ->
-                    try {
-                        probe(url, asset.size)
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                        null
+        val meta =
+            semaphore.withPermit {
+                withTimeoutOrNull(TIMEOUT_MS) {
+                    urls.firstNotNullOfOrNull { url ->
+                        try {
+                            probe(url, asset.size)
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
                 }
             }
-        }
         if (meta == null) {
             mutex.withLock { failures.record(key) }
         } else {
@@ -171,7 +192,10 @@ class RangeProbe(
         return meta
     }
 
-    private suspend fun probe(url: String, size: Long): ApkMeta? {
+    private suspend fun probe(
+        url: String,
+        size: Long,
+    ): ApkMeta? {
         if (size <= 0L) return null
         val tailStart = maxOf(0L, size - TAIL_BYTES)
         val tail = source.read(url, tailStart, size - 1) ?: return fullProbe(url, size)
@@ -184,10 +208,11 @@ class RangeProbe(
         val directory: ByteArray
         val initialTraffic: Long
         if (end.directoryOffset >= tailStart && directoryEnd <= size) {
-            directory = tail.copyOfRange(
-                (end.directoryOffset - tailStart).toInt(),
-                (directoryEnd - tailStart).toInt(),
-            )
+            directory =
+                tail.copyOfRange(
+                    (end.directoryOffset - tailStart).toInt(),
+                    (directoryEnd - tailStart).toInt(),
+                )
             initialTraffic = tail.size.toLong()
         } else {
             directory = source.read(url, end.directoryOffset, directoryEnd - 1) ?: return fullProbe(url, size)
@@ -216,27 +241,36 @@ class RangeProbe(
         if (entry.uncompressedSize == 0L) return byteArrayOf()
         if (entry.compressedSize <= 0L || entry.compressedSize > MAX_ENTRY_BYTES) return null
         if (entry.localHeaderOffset < 0L || entry.localHeaderOffset > size - 30L) return null
-        val nameBytes = entry.name.toByteArray(Charsets.UTF_8).size.toLong()
-        val fetchEnd = minOf(
-            size - 1L,
-            entry.localHeaderOffset + 30L + nameBytes + LOCAL_EXTRA_MARGIN + entry.compressedSize - 1L,
-        )
+        val nameBytes =
+            entry.name
+                .toByteArray(Charsets.UTF_8)
+                .size
+                .toLong()
+        val fetchEnd =
+            minOf(
+                size - 1L,
+                entry.localHeaderOffset + 30L + nameBytes + LOCAL_EXTRA_MARGIN + entry.compressedSize - 1L,
+            )
         val chunk = source.read(url, entry.localHeaderOffset, fetchEnd) ?: return null
         if (chunk.size < 30 || !acceptBytes(chunk.size)) return null
         val dataOffset = ZipDirectory.dataOffset(chunk) ?: return null
         val start = entry.localHeaderOffset + dataOffset
         if (start < entry.localHeaderOffset || start > size - entry.compressedSize) return null
-        val data = if (dataOffset + entry.compressedSize <= chunk.size.toLong()) {
-            chunk.copyOfRange(dataOffset.toInt(), (dataOffset + entry.compressedSize).toInt())
-        } else {
-            val payload = source.read(url, start, start + entry.compressedSize - 1) ?: return null
-            if (!acceptBytes(payload.size)) return null
-            payload
-        }
+        val data =
+            if (dataOffset + entry.compressedSize <= chunk.size.toLong()) {
+                chunk.copyOfRange(dataOffset.toInt(), (dataOffset + entry.compressedSize).toInt())
+            } else {
+                val payload = source.read(url, start, start + entry.compressedSize - 1) ?: return null
+                if (!acceptBytes(payload.size)) return null
+                payload
+            }
         return decompress(entry, data)
     }
 
-    private suspend fun fullProbe(url: String, size: Long): ApkMeta? {
+    private suspend fun fullProbe(
+        url: String,
+        size: Long,
+    ): ApkMeta? {
         if (size <= 0L || size > MAX_FULL_BYTES) return null
         val bytes = source.read(url, 0, size - 1) ?: return null
         if (bytes.size.toLong() != size) return null
@@ -250,11 +284,12 @@ class RangeProbe(
         }
         val start = end.directoryOffset.toInt()
         val finish = (end.directoryOffset + end.directorySize).toInt()
-        val (entries, abis) = ZipDirectory.scanApkDirectory(
-            bytes.copyOfRange(start, finish),
-            end.entryCount,
-            PROBE_ENTRY_NAMES,
-        )
+        val (entries, abis) =
+            ZipDirectory.scanApkDirectory(
+                bytes.copyOfRange(start, finish),
+                end.entryCount,
+                PROBE_ENTRY_NAMES,
+            )
         if (entries.isEmpty()) return null
         return buildMeta(entries, abis) { entry -> extractLocal(bytes, entry) }
     }
@@ -271,14 +306,26 @@ class RangeProbe(
         var hasLegacyInit = false
         for (entry in entries) {
             when (entry.name) {
-                ANDROID_MANIFEST -> if (manifestEntry == null) manifestEntry = entry
+                ANDROID_MANIFEST -> {
+                    if (manifestEntry == null) manifestEntry = entry
+                }
+
                 ModuleMarker.MODULE_PROP -> {
                     if (propEntry == null) propEntry = entry
                     hasModernMarker = true
                 }
-                ModuleMarker.SCOPE_LIST -> if (scopeEntry == null) scopeEntry = entry
-                ModuleMarker.LEGACY_INIT -> hasLegacyInit = true
-                in ModuleMarker.MODERN_MARKERS -> hasModernMarker = true
+
+                ModuleMarker.SCOPE_LIST -> {
+                    if (scopeEntry == null) scopeEntry = entry
+                }
+
+                ModuleMarker.LEGACY_INIT -> {
+                    hasLegacyInit = true
+                }
+
+                in ModuleMarker.MODERN_MARKERS -> {
+                    hasModernMarker = true
+                }
             }
         }
         val manifest = manifestEntry ?: return null
@@ -287,41 +334,47 @@ class RangeProbe(
         ) {
             return null
         }
-        val readProp = propEntry != null &&
-            propEntry.uncompressedSize <= MAX_PROP_BYTES &&
-            propEntry.compressedSize <= MAX_PROP_BYTES
-        val readScope = scopeEntry != null &&
-            scopeEntry.uncompressedSize in 1..MAX_PROP_BYTES &&
-            scopeEntry.compressedSize in 1..MAX_PROP_BYTES
-        val (manifestBytes, propBytes, scopeBytes) = coroutineScope {
-            val manifestDeferred = async { readEntry(manifest) }
-            val propDeferred = if (readProp) async { readEntry(propEntry) } else null
-            val scopeDeferred = if (readScope) async { readEntry(scopeEntry) } else null
-            Triple(manifestDeferred.await(), propDeferred?.await(), scopeDeferred?.await())
-        }
+        val readProp =
+            propEntry != null &&
+                propEntry.uncompressedSize <= MAX_PROP_BYTES &&
+                propEntry.compressedSize <= MAX_PROP_BYTES
+        val readScope =
+            scopeEntry != null &&
+                scopeEntry.uncompressedSize in 1..MAX_PROP_BYTES &&
+                scopeEntry.compressedSize in 1..MAX_PROP_BYTES
+        val (manifestBytes, propBytes, scopeBytes) =
+            coroutineScope {
+                val manifestDeferred = async { readEntry(manifest) }
+                val propDeferred = if (readProp) async { readEntry(propEntry) } else null
+                val scopeDeferred = if (readScope) async { readEntry(scopeEntry) } else null
+                Triple(manifestDeferred.await(), propDeferred?.await(), scopeDeferred?.await())
+            }
         if (manifestBytes == null) return null
         val facts = AxmlParser.parse(manifestBytes) ?: return null
 
-        val moduleProp = if (readProp) {
-            val bytes = propBytes ?: return null
-            parseProperties(bytes)
-        } else {
-            emptyMap()
-        }
-        val scope = if (readScope) {
-            scopeBytes
-                ?.let { String(it, Charsets.UTF_8) }
-                ?.lineSequence()
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-                ?.toList()
-                .orEmpty()
-        } else {
-            emptyList()
-        }
+        val moduleProp =
+            if (readProp) {
+                val bytes = propBytes ?: return null
+                parseProperties(bytes)
+            } else {
+                emptyMap()
+            }
+        val scope =
+            if (readScope) {
+                scopeBytes
+                    ?.let { String(it, Charsets.UTF_8) }
+                    ?.lineSequence()
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.toList()
+                    .orEmpty()
+            } else {
+                emptyList()
+            }
 
-        val legacyDeclaration = facts.metaData.containsKey(ModuleMarker.META_XPOSED_MODULE) ||
-            facts.metaData.containsKey(ModuleMarker.META_XPOSED_MIN_VERSION)
+        val legacyDeclaration =
+            facts.metaData.containsKey(ModuleMarker.META_XPOSED_MODULE) ||
+                facts.metaData.containsKey(ModuleMarker.META_XPOSED_MIN_VERSION)
         return ApkMeta(
             packageName = facts.packageName,
             versionCode = facts.versionCode,
@@ -331,8 +384,9 @@ class RangeProbe(
             debuggable = facts.debuggable,
             abis = abis,
             universal = false,
-            hasXposedDeclaration = legacyDeclaration || facts.hasLibXposedProvider ||
-                hasModernMarker || hasLegacyInit,
+            hasXposedDeclaration =
+                legacyDeclaration || facts.hasLibXposedProvider ||
+                    hasModernMarker || hasLegacyInit,
             minApiVersion = moduleProp["minApiVersion"]?.toIntOrNull(),
             targetApiVersion = moduleProp["targetApiVersion"]?.toIntOrNull(),
             hasLegacyInit = hasLegacyInit,
@@ -340,7 +394,10 @@ class RangeProbe(
         )
     }
 
-    private fun extractLocal(bytes: ByteArray, entry: ZipEntry): ByteArray? {
+    private fun extractLocal(
+        bytes: ByteArray,
+        entry: ZipEntry,
+    ): ByteArray? {
         val limit = bytes.size.toLong()
         if (entry.localHeaderOffset < 0L || entry.localHeaderOffset > limit - 30L) return null
         val offset = entry.localHeaderOffset.toInt()
@@ -357,29 +414,39 @@ class RangeProbe(
         return decompress(entry, bytes.copyOfRange(start, end))
     }
 
-    private fun decompress(entry: ZipEntry, data: ByteArray): ByteArray? {
+    private fun decompress(
+        entry: ZipEntry,
+        data: ByteArray,
+    ): ByteArray? {
         if (entry.uncompressedSize == 0L) return byteArrayOf()
         if (entry.uncompressedSize < 0L || entry.uncompressedSize > MAX_ENTRY_BYTES) return null
         return when (entry.method) {
-            0 -> data
-            8 -> runCatching {
-                val inflater = Inflater(true)
-                try {
-                    inflater.setInput(data)
-                    val output = ByteArray(entry.uncompressedSize.toInt())
-                    var total = 0
-                    while (!inflater.finished() && total < output.size) {
-                        val read = inflater.inflate(output, total, output.size - total)
-                        if (read == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
-                        total += read
-                    }
-                    output.copyOf(total)
-                } finally {
-                    inflater.end()
-                }
-            }.getOrNull()
+            0 -> {
+                data
+            }
 
-            else -> null
+            8 -> {
+                runCatching {
+                    val inflater = Inflater(true)
+                    try {
+                        inflater.setInput(data)
+                        val output = ByteArray(entry.uncompressedSize.toInt())
+                        var total = 0
+                        while (!inflater.finished() && total < output.size) {
+                            val read = inflater.inflate(output, total, output.size - total)
+                            if (read == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+                            total += read
+                        }
+                        output.copyOf(total)
+                    } finally {
+                        inflater.end()
+                    }
+                }.getOrNull()
+            }
+
+            else -> {
+                null
+            }
         }
     }
 
@@ -396,7 +463,10 @@ class RangeProbe(
         return mutex.withLock { loaded[key] }
     }
 
-    private suspend fun cachePut(key: String, meta: ApkMeta) {
+    private suspend fun cachePut(
+        key: String,
+        meta: ApkMeta,
+    ) {
         mutex.withLock {
             failures.remove(key)
             val target = cache ?: pendingBeforeLoad
@@ -415,10 +485,10 @@ class RangeProbe(
             val stored = readJsonCache(cacheFile, json, ProbeCache.serializer()) ?: ProbeCache()
             mutex.withLock {
                 cache?.let { return@withLock it }
-                val map = object : LinkedHashMap<String, ApkMeta>(16, 0.75f, true) {
-                    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ApkMeta>): Boolean =
-                        size > MAX_CACHE_ENTRIES
-                }
+                val map =
+                    object : LinkedHashMap<String, ApkMeta>(16, 0.75f, true) {
+                        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ApkMeta>): Boolean = size > MAX_CACHE_ENTRIES
+                    }
                 map.putAll(stored.entries)
                 if (pendingBeforeLoad.isNotEmpty()) {
                     map.putAll(pendingBeforeLoad)
@@ -435,24 +505,26 @@ class RangeProbe(
         persistMutex.withLock {
             while (true) {
                 val loaded = loadCache()
-                val snapshot = mutex.withLock {
-                    if (persistedVersion == cacheVersion) {
-                        persistJob = null
-                        return@withLock null
-                    }
-                    cacheVersion to loaded.toMap()
-                } ?: break
+                val snapshot =
+                    mutex.withLock {
+                        if (persistedVersion == cacheVersion) {
+                            persistJob = null
+                            return@withLock null
+                        }
+                        cacheVersion to loaded.toMap()
+                    } ?: break
                 val (version, latest) = snapshot
                 writeJsonCache(cacheFile, json, ProbeCache.serializer(), ProbeCache(latest))
-                val done = mutex.withLock {
-                    persistedVersion = version
-                    if (persistedVersion == cacheVersion) {
-                        persistJob = null
-                        true
-                    } else {
-                        false
+                val done =
+                    mutex.withLock {
+                        persistedVersion = version
+                        if (persistedVersion == cacheVersion) {
+                            persistJob = null
+                            true
+                        } else {
+                            false
+                        }
                     }
-                }
                 if (done) break
             }
         }
@@ -465,30 +537,35 @@ class RangeProbe(
         }
     }
 
-    private suspend fun failedRecently(key: String): Boolean = mutex.withLock {
-        failures.contains(key)
-    }
+    private suspend fun failedRecently(key: String): Boolean =
+        mutex.withLock {
+            failures.contains(key)
+        }
 
-    private fun cacheKey(asset: ReleaseAsset): String =
-        asset.downloadUrl.substringBefore('?') + "|" + asset.size
+    private fun cacheKey(asset: ReleaseAsset): String = asset.downloadUrl.substringBefore('?') + "|" + asset.size
 
     private fun parseProperties(bytes: ByteArray): Map<String, String> =
-        String(bytes, Charsets.UTF_8).lineSequence()
+        String(bytes, Charsets.UTF_8)
+            .lineSequence()
             .mapNotNull { line ->
                 val index = line.indexOf('=')
-                if (index <= 0) null
-                else line.substring(0, index).trim() to line.substring(index + 1).trim()
-            }
-            .toMap()
+                if (index <= 0) {
+                    null
+                } else {
+                    line.substring(0, index).trim() to line.substring(index + 1).trim()
+                }
+            }.toMap()
 
     private companion object {
         const val CACHE_FILE = "variant-cache.json"
         const val ANDROID_MANIFEST = "AndroidManifest.xml"
-        val PROBE_ENTRY_NAMES = ModuleMarker.MODERN_MARKERS + setOf(
-            ANDROID_MANIFEST,
-            ModuleMarker.SCOPE_LIST,
-            ModuleMarker.LEGACY_INIT,
-        )
+        val PROBE_ENTRY_NAMES =
+            ModuleMarker.MODERN_MARKERS +
+                setOf(
+                    ANDROID_MANIFEST,
+                    ModuleMarker.SCOPE_LIST,
+                    ModuleMarker.LEGACY_INIT,
+                )
         const val TAIL_BYTES = 70_000L
         const val LOCAL_EXTRA_MARGIN = 256L
         const val PERSIST_COALESCE_MS = 150L
@@ -515,7 +592,10 @@ internal class ProbeFailureCache(
     private val capacity: Int = 500,
 ) {
     private val failures = LinkedHashMap<String, Long>()
-    val size: Int get() { prune(clock()); return failures.size }
+    val size: Int get() {
+        prune(clock())
+        return failures.size
+    }
 
     fun contains(key: String): Boolean {
         prune(clock())
@@ -530,7 +610,9 @@ internal class ProbeFailureCache(
         while (failures.size > capacity) failures.remove(failures.keys.first())
     }
 
-    fun remove(key: String) { failures.remove(key) }
+    fun remove(key: String) {
+        failures.remove(key)
+    }
 
     private fun prune(now: Long) {
         failures.entries.removeAll { (_, at) -> now < at || now - at >= ttlMs }
@@ -539,15 +621,23 @@ internal class ProbeFailureCache(
 
 /** Includes waiting callers in the reference count, including cancelled waiters. */
 internal class KeyedMutex<K> {
-    private class Entry(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private class Entry(
+        val mutex: Mutex = Mutex(),
+        var users: Int = 0,
+    )
+
     private val entries = mutableMapOf<K, Entry>()
 
     val size: Int get() = synchronized(entries) { entries.size }
 
-    suspend fun <T> withLock(key: K, action: suspend () -> T): T {
-        val entry = synchronized(entries) {
-            entries.getOrPut(key) { Entry() }.also { it.users++ }
-        }
+    suspend fun <T> withLock(
+        key: K,
+        action: suspend () -> T,
+    ): T {
+        val entry =
+            synchronized(entries) {
+                entries.getOrPut(key) { Entry() }.also { it.users++ }
+            }
         try {
             return entry.mutex.withLock { action() }
         } finally {

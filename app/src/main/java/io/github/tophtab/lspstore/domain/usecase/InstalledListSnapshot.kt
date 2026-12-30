@@ -42,19 +42,31 @@ data class InstalledListSnapshot(
     val variantStates: Map<String, ModuleVariantState>,
 ) {
     companion object {
-        fun build(catalog: InstalledCatalog, preferences: InstalledListPreferences): InstalledListSnapshot {
-            val pendingKeys = preferences.pending.keys +
-                preferences.pending.values.mapNotNull { it.repoPackageName }
-            val updates = UpdateChecker.findUpdates(
-                catalog, preferences.preReleases, preferences.skipped, preferences.ignoredUpdates,
-            ).filterNot { it.installed.packageName in pendingKeys || it.module.packageName in pendingKeys }
+        fun build(
+            catalog: InstalledCatalog,
+            preferences: InstalledListPreferences,
+        ): InstalledListSnapshot {
+            val pendingKeys =
+                preferences.pending.keys +
+                    preferences.pending.values.mapNotNull { it.repoPackageName }
+            val updates =
+                UpdateChecker
+                    .findUpdates(
+                        catalog,
+                        preferences.preReleases,
+                        preferences.skipped,
+                        preferences.ignoredUpdates,
+                    ).filterNot { it.installed.packageName in pendingKeys || it.module.packageName in pendingKeys }
             val updating = updates.map { it.module.packageName }.toSet()
             val upToDate = mutableListOf<InstalledModule>()
             val unknown = mutableListOf<InstalledModule>()
             catalog.modules.forEach { installed ->
                 val repo = catalog.repoByInstalled[installed.packageName]
-                if (repo == null) unknown += installed
-                else if (repo.packageName !in updating) upToDate += installed
+                if (repo == null) {
+                    unknown += installed
+                } else if (repo.packageName !in updating) {
+                    upToDate += installed
+                }
             }
             return InstalledListSnapshot(
                 updates = updates,
@@ -63,12 +75,17 @@ data class InstalledListSnapshot(
                 unknown = unknown.sortedByLabel(),
                 repoPackageByInstalled = catalog.repoByInstalled.mapValues { it.value.packageName },
                 repoModulesByInstalled = catalog.repoByInstalled,
-                installedByRepo = catalog.repoByInstalled.map { (installed, module) ->
-                    module.packageName to catalog.copies.byPackage.getValue(installed)
-                }.toMap(),
+                installedByRepo =
+                    catalog.repoByInstalled
+                        .map { (installed, module) ->
+                            module.packageName to catalog.copies.byPackage.getValue(installed)
+                        }.toMap(),
                 installedCount = catalog.modules.size,
-                preReleases = preferences.preReleases +
-                    catalog.copies.links.filterKeys { it in preferences.preReleases }.values,
+                preReleases =
+                    preferences.preReleases +
+                        catalog.copies.links
+                            .filterKeys { it in preferences.preReleases }
+                            .values,
                 preReleaseCapable = catalog.repository.preReleaseCapable,
                 ignoredUpdates = preferences.ignoredUpdates,
                 variantStates = preferences.variantStates,
@@ -84,10 +101,11 @@ fun installedListSnapshots(
     copies: Flow<InstalledCopies>,
     preferences: Flow<InstalledListPreferences>,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
-): Flow<InstalledListSnapshot> = combine(repository, copies, preferences) { index, installed, settings ->
-    Triple(index, installed, settings)
-}.mapLatest { (index, installed, settings) ->
-    withContext(dispatcher) {
-        InstalledListSnapshot.build(InstalledCatalog.build(index, installed, settings.variantStates), settings)
+): Flow<InstalledListSnapshot> =
+    combine(repository, copies, preferences) { index, installed, settings ->
+        Triple(index, installed, settings)
+    }.mapLatest { (index, installed, settings) ->
+        withContext(dispatcher) {
+            InstalledListSnapshot.build(InstalledCatalog.build(index, installed, settings.variantStates), settings)
+        }
     }
-}

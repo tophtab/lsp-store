@@ -47,14 +47,16 @@ class InstallHistoryRepositoryImpl internal constructor(
     )
 
     private val mutex = Mutex()
+
     @Volatile
     private var loaded = false
     private val _entries = MutableStateFlow<List<InstallHistoryEntry>>(emptyList())
 
-    override val entries: Flow<List<InstallHistoryEntry>> = flow {
-        ensureLoaded()
-        emitAll(_entries)
-    }
+    override val entries: Flow<List<InstallHistoryEntry>> =
+        flow {
+            ensureLoaded()
+            emitAll(_entries)
+        }
 
     override suspend fun record(entry: InstallHistoryEntry) {
         mutex.withLock {
@@ -83,33 +85,36 @@ class InstallHistoryRepositoryImpl internal constructor(
     /** Caller must hold [mutex]. */
     private suspend fun loadLocked() {
         if (loaded) return
-        val restored = withContext(Dispatchers.IO) {
-            if (!file.exists()) {
-                emptyList()
-            } else {
-                try {
-                    json.decodeFromString(InstallHistoryStore.serializer(), file.readText())
-                        .entries
-                        .take(maxEntries)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: SerializationException) {
+        val restored =
+            withContext(Dispatchers.IO) {
+                if (!file.exists()) {
                     emptyList()
-                } catch (_: IllegalArgumentException) {
-                    emptyList()
-                } catch (_: IOException) {
-                    // Transient read error: keep loaded = false so record() cannot clobber disk history.
-                    null
+                } else {
+                    try {
+                        json
+                            .decodeFromString(InstallHistoryStore.serializer(), file.readText())
+                            .entries
+                            .take(maxEntries)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: SerializationException) {
+                        emptyList()
+                    } catch (_: IllegalArgumentException) {
+                        emptyList()
+                    } catch (_: IOException) {
+                        // Transient read error: keep loaded = false so record() cannot clobber disk history.
+                        null
+                    }
                 }
-            }
-        } ?: return
+            } ?: return
         val pending = _entries.value
-        _entries.value = if (pending.isEmpty()) {
-            restored
-        } else {
-            val existingIds = restored.mapTo(HashSet()) { it.id }
-            (pending.filter { it.id !in existingIds } + restored).take(maxEntries)
-        }
+        _entries.value =
+            if (pending.isEmpty()) {
+                restored
+            } else {
+                val existingIds = restored.mapTo(HashSet()) { it.id }
+                (pending.filter { it.id !in existingIds } + restored).take(maxEntries)
+            }
         loaded = true
     }
 
@@ -117,10 +122,11 @@ class InstallHistoryRepositoryImpl internal constructor(
     private suspend fun writeLocked(entries: List<InstallHistoryEntry>) {
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
-                val payload = json.encodeToString(
-                    InstallHistoryStore.serializer(),
-                    InstallHistoryStore(entries = entries),
-                )
+                val payload =
+                    json.encodeToString(
+                        InstallHistoryStore.serializer(),
+                        InstallHistoryStore(entries = entries),
+                    )
                 writeCacheAtomically(file, payload)
             }
         }

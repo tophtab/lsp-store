@@ -12,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VariantCorpusTest {
-
     private val device = DeviceProfile(sdkInt = 36, abis = listOf("arm64-v8a", "armeabi-v7a"))
     private val resolver = VariantResolver(device)
 
@@ -29,9 +28,10 @@ class VariantCorpusTest {
                         eligible.any { it.asset.name == decision.asset.name },
                     )
                     if (parseTraits(decision.asset.name).debugName) {
-                        val nonDebugEligible = eligible.filter {
-                            !it.traits.debugName && it.warning?.kind != Reason.Kind.BUNDLED_APP
-                        }
+                        val nonDebugEligible =
+                            eligible.filter {
+                                !it.traits.debugName && it.warning?.kind != Reason.Kind.BUNDLED_APP
+                            }
                         assertTrue(
                             "$pkg/${release.tagName} auto-picked debug ${decision.asset.name} " +
                                 "although ${nonDebugEligible.map { it.asset.name }} is available",
@@ -55,10 +55,11 @@ class VariantCorpusTest {
             // A unique non-debug candidate, a device ABI fit or a real device
             // signal is a legitimate reason to rank, so only the remaining pile
             // (edition/flavour/name-only splits) is inspected here.
-            val fits = eligible.map { candidate ->
-                candidate.traits.abis.firstOrNull { it in device.abis }
-                    ?: if (candidate.traits.universal) "universal" else "none"
-            }
+            val fits =
+                eligible.map { candidate ->
+                    candidate.traits.abis.firstOrNull { it in device.abis }
+                        ?: if (candidate.traits.universal) "universal" else "none"
+                }
             if (fits.distinct().size > 1) return@forEach
             if (eligible.map { it.score }.distinct().size != 1) return@forEach
             // A minSdk split, a different advertised OS/Android version or a
@@ -66,15 +67,19 @@ class VariantCorpusTest {
             if (eligible.map { it.meta?.minSdk ?: it.traits.minSdkToken ?: -1 }.distinct().size > 1) {
                 return@forEach
             }
-            if (eligible.map { it.traits.vendor?.second ?: it.traits.android ?: 0 }
-                    .distinct().size > 1
+            if (eligible
+                    .map { it.traits.vendor?.second ?: it.traits.android ?: 0 }
+                    .distinct()
+                    .size > 1
             ) {
                 return@forEach
             }
             if (eligible.map { it.traits.libxposedApi ?: 0 }.distinct().size > 1) return@forEach
             if (eligible.count { !it.traits.debugName } == 1) return@forEach
-            val plain = eligible.filter { it.traits.edition.isEmpty() && it.traits.flavors.isEmpty() }
-                .ifEmpty { eligible }
+            val plain =
+                eligible
+                    .filter { it.traits.edition.isEmpty() && it.traits.flavors.isEmpty() }
+                    .ifEmpty { eligible }
             val expected = plain.maxByOrNull { it.asset.downloadCount }!!.asset.name
             if (expected != eligible.first().asset.name) checkedTies++
             assertEquals(
@@ -131,7 +136,8 @@ class VariantCorpusTest {
                 "FiveGSwitcher-2.0.4_14-panel.apk",
                 "FiveGSwitcher-2.0.4_14-tile.apk",
             ),
-            resolver.candidates(latestRelease("com.qingyu.mi5g"))
+            resolver
+                .candidates(latestRelease("com.qingyu.mi5g"))
                 .map { it.asset.name }
                 .toSet(),
         )

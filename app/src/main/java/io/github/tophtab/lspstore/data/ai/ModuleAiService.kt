@@ -12,9 +12,9 @@ import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.runProcess
 import io.github.tophtab.lspstore.domain.model.sha256Hex
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * The two AI features on the module page, all answered in plain Chinese:
@@ -38,47 +38,58 @@ class ModuleAiService(
     private var cachedRom: String? = null
     private var romChecked = false
 
-    suspend fun cached(kind: Kind, detail: ModuleDetail): String? =
-        readCachedAnswerOnIo({ cacheDir }, kind, detail.module.packageName, expectedHash = null)
+    suspend fun cached(
+        kind: Kind,
+        detail: ModuleDetail,
+    ): String? = readCachedAnswerOnIo({ cacheDir }, kind, detail.module.packageName, expectedHash = null)
 
-    suspend fun explain(detail: ModuleDetail, force: Boolean = false): String {
-        val prompt = withContext(Dispatchers.IO) {
-            buildString {
-                appendModuleBasics(detail)
-                appendLine("【README（节选）】")
-                appendLine(readmeText(detail, 6000))
+    suspend fun explain(
+        detail: ModuleDetail,
+        force: Boolean = false,
+    ): String {
+        val prompt =
+            withContext(Dispatchers.IO) {
+                buildString {
+                    appendModuleBasics(detail)
+                    appendLine("【README（节选）】")
+                    appendLine(readmeText(detail, 6000))
+                }
             }
-        }
         return ask(Kind.EXPLAIN, detail, EXPLAIN_SYSTEM, prompt, force, maxTokens = 1100)
     }
 
-    suspend fun analyze(detail: ModuleDetail, force: Boolean = false): String {
+    suspend fun analyze(
+        detail: ModuleDetail,
+        force: Boolean = false,
+    ): String {
         val device = deviceContext()
-        val prompt = withContext(Dispatchers.IO) {
-            val modules = (installed.getCachedInstalledModules() ?: runCatchingCancellable { installed.getInstalledModules() }.getOrNull())
-                .orEmpty()
-                .filter { it.isXposedModule && it.packageName != appContext.packageName }
-            val self = modules.firstOrNull { it.packageName == detail.module.packageName }
-            val scopeStatus = detail.scope.take(30).map { pkg -> pkg to (pkg == "android" || pkg == "system" || isInstalled(pkg)) }
-            buildString {
-                appendLine("【我的设备】")
-                appendLine(device)
-                appendLine()
-                appendModuleBasics(detail)
-                appendLine("【这个模块我装了吗】" + (self?.let { "已安装 ${it.versionName ?: it.versionCode}" } ?: "没装"))
-                if (scopeStatus.isNotEmpty()) {
-                    appendLine("【它推荐的作用域在我手机上】")
-                    scopeStatus.forEach { (pkg, ok) -> appendLine("- $pkg：" + if (ok) "有" else "没装这个应用") }
+        val prompt =
+            withContext(Dispatchers.IO) {
+                val modules =
+                    (installed.getCachedInstalledModules() ?: runCatchingCancellable { installed.getInstalledModules() }.getOrNull())
+                        .orEmpty()
+                        .filter { it.isXposedModule && it.packageName != appContext.packageName }
+                val self = modules.firstOrNull { it.packageName == detail.module.packageName }
+                val scopeStatus = detail.scope.take(30).map { pkg -> pkg to (pkg == "android" || pkg == "system" || isInstalled(pkg)) }
+                buildString {
+                    appendLine("【我的设备】")
+                    appendLine(device)
+                    appendLine()
+                    appendModuleBasics(detail)
+                    appendLine("【这个模块我装了吗】" + (self?.let { "已安装 ${it.versionName ?: it.versionCode}" } ?: "没装"))
+                    if (scopeStatus.isNotEmpty()) {
+                        appendLine("【它推荐的作用域在我手机上】")
+                        scopeStatus.forEach { (pkg, ok) -> appendLine("- $pkg：" + if (ok) "有" else "没装这个应用") }
+                    }
+                    appendLine("【我已经装的其他 Xposed 模块】")
+                    if (modules.isEmpty()) appendLine("（读取不到）")
+                    modules.filter { it.packageName != detail.module.packageName }.take(60).forEach {
+                        appendLine("- ${it.label}（${it.packageName}）" + (it.description?.take(60)?.let { d -> "：$d" } ?: ""))
+                    }
+                    appendLine("【README（节选）】")
+                    appendLine(readmeText(detail, 3500))
                 }
-                appendLine("【我已经装的其他 Xposed 模块】")
-                if (modules.isEmpty()) appendLine("（读取不到）")
-                modules.filter { it.packageName != detail.module.packageName }.take(60).forEach {
-                    appendLine("- ${it.label}（${it.packageName}）" + (it.description?.take(60)?.let { d -> "：$d" } ?: ""))
-                }
-                appendLine("【README（节选）】")
-                appendLine(readmeText(detail, 3500))
             }
-        }
         return ask(Kind.ANALYZE, detail, ANALYZE_SYSTEM, prompt, force, maxTokens = 1100)
     }
 
@@ -92,12 +103,13 @@ class ModuleAiService(
         force: Boolean,
         maxTokens: Int,
     ): String {
-        val (file, hash, cached) = withContext(Dispatchers.IO) {
-            val cacheFile = cacheFileFor(cacheDir, kind, detail.module.packageName)
-            val promptHash = sha256Hex(system + "\n" + prompt)
-            val hit = if (!force) readCacheFile(cacheFile, expectedHash = promptHash) else null
-            Triple(cacheFile, promptHash, hit)
-        }
+        val (file, hash, cached) =
+            withContext(Dispatchers.IO) {
+                val cacheFile = cacheFileFor(cacheDir, kind, detail.module.packageName)
+                val promptHash = sha256Hex(system + "\n" + prompt)
+                val hit = if (!force) readCacheFile(cacheFile, expectedHash = promptHash) else null
+                Triple(cacheFile, promptHash, hit)
+            }
         if (cached != null) return cached
         val answer = ai.chat(system, prompt, maxTokens)
         withContext(Dispatchers.IO) {
@@ -111,46 +123,67 @@ class ModuleAiService(
         appendLine("【模块】${m.title}（包名 ${m.packageName}）")
         m.summary?.let { appendLine("【简介】$it") }
         appendLine("【星标】${m.stars}")
-        detail.releases.firstOrNull()?.let { appendLine("【最新版本】${it.name?.takeIf { n -> n.isNotBlank() } ?: it.tagName}，发布于 ${it.publishedAt.toString().take(10)}") }
+        detail.releases.firstOrNull()?.let {
+            appendLine(
+                "【最新版本】${it.name?.takeIf { n ->
+                    n.isNotBlank()
+                } ?: it.tagName}，发布于 ${it.publishedAt.toString().take(10)}",
+            )
+        }
         if (detail.scope.isNotEmpty()) appendLine("【推荐作用域】" + detail.scope.joinToString())
         detail.sourceUrl?.let { appendLine("【源码】$it") }
         appendLine()
     }
 
-    private fun readmeText(detail: ModuleDetail, limit: Int): String {
+    private fun readmeText(
+        detail: ModuleDetail,
+        limit: Int,
+    ): String {
         val html = detail.readmeHtml ?: return "（没有 README）"
-        return Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT).toString()
-            .replace(CONSECUTIVE_NEWLINES, "\n\n").trim().take(limit)
+        return Html
+            .fromHtml(html, Html.FROM_HTML_MODE_COMPACT)
+            .toString()
+            .replace(CONSECUTIVE_NEWLINES, "\n\n")
+            .trim()
+            .take(limit)
     }
 
     private fun isInstalled(pkg: String): Boolean =
-        runCatching { appContext.packageManager.getPackageInfoCompat(pkg); true }.getOrDefault(false)
+        runCatching {
+            appContext.packageManager.getPackageInfoCompat(pkg)
+            true
+        }.getOrDefault(false)
 
-    private suspend fun deviceContext(): String = withContext(Dispatchers.IO) {
-        val p = deviceProfile()
-        val rom = readCachedRomProperty()
-        buildString {
-            appendLine("机型：${Build.MANUFACTURER} ${Build.MODEL}（${Build.DEVICE}）")
-            appendLine("系统：Android ${Build.VERSION.RELEASE}（SDK ${Build.VERSION.SDK_INT}），${Build.DISPLAY}")
-            rom?.let { appendLine("厂商系统：$it") }
-            p.vendorOs?.let { appendLine("系统家族：${it.family} ${it.major ?: ""}") }
-            appendLine("LSPosed API：${p.lsposedApi ?: "未知"}")
-            append("CPU 架构：${p.abis.joinToString()}")
+    private suspend fun deviceContext(): String =
+        withContext(Dispatchers.IO) {
+            val p = deviceProfile()
+            val rom = readCachedRomProperty()
+            buildString {
+                appendLine("机型：${Build.MANUFACTURER} ${Build.MODEL}（${Build.DEVICE}）")
+                appendLine("系统：Android ${Build.VERSION.RELEASE}（SDK ${Build.VERSION.SDK_INT}），${Build.DISPLAY}")
+                rom?.let { appendLine("厂商系统：$it") }
+                p.vendorOs?.let { appendLine("系统家族：${it.family} ${it.major ?: ""}") }
+                appendLine("LSPosed API：${p.lsposedApi ?: "未知"}")
+                append("CPU 架构：${p.abis.joinToString()}")
+            }
         }
-    }
 
     private suspend fun readCachedRomProperty(): String? {
         if (romChecked) return cachedRom
-        val canReflect = io.github.tophtab.lspstore.data.device.canReflectSystemProperties()
-        val resolved = ROM_PROP_KEYS.firstNotNullOfOrNull { key ->
-            val value = readSystemProperty(key).takeIf { it.isNotBlank() }
-                ?: if (canReflect) {
-                    null
-                } else {
-                    runProcess(listOf("getprop", key), timeoutMs = 2_000L)?.output?.trim()?.takeIf { it.isNotBlank() }
-                }
-            value?.let { "$key=$it" }
-        }
+        val canReflect =
+            io.github.tophtab.lspstore.data.device
+                .canReflectSystemProperties()
+        val resolved =
+            ROM_PROP_KEYS.firstNotNullOfOrNull { key ->
+                val value =
+                    readSystemProperty(key).takeIf { it.isNotBlank() }
+                        ?: if (canReflect) {
+                            null
+                        } else {
+                            runProcess(listOf("getprop", key), timeoutMs = 2_000L)?.output?.trim()?.takeIf { it.isNotBlank() }
+                        }
+                value?.let { "$key=$it" }
+            }
         cachedRom = resolved
         romChecked = true
         return resolved
@@ -158,29 +191,37 @@ class ModuleAiService(
 
     internal companion object {
         private val CONSECUTIVE_NEWLINES = Regex("\n{3,}")
-        private val ROM_PROP_KEYS = listOf(
-            "ro.build.version.oplusrom.display",
-            "ro.build.version.oplusrom",
-            "ro.build.version.realmeui",
-            "ro.mi.os.version.name",
-            "ro.miui.ui.version.name",
-            "ro.build.version.oneui",
-        )
+        private val ROM_PROP_KEYS =
+            listOf(
+                "ro.build.version.oplusrom.display",
+                "ro.build.version.oplusrom",
+                "ro.build.version.realmeui",
+                "ro.mi.os.version.name",
+                "ro.miui.ui.version.name",
+                "ro.build.version.oneui",
+            )
 
         /** Hash-derived filename so an untrusted package name can never escape [dir]. */
-        internal fun cacheFileFor(dir: File, kind: Kind, packageName: String): File =
-            File(dir, "${kind.name.lowercase()}_${sha256Hex(packageName, byteCount = 16)}.txt")
+        internal fun cacheFileFor(
+            dir: File,
+            kind: Kind,
+            packageName: String,
+        ): File = File(dir, "${kind.name.lowercase()}_${sha256Hex(packageName, byteCount = 16)}.txt")
 
         internal suspend fun readCachedAnswerOnIo(
             resolveDir: () -> File,
             kind: Kind,
             packageName: String,
             expectedHash: String?,
-        ): String? = withContext(Dispatchers.IO) {
-            readCacheFile(cacheFileFor(resolveDir(), kind, packageName), expectedHash)
-        }
+        ): String? =
+            withContext(Dispatchers.IO) {
+                readCacheFile(cacheFileFor(resolveDir(), kind, packageName), expectedHash)
+            }
 
-        private fun readCacheFile(file: File, expectedHash: String?): String? =
+        private fun readCacheFile(
+            file: File,
+            expectedHash: String?,
+        ): String? =
             runCatchingCancellable {
                 if (!file.isFile) return@runCatchingCancellable null
                 val text = file.readText()

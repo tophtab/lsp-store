@@ -1,7 +1,7 @@
 package io.github.tophtab.lspstore.domain.variant
 
-import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
+import io.github.tophtab.lspstore.domain.model.InstalledModule
 import kotlinx.serialization.Serializable
 
 /**
@@ -23,18 +23,25 @@ data class ModuleVariantState(
     enum class Status { UNKNOWN, TRUSTED, SUSPECT, NOT_APPLICABLE }
 
     /** Old asset memories remain preferences; PackageManager seeds remain evidence. */
-    fun migrated(): ModuleVariantState = if (preferenceMigrated) this else copy(
-        explicitPreference = explicitPreference ?: signature?.takeIf { it.assetFamily != null },
-        signature = if (signature?.assetFamily != null) signature.packageName?.let { VariantSignature(packageName = it) } else signature,
-        preferenceMigrated = true,
-    )
+    fun migrated(): ModuleVariantState =
+        if (preferenceMigrated) {
+            this
+        } else {
+            copy(
+                explicitPreference = explicitPreference ?: signature?.takeIf { it.assetFamily != null },
+                signature = if (signature?.assetFamily != null) signature.packageName?.let { VariantSignature(packageName = it) } else signature,
+                preferenceMigrated = true,
+            )
+        }
 
     fun forInstalled(installed: InstalledModule?): ModuleVariantState {
         val current = migrated()
         val validated = if (current.confirmedInstall?.matches(installed) == false) current.copy(confirmedInstall = null, signature = null) else current
         return if (validated.confirmedInstall == null && validated.signature?.assetFamily == null) {
             validated.copy(signature = installed?.let(VariantSignature::of))
-        } else validated
+        } else {
+            validated
+        }
     }
 
     val recommendationSignature: VariantSignature?
@@ -59,13 +66,14 @@ data class ModuleVariantState(
 fun ModuleVariantState.onInstallSucceeded(
     signature: VariantSignature?,
     now: Long = System.currentTimeMillis(),
-): ModuleVariantState = copy(
-    status = ModuleVariantState.Status.TRUSTED,
-    signature = signature ?: this.signature,
-    failures = 0,
-    reason = null,
-    updatedAt = now,
-)
+): ModuleVariantState =
+    copy(
+        status = ModuleVariantState.Status.TRUSTED,
+        signature = signature ?: this.signature,
+        failures = 0,
+        reason = null,
+        updatedAt = now,
+    )
 
 /**
  * Install failed: retain the preferred type and count the failure for diagnostics.
@@ -78,25 +86,27 @@ fun ModuleVariantState.onInstallSucceeded(
  */
 fun ModuleVariantState.onInstallFailed(
     now: Long = System.currentTimeMillis(),
-): ModuleVariantState = copy(
-    status = ModuleVariantState.Status.SUSPECT,
-    failures = (failures + 1).coerceAtMost(ModuleVariantState.MAX_FAILURES),
-    reason = null,
-    updatedAt = now,
-)
+): ModuleVariantState =
+    copy(
+        status = ModuleVariantState.Status.SUSPECT,
+        failures = (failures + 1).coerceAtMost(ModuleVariantState.MAX_FAILURES),
+        reason = null,
+        updatedAt = now,
+    )
 
 /** The user explicitly chose a variant, so trust it immediately. */
 fun ModuleVariantState.onUserPicked(
     signature: VariantSignature,
     now: Long = System.currentTimeMillis(),
-): ModuleVariantState = copy(
-    status = ModuleVariantState.Status.TRUSTED,
-    explicitPreference = signature,
-    preferenceMigrated = true,
-    failures = 0,
-    reason = null,
-    updatedAt = now,
-)
+): ModuleVariantState =
+    copy(
+        status = ModuleVariantState.Status.TRUSTED,
+        explicitPreference = signature,
+        preferenceMigrated = true,
+        failures = 0,
+        reason = null,
+        updatedAt = now,
+    )
 
 /**
  * Drops legacy NOT_APPLICABLE verdicts of every kind. A device change, an APK
@@ -105,11 +115,20 @@ fun ModuleVariantState.onUserPicked(
 fun Map<String, ModuleVariantState>.withoutNotApplicableVerdicts(): Map<String, ModuleVariantState> =
     mapNotNull { (packageName, state) ->
         when {
-            !state.isNotApplicable -> packageName to state
-            state.migrated().explicitPreference != null -> packageName to state.migrated().copy(
-                status = ModuleVariantState.Status.SUSPECT,
-                reason = null,
-            )
-            else -> null
+            !state.isNotApplicable -> {
+                packageName to state
+            }
+
+            state.migrated().explicitPreference != null -> {
+                packageName to
+                    state.migrated().copy(
+                        status = ModuleVariantState.Status.SUSPECT,
+                        reason = null,
+                    )
+            }
+
+            else -> {
+                null
+            }
         }
     }.toMap()

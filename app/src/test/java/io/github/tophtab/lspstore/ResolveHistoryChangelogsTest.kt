@@ -10,7 +10,6 @@ import org.junit.Test
 import java.time.Instant
 
 class ResolveHistoryChangelogsTest {
-
     private fun release(
         code: Long,
         versionName: String,
@@ -31,14 +30,15 @@ class ResolveHistoryChangelogsTest {
         beta: List<Release> = emptyList(),
         snapshots: List<Release> = emptyList(),
     ) = uiDetail(
-        module = uiModule(
-            packageName = "io.example.mod",
-            title = "Example",
-            stars = 10,
-            latest = stable.firstOrNull()?.version?.raw,
-            latestBeta = beta.firstOrNull()?.version?.raw,
-            latestSnapshot = snapshots.firstOrNull()?.version?.raw,
-        ),
+        module =
+            uiModule(
+                packageName = "io.example.mod",
+                title = "Example",
+                stars = 10,
+                latest = stable.firstOrNull()?.version?.raw,
+                latestBeta = beta.firstOrNull()?.version?.raw,
+                latestSnapshot = snapshots.firstOrNull()?.version?.raw,
+            ),
         releases = stable,
         betaReleases = beta,
         snapshotReleases = snapshots,
@@ -70,92 +70,114 @@ class ResolveHistoryChangelogsTest {
 
     @Test
     fun crossVersionStableUpdateReturnsAllIntermediateReleasesAndExcludesBetas() {
-        val stable = listOf(
-            release(15, "1.5", day = 15),
-            release(14, "1.4", day = 14),
-            release(13, "1.3", day = 13),
-            release(12, "1.2", day = 12),
-            release(11, "1.1", day = 11),
-        )
-        val beta = listOf(
-            release(14, "1.5-beta1", day = 14, prerelease = true, tag = "14-1.5-beta1"),
-        )
+        val stable =
+            listOf(
+                release(15, "1.5", day = 15),
+                release(14, "1.4", day = 14),
+                release(13, "1.3", day = 13),
+                release(12, "1.2", day = 12),
+                release(11, "1.1", day = 11),
+            )
+        val beta =
+            listOf(
+                release(14, "1.5-beta1", day = 14, prerelease = true, tag = "14-1.5-beta1"),
+            )
         val result = resolveHistoryChangelogs(historyEntry(), detail(stable = stable, beta = beta))
         assertEquals(listOf("15-1.5", "14-1.4", "13-1.3"), result.map { it.tagName })
     }
 
     @Test
     fun preReleaseUpdateUsesPreReleaseStream() {
-        val stable = listOf(
-            release(12, "1.2", day = 10),
-        )
-        val beta = listOf(
-            release(14, "1.4-beta1", day = 14, prerelease = true),
-            release(13, "1.3-beta1", day = 12, prerelease = true),
-        )
-        val entry = historyEntry(
-            previousVersionCode = 12,
-            previousVersionName = "1.2",
-            versionCode = 14,
-            versionName = "1.4-beta1",
-            releaseTag = "14-1.4-beta1",
-        )
+        val stable =
+            listOf(
+                release(12, "1.2", day = 10),
+            )
+        val beta =
+            listOf(
+                release(14, "1.4-beta1", day = 14, prerelease = true),
+                release(13, "1.3-beta1", day = 12, prerelease = true),
+            )
+        val entry =
+            historyEntry(
+                previousVersionCode = 12,
+                previousVersionName = "1.2",
+                versionCode = 14,
+                versionName = "1.4-beta1",
+                releaseTag = "14-1.4-beta1",
+            )
         val result = resolveHistoryChangelogs(entry, detail(stable = stable, beta = beta))
         assertEquals(listOf("14-1.4-beta1", "13-1.3-beta1"), result.map { it.tagName })
     }
 
     @Test
     fun sameVersionCodeUpdateSlicesUsingPreviousReleaseTag() {
-        val stable = listOf(
-            release(100, "1.5", day = 15, tag = "100-1.5"),
-            release(100, "1.4", day = 14, tag = "100-1.4"),
-            release(100, "1.3", day = 13, tag = "100-1.3"),
-            release(100, "1.2", day = 12, tag = "100-1.2"),
-        )
-        val entry = historyEntry(
-            previousVersionCode = 100,
-            previousVersionName = "1.2",
-            previousReleaseTag = "100-1.2",
-            versionCode = 100,
-            versionName = "1.5",
-            releaseTag = "100-1.5",
-        )
+        val stable =
+            listOf(
+                release(100, "1.5", day = 15, tag = "100-1.5"),
+                release(100, "1.4", day = 14, tag = "100-1.4"),
+                release(100, "1.3", day = 13, tag = "100-1.3"),
+                release(100, "1.2", day = 12, tag = "100-1.2"),
+            )
+        val entry =
+            historyEntry(
+                previousVersionCode = 100,
+                previousVersionName = "1.2",
+                previousReleaseTag = "100-1.2",
+                versionCode = 100,
+                versionName = "1.5",
+                releaseTag = "100-1.5",
+            )
         val result = resolveHistoryChangelogs(entry, detail(stable = stable))
         assertEquals(listOf("100-1.5", "100-1.4", "100-1.3"), result.map { it.tagName })
     }
 
     @Test
     fun missingPreviousReleaseFallsBackToVersionCodeRange() {
-        val stable = listOf(
-            release(16, "1.6", day = 16),
-            release(15, "1.5", day = 15),
-            release(14, "1.4", day = 14),
-            release(13, "1.3", day = 13),
-        )
-        val result = resolveHistoryChangelogs(
-            historyEntry(previousVersionCode = 12, previousVersionName = "1.2", versionCode = 15, versionName = "1.5"),
-            detail(stable = stable),
-        )
+        val stable =
+            listOf(
+                release(16, "1.6", day = 16),
+                release(15, "1.5", day = 15),
+                release(14, "1.4", day = 14),
+                release(13, "1.3", day = 13),
+            )
+        val result =
+            resolveHistoryChangelogs(
+                historyEntry(previousVersionCode = 12, previousVersionName = "1.2", versionCode = 15, versionName = "1.5"),
+                detail(stable = stable),
+            )
         assertEquals(listOf("15-1.5", "14-1.4", "13-1.3"), result.map { it.tagName })
     }
 
     @Test
     fun nonUpdateActionsReturnOnlyTargetRelease() {
-        val stable = listOf(
-            release(15, "1.5", day = 15),
-            release(14, "1.4", day = 14),
-            release(13, "1.3", day = 13),
-        )
+        val stable =
+            listOf(
+                release(15, "1.5", day = 15),
+                release(14, "1.4", day = 14),
+                release(13, "1.3", day = 13),
+            )
         val d = detail(stable = stable)
 
         assertEquals(
             listOf("15-1.5"),
-            resolveHistoryChangelogs(historyEntry(action = InstallAction.INSTALL, previousVersionCode = null, previousVersionName = null), d).map { it.tagName },
+            resolveHistoryChangelogs(
+                historyEntry(action = InstallAction.INSTALL, previousVersionCode = null, previousVersionName = null),
+                d,
+            ).map {
+                it.tagName
+            },
         )
         assertEquals(
             listOf("14-1.4"),
             resolveHistoryChangelogs(
-                historyEntry(action = InstallAction.DOWNGRADE, previousVersionCode = 15, previousVersionName = "1.5", versionCode = 14, versionName = "1.4", releaseTag = "14-1.4"),
+                historyEntry(
+                    action = InstallAction.DOWNGRADE,
+                    previousVersionCode = 15,
+                    previousVersionName = "1.5",
+                    versionCode = 14,
+                    versionName = "1.4",
+                    releaseTag = "14-1.4",
+                ),
                 d,
             ).map { it.tagName },
         )
@@ -198,20 +220,23 @@ class ResolveHistoryChangelogsTest {
 
     @Test
     fun excludesNewerReleasesSharingSameVersionCode() {
-        val d = detail(
-            stable = listOf(
-                release(10, "1.0.2", day = 3),
-                release(10, "1.0.1", day = 2),
-                release(9, "0.9.0", day = 1),
-            ),
-        )
-        val entry = historyEntry(
-            previousVersionCode = 9L,
-            previousVersionName = "0.9.0-unlisted",
-            versionCode = 10L,
-            versionName = "1.0.1",
-            releaseTag = "10-1.0.1",
-        )
+        val d =
+            detail(
+                stable =
+                    listOf(
+                        release(10, "1.0.2", day = 3),
+                        release(10, "1.0.1", day = 2),
+                        release(9, "0.9.0", day = 1),
+                    ),
+            )
+        val entry =
+            historyEntry(
+                previousVersionCode = 9L,
+                previousVersionName = "0.9.0-unlisted",
+                versionCode = 10L,
+                versionName = "1.0.1",
+                releaseTag = "10-1.0.1",
+            )
         assertEquals(listOf("10-1.0.1"), resolveHistoryChangelogs(entry, d).map { it.tagName })
     }
 }

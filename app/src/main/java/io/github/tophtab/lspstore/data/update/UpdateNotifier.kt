@@ -24,28 +24,31 @@ import io.github.tophtab.lspstore.domain.model.UpdateInfo
  * check only records its dedup signature when the user could see the result: a
  * denied permission leaves the same update set announceable later.
  */
-class UpdateNotifier(private val context: Context) {
-
+class UpdateNotifier(
+    private val context: Context,
+) {
     /** Posts the "updates available" notification; false when it could not post. */
     fun notifyUpdates(updates: List<UpdateInfo>): Boolean {
         if (updates.isEmpty() || !canPost()) return false
         ensureChannels()
-        val title = if (updates.size == 1) {
-            val only = updates.first()
-            context.getString(R.string.updates_notification_title_one, only.module.title)
-        } else {
-            context.resources.getQuantityString(R.plurals.updates_notification_title_many, updates.size, updates.size)
-        }
-        val text = if (updates.size == 1) {
-            val only = updates.first()
-            context.getString(
-                R.string.installed_version_arrow,
-                only.installed.versionName ?: "?",
-                only.latest.versionName,
-            )
-        } else {
-            updates.take(4).joinToString(", ") { it.module.title }
-        }
+        val title =
+            if (updates.size == 1) {
+                val only = updates.first()
+                context.getString(R.string.updates_notification_title_one, only.module.title)
+            } else {
+                context.resources.getQuantityString(R.plurals.updates_notification_title_many, updates.size, updates.size)
+            }
+        val text =
+            if (updates.size == 1) {
+                val only = updates.first()
+                context.getString(
+                    R.string.installed_version_arrow,
+                    only.installed.versionName ?: "?",
+                    only.latest.versionName,
+                )
+            } else {
+                updates.take(4).joinToString(", ") { it.module.title }
+            }
         return post(NOTIFICATION_ID_UPDATES, build(title, text))
     }
 
@@ -53,17 +56,21 @@ class UpdateNotifier(private val context: Context) {
      * Posts the auto-update summary on the silent channel: the installs already
      * ran without UI, so the summary must not wake the device either.
      */
-    fun notifyAutoUpdateResult(succeeded: Int, failed: Int): Boolean {
+    fun notifyAutoUpdateResult(
+        succeeded: Int,
+        failed: Int,
+    ): Boolean {
         if (succeeded == 0 && failed == 0) return true
         if (!canPost()) return false
         ensureChannels()
         val succeededText = context.resources.getQuantityString(R.plurals.updates_auto_text_ok, succeeded, succeeded)
-        val text = if (failed > 0) {
-            val failedText = context.resources.getQuantityString(R.plurals.updates_auto_text_failed, failed, failed)
-            context.getString(R.string.updates_auto_text, succeededText, failedText)
-        } else {
-            succeededText
-        }
+        val text =
+            if (failed > 0) {
+                val failedText = context.resources.getQuantityString(R.plurals.updates_auto_text_failed, failed, failed)
+                context.getString(R.string.updates_auto_text, succeededText, failedText)
+            } else {
+                succeededText
+            }
         return post(
             NOTIFICATION_ID_AUTO_UPDATE,
             build(
@@ -98,24 +105,25 @@ class UpdateNotifier(private val context: Context) {
         text: String,
         channelId: String = CHANNEL_ID,
         silent: Boolean = false,
-    ) = NotificationCompat.Builder(context, channelId)
+    ) = NotificationCompat
+        .Builder(context, channelId)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(title)
         .setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
         .setPriority(
             if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT,
-        )
-        .setContentIntent(openInstalledIntent())
+        ).setContentIntent(openInstalledIntent())
         .setOnlyAlertOnce(true)
         .setSilent(silent)
         .setAutoCancel(true)
         .build()
 
     private fun openInstalledIntent(): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java)
-            .putExtra(EXTRA_OPEN_INSTALLED, true)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN_INSTALLED, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             context,
             0,
@@ -125,9 +133,13 @@ class UpdateNotifier(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun post(notificationId: Int, notification: android.app.Notification): Boolean = runCatching {
-        NotificationManagerCompat.from(context).notify(notificationId, notification)
-    }.isSuccess
+    private fun post(
+        notificationId: Int,
+        notification: android.app.Notification,
+    ): Boolean =
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }.isSuccess
 
     private fun canPost(): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false

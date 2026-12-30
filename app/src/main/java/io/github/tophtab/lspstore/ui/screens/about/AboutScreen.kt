@@ -66,23 +66,27 @@ private data class DiagnosticsSnapshot(
     val rootInstall: Boolean = false,
     val translationProvider: String = "",
 ) {
-    fun asText(): String = buildString {
-        appendLine("LSP Store diagnostics")
-        appendLine("app: $appVersion")
-        appendLine("android: $androidVersion")
-        appendLine("device: $device")
-        appendLine("installed modules: $installedModules")
-        appendLine("repository modules: $repoModules")
-        appendLine("index cache: $indexCacheSize bytes")
-        appendLine("downloads: $downloadsSize bytes")
-        appendLine("theme: $theme")
-        appendLine("root install: $rootInstall")
-        appendLine("translation: $translationProvider")
-    }
+    fun asText(): String =
+        buildString {
+            appendLine("LSP Store diagnostics")
+            appendLine("app: $appVersion")
+            appendLine("android: $androidVersion")
+            appendLine("device: $device")
+            appendLine("installed modules: $installedModules")
+            appendLine("repository modules: $repoModules")
+            appendLine("index cache: $indexCacheSize bytes")
+            appendLine("downloads: $downloadsSize bytes")
+            appendLine("theme: $theme")
+            appendLine("root install: $rootInstall")
+            appendLine("translation: $translationProvider")
+        }
 }
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    onOpenLicenses: () -> Unit,
+) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -95,22 +99,26 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
         val theme = settings.themeMode.first()
         val root = settings.rootInstall.first()
         val translation = settings.translationSettings.first()
-        val installed = runCatchingCancellable { container.installedRepository.getInstalledModules() }
-            .getOrDefault(emptyList())
-            .count { it.isXposedModule }
-        val repo = runCatchingCancellable { container.moduleRepository.getIndex(force = false).size }
-            .getOrDefault(0)
-        val downloadsSize = runCatchingCancellable { container.downloadManager.downloadedBytes() }
-            .getOrDefault(0L)
-        value = value.copy(
-            installedModules = installed,
-            repoModules = repo,
-            indexCacheSize = container.moduleRepository.cacheSizeBytes(),
-            downloadsSize = downloadsSize,
-            theme = theme.name,
-            rootInstall = root,
-            translationProvider = translation.provider.name,
-        )
+        val installed =
+            runCatchingCancellable { container.installedRepository.getInstalledModules() }
+                .getOrDefault(emptyList())
+                .count { it.isXposedModule }
+        val repo =
+            runCatchingCancellable { container.moduleRepository.getIndex(force = false).size }
+                .getOrDefault(0)
+        val downloadsSize =
+            runCatchingCancellable { container.downloadManager.downloadedBytes() }
+                .getOrDefault(0L)
+        value =
+            value.copy(
+                installedModules = installed,
+                repoModules = repo,
+                indexCacheSize = container.moduleRepository.cacheSizeBytes(),
+                downloadsSize = downloadsSize,
+                theme = theme.name,
+                rootInstall = root,
+                translationProvider = translation.provider.name,
+            )
     }
 
     ToastMessageEffect(message = message, onConsumed = { message = null })
@@ -122,81 +130,82 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
         KomiSurface(
             contentPadding = PaddingValues(18.dp),
         ) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_icon),
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium),
+                    )
+                    Spacer(Modifier.width(14.dp))
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_launcher_icon),
-                                contentDescription = null,
-                                modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium),
-                            )
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                KomiText(
-                                    text = stringResource(R.string.app_name),
-                                    role = KomiTextRole.DisplaySmall,
-                                    maxLines = 1,
-                                )
-                                KomiText(
-                                    text = stringResource(R.string.about_version, versionLabel),
-                                    role = KomiTextRole.Mono,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        KomiDivider(modifier = Modifier.padding(vertical = 14.dp))
                         KomiText(
-                            text = stringResource(R.string.about_body),
-                            role = KomiTextRole.Body,
+                            text = stringResource(R.string.app_name),
+                            role = KomiTextRole.DisplaySmall,
+                            maxLines = 1,
+                        )
+                        KomiText(
+                            text = stringResource(R.string.about_version, versionLabel),
+                            role = KomiTextRole.Mono,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-
-                KomiSurface(
-                    contentPadding = PaddingValues(18.dp),
-                    onClick = { runCatching { uriHandler.openUri("https://github.com/tophtab/lsp-store") } },
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            KomiText(
-                                text = stringResource(R.string.about_source_title),
-                                role = KomiTextRole.TitleSmall,
-                            )
-                            KomiText(
-                                text = stringResource(R.string.about_source_body),
-                                role = KomiTextRole.BodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                AboutDiagnostics(
-                    state = state,
-                    onCopy = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("LSP Store diagnostics", state.asText()))
-                        message = copiedMessage
-                    },
-                    onShare = {
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "LSP Store diagnostics")
-                            putExtra(Intent.EXTRA_TEXT, state.asText())
-                        }
-                        runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
-                    },
-                    onOpenLicenses = onOpenLicenses,
+                KomiDivider(modifier = Modifier.padding(vertical = 14.dp))
+                KomiText(
+                    text = stringResource(R.string.about_body),
+                    role = KomiTextRole.Body,
                 )
+            }
+        }
+
+        KomiSurface(
+            contentPadding = PaddingValues(18.dp),
+            onClick = { runCatching { uriHandler.openUri("https://github.com/tophtab/lsp-store") } },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    KomiText(
+                        text = stringResource(R.string.about_source_title),
+                        role = KomiTextRole.TitleSmall,
+                    )
+                    KomiText(
+                        text = stringResource(R.string.about_source_body),
+                        role = KomiTextRole.BodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        AboutDiagnostics(
+            state = state,
+            onCopy = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("LSP Store diagnostics", state.asText()))
+                message = copiedMessage
+            },
+            onShare = {
+                val intent =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "LSP Store diagnostics")
+                        putExtra(Intent.EXTRA_TEXT, state.asText())
+                    }
+                runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
+            },
+            onOpenLicenses = onOpenLicenses,
+        )
     }
 }
 
@@ -287,7 +296,11 @@ private fun AboutDiagnostics(
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, last: Boolean = false) {
+private fun InfoRow(
+    label: String,
+    value: String,
+    last: Boolean = false,
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) {
             KomiText(

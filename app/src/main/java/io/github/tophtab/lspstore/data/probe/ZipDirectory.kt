@@ -16,7 +16,6 @@ internal data class ZipEndRecord(
 )
 
 internal object ZipDirectory {
-
     private const val EOCD_SIGNATURE = 0x06054b50L
     private const val CENTRAL_SIGNATURE = 0x02014b50L
     private const val LOCAL_SIGNATURE = 0x04034b50L
@@ -96,8 +95,7 @@ internal object ZipDirectory {
     }
 }
 
-internal fun ByteArray.le16(offset: Int): Int =
-    (this[offset].toInt() and 0xFF) or ((this[offset + 1].toInt() and 0xFF) shl 8)
+internal fun ByteArray.le16(offset: Int): Int = (this[offset].toInt() and 0xFF) or ((this[offset + 1].toInt() and 0xFF) shl 8)
 
 internal fun ByteArray.le32(offset: Int): Long =
     (this[offset].toLong() and 0xFF) or

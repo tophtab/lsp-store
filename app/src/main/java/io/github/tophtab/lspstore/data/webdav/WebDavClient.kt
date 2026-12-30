@@ -37,9 +37,13 @@ data class WebDavEndpoint(
          * accepted; credentials never belong in the URL, and a query or
          * fragment would make the fixed child paths meaningless.
          */
-        fun normalize(raw: String, allowHttp: Boolean = false): String {
-            val url = raw.trim().toHttpUrlOrNull()
-                ?: throw WebDavException(WebDavProblem.INVALID_CONFIG)
+        fun normalize(
+            raw: String,
+            allowHttp: Boolean = false,
+        ): String {
+            val url =
+                raw.trim().toHttpUrlOrNull()
+                    ?: throw WebDavException(WebDavProblem.INVALID_CONFIG)
             val schemeAllowed = url.scheme == "https" || (allowHttp && url.scheme == "http")
             if (!schemeAllowed) throw WebDavException(WebDavProblem.INVALID_CONFIG)
             if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
@@ -52,8 +56,10 @@ data class WebDavEndpoint(
         }
 
         /** Endpoint identity: normalized URL plus username, never the password. */
-        fun fingerprint(normalizedBaseUrl: String, username: String): String =
-            sha256Hex("$normalizedBaseUrl\n$username")
+        fun fingerprint(
+            normalizedBaseUrl: String,
+            username: String,
+        ): String = sha256Hex("$normalizedBaseUrl\n$username")
     }
 }
 
@@ -77,8 +83,13 @@ sealed interface WebDavRead {
  */
 interface WebDavClient {
     suspend fun read(): WebDavRead
+
     suspend fun create(body: String)
-    suspend fun replace(body: String, etag: String)
+
+    suspend fun replace(
+        body: String,
+        etag: String,
+    )
 }
 
 /** Stable failure classes; UI and retry decisions key on these, never on text. */
@@ -136,44 +147,57 @@ class OkHttpWebDavClient(
     private val httpClient: OkHttpClient,
     allowHttp: Boolean = false,
 ) : WebDavClient {
-
     private val baseUrl = WebDavEndpoint.normalize(endpoint.baseUrl, allowHttp)
     private val collectionUrl = "$baseUrl${WebDavEndpoint.COLLECTION}/"
     private val fileUrl = "$collectionUrl${WebDavEndpoint.FILE_NAME}"
-    private val authorization = Credentials.basic(
-        endpoint.username,
-        endpoint.password,
-        Charsets.UTF_8,
-    )
+    private val authorization =
+        Credentials.basic(
+            endpoint.username,
+            endpoint.password,
+            Charsets.UTF_8,
+        )
 
     override suspend fun read(): WebDavRead {
-        val request = Request.Builder()
-            .url(fileUrl)
-            .header("Authorization", authorization)
-            .get()
-            .build()
+        val request =
+            Request
+                .Builder()
+                .url(fileUrl)
+                .header("Authorization", authorization)
+                .get()
+                .build()
         return execute(request) { response ->
             when (response.code) {
                 200 -> {
                     val body = response.readBodyCapped()
-                    val backup = try {
-                        WebDavBackup.decode(body)
-                    } catch (error: LibraryBackupException) {
-                        val problem = when (error.problem) {
-                            LibraryBackupException.Problem.UNSUPPORTED_VERSION ->
-                                WebDavProblem.UNSUPPORTED_VERSION
-                            LibraryBackupException.Problem.MALFORMED -> WebDavProblem.MALFORMED
+                    val backup =
+                        try {
+                            WebDavBackup.decode(body)
+                        } catch (error: LibraryBackupException) {
+                            val problem =
+                                when (error.problem) {
+                                    LibraryBackupException.Problem.UNSUPPORTED_VERSION -> {
+                                        WebDavProblem.UNSUPPORTED_VERSION
+                                    }
+
+                                    LibraryBackupException.Problem.MALFORMED -> {
+                                        WebDavProblem.MALFORMED
+                                    }
+                                }
+                            throw WebDavException(problem, error)
                         }
-                        throw WebDavException(problem, error)
-                    }
                     WebDavRead.Found(
                         backup = backup,
                         etag = response.header("ETag")?.trim()?.takeIf { it.isNotEmpty() },
                     )
                 }
 
-                404 -> WebDavRead.Missing
-                else -> throw statusProblem(response.code)
+                404 -> {
+                    WebDavRead.Missing
+                }
+
+                else -> {
+                    throw statusProblem(response.code)
+                }
             }
         }
     }
@@ -183,18 +207,27 @@ class OkHttpWebDavClient(
         put(body, "If-None-Match", "*")
     }
 
-    override suspend fun replace(body: String, etag: String) {
+    override suspend fun replace(
+        body: String,
+        etag: String,
+    ) {
         if (etag.isBlank()) throw WebDavException(WebDavProblem.SERVER)
         put(body, "If-Match", etag)
     }
 
-    private suspend fun put(body: String, preconditionHeader: String, preconditionValue: String) {
-        val request = Request.Builder()
-            .url(fileUrl)
-            .header("Authorization", authorization)
-            .header(preconditionHeader, preconditionValue)
-            .put(body.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
+    private suspend fun put(
+        body: String,
+        preconditionHeader: String,
+        preconditionValue: String,
+    ) {
+        val request =
+            Request
+                .Builder()
+                .url(fileUrl)
+                .header("Authorization", authorization)
+                .header(preconditionHeader, preconditionValue)
+                .put(body.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
         execute(request) { response ->
             when (response.code) {
                 200, 201, 204 -> Unit
@@ -205,42 +238,50 @@ class OkHttpWebDavClient(
     }
 
     private suspend fun createCollection() {
-        val request = Request.Builder()
-            .url(collectionUrl)
-            .header("Authorization", authorization)
-            .method("MKCOL", ByteArray(0).toRequestBody(null))
-            .build()
+        val request =
+            Request
+                .Builder()
+                .url(collectionUrl)
+                .header("Authorization", authorization)
+                .method("MKCOL", ByteArray(0).toRequestBody(null))
+                .build()
         execute(request) { response ->
             when (response.code) {
                 // 405 = already exists: the read found no file, but the collection is there.
                 200, 201, 204, 405 -> Unit
+
                 else -> throw statusProblem(response.code)
             }
         }
     }
 
-    private suspend fun <T> execute(request: Request, handle: (Response) -> T): T = try {
-        httpClient.executeCancellable(request, handle)
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (error: WebDavException) {
-        throw error
-    } catch (failure: IOException) {
-        throw WebDavException(WebDavProblem.RETRYABLE, failure)
-    } catch (failure: Exception) {
-        throw WebDavException(WebDavProblem.SERVER, failure)
-    }
+    private suspend fun <T> execute(
+        request: Request,
+        handle: (Response) -> T,
+    ): T =
+        try {
+            httpClient.executeCancellable(request, handle)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: WebDavException) {
+            throw error
+        } catch (failure: IOException) {
+            throw WebDavException(WebDavProblem.RETRYABLE, failure)
+        } catch (failure: Exception) {
+            throw WebDavException(WebDavProblem.SERVER, failure)
+        }
 
-    private fun statusProblem(status: Int): WebDavException = WebDavException(
-        when {
-            status == 401 || status == 403 -> WebDavProblem.AUTHENTICATION
-            status == 409 -> WebDavProblem.PARENT_MISSING
-            status == 412 -> WebDavProblem.CONFLICT
-            status == 413 || status == 507 -> WebDavProblem.QUOTA
-            status == 429 || status >= 500 -> WebDavProblem.RETRYABLE
-            else -> WebDavProblem.SERVER
-        },
-    )
+    private fun statusProblem(status: Int): WebDavException =
+        WebDavException(
+            when {
+                status == 401 || status == 403 -> WebDavProblem.AUTHENTICATION
+                status == 409 -> WebDavProblem.PARENT_MISSING
+                status == 412 -> WebDavProblem.CONFLICT
+                status == 413 || status == 507 -> WebDavProblem.QUOTA
+                status == 429 || status >= 500 -> WebDavProblem.RETRYABLE
+                else -> WebDavProblem.SERVER
+            },
+        )
 
     private fun Response.readBodyCapped(): String {
         val declared = header("Content-Length")?.toLongOrNull()

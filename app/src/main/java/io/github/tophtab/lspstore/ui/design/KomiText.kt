@@ -33,11 +33,12 @@ fun KomiText(
     val type = LocalKomiType.current
     var style = type.styleFor(role, MaterialTheme.typography)
     if (fontSize.isSpecified) {
-        val scaledLineHeight = if (style.fontSize.isSpecified && style.lineHeight.isSpecified && style.fontSize.value > 0f) {
-            (style.lineHeight.value * (fontSize.value / style.fontSize.value)).sp
-        } else {
-            style.lineHeight
-        }
+        val scaledLineHeight =
+            if (style.fontSize.isSpecified && style.lineHeight.isSpecified && style.fontSize.value > 0f) {
+                (style.lineHeight.value * (fontSize.value / style.fontSize.value)).sp
+            } else {
+                style.lineHeight
+            }
         style = style.copy(fontSize = fontSize, lineHeight = scaledLineHeight)
     }
     if (fontWeight != null) style = style.copy(fontWeight = fontWeight)

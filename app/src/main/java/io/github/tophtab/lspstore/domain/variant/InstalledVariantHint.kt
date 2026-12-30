@@ -29,13 +29,14 @@ data class InstalledVariantHint(
 ) {
     companion object {
         /** Package-manager projection of an installed module; cheap and local. */
-        fun of(module: InstalledModule): InstalledVariantHint = InstalledVariantHint(
-            packageName = module.packageName,
-            abi = module.primaryCpuAbi?.takeIf { it.isNotBlank() },
-            debuggable = module.debuggable,
-            libXposed = module.hasLibXposedProvider || module.hasModernMarker,
-            minSdk = module.minSdk.takeIf { it > 0 },
-            targetSdk = module.targetSdk.takeIf { it > 0 },
-        )
+        fun of(module: InstalledModule): InstalledVariantHint =
+            InstalledVariantHint(
+                packageName = module.packageName,
+                abi = module.primaryCpuAbi?.takeIf { it.isNotBlank() },
+                debuggable = module.debuggable,
+                libXposed = module.hasLibXposedProvider || module.hasModernMarker,
+                minSdk = module.minSdk.takeIf { it > 0 },
+                targetSdk = module.targetSdk.takeIf { it > 0 },
+            )
     }
 }

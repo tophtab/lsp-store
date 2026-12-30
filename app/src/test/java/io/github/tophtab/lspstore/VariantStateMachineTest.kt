@@ -1,12 +1,5 @@
 package io.github.tophtab.lspstore
 
-import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
@@ -20,21 +13,29 @@ import io.github.tophtab.lspstore.domain.variant.onInstallSucceeded
 import io.github.tophtab.lspstore.domain.variant.onUserPicked
 import io.github.tophtab.lspstore.domain.variant.parseTraits
 import io.github.tophtab.lspstore.domain.variant.withoutNotApplicableVerdicts
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class VariantStateMachineTest {
-
-    private val signature = VariantSignature(
-        abi = "arm64-v8a",
-        api = "libxposed",
-        os = "hyperos3",
-    )
+    private val signature =
+        VariantSignature(
+            abi = "arm64-v8a",
+            api = "libxposed",
+            os = "hyperos3",
+        )
 
     @Test
     fun successIsTrustedAndClearsFailures() {
-        val state = ModuleVariantState(
-            status = ModuleVariantState.Status.SUSPECT,
-            failures = 2,
-        ).onInstallSucceeded(signature, now = 10L)
+        val state =
+            ModuleVariantState(
+                status = ModuleVariantState.Status.SUSPECT,
+                failures = 2,
+            ).onInstallSucceeded(signature, now = 10L)
 
         assertEquals(ModuleVariantState.Status.TRUSTED, state.status)
         assertEquals(signature, state.signature)
@@ -44,11 +45,12 @@ class VariantStateMachineTest {
 
     @Test
     fun firstFailureIsSuspectAndKeepsTheSignature() {
-        val state = ModuleVariantState(
-            status = ModuleVariantState.Status.TRUSTED,
-            signature = signature,
-            failures = 0,
-        ).onInstallFailed(now = 20L)
+        val state =
+            ModuleVariantState(
+                status = ModuleVariantState.Status.TRUSTED,
+                signature = signature,
+                failures = 0,
+            ).onInstallFailed(now = 20L)
 
         assertEquals(ModuleVariantState.Status.SUSPECT, state.status)
         assertEquals(1, state.failures)
@@ -68,11 +70,12 @@ class VariantStateMachineTest {
 
     @Test
     fun aFailureAfterALegacyVerdictClearsIt() {
-        val verdict = ModuleVariantState(
-            status = ModuleVariantState.Status.NOT_APPLICABLE,
-            reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33",
-            updatedAt = 5L,
-        )
+        val verdict =
+            ModuleVariantState(
+                status = ModuleVariantState.Status.NOT_APPLICABLE,
+                reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33",
+                updatedAt = 5L,
+            )
         val retried = verdict.onInstallFailed(now = 10L)
 
         assertEquals(ModuleVariantState.Status.SUSPECT, retried.status)
@@ -83,8 +86,9 @@ class VariantStateMachineTest {
     @Test
     fun userPickIsTrustedImmediately() {
         val picked = VariantSignature(os = "hyperos2")
-        val state = ModuleVariantState(status = ModuleVariantState.Status.NOT_APPLICABLE)
-            .onUserPicked(picked, now = 30L)
+        val state =
+            ModuleVariantState(status = ModuleVariantState.Status.NOT_APPLICABLE)
+                .onUserPicked(picked, now = 30L)
 
         assertEquals(ModuleVariantState.Status.TRUSTED, state.status)
         assertEquals(picked, state.explicitPreference)
@@ -94,18 +98,21 @@ class VariantStateMachineTest {
 
     @Test
     fun everyLegacyVerdictIsForgottenButTrustedChoicesStay() {
-        val trusted = ModuleVariantState(
-            status = ModuleVariantState.Status.TRUSTED,
-            signature = signature,
-        )
-
-        val legacy = Reason.Kind.entries.associate { kind ->
-            kind.name to ModuleVariantState(
-                status = ModuleVariantState.Status.NOT_APPLICABLE,
-                reason = kind.name,
-                updatedAt = 6L,
+        val trusted =
+            ModuleVariantState(
+                status = ModuleVariantState.Status.TRUSTED,
+                signature = signature,
             )
-        }
+
+        val legacy =
+            Reason.Kind.entries.associate { kind ->
+                kind.name to
+                    ModuleVariantState(
+                        status = ModuleVariantState.Status.NOT_APPLICABLE,
+                        reason = kind.name,
+                        updatedAt = 6L,
+                    )
+            }
         val cleaned = (legacy + ("trusted" to trusted)).withoutNotApplicableVerdicts()
 
         assertEquals(setOf("trusted"), cleaned.keys)
@@ -114,12 +121,17 @@ class VariantStateMachineTest {
 
     @Test
     fun stateRoundTripsThroughJson() {
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        val state = ModuleVariantState(
-            status = ModuleVariantState.Status.TRUSTED,
-            signature = signature,
-            updatedAt = 42L,
-        )
+        val json =
+            Json {
+                ignoreUnknownKeys = true
+                encodeDefaults = true
+            }
+        val state =
+            ModuleVariantState(
+                status = ModuleVariantState.Status.TRUSTED,
+                signature = signature,
+                updatedAt = 42L,
+            )
         val raw = json.encodeToString(ModuleVariantState.serializer(), state)
         assertEquals(state, json.decodeFromString(ModuleVariantState.serializer(), raw))
     }
@@ -127,16 +139,23 @@ class VariantStateMachineTest {
     @Test
     fun rememberedVariantSurvivesMissingCachedProbes() {
         val release = VariantFixtures.releaseOf("OS3_module.apk", "OS2_module.apk")
-        val probes = object : Map<String, ApkMeta> by emptyMap() {
-            var reads = 0
-            override fun get(key: String): ApkMeta? { reads++; return null }
-        }
-        val trusted = ModuleVariantState(
-            status = ModuleVariantState.Status.TRUSTED,
-            signature = VariantSignature.ofAsset("OS2_module.apk"),
-        )
-        val decision = VariantResolver(DeviceProfile(36, listOf("arm64-v8a")))
-            .resolve(release, signature = trusted.recommendationSignature, probes = probes, allowProbes = true)
+        val probes =
+            object : Map<String, ApkMeta> by emptyMap() {
+                var reads = 0
+
+                override fun get(key: String): ApkMeta? {
+                    reads++
+                    return null
+                }
+            }
+        val trusted =
+            ModuleVariantState(
+                status = ModuleVariantState.Status.TRUSTED,
+                signature = VariantSignature.ofAsset("OS2_module.apk"),
+            )
+        val decision =
+            VariantResolver(DeviceProfile(36, listOf("arm64-v8a")))
+                .resolve(release, signature = trusted.recommendationSignature, probes = probes, allowProbes = true)
         assertTrue(decision is VariantDecision.Pick)
         assertEquals("OS2_module.apk", (decision as VariantDecision.Pick).asset.name)
 
@@ -160,8 +179,10 @@ class VariantStateMachineTest {
         assertEquals(record.target.signature, auto.recommendationSignature)
         assertNull(ModuleVariantState(preferenceMigrated = true).onInstallSucceeded(target.signature).explicitPreference)
 
-        val cleaned = mapOf("repo" to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, signature = target.signature))
-            .withoutNotApplicableVerdicts().getValue("repo")
+        val cleaned =
+            mapOf("repo" to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, signature = target.signature))
+                .withoutNotApplicableVerdicts()
+                .getValue("repo")
         assertEquals(target.signature, cleaned.explicitPreference)
         assertFalse(cleaned.isNotApplicable)
         assertNull(cleaned.reason)

@@ -2,14 +2,14 @@ package io.github.tophtab.lspstore.data.device
 
 import android.content.Context
 import android.os.Build
+import io.github.tophtab.lspstore.domain.model.runProcess
+import io.github.tophtab.lspstore.domain.variant.DeviceProfile
+import io.github.tophtab.lspstore.domain.variant.VendorOs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import io.github.tophtab.lspstore.domain.model.runProcess
-import io.github.tophtab.lspstore.domain.variant.DeviceProfile
-import io.github.tophtab.lspstore.domain.variant.VendorOs
 
 /**
  * P1 device profile: SDK + ABI immediately, vendor OS and the installed LSPosed
@@ -17,31 +17,35 @@ import io.github.tophtab.lspstore.domain.variant.VendorOs
  * Everything is cheap, local and failure-tolerant: an unknown value stays null
  * and the resolver simply skips that scoring axis.
  */
-class DeviceProfileProvider(private val context: Context) {
-
+class DeviceProfileProvider(
+    private val context: Context,
+) {
     private val mutex = Mutex()
     private val _profile = MutableStateFlow(baseProfile())
     val profile: StateFlow<DeviceProfile> = _profile.asStateFlow()
 
     /** Idempotent; call once at startup and whenever LSPosed may have changed. */
-    suspend fun refresh(): DeviceProfile = mutex.withLock {
-        val props = readProperties()
-        val vendor = parseVendorOs(props, Build.VERSION.INCREMENTAL)
-        val api = readLsposedApi(context)
-        val profile = DeviceProfile(
+    suspend fun refresh(): DeviceProfile =
+        mutex.withLock {
+            val props = readProperties()
+            val vendor = parseVendorOs(props, Build.VERSION.INCREMENTAL)
+            val api = readLsposedApi(context)
+            val profile =
+                DeviceProfile(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    abis = Build.SUPPORTED_ABIS.toList(),
+                    vendorOs = vendor,
+                    lsposedApi = api,
+                )
+            _profile.value = profile
+            profile
+        }
+
+    private fun baseProfile(): DeviceProfile =
+        DeviceProfile(
             sdkInt = Build.VERSION.SDK_INT,
             abis = Build.SUPPORTED_ABIS.toList(),
-            vendorOs = vendor,
-            lsposedApi = api,
         )
-        _profile.value = profile
-        profile
-    }
-
-    private fun baseProfile(): DeviceProfile = DeviceProfile(
-        sdkInt = Build.VERSION.SDK_INT,
-        abis = Build.SUPPORTED_ABIS.toList(),
-    )
 
     private suspend fun readProperties(): Map<String, String> {
         if (systemPropertiesGetMethod != null) {
@@ -58,15 +62,20 @@ class DeviceProfileProvider(private val context: Context) {
             .orEmpty()
     }
 
-    private fun readLsposedApi(context: Context): Int? = MANAGER_PACKAGES
-        .mapNotNull { (packageName, toApi) -> managerVersionName(context, packageName)?.let(toApi) }
-        // Two managers can coexist after a fork migration; the framework that
-        // can load the most modules is the one to compare against.
-        .maxOrNull()
+    private fun readLsposedApi(context: Context): Int? =
+        MANAGER_PACKAGES
+            .mapNotNull { (packageName, toApi) -> managerVersionName(context, packageName)?.let(toApi) }
+            // Two managers can coexist after a fork migration; the framework that
+            // can load the most modules is the one to compare against.
+            .maxOrNull()
 
-    private fun managerVersionName(context: Context, packageName: String): String? = runCatching {
-        context.packageManager.getPackageInfoCompat(packageName).versionName
-    }.getOrNull()
+    private fun managerVersionName(
+        context: Context,
+        packageName: String,
+    ): String? =
+        runCatching {
+            context.packageManager.getPackageInfoCompat(packageName).versionName
+        }.getOrNull()
 
     private companion object {
         /**
@@ -74,18 +83,20 @@ class DeviceProfileProvider(private val context: Context) {
          * `org.matrix.vector.manager` from 2.0 on; older releases and LSPosed
          * itself use `org.lsposed.manager`.
          */
-        val MANAGER_PACKAGES: List<Pair<String, (String?) -> Int?>> = listOf(
-            "org.matrix.vector.manager" to ::vectorApiFor,
-            "org.lsposed.manager" to ::lsposedApiFor,
-        )
+        val MANAGER_PACKAGES: List<Pair<String, (String?) -> Int?>> =
+            listOf(
+                "org.matrix.vector.manager" to ::vectorApiFor,
+                "org.lsposed.manager" to ::lsposedApiFor,
+            )
 
-        val VENDOR_PROP_KEYS = listOf(
-            "ro.mi.os.version.name",
-            "ro.miui.ui.version.name",
-            "ro.build.version.oneui",
-            "ro.build.version.oplusrom",
-            "ro.vivo.os.version",
-        )
+        val VENDOR_PROP_KEYS =
+            listOf(
+                "ro.mi.os.version.name",
+                "ro.miui.ui.version.name",
+                "ro.build.version.oneui",
+                "ro.build.version.oplusrom",
+                "ro.vivo.os.version",
+            )
     }
 }
 
@@ -97,8 +108,7 @@ private val systemPropertiesGetMethod by lazy {
 
 internal fun canReflectSystemProperties(): Boolean = systemPropertiesGetMethod != null
 
-internal fun readSystemProperty(key: String): String =
-    runCatching { systemPropertiesGetMethod?.invoke(null, key) as? String }.getOrNull().orEmpty()
+internal fun readSystemProperty(key: String): String = runCatching { systemPropertiesGetMethod?.invoke(null, key) as? String }.getOrNull().orEmpty()
 
 private val GETPROP_LINE = Regex("^\\[(.+?)]:\\s\\[(.*)]$", RegexOption.MULTILINE)
 private val INCREMENTAL_HYPEROS = Regex("(^|[^A-Za-z0-9])OS(\\d+)")
@@ -106,13 +116,17 @@ private val MAJOR_MINOR = Regex("(\\d+)\\.(\\d+)")
 private val FIRST_INT = Regex("\\d+")
 
 /** `[ro.mi.os.version.name]: [OS3.0]` → map. */
-fun parseGetprop(raw: String): Map<String, String> = buildMap {
-    GETPROP_LINE.findAll(raw).forEach { match ->
-        put(match.groupValues[1], match.groupValues[2])
+fun parseGetprop(raw: String): Map<String, String> =
+    buildMap {
+        GETPROP_LINE.findAll(raw).forEach { match ->
+            put(match.groupValues[1], match.groupValues[2])
+        }
     }
-}
 
-fun parseVendorOs(props: Map<String, String>, incremental: String?): VendorOs? {
+fun parseVendorOs(
+    props: Map<String, String>,
+    incremental: String?,
+): VendorOs? {
     props["ro.mi.os.version.name"]?.let { value ->
         firstInt(value)?.let { return VendorOs(VendorOs.Family.HYPEROS, it) }
     }
@@ -141,9 +155,12 @@ fun lsposedApiFor(versionName: String?): Int? {
     val (major, minor) = parseMajorMinor(versionName) ?: return null
     return when {
         major < 1 -> 93
+
         major == 1 && minor < 9 -> 93
+
         // 1.9.x and the 1.10/1.11 releases all build against libxposed API 100.
         major == 1 -> 100
+
         else -> 102
     }
 }
@@ -172,8 +189,7 @@ private fun parseMajorMinor(versionName: String?): Pair<Int, Int>? {
     return major to minor
 }
 
-private fun firstInt(value: String): Int? =
-    FIRST_INT.find(value)?.value?.toIntOrNull()
+private fun firstInt(value: String): Int? = FIRST_INT.find(value)?.value?.toIntOrNull()
 
 /** One UI reports build numbers such as 80000 (8.0) / 60100 (6.1). */
 private fun parseOneUi(value: String): Int? {

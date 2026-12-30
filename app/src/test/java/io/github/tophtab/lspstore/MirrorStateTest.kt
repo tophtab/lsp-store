@@ -37,7 +37,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
 class MirrorStateTest {
-
     private val backup = "https://backup.modules.lsposed.org/"
     private val official = "https://modules.lsposed.org/"
 
@@ -67,63 +66,71 @@ class MirrorStateTest {
     }
 
     @Test
-    fun awaitLoadedSuspendsUntilInitialPreferenceArrives() = runBlocking {
-        val state = MirrorState(initiallyLoaded = false)
-        val done = AtomicBoolean(false)
-        val waiter = launch(Dispatchers.Default) { state.awaitLoaded(); done.set(true) }
-        delay(30)
-        assertFalse(done.get())
-        state.preferred = backup
-        waiter.join()
-        assertTrue(done.get() && state.prefersFullIndex())
-    }
+    fun awaitLoadedSuspendsUntilInitialPreferenceArrives() =
+        runBlocking {
+            val state = MirrorState(initiallyLoaded = false)
+            val done = AtomicBoolean(false)
+            val waiter =
+                launch(Dispatchers.Default) {
+                    state.awaitLoaded()
+                    done.set(true)
+                }
+            delay(30)
+            assertFalse(done.get())
+            state.preferred = backup
+            waiter.join()
+            assertTrue(done.get() && state.prefersFullIndex())
+        }
 
     @Test
-    fun mirrorTesterPropagatesCancellation() = runBlocking {
-        val started = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        LoopbackHttpServer { ex ->
-            started.countDown()
-            release.await(5, TimeUnit.SECONDS)
-            ex.respond(200)
-        }.use { server ->
-            val client = createSharedOkHttpClient()
-            try {
-                val mirror = Mirror("Test", server.url(), setOf(RepoEndpoint.LIST))
-                val deferred = async(Dispatchers.Default) { MirrorTester(client).test(mirror) }
-                assertTrue(started.await(2, TimeUnit.SECONDS))
-                deferred.cancel()
-                assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
-            } finally {
-                release.countDown()
+    fun mirrorTesterPropagatesCancellation() =
+        runBlocking {
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            LoopbackHttpServer { ex ->
+                started.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                ex.respond(200)
+            }.use { server ->
+                val client = createSharedOkHttpClient()
+                try {
+                    val mirror = Mirror("Test", server.url(), setOf(RepoEndpoint.LIST))
+                    val deferred = async(Dispatchers.Default) { MirrorTester(client).test(mirror) }
+                    assertTrue(started.await(2, TimeUnit.SECONDS))
+                    deferred.cancel()
+                    assertTrue(runCatching { deferred.await() }.exceptionOrNull() is CancellationException)
+                } finally {
+                    release.countDown()
+                }
             }
         }
-    }
 
     @Test
-    fun transientOfficialFailureDoesNotPinSubsequentDetailsToBackup() = runBlocking {
-        LoopbackHttpServer { it.respondText(200, """{"name":"fixture"}""") }.use { server ->
-            val hosts = mutableListOf<String>()
-            val client = createHttpClient().newBuilder()
-                .addInterceptor { chain ->
-                    val original = chain.request()
-                    hosts += original.url.host
-                    if (hosts.size == 1) throw IOException("transient failure")
-                    chain.proceed(original.newBuilder().url(server.url("/fixture")).build())
-                }
-                .build()
-            val state = MirrorState()
-            val api = LsposedRepoApi(client, state, createJson())
-            api.moduleDetail("fixture")
-            api.moduleDetail("fixture")
-            state.preferred = backup
-            api.moduleDetail("fixture")
-            assertEquals(
-                listOf("modules.lsposed.org", "backup.modules.lsposed.org", "modules.lsposed.org", "backup.modules.lsposed.org"),
-                hosts,
-            )
+    fun transientOfficialFailureDoesNotPinSubsequentDetailsToBackup() =
+        runBlocking {
+            LoopbackHttpServer { it.respondText(200, """{"name":"fixture"}""") }.use { server ->
+                val hosts = mutableListOf<String>()
+                val client =
+                    createHttpClient()
+                        .newBuilder()
+                        .addInterceptor { chain ->
+                            val original = chain.request()
+                            hosts += original.url.host
+                            if (hosts.size == 1) throw IOException("transient failure")
+                            chain.proceed(original.newBuilder().url(server.url("/fixture")).build())
+                        }.build()
+                val state = MirrorState()
+                val api = LsposedRepoApi(client, state, createJson())
+                api.moduleDetail("fixture")
+                api.moduleDetail("fixture")
+                state.preferred = backup
+                api.moduleDetail("fixture")
+                assertEquals(
+                    listOf("modules.lsposed.org", "backup.modules.lsposed.org", "modules.lsposed.org", "backup.modules.lsposed.org"),
+                    hosts,
+                )
+            }
         }
-    }
 
     @Test
     fun downloadMirrorTemplateNormalizationAndThirdPartyFlag() {
@@ -144,155 +151,172 @@ class MirrorStateTest {
     }
 
     @Test
-    fun downloadMirrorUrlResolutionRankingAndCooldown() = runBlocking {
-        val cdn = "https://assets.lsposed.org/Xposed-Modules-Repo/pkg/releases/download/1/app.apk?sign=abc"
-        val gh = "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/app.apk"
-        val asset = ReleaseAsset("app.apk", cdn, gh, 1024L, 1, "application/vnd.android.package-archive")
+    fun downloadMirrorUrlResolutionRankingAndCooldown() =
+        runBlocking {
+            val cdn = "https://assets.lsposed.org/Xposed-Modules-Repo/pkg/releases/download/1/app.apk?sign=abc"
+            val gh = "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/app.apk"
+            val asset = ReleaseAsset("app.apk", cdn, gh, 1024L, 1, "application/vnd.android.package-archive")
 
-        var now = 1_000L
-        val state = DownloadMirrorState(initiallyLoaded = false, clock = { now })
-        val done = AtomicBoolean(false)
-        val waiter = launch(Dispatchers.Default) { state.awaitLoaded(); done.set(true) }
-        delay(30)
-        assertFalse(done.get())
-
-        state.update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_DEFAULT))
-        waiter.join()
-        assertTrue(done.get())
-        assertEquals(listOf(cdn, gh), state.resolveAssetUrls(asset))
-
-        state.update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_DIRECT))
-        assertEquals(listOf(gh, cdn), state.resolveAssetUrls(asset))
-
-        val preset = DOWNLOAD_MIRRORS.first()
-        state.update(DownloadMirrorSettings(selectedId = preset.id))
-        assertEquals(
-            listOf(preset.template.replace("{url}", gh), cdn, gh),
-            state.resolveAssetUrls(asset),
-        )
-
-        state.update(
-            DownloadMirrorSettings(
-                selectedId = DOWNLOAD_MIRROR_CUSTOM,
-                customTemplate = "https://my-proxy.example/",
-            ),
-        )
-        assertEquals(
-            listOf("https://my-proxy.example/$gh", cdn, gh),
-            state.resolveAssetUrls(asset),
-        )
-
-        // Auto mode follows ranked order, includes valid custom mirror, and skips recently failed mirrors.
-        val second = DOWNLOAD_MIRRORS[1]
-        state.update(
-            DownloadMirrorSettings(
-                selectedId = DOWNLOAD_MIRROR_AUTO,
-                customTemplate = "https://my-proxy.example/{url}",
-                rankedIds = listOf(DOWNLOAD_MIRROR_CUSTOM, second.id),
-            ),
-        )
-        val autoUrls = state.resolveAssetUrls(asset)
-        assertEquals("https://my-proxy.example/$gh", autoUrls[0])
-        assertEquals(second.template.replace("{url}", gh), autoUrls[1])
-        assertEquals(listOf(cdn, gh), autoUrls.takeLast(2))
-
-        state.markUrlFailed("https://my-proxy.example/$gh")
-        val afterFail = state.resolveAssetUrls(asset)
-        assertFalse("https://my-proxy.example/$gh" in afterFail)
-        assertEquals(second.template.replace("{url}", gh), afterFail[0])
-
-        // Cooldown expires after 10 minutes.
-        now += 10 * 60 * 1000L + 1L
-        assertEquals("https://my-proxy.example/$gh", state.resolveAssetUrls(asset)[0])
-    }
-
-    @Test
-    fun downloadMirrorTesterChecksRangeAndZipMagic() = runBlocking {
-        val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
-        var mode = "ok"
-        LoopbackHttpServer { ex ->
-            when (mode) {
-                "ok" -> {
-                    ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
-                    ex.responseHeaders.add("Content-Range", "bytes 0-${zipBytes.lastIndex}/${zipBytes.size}")
-                    ex.sendResponseHeaders(206, zipBytes.size.toLong())
-                    ex.responseBody.use { it.write(zipBytes) }
+            var now = 1_000L
+            val state = DownloadMirrorState(initiallyLoaded = false, clock = { now })
+            val done = AtomicBoolean(false)
+            val waiter =
+                launch(Dispatchers.Default) {
+                    state.awaitLoaded()
+                    done.set(true)
                 }
-                "html" -> {
-                    val html = "<html>blocked</html>".toByteArray()
-                    ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
-                    ex.sendResponseHeaders(206, html.size.toLong())
-                    ex.responseBody.use { it.write(html) }
-                }
-                else -> ex.respond(404)
-            }
-        }.use { server ->
-            val tester = DownloadMirrorTester(createSharedOkHttpClient(), probeAssetUrl = server.url("/module.apk"))
-            assertTrue(tester.test(null).isSuccess)
-            mode = "html"
-            assertTrue(tester.test(null).isFailure)
-            mode = "404"
-            assertTrue(tester.test(null).isFailure)
+            delay(30)
+            assertFalse(done.get())
+
+            state.update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_DEFAULT))
+            waiter.join()
+            assertTrue(done.get())
+            assertEquals(listOf(cdn, gh), state.resolveAssetUrls(asset))
+
+            state.update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_DIRECT))
+            assertEquals(listOf(gh, cdn), state.resolveAssetUrls(asset))
+
+            val preset = DOWNLOAD_MIRRORS.first()
+            state.update(DownloadMirrorSettings(selectedId = preset.id))
+            assertEquals(
+                listOf(preset.template.replace("{url}", gh), cdn, gh),
+                state.resolveAssetUrls(asset),
+            )
+
+            state.update(
+                DownloadMirrorSettings(
+                    selectedId = DOWNLOAD_MIRROR_CUSTOM,
+                    customTemplate = "https://my-proxy.example/",
+                ),
+            )
+            assertEquals(
+                listOf("https://my-proxy.example/$gh", cdn, gh),
+                state.resolveAssetUrls(asset),
+            )
+
+            // Auto mode follows ranked order, includes valid custom mirror, and skips recently failed mirrors.
+            val second = DOWNLOAD_MIRRORS[1]
+            state.update(
+                DownloadMirrorSettings(
+                    selectedId = DOWNLOAD_MIRROR_AUTO,
+                    customTemplate = "https://my-proxy.example/{url}",
+                    rankedIds = listOf(DOWNLOAD_MIRROR_CUSTOM, second.id),
+                ),
+            )
+            val autoUrls = state.resolveAssetUrls(asset)
+            assertEquals("https://my-proxy.example/$gh", autoUrls[0])
+            assertEquals(second.template.replace("{url}", gh), autoUrls[1])
+            assertEquals(listOf(cdn, gh), autoUrls.takeLast(2))
+
+            state.markUrlFailed("https://my-proxy.example/$gh")
+            val afterFail = state.resolveAssetUrls(asset)
+            assertFalse("https://my-proxy.example/$gh" in afterFail)
+            assertEquals(second.template.replace("{url}", gh), afterFail[0])
+
+            // Cooldown expires after 10 minutes.
+            now += 10 * 60 * 1000L + 1L
+            assertEquals("https://my-proxy.example/$gh", state.resolveAssetUrls(asset)[0])
         }
-    }
 
     @Test
-    fun downloadMirrorTesterProbesOfficialCdnFromSignedDetail() = runBlocking {
-        val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
-        var cdnUrl = ""
-        var detailMode = "signed"
-        var cdnStatus = 206
-        LoopbackHttpServer { ex ->
-            when (ex.requestURI.path) {
-                "/detail.json" -> {
-                    val downloadUrl = when (detailMode) {
-                        "signed" -> cdnUrl
-                        else -> "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/app.apk"
-                    }
-                    ex.respondText(
-                        200,
-                        """
-                        {
-                          "name": "io.github.tophtab.lspstore",
-                          "releases": [
-                            {
-                              "releaseAssets": [
-                                {"name": "SHA256SUMS", "downloadUrl": "${cdnUrl.replace("/cdn.apk", "/checksum")}"},
-                                {"name": "app.apk", "downloadUrl": "$downloadUrl"}
-                              ]
-                            }
-                          ]
-                        }
-                        """.trimIndent(),
-                    )
-                }
-                "/cdn.apk" -> {
-                    assertEquals("sign=abc", ex.requestURI.query)
-                    if (cdnStatus == 206) {
+    fun downloadMirrorTesterChecksRangeAndZipMagic() =
+        runBlocking {
+            val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
+            var mode = "ok"
+            LoopbackHttpServer { ex ->
+                when (mode) {
+                    "ok" -> {
                         ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
                         ex.responseHeaders.add("Content-Range", "bytes 0-${zipBytes.lastIndex}/${zipBytes.size}")
                         ex.sendResponseHeaders(206, zipBytes.size.toLong())
                         ex.responseBody.use { it.write(zipBytes) }
-                    } else {
-                        ex.respond(cdnStatus)
+                    }
+
+                    "html" -> {
+                        val html = "<html>blocked</html>".toByteArray()
+                        ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+                        ex.sendResponseHeaders(206, html.size.toLong())
+                        ex.responseBody.use { it.write(html) }
+                    }
+
+                    else -> {
+                        ex.respond(404)
                     }
                 }
-                else -> ex.respond(404)
+            }.use { server ->
+                val tester = DownloadMirrorTester(createSharedOkHttpClient(), probeAssetUrl = server.url("/module.apk"))
+                assertTrue(tester.test(null).isSuccess)
+                mode = "html"
+                assertTrue(tester.test(null).isFailure)
+                mode = "404"
+                assertTrue(tester.test(null).isFailure)
             }
-        }.use { server ->
-            cdnUrl = server.url("/cdn.apk?sign=abc")
-            val tester = DownloadMirrorTester(
-                createSharedOkHttpClient(),
-                officialDetailUrl = server.url("/detail.json"),
-            )
-            assertTrue(tester.testOfficialCdn().isSuccess)
-
-            cdnStatus = 403
-            assertTrue(tester.testOfficialCdn().isFailure)
-
-            cdnStatus = 206
-            detailMode = "github_only"
-            assertTrue(tester.testOfficialCdn().isFailure)
         }
-    }
+
+    @Test
+    fun downloadMirrorTesterProbesOfficialCdnFromSignedDetail() =
+        runBlocking {
+            val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
+            var cdnUrl = ""
+            var detailMode = "signed"
+            var cdnStatus = 206
+            LoopbackHttpServer { ex ->
+                when (ex.requestURI.path) {
+                    "/detail.json" -> {
+                        val downloadUrl =
+                            when (detailMode) {
+                                "signed" -> cdnUrl
+                                else -> "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/app.apk"
+                            }
+                        ex.respondText(
+                            200,
+                            """
+                            {
+                              "name": "io.github.tophtab.lspstore",
+                              "releases": [
+                                {
+                                  "releaseAssets": [
+                                    {"name": "SHA256SUMS", "downloadUrl": "${cdnUrl.replace("/cdn.apk", "/checksum")}"},
+                                    {"name": "app.apk", "downloadUrl": "$downloadUrl"}
+                                  ]
+                                }
+                              ]
+                            }
+                            """.trimIndent(),
+                        )
+                    }
+
+                    "/cdn.apk" -> {
+                        assertEquals("sign=abc", ex.requestURI.query)
+                        if (cdnStatus == 206) {
+                            ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
+                            ex.responseHeaders.add("Content-Range", "bytes 0-${zipBytes.lastIndex}/${zipBytes.size}")
+                            ex.sendResponseHeaders(206, zipBytes.size.toLong())
+                            ex.responseBody.use { it.write(zipBytes) }
+                        } else {
+                            ex.respond(cdnStatus)
+                        }
+                    }
+
+                    else -> {
+                        ex.respond(404)
+                    }
+                }
+            }.use { server ->
+                cdnUrl = server.url("/cdn.apk?sign=abc")
+                val tester =
+                    DownloadMirrorTester(
+                        createSharedOkHttpClient(),
+                        officialDetailUrl = server.url("/detail.json"),
+                    )
+                assertTrue(tester.testOfficialCdn().isSuccess)
+
+                cdnStatus = 403
+                assertTrue(tester.testOfficialCdn().isFailure)
+
+                cdnStatus = 206
+                detailMode = "github_only"
+                assertTrue(tester.testOfficialCdn().isFailure)
+            }
+        }
 }

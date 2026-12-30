@@ -64,8 +64,12 @@ fun KomiDivider(
 ) {
     HorizontalDivider(
         modifier = modifier,
-        color = if (color != Color.Unspecified) color
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+        color =
+            if (color != Color.Unspecified) {
+                color
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+            },
         thickness = if (thickness != Dp.Unspecified) thickness else 0.75.dp,
     )
 }

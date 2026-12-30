@@ -2,22 +2,52 @@ package io.github.tophtab.lspstore
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import io.github.tophtab.lspstore.ui.screens.detail.*
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeAlertKind
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeBlock
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeDocument
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeDocumentKey
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeLazyItem
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeTableCell
+import io.github.tophtab.lspstore.ui.screens.detail.captionText
+import io.github.tophtab.lspstore.ui.screens.detail.decodeHtmlEntities
+import io.github.tophtab.lspstore.ui.screens.detail.isExternalImageLink
+import io.github.tophtab.lspstore.ui.screens.detail.parseReadme
+import io.github.tophtab.lspstore.ui.screens.detail.readmeDocumentId
+import io.github.tophtab.lspstore.ui.screens.detail.readmeLazyItems
+import io.github.tophtab.lspstore.ui.screens.detail.resolveReadmeLink
+import io.github.tophtab.lspstore.ui.screens.detail.resolveReadmeUrl
+import io.github.tophtab.lspstore.ui.screens.detail.scanReadmeStructure
+import io.github.tophtab.lspstore.ui.screens.detail.toGalleryImages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadmeStructureTest {
     private val base = "https://github.com/example/module/blob/main"
-    private fun blocks(html: String, dark: Boolean = false): List<ReadmeBlock> = parseReadme(
-        scanReadmeStructure(html), base, null, dark,
-        annotate = { AnnotatedString(decodeHtmlEntities(it.replace(Regex("<[^>]*>"), "")).trim()) },
-        plain = ::decodeHtmlEntities,
-    )
+
+    private fun blocks(
+        html: String,
+        dark: Boolean = false,
+    ): List<ReadmeBlock> =
+        parseReadme(
+            scanReadmeStructure(html),
+            base,
+            null,
+            dark,
+            annotate = { AnnotatedString(decodeHtmlEntities(it.replace(Regex("<[^>]*>"), "")).trim()) },
+            plain = ::decodeHtmlEntities,
+        )
 
     @Test
     fun nestedDetailsOnlyUseTheirOwnDirectSummaryAndKeepTrailingBody() {
@@ -54,13 +84,16 @@ class ReadmeStructureTest {
         val inner = outer.blocks[1] as ReadmeBlock.Details
         val saved = setOf(outer.path, inner.path)
         val expanded = readmeLazyItems(parsed, "doc", saved)
-        assertEquals(listOf("A", "first", "B", "second", "third", "tail"), expanded.map {
-            when (it) {
-                is ReadmeLazyItem.Details -> it.block.title
-                is ReadmeLazyItem.Block -> (it.block as ReadmeBlock.Text).annotated.text
-                else -> error("unexpected table")
-            }
-        })
+        assertEquals(
+            listOf("A", "first", "B", "second", "third", "tail"),
+            expanded.map {
+                when (it) {
+                    is ReadmeLazyItem.Details -> it.block.title
+                    is ReadmeLazyItem.Block -> (it.block as ReadmeBlock.Text).annotated.text
+                    else -> error("unexpected table")
+                }
+            },
+        )
         assertEquals(2, readmeLazyItems(parsed, "doc", saved - outer.path).size)
         assertEquals(expanded, readmeLazyItems(parsed, "doc", saved))
     }
@@ -81,7 +114,12 @@ class ReadmeStructureTest {
 
     @Test
     fun aLargeTableDoesNotBecomeOneEagerItem() {
-        val html = buildString { append("<table>"); repeat(1_000) { append("<tr><td>$it</td></tr>") }; append("</table>") }
+        val html =
+            buildString {
+                append("<table>")
+                repeat(1_000) { append("<tr><td>$it</td></tr>") }
+                append("</table>")
+            }
         val scanned = scanReadmeStructure(html)
         assertEquals(4_002, scanned.scannedTags)
         val items = readmeLazyItems(blocks(html), "doc", emptySet())
@@ -115,7 +153,10 @@ class ReadmeStructureTest {
     fun relativeLinksAndQuotedDelimitersUseTheScannedAttributes() {
         val structure = scanReadmeStructure("<p><a title='x > y' href='docs/help?x=1&amp;y=2'>help</a></p><img src=images/p.png>")
         val rendered = mutableListOf<String>()
-        parseReadme(structure, base, null, false, annotate = { rendered += it; AnnotatedString("text") }, plain = { it })
+        parseReadme(structure, base, null, false, annotate = {
+            rendered += it
+            AnnotatedString("text")
+        }, plain = { it })
         assertTrue(rendered.single().contains("href=\"$base/docs/help?x=1&amp;y=2\""))
         assertEquals("images/p.png", structure.nodes[1].attributes["src"])
         assertEquals("mailto:a@example.test", resolveReadmeLink("mailto:a@example.test", base))
@@ -158,18 +199,20 @@ class ReadmeStructureTest {
 
     @Test
     fun defaultCodeRendererPreservesMultilineIndentationAndHandlesMalformedCodeTag() {
-        val multilineHtml = """
+        val multilineHtml =
+            """
             <pre><code><span class="pl-k">fun</span> greet() {
                 println(&quot;hello &lt;world&gt; &amp; friends&quot;)
             }</code></pre>
-        """.trimIndent()
-        val parsed = parseReadme(
-            scanReadmeStructure(multilineHtml),
-            baseUrl = null,
-            links = null,
-            dark = false,
-            annotate = { AnnotatedString(decodeHtmlEntities(it.replace(Regex("<[^>]*>"), "")).trim()) },
-        )
+            """.trimIndent()
+        val parsed =
+            parseReadme(
+                scanReadmeStructure(multilineHtml),
+                baseUrl = null,
+                links = null,
+                dark = false,
+                annotate = { AnnotatedString(decodeHtmlEntities(it.replace(Regex("<[^>]*>"), "")).trim()) },
+            )
         val code = parsed.single() as ReadmeBlock.Code
         assertEquals(
             "fun greet() {\n    println(\"hello <world> & friends\")\n}",
@@ -177,25 +220,27 @@ class ReadmeStructureTest {
         )
 
         val malformed = "<pre><code</code></pre>"
-        val malformedParsed = parseReadme(
-            scanReadmeStructure(malformed),
-            baseUrl = null,
-            links = null,
-            dark = false,
-            annotate = { AnnotatedString(it) },
-        )
+        val malformedParsed =
+            parseReadme(
+                scanReadmeStructure(malformed),
+                baseUrl = null,
+                links = null,
+                dark = false,
+                annotate = { AnnotatedString(it) },
+            )
         assertTrue(malformedParsed.isNotEmpty())
     }
 
     @Test
     fun tableWithRowHeaderCellsKeepsAllDataRows() {
-        val html = """
+        val html =
+            """
             <table>
               <tr><th>Key</th><th>Value</th></tr>
               <tr><th>Row 1</th><td>Alpha</td></tr>
               <tr><th>Row 2</th><td>Beta</td></tr>
             </table>
-        """.trimIndent()
+            """.trimIndent()
         val table = blocks(html).single() as ReadmeBlock.Table
         assertNotNull(table.header)
         assertEquals(listOf("Key", "Value"), table.header!!.cells.map { it.annotated.text })
@@ -232,9 +277,10 @@ class ReadmeStructureTest {
 
     @Test
     fun blockquotePreservesNestedBlockElements() {
-        val quote = blocks(
-            "<blockquote><p>Intro</p><ul><li>First</li><li>Second</li></ul><pre><code>val x = 1</code></pre></blockquote>",
-        ).single() as ReadmeBlock.Quote
+        val quote =
+            blocks(
+                "<blockquote><p>Intro</p><ul><li>First</li><li>Second</li></ul><pre><code>val x = 1</code></pre></blockquote>",
+            ).single() as ReadmeBlock.Quote
         assertEquals(4, quote.blocks.size)
         assertEquals("Intro", (quote.blocks[0] as ReadmeBlock.Text).annotated.text)
         assertEquals("First", (quote.blocks[1] as ReadmeBlock.Bullet).annotated.text)
@@ -249,58 +295,73 @@ class ReadmeStructureTest {
     }
 
     @Test
-    fun readmeDocumentCachesOffThreadPreservesThemeAnchorAndDropsStaleOrCancelledParses() = runBlocking {
-        fun key(html: String = "body") = ReadmeDocumentKey(html, "https://example.com/", false, Color.Red, Color.Gray)
+    fun readmeDocumentCachesOffThreadPreservesThemeAnchorAndDropsStaleOrCancelledParses() =
+        runBlocking {
+            fun key(html: String = "body") = ReadmeDocumentKey(html, "https://example.com/", false, Color.Red, Color.Gray)
 
-        val caller = Thread.currentThread()
-        var parserThread: Thread? = null
-        var parses = 0
-        val sampleBlocks = List(10) { ReadmeBlock.Text(AnnotatedString("b$it")) }
-        val doc = ReadmeDocument { parses++; parserThread = Thread.currentThread(); sampleBlocks }
-        assertSame(sampleBlocks, doc.load(key()))
-        assertNotSame(caller, parserThread)
-        assertSame(sampleBlocks, doc.cached(key()))
-        assertSame(sampleBlocks, doc.load(key()))
-        assertEquals(1, parses)
+            val caller = Thread.currentThread()
+            var parserThread: Thread? = null
+            var parses = 0
+            val sampleBlocks = List(10) { ReadmeBlock.Text(AnnotatedString("b$it")) }
+            val doc =
+                ReadmeDocument {
+                    parses++
+                    parserThread = Thread.currentThread()
+                    sampleBlocks
+                }
+            assertSame(sampleBlocks, doc.load(key()))
+            assertNotSame(caller, parserThread)
+            assertSame(sampleBlocks, doc.cached(key()))
+            assertSame(sampleBlocks, doc.load(key()))
+            assertEquals(1, parses)
 
-        val recoloured = key().copy(dark = true, linkColor = Color.Blue)
-        assertNull(doc.cached(recoloured))
-        assertSame(sampleBlocks, doc.previousContent(recoloured))
-        doc.load(recoloured)
-        assertNull(doc.previousContent(key("new body")))
-        assertNull(doc.previousContent(key().copy(baseUrl = "https://other.example/")))
+            val recoloured = key().copy(dark = true, linkColor = Color.Blue)
+            assertNull(doc.cached(recoloured))
+            assertSame(sampleBlocks, doc.previousContent(recoloured))
+            doc.load(recoloured)
+            assertNull(doc.previousContent(key("new body")))
+            assertNull(doc.previousContent(key().copy(baseUrl = "https://other.example/")))
 
-        val entered = CompletableDeferred<Unit>()
-        val cancelDoc = ReadmeDocument { entered.complete(Unit); awaitCancellation() }
-        val loading = async { cancelDoc.load(key()) }
-        entered.await()
-        loading.cancelAndJoin()
-        assertNull(cancelDoc.cached(key()))
+            val entered = CompletableDeferred<Unit>()
+            val cancelDoc =
+                ReadmeDocument {
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+            val loading = async { cancelDoc.load(key()) }
+            entered.await()
+            loading.cancelAndJoin()
+            assertNull(cancelDoc.cached(key()))
 
-        val oldEntered = CompletableDeferred<Unit>()
-        val finishOld = CompletableDeferred<Unit>()
-        val raceDoc = ReadmeDocument { req ->
-            if (req.html == "old") { oldEntered.complete(Unit); finishOld.await() }
-            listOf(ReadmeBlock.Text(AnnotatedString(req.html)))
+            val oldEntered = CompletableDeferred<Unit>()
+            val finishOld = CompletableDeferred<Unit>()
+            val raceDoc =
+                ReadmeDocument { req ->
+                    if (req.html == "old") {
+                        oldEntered.complete(Unit)
+                        finishOld.await()
+                    }
+                    listOf(ReadmeBlock.Text(AnnotatedString(req.html)))
+                }
+            val old = async { raceDoc.load(key("old")) }
+            oldEntered.await()
+            val fresh = raceDoc.load(key("fresh"))
+            finishOld.complete(Unit)
+            old.await()
+            assertSame(fresh, raceDoc.cached(key("fresh")))
+            assertNull(raceDoc.cached(key("old")))
         }
-        val old = async { raceDoc.load(key("old")) }
-        oldEntered.await()
-        val fresh = raceDoc.load(key("fresh"))
-        finishOld.complete(Unit)
-        old.await()
-        assertSame(fresh, raceDoc.cached(key("fresh")))
-        assertNull(raceDoc.cached(key("old")))
-    }
 
     @Test
     fun githubAlertsTaskListsPictureAlignmentAndClickableBadgesParseCleanly() {
-        val alertHtml = """
+        val alertHtml =
+            """
             <div class="markdown-alert markdown-alert-warning">
               <p class="markdown-alert-title"><svg></svg>Warning</p>
               <p>Requires reboot.</p>
             </div>
             <blockquote><p>[!TIP] Enable scope first</p></blockquote>
-        """.trimIndent()
+            """.trimIndent()
         val alerts = blocks(alertHtml)
         val warn = alerts[0] as ReadmeBlock.Alert
         assertEquals(ReadmeAlertKind.WARNING, warn.kind)
@@ -316,9 +377,10 @@ class ReadmeStructureTest {
         assertEquals(false, (tasks[1] as ReadmeBlock.Bullet).checked)
         assertEquals("Todo", (tasks[1] as ReadmeBlock.Bullet).annotated.text)
 
-        val centeredBadges = blocks(
-            """<div align="center"><h1>Title</h1><a href="https://t.me/demo"><img src="https://img.shields.io/badge/tg-join-blue"></a></div>""",
-        )
+        val centeredBadges =
+            blocks(
+                """<div align="center"><h1>Title</h1><a href="https://t.me/demo"><img src="https://img.shields.io/badge/tg-join-blue"></a></div>""",
+            )
         val heading = centeredBadges[0] as ReadmeBlock.Heading
         assertTrue(heading.centered)
         val badgeRow = centeredBadges[1] as ReadmeBlock.Badges
@@ -336,10 +398,11 @@ class ReadmeStructureTest {
 
     @Test
     fun pureScreenshotTablesBecomeFramelessGallery() {
-        val html = """
+        val html =
+            """
             <h2>Features</h2>
             <table><tr><td><img src="images/1.png">Home</td><td><img src="images/2.png">Settings</td></tr></table>
-        """.trimIndent()
+            """.trimIndent()
         val items = readmeLazyItems(blocks(html), "doc", emptySet())
         val gallery = items.filterIsInstance<ReadmeLazyItem.Gallery>().single()
         assertEquals(listOf("Home", "Settings"), gallery.images.map { it.caption })
@@ -347,12 +410,13 @@ class ReadmeStructureTest {
 
     @Test
     fun imagesBadgesPicturesAndTablesExtractAltAndTitleAttributes() {
-        val html = """
+        val html =
+            """
             <img src="images/hero.png" alt="Hero &amp; banner">
             <picture><source media="(prefers-color-scheme: dark)" srcset="dark.png"><img src="light.png" title="Theme preview"></picture>
             <p><img src="https://img.shields.io/badge/build-passing-green" alt="Build status"></p>
             <table><tr><td><img src="images/s1.png" alt="First screen"></td><td><img src="images/s2.png" title="Second screen"></td></tr></table>
-        """.trimIndent()
+            """.trimIndent()
         val parsed = blocks(html, dark = true)
         val hero = parsed[0] as ReadmeBlock.Image
         assertEquals("Hero & banner", hero.alt)
@@ -361,7 +425,13 @@ class ReadmeStructureTest {
         val badges = parsed[2] as ReadmeBlock.Badges
         assertEquals("Build status", badges.badges.single().alt)
         val table = parsed[3] as ReadmeBlock.Table
-        assertEquals(listOf("First screen", "Second screen"), table.rows.single().cells.map { it.alt })
+        assertEquals(
+            listOf("First screen", "Second screen"),
+            table.rows
+                .single()
+                .cells
+                .map { it.alt },
+        )
         val gallery = table.toGalleryImages()!!
         assertEquals(listOf("First screen", "Second screen"), gallery.map { it.alt })
     }

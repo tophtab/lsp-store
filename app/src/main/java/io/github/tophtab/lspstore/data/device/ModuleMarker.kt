@@ -22,19 +22,24 @@ object ModuleMarker {
     const val META_XPOSED_MIN_VERSION = "xposedminversion"
     const val META_XPOSED_DESCRIPTION = "xposeddescription"
 
-    val MODERN_MARKERS = setOf(
-        "META-INF/xposed/java_init.list",
-        "META-INF/xposed/native_init.list",
-        MODULE_PROP,
-    )
+    val MODERN_MARKERS =
+        setOf(
+            "META-INF/xposed/java_init.list",
+            "META-INF/xposed/native_init.list",
+            MODULE_PROP,
+        )
 
     internal enum class ArchiveMarker { NONE, LEGACY, MODERN }
 
-    internal fun readArchiveMarker(sourceDir: String?, splitSourceDirs: Array<String>?): ArchiveMarker? {
-        val apks = buildList {
-            if (!sourceDir.isNullOrBlank()) add(sourceDir)
-            splitSourceDirs?.forEach { if (it.isNotBlank()) add(it) }
-        }
+    internal fun readArchiveMarker(
+        sourceDir: String?,
+        splitSourceDirs: Array<String>?,
+    ): ArchiveMarker? {
+        val apks =
+            buildList {
+                if (!sourceDir.isNullOrBlank()) add(sourceDir)
+                splitSourceDirs?.forEach { if (it.isNotBlank()) add(it) }
+            }
         if (apks.isEmpty()) return null
         var hasLegacy = false
         var unreadable = false

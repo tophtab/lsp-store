@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.Extension
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,34 +27,50 @@ import coil.size.Precision
 import io.github.tophtab.lspstore.data.device.PackageIcon
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.ui.design.Extension
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import java.time.Instant
 
 @Composable
-fun ModuleAvatar(module: Module, size: Int = 48, installed: InstalledModule? = null) {
+fun ModuleAvatar(
+    module: Module,
+    size: Int = 48,
+    installed: InstalledModule? = null,
+) {
     val avatar = module.contributorAvatarUrl
     val shape = MaterialTheme.shapes.small
-    val monogram = module.title.trim().take(2).uppercase()
+    val monogram =
+        module.title
+            .trim()
+            .take(2)
+            .uppercase()
     when {
-        installed != null -> PackageAvatar(
-            packageName = installed.packageName,
-            label = module.title,
-            lastUpdateTime = installed.lastUpdateTime,
-            size = size,
-        )
+        installed != null -> {
+            PackageAvatar(
+                packageName = installed.packageName,
+                label = module.title,
+                lastUpdateTime = installed.lastUpdateTime,
+                size = size,
+            )
+        }
 
-        !avatar.isNullOrBlank() -> AsyncImage(
-            model = avatar,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(size.dp)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        )
+        !avatar.isNullOrBlank() -> {
+            AsyncImage(
+                model = avatar,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .size(size.dp)
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            )
+        }
 
-        else -> MonogramTile(monogram, size, shape)
+        else -> {
+            MonogramTile(monogram, size, shape)
+        }
     }
 }
 
@@ -65,20 +80,35 @@ fun ModuleAvatar(module: Module, size: Int = 48, installed: InstalledModule? = n
  * known.
  */
 @Composable
-fun PackageAvatar(packageName: String, label: String?, lastUpdateTime: Long, size: Int = 44) {
+fun PackageAvatar(
+    packageName: String,
+    label: String?,
+    lastUpdateTime: Long,
+    size: Int = 44,
+) {
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.dp.roundToPx() }
-    val request = remember(context, packageName, lastUpdateTime, sizePx) {
-        ImageRequest.Builder(context)
-            .data(PackageIcon(packageName, lastUpdateTime, sizePx))
-            .size(sizePx)
-            .precision(Precision.EXACT)
-            .build()
-    }
+    val request =
+        remember(context, packageName, lastUpdateTime, sizePx) {
+            ImageRequest
+                .Builder(context)
+                .data(PackageIcon(packageName, lastUpdateTime, sizePx))
+                .size(sizePx)
+                .precision(Precision.EXACT)
+                .build()
+        }
     val shape = MaterialTheme.shapes.small
     Box(Modifier.size(size.dp).clip(shape)) {
         Box(Modifier.clearAndSetSemantics {}) {
-            MonogramTile(label.orEmpty().trim().take(2).uppercase(), size, shape)
+            MonogramTile(
+                label
+                    .orEmpty()
+                    .trim()
+                    .take(2)
+                    .uppercase(),
+                size,
+                shape,
+            )
         }
         AsyncImage(
             model = request,
@@ -124,11 +154,12 @@ private fun MonogramTile(
 
 fun formatRelativeTime(instant: Instant?): String {
     if (instant == null) return ""
-    return DateUtils.getRelativeTimeSpanString(
-        instant.toEpochMilli(),
-        System.currentTimeMillis(),
-        DateUtils.MINUTE_IN_MILLIS,
-    ).toString()
+    return DateUtils
+        .getRelativeTimeSpanString(
+            instant.toEpochMilli(),
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS,
+        ).toString()
 }
 
 /**
@@ -143,7 +174,8 @@ fun rememberRelativeTime(instant: Instant?): String {
     }
 }
 
-internal fun htmlToPlainText(raw: String?): String? = raw
-    ?.takeIf { it.isNotBlank() }
-    ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
-    ?.takeIf { it.isNotEmpty() }
+internal fun htmlToPlainText(raw: String?): String? =
+    raw
+        ?.takeIf { it.isNotBlank() }
+        ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
+        ?.takeIf { it.isNotEmpty() }

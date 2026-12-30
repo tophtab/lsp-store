@@ -18,7 +18,6 @@ import io.github.tophtab.lspstore.domain.usecase.VariantResolution
 import io.github.tophtab.lspstore.domain.usecase.isActive
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -26,6 +25,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Terminal row notices use the same durations as before the extraction. */
 private const val COMPLETED_NOTICE_MS = 1_200L
@@ -79,13 +79,15 @@ internal class InstalledUpdateController(
         // A module page install, an in-flight single update or a busy batch row
         // already owns its package; starting a second chain for it here would
         // download and install it twice.
-        val busy = readState().detailRuns.keys +
-            readState().rowStates.filterValues { it.phase.isActive }.keys +
-            registry.runningPackages() +
-            startingUpdates
-        val targets = readState().updates.filterNot {
-            it.module.packageName in busy
-        }
+        val busy =
+            readState().detailRuns.keys +
+                readState().rowStates.filterValues { it.phase.isActive }.keys +
+                registry.runningPackages() +
+                startingUpdates
+        val targets =
+            readState().updates.filterNot {
+                it.module.packageName in busy
+            }
         if (targets.isEmpty() || readState().batchRunning) return
         startRun(targets = targets)
     }
@@ -111,9 +113,11 @@ internal class InstalledUpdateController(
                 registry.onCancel(claimed) { job?.cancel() }
                 val detail = getDetail(repoPackage)
                 currentCoroutineContext().ensureActive()
-                val includePreReleases = readState().preReleases.tracksPreReleases(
-                    info.installed.packageName, repoPackage,
-                )
+                val includePreReleases =
+                    readState().preReleases.tracksPreReleases(
+                        info.installed.packageName,
+                        repoPackage,
+                    )
                 val release = detail.releaseForUpdate(info.latest, includePreReleases)
                 if (release == null) {
                     val message = text.repositoryStale()
@@ -121,9 +125,10 @@ internal class InstalledUpdateController(
                     updateState { it.copy(message = message) }
                     return@launch
                 }
-                val state = readState().variantStates[repoPackage]
-                    ?: readState().variantStates[info.installed.packageName]
-                    ?: ModuleVariantState()
+                val state =
+                    readState().variantStates[repoPackage]
+                        ?: readState().variantStates[info.installed.packageName]
+                        ?: ModuleVariantState()
                 val resolution = resolveVariant(release, state.forInstalled(info.installed), info.installed)
                 currentCoroutineContext().ensureActive()
                 when (val decision = resolution.decision) {
@@ -143,6 +148,7 @@ internal class InstalledUpdateController(
                             ),
                         )
                     }
+
                     is VariantDecision.NotApplicable -> {
                         val message = text.variantReason(decision.reason)
                         recordFailure(repoPackage)
@@ -170,9 +176,10 @@ internal class InstalledUpdateController(
         val total = targets.size
         val control = batchInstall.newControl()
         batchControl = control
-        val initialItems = targets.associate {
-            it.module.packageName to BatchInstallState(phase = BatchInstallPhase.QUEUED)
-        }
+        val initialItems =
+            targets.associate {
+                it.module.packageName to BatchInstallState(phase = BatchInstallPhase.QUEUED)
+            }
         // Publish the run before launching so a second tap cannot start it again.
         updateState {
             it.copy(
@@ -182,48 +189,50 @@ internal class InstalledUpdateController(
                 message = null,
             )
         }
-        batchJob = scope.launch(start = CoroutineStart.LAZY) {
-            var completionMessage: String? = null
-            try {
-                val result = batchInstall.run(
-                    targets = targets,
-                    control = control,
-                    includePreReleases = { info ->
-                        readState().preReleases.tracksPreReleases(
-                            installedPackage = info.installed.packageName,
-                            repoPackage = info.module.packageName,
+        batchJob =
+            scope.launch(start = CoroutineStart.LAZY) {
+                var completionMessage: String? = null
+                try {
+                    val result =
+                        batchInstall.run(
+                            targets = targets,
+                            control = control,
+                            includePreReleases = { info ->
+                                readState().preReleases.tracksPreReleases(
+                                    installedPackage = info.installed.packageName,
+                                    repoPackage = info.module.packageName,
+                                )
+                            },
+                            variantStates = readState().variantStates,
+                            isActive = { isCurrentBatch(generation) },
+                            installLast = { info ->
+                                info.module.packageName == selfPackage ||
+                                    info.installed.packageName == selfPackage
+                            },
+                            onItem = { packageName, transform ->
+                                applyItem(generation, packageName, transform)
+                            },
                         )
-                    },
-                    variantStates = readState().variantStates,
-                    isActive = { isCurrentBatch(generation) },
-                    installLast = { info ->
-                        info.module.packageName == selfPackage ||
-                            info.installed.packageName == selfPackage
-                    },
-                    onItem = { packageName, transform ->
-                        applyItem(generation, packageName, transform)
-                    },
-                )
-                reloadInstalled()
-                if (isCurrentBatch(generation)) {
-                    completionMessage = text.completion(result, readState().rowStates.values)
-                }
-            } finally {
-                if (isCurrentBatch(generation)) {
-                    updateState {
-                        it.copy(
-                            message = completionMessage ?: it.message,
-                            batchRunning = false,
-                            batchTotal = 0,
-                            rowStates = lingeringStates(it.rowStates),
-                        )
+                    reloadInstalled()
+                    if (isCurrentBatch(generation)) {
+                        completionMessage = text.completion(result, readState().rowStates.values)
                     }
-                    maybeClearRowStates()
-                    batchControl = null
-                    batchJob = null
+                } finally {
+                    if (isCurrentBatch(generation)) {
+                        updateState {
+                            it.copy(
+                                message = completionMessage ?: it.message,
+                                batchRunning = false,
+                                batchTotal = 0,
+                                rowStates = lingeringStates(it.rowStates),
+                            )
+                        }
+                        maybeClearRowStates()
+                        batchControl = null
+                        batchJob = null
+                    }
                 }
             }
-        }
         batchJob?.start()
     }
 
@@ -275,11 +284,12 @@ internal class InstalledUpdateController(
         }
         val after = readState().rowStates[packageName]?.phase
         if (after == null || after == before) return
-        val noticeMs = when (after) {
-            BatchInstallPhase.COMPLETED -> COMPLETED_NOTICE_MS
-            BatchInstallPhase.FAILED -> FAILED_NOTICE_MS
-            else -> return
-        }
+        val noticeMs =
+            when (after) {
+                BatchInstallPhase.COMPLETED -> COMPLETED_NOTICE_MS
+                BatchInstallPhase.FAILED -> FAILED_NOTICE_MS
+                else -> return
+            }
         scope.launch {
             delay(noticeMs)
             if (!isCurrentBatch(generation)) return@launch
@@ -288,8 +298,9 @@ internal class InstalledUpdateController(
                 val item = current.rowStates[packageName] ?: return@updateState current
                 if (item.phase != after) return@updateState current
                 current.copy(
-                    rowStates = current.rowStates + (
-                        packageName to item.copy(noticeVisible = false)
+                    rowStates =
+                        current.rowStates + (
+                            packageName to item.copy(noticeVisible = false)
                         ),
                 )
             }
@@ -298,12 +309,11 @@ internal class InstalledUpdateController(
     }
 
     /** Keeps only the terminal marks the user still needs to see. */
-    private fun lingeringStates(
-        states: Map<String, BatchInstallState>,
-    ): Map<String, BatchInstallState> = states.filterValues {
-        it.noticeVisible &&
-            (it.phase == BatchInstallPhase.COMPLETED || it.phase == BatchInstallPhase.FAILED)
-    }
+    private fun lingeringStates(states: Map<String, BatchInstallState>): Map<String, BatchInstallState> =
+        states.filterValues {
+            it.noticeVisible &&
+                (it.phase == BatchInstallPhase.COMPLETED || it.phase == BatchInstallPhase.FAILED)
+        }
 
     private fun maybeClearRowStates() {
         val current = readState()
@@ -314,17 +324,18 @@ internal class InstalledUpdateController(
         }
     }
 
-    private fun ModuleInstallRun.asRowState(): BatchInstallState = BatchInstallState(
-        phase = when (stage) {
-            InstallStage.QUEUED -> BatchInstallPhase.QUEUED
-            InstallStage.PREPARING -> BatchInstallPhase.PREPARING
-            InstallStage.WAITING_TO_INSTALL -> BatchInstallPhase.WAITING_TO_INSTALL
-            InstallStage.PENDING_CONFIRMATION -> BatchInstallPhase.PENDING_CONFIRMATION
-            InstallStage.DOWNLOADING -> BatchInstallPhase.DOWNLOADING
-            InstallStage.INSTALLING -> BatchInstallPhase.INSTALLING
-        },
-        downloaded = downloaded,
-        total = total,
-    )
-
+    private fun ModuleInstallRun.asRowState(): BatchInstallState =
+        BatchInstallState(
+            phase =
+                when (stage) {
+                    InstallStage.QUEUED -> BatchInstallPhase.QUEUED
+                    InstallStage.PREPARING -> BatchInstallPhase.PREPARING
+                    InstallStage.WAITING_TO_INSTALL -> BatchInstallPhase.WAITING_TO_INSTALL
+                    InstallStage.PENDING_CONFIRMATION -> BatchInstallPhase.PENDING_CONFIRMATION
+                    InstallStage.DOWNLOADING -> BatchInstallPhase.DOWNLOADING
+                    InstallStage.INSTALLING -> BatchInstallPhase.INSTALLING
+                },
+            downloaded = downloaded,
+            total = total,
+        )
 }

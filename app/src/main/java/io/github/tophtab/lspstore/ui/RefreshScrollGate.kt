@@ -16,7 +16,6 @@ package io.github.tophtab.lspstore.ui
  * where it starts.
  */
 class RefreshScrollGate {
-
     private var handledTick = 0
 
     /**

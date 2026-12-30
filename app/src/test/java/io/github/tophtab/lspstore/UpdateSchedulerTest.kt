@@ -1,21 +1,20 @@
 package io.github.tophtab.lspstore
 
 import androidx.work.NetworkType
-import java.util.concurrent.TimeUnit
+import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import io.github.tophtab.lspstore.data.update.UpdateScheduler
-import io.github.tophtab.lspstore.domain.model.UpdateMode
+import java.util.concurrent.TimeUnit
 
 /**
  * Custom background-check intervals are whole hours inside the same 1..168
  * range the settings repository clamps to, and the presets stay inside it.
  */
 class UpdateSchedulerTest {
-
     @Test
     fun updateModeMappingAndShouldSchedule() {
         assertEquals(listOf(false, true, true), UpdateMode.entries.map { it.backgroundCheck })
@@ -25,16 +24,17 @@ class UpdateSchedulerTest {
         assertTrue(UpdateScheduler.shouldSchedule(UpdateMode.AUTO_ROOT))
 
         // (rootInstall, backgroundCheck, autoUpdateRoot) -> expected UpdateMode
-        val table = listOf(
-            Triple(true, false, true) to UpdateMode.AUTO_ROOT,
-            Triple(true, true, true) to UpdateMode.AUTO_ROOT,
-            Triple(false, true, true) to UpdateMode.NOTIFY,
-            Triple(false, false, true) to UpdateMode.OFF,
-            Triple(true, true, false) to UpdateMode.NOTIFY,
-            Triple(false, true, false) to UpdateMode.NOTIFY,
-            Triple(true, false, false) to UpdateMode.OFF,
-            Triple(false, false, false) to UpdateMode.OFF,
-        )
+        val table =
+            listOf(
+                Triple(true, false, true) to UpdateMode.AUTO_ROOT,
+                Triple(true, true, true) to UpdateMode.AUTO_ROOT,
+                Triple(false, true, true) to UpdateMode.NOTIFY,
+                Triple(false, false, true) to UpdateMode.OFF,
+                Triple(true, true, false) to UpdateMode.NOTIFY,
+                Triple(false, true, false) to UpdateMode.NOTIFY,
+                Triple(true, false, false) to UpdateMode.OFF,
+                Triple(false, false, false) to UpdateMode.OFF,
+            )
         for ((flags, expected) in table) {
             assertEquals("$flags", expected, UpdateMode.fromStored(flags.first, flags.second, flags.third))
         }

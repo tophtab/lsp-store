@@ -13,24 +13,34 @@ import kotlin.coroutines.cancellation.CancellationException
  * only host that serves `modules.json`. HEAD keeps the 2 MB index off the wire; the
  * paginated list is preferred because it is ~27 KB.
  */
-class MirrorTester(client: OkHttpClient) {
-
-    private val probeClient: OkHttpClient = client.newBuilder()
-        .cache(null)
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .callTimeout(12, TimeUnit.SECONDS)
-        .build()
+class MirrorTester(
+    client: OkHttpClient,
+) {
+    private val probeClient: OkHttpClient =
+        client
+            .newBuilder()
+            .cache(null)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .build()
 
     suspend fun test(mirror: Mirror): Result<Long> {
-        val probePath = when {
-            RepoEndpoint.LIST in mirror.endpoints -> RepoEndpoint.LIST.probePath
-            RepoEndpoint.INDEX in mirror.endpoints -> RepoEndpoint.INDEX.probePath
-            else -> "" // detail-only host: ask for the site root
-        }
+        val probePath =
+            when {
+                RepoEndpoint.LIST in mirror.endpoints -> RepoEndpoint.LIST.probePath
+                RepoEndpoint.INDEX in mirror.endpoints -> RepoEndpoint.INDEX.probePath
+                else -> "" // detail-only host: ask for the site root
+            }
         return try {
             val started = System.currentTimeMillis()
-            probeClient.executeCancellable(Request.Builder().url(mirror.host + probePath).head().build()) { response ->
+            probeClient.executeCancellable(
+                Request
+                    .Builder()
+                    .url(mirror.host + probePath)
+                    .head()
+                    .build(),
+            ) { response ->
                 if (!response.isSuccessful) throw HttpStatusException(response.code)
             }
             Result.success(System.currentTimeMillis() - started)

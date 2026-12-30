@@ -81,9 +81,10 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
             .collect { filled -> if (filled) edited = true }
     }
 
-    val dirty = serverUrl.trim() != stored.serverUrl.trim() ||
-        username.trim() != stored.username.trim() ||
-        passwordState.text.isNotBlank()
+    val dirty =
+        serverUrl.trim() != stored.serverUrl.trim() ||
+            username.trim() != stored.username.trim() ||
+            passwordState.text.isNotBlank()
     val canSyncNow = !running && stored.isConfigured && !dirty
 
     suspend fun syncSchedule() {
@@ -96,13 +97,17 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
         )
     }
 
-    fun runWebDav(action: String, block: suspend () -> Int) {
+    fun runWebDav(
+        action: String,
+        block: suspend () -> Int,
+    ) {
         if (running) return
         busyAction = action
-        val work = container.appScope.async {
-            runCatchingCancellable { block() }
-                .getOrElse { WebDavProblem.SERVER.messageRes() }
-        }
+        val work =
+            container.appScope.async {
+                runCatchingCancellable { block() }
+                    .getOrElse { WebDavProblem.SERVER.messageRes() }
+            }
         scope.launch {
             try {
                 message = resources.getString(work.await())
@@ -119,110 +124,120 @@ fun WebDavSettingsScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         KomiSettingsGroup {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        KomiTextField(
-                            value = serverUrl,
-                            onValueChange = { edited = true; serverUrl = it },
-                            enabled = !running,
-                            label = stringResource(R.string.settings_webdav_server),
-                            placeholder = stringResource(R.string.settings_webdav_server_hint),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Next,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        KomiTextField(
-                            value = username,
-                            onValueChange = { edited = true; username = it },
-                            enabled = !running,
-                            label = stringResource(R.string.settings_webdav_username),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        KomiSecureTextField(
-                            state = passwordState,
-                            enabled = !running,
-                            label = stringResource(R.string.settings_webdav_password),
-                            placeholder = if (stored.hasPassword) {
-                                stringResource(R.string.settings_webdav_password_saved)
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                Row(
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KomiTextField(
+                    value = serverUrl,
+                    onValueChange = {
+                        edited = true
+                        serverUrl = it
+                    },
+                    enabled = !running,
+                    label = stringResource(R.string.settings_webdav_server),
+                    placeholder = stringResource(R.string.settings_webdav_server_hint),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next,
+                        ),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    KomiButton(
-                        onClick = {
-                            runWebDav("save") {
-                                val problem = container.webDavSyncCoordinator.configure(
-                                    serverUrl,
-                                    username,
-                                    passwordState.text.toString(),
-                                )
-                                if (problem == null) {
-                                    edited = false
-                                    passwordState.clearText()
-                                    syncSchedule()
-                                    R.string.settings_webdav_saved
-                                } else {
-                                    problem.messageRes()
-                                }
-                            }
+                )
+                KomiTextField(
+                    value = username,
+                    onValueChange = {
+                        edited = true
+                        username = it
+                    },
+                    enabled = !running,
+                    label = stringResource(R.string.settings_webdav_username),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                KomiSecureTextField(
+                    state = passwordState,
+                    enabled = !running,
+                    label = stringResource(R.string.settings_webdav_password),
+                    placeholder =
+                        if (stored.hasPassword) {
+                            stringResource(R.string.settings_webdav_password_saved)
+                        } else {
+                            null
                         },
-                        label = stringResource(R.string.settings_webdav_save),
-                        loading = busyAction == "save",
-                        enabled = !running,
-                        fullWidth = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    KomiButton(
-                        onClick = {
-                            if (canSyncNow) {
-                                runWebDav("sync") { container.webDavSyncCoordinator.sync().messageRes() }
-                            }
-                        },
-                        label = stringResource(R.string.settings_webdav_sync_now),
-                        variant = KomiButtonVariant.Outline,
-                        loading = busyAction == "sync",
-                        enabled = canSyncNow,
-                        fullWidth = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                KomiSettingsGroup {
-                    WebDavSyncRows(
-                        stored = stored,
-                        syncState = syncState,
-                        running = running,
-                        onAutoSyncChange = { enabled ->
-                            container.appScope.launch {
-                                settingsRepo.setWebDavAutoSync(enabled)
-                                syncSchedule()
-                            }
-                        },
-                        onChangeInterval = { intervalOpen = true },
-                        onUseDevice = {
-                            runWebDav("conflict") {
-                                container.webDavSyncCoordinator.resolveConflict(WebDavConflictChoice.USE_DEVICE).messageRes()
-                            }
-                        },
-                        onUseCloud = {
-                            runWebDav("conflict") {
-                                container.webDavSyncCoordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD).messageRes()
-                            }
-                        },
-                    )
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            KomiButton(
+                onClick = {
+                    runWebDav("save") {
+                        val problem =
+                            container.webDavSyncCoordinator.configure(
+                                serverUrl,
+                                username,
+                                passwordState.text.toString(),
+                            )
+                        if (problem == null) {
+                            edited = false
+                            passwordState.clearText()
+                            syncSchedule()
+                            R.string.settings_webdav_saved
+                        } else {
+                            problem.messageRes()
+                        }
+                    }
+                },
+                label = stringResource(R.string.settings_webdav_save),
+                loading = busyAction == "save",
+                enabled = !running,
+                fullWidth = true,
+                modifier = Modifier.weight(1f),
+            )
+            KomiButton(
+                onClick = {
+                    if (canSyncNow) {
+                        runWebDav("sync") { container.webDavSyncCoordinator.sync().messageRes() }
+                    }
+                },
+                label = stringResource(R.string.settings_webdav_sync_now),
+                variant = KomiButtonVariant.Outline,
+                loading = busyAction == "sync",
+                enabled = canSyncNow,
+                fullWidth = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        KomiSettingsGroup {
+            WebDavSyncRows(
+                stored = stored,
+                syncState = syncState,
+                running = running,
+                onAutoSyncChange = { enabled ->
+                    container.appScope.launch {
+                        settingsRepo.setWebDavAutoSync(enabled)
+                        syncSchedule()
+                    }
+                },
+                onChangeInterval = { intervalOpen = true },
+                onUseDevice = {
+                    runWebDav("conflict") {
+                        container.webDavSyncCoordinator.resolveConflict(WebDavConflictChoice.USE_DEVICE).messageRes()
+                    }
+                },
+                onUseCloud = {
+                    runWebDav("conflict") {
+                        container.webDavSyncCoordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD).messageRes()
+                    }
+                },
+            )
+        }
     }
 
     if (intervalOpen) {
@@ -257,15 +272,17 @@ private fun WebDavSyncRows(
     onUseCloud: () -> Unit,
 ) {
     val configuration = LocalConfiguration.current
-    val formattedLastSuccess = remember(syncState.lastSuccessAt, configuration) {
-        if (syncState.lastSuccessAt > 0L) formatWebDavTime(syncState.lastSuccessAt) else ""
-    }
-    val status = when {
-        syncState.conflictPending -> stringResource(R.string.settings_webdav_conflict_message)
-        syncState.lastError.isNotBlank() -> stringResource(webDavErrorMessageRes(syncState.lastError))
-        syncState.lastSuccessAt > 0L -> stringResource(R.string.settings_webdav_last_success, formattedLastSuccess)
-        else -> stringResource(R.string.settings_webdav_never)
-    }
+    val formattedLastSuccess =
+        remember(syncState.lastSuccessAt, configuration) {
+            if (syncState.lastSuccessAt > 0L) formatWebDavTime(syncState.lastSuccessAt) else ""
+        }
+    val status =
+        when {
+            syncState.conflictPending -> stringResource(R.string.settings_webdav_conflict_message)
+            syncState.lastError.isNotBlank() -> stringResource(webDavErrorMessageRes(syncState.lastError))
+            syncState.lastSuccessAt > 0L -> stringResource(R.string.settings_webdav_last_success, formattedLastSuccess)
+            else -> stringResource(R.string.settings_webdav_never)
+        }
 
     KomiSettingsSwitchRow(
         title = stringResource(R.string.settings_webdav_auto),
@@ -314,31 +331,32 @@ private fun WebDavSyncRows(
     }
 }
 
-private fun formatWebDavTime(millis: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
+private fun formatWebDavTime(millis: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-internal fun WebDavProblem.messageRes(): Int = when (this) {
-    WebDavProblem.INVALID_CONFIG -> R.string.settings_webdav_error_invalid_config
-    WebDavProblem.PARENT_MISSING -> R.string.settings_webdav_error_parent
-    WebDavProblem.AUTHENTICATION -> R.string.settings_webdav_error_authentication
-    WebDavProblem.CREDENTIALS -> R.string.settings_webdav_error_credentials
-    WebDavProblem.CONFLICT -> R.string.settings_webdav_error_conflict
-    WebDavProblem.QUOTA -> R.string.settings_webdav_error_quota
-    WebDavProblem.RETRYABLE -> R.string.settings_webdav_error_retryable
-    WebDavProblem.MALFORMED -> R.string.settings_webdav_error_malformed
-    WebDavProblem.UNSUPPORTED_VERSION -> R.string.settings_webdav_error_unsupported
-    WebDavProblem.TOO_LARGE -> R.string.settings_webdav_error_too_large
-    WebDavProblem.SERVER -> R.string.settings_webdav_error_server
-}
+internal fun WebDavProblem.messageRes(): Int =
+    when (this) {
+        WebDavProblem.INVALID_CONFIG -> R.string.settings_webdav_error_invalid_config
+        WebDavProblem.PARENT_MISSING -> R.string.settings_webdav_error_parent
+        WebDavProblem.AUTHENTICATION -> R.string.settings_webdav_error_authentication
+        WebDavProblem.CREDENTIALS -> R.string.settings_webdav_error_credentials
+        WebDavProblem.CONFLICT -> R.string.settings_webdav_error_conflict
+        WebDavProblem.QUOTA -> R.string.settings_webdav_error_quota
+        WebDavProblem.RETRYABLE -> R.string.settings_webdav_error_retryable
+        WebDavProblem.MALFORMED -> R.string.settings_webdav_error_malformed
+        WebDavProblem.UNSUPPORTED_VERSION -> R.string.settings_webdav_error_unsupported
+        WebDavProblem.TOO_LARGE -> R.string.settings_webdav_error_too_large
+        WebDavProblem.SERVER -> R.string.settings_webdav_error_server
+    }
 
 internal fun webDavErrorMessageRes(name: String): Int =
     WebDavProblem.entries.firstOrNull { it.name == name }?.messageRes()
         ?: R.string.settings_webdav_error_unknown
 
-internal fun WebDavSyncResult.messageRes(): Int = when (this) {
-    WebDavSyncResult.Uploaded -> R.string.settings_webdav_uploaded
-    WebDavSyncResult.Downloaded -> R.string.settings_webdav_downloaded
-    WebDavSyncResult.Unchanged -> R.string.settings_webdav_unchanged
-    WebDavSyncResult.Conflict -> R.string.settings_webdav_conflict_message
-    is WebDavSyncResult.Error -> problem.messageRes()
-}
+internal fun WebDavSyncResult.messageRes(): Int =
+    when (this) {
+        WebDavSyncResult.Uploaded -> R.string.settings_webdav_uploaded
+        WebDavSyncResult.Downloaded -> R.string.settings_webdav_downloaded
+        WebDavSyncResult.Unchanged -> R.string.settings_webdav_unchanged
+        WebDavSyncResult.Conflict -> R.string.settings_webdav_conflict_message
+        is WebDavSyncResult.Error -> problem.messageRes()
+    }

@@ -1,17 +1,16 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.domain.variant.ApkMeta
+import io.github.tophtab.lspstore.domain.variant.VendorOs
+import io.github.tophtab.lspstore.domain.variant.parseTraits
+import io.github.tophtab.lspstore.ui.variant.variantTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import io.github.tophtab.lspstore.domain.variant.ApkMeta
-import io.github.tophtab.lspstore.domain.variant.VendorOs
-import io.github.tophtab.lspstore.domain.variant.parseTraits
-import io.github.tophtab.lspstore.ui.variant.variantTags
 
 class VariantTraitsTest {
-
     @Test
     fun parsesAbiTokensWithoutConfusingX86WithX86_64() {
         assertEquals(setOf("arm64-v8a"), parseTraits("app-arm64-v8a-release.apk").abis)
@@ -109,10 +108,11 @@ class VariantTraitsTest {
     fun resourceRowTagsRunFromAbiToApiToMinSdk() {
         // The resource picker reads left to right: architecture, libxposed
         // generation, then the platform floor - the order the user compares them.
-        val tags = variantTags(
-            traits = parseTraits("app-arm64-v8a-api102-minsdk33-release.apk"),
-            meta = ApkMeta(abis = setOf("arm64-v8a"), minSdk = 33, targetApiVersion = 102),
-        )
+        val tags =
+            variantTags(
+                traits = parseTraits("app-arm64-v8a-api102-minsdk33-release.apk"),
+                meta = ApkMeta(abis = setOf("arm64-v8a"), minSdk = 33, targetApiVersion = 102),
+            )
         assertEquals(listOf("arm64-v8a", "API 102", "minSdk 33"), tags)
 
         // File-name fallback keeps the same order.

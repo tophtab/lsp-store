@@ -18,14 +18,15 @@ private const val TAG = "LspStoreError"
  * that is not a recognised transport error so callers can fall back to their
  * own screen-specific string instead of leaking a raw exception message.
  */
-private fun Throwable.localizedNetworkMessage(context: Context): String? = when (this) {
-    is UnknownHostException -> context.getString(R.string.error_network)
-    is SocketTimeoutException -> context.getString(R.string.error_timeout)
-    is InterruptedIOException -> context.getString(R.string.error_timeout)
-    is HttpStatusException -> context.getString(R.string.error_http, statusCode)
-    is IOException -> context.getString(R.string.error_network)
-    else -> null
-}
+private fun Throwable.localizedNetworkMessage(context: Context): String? =
+    when (this) {
+        is UnknownHostException -> context.getString(R.string.error_network)
+        is SocketTimeoutException -> context.getString(R.string.error_timeout)
+        is InterruptedIOException -> context.getString(R.string.error_timeout)
+        is HttpStatusException -> context.getString(R.string.error_http, statusCode)
+        is IOException -> context.getString(R.string.error_network)
+        else -> null
+    }
 
 /**
  * Localized message for a failed operation: a transport error when recognised,
@@ -40,5 +41,7 @@ fun Throwable.toUserMessage(
     return localizedNetworkMessage(context) ?: context.getString(fallback)
 }
 
-internal fun Throwable.toAiErrorMessage(context: Context, @StringRes fallback: Int): String =
-    (this as? AiException)?.message?.takeIf { it.isNotBlank() } ?: toUserMessage(context, fallback)
+internal fun Throwable.toAiErrorMessage(
+    context: Context,
+    @StringRes fallback: Int,
+): String = (this as? AiException)?.message?.takeIf { it.isNotBlank() } ?: toUserMessage(context, fallback)

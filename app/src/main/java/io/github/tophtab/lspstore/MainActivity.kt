@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,10 +32,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.recalculateWindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.Apps
-import io.github.tophtab.lspstore.ui.design.Explore
 import androidx.compose.material.icons.filled.Settings
-import io.github.tophtab.lspstore.ui.design.Storefront
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemColors
@@ -49,12 +45,12 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -64,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -73,11 +70,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.data.install.DownloadStatus
 import io.github.tophtab.lspstore.data.update.UpdateNotifier
 import io.github.tophtab.lspstore.di.AppContainer
@@ -87,11 +79,14 @@ import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.ThemeSettings
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.LocalAppContainer
-import io.github.tophtab.lspstore.ui.hasNotificationPermission
 import io.github.tophtab.lspstore.ui.components.ModuleIgnoreGestureHost
+import io.github.tophtab.lspstore.ui.design.Apps
+import io.github.tophtab.lspstore.ui.design.Explore
 import io.github.tophtab.lspstore.ui.design.KomiNavIcon
 import io.github.tophtab.lspstore.ui.design.KomiNavItem
 import io.github.tophtab.lspstore.ui.design.KomiNavigationRail
+import io.github.tophtab.lspstore.ui.design.Storefront
+import io.github.tophtab.lspstore.ui.hasNotificationPermission
 import io.github.tophtab.lspstore.ui.navigation.NavPlacement
 import io.github.tophtab.lspstore.ui.navigation.Routes
 import io.github.tophtab.lspstore.ui.navigation.navPlacement
@@ -116,9 +111,13 @@ import io.github.tophtab.lspstore.ui.screens.onboarding.OnboardingScreen
 import io.github.tophtab.lspstore.ui.screens.settings.SettingsScreen
 import io.github.tophtab.lspstore.ui.screens.settings.WebDavSettingsScreen
 import io.github.tophtab.lspstore.ui.theme.LspStoreTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-
     /**
      * Bumped whenever an update notification is tapped. The activity is
      * `singleTop`, so a tap on a running app arrives through [onNewIntent]; a
@@ -146,10 +145,11 @@ class MainActivity : ComponentActivity() {
                 // back to the Compose defaults.
                 runCatchingCancellable {
                     val repo = container.settingsRepository
-                    initialState = InitialAppState(
-                        theme = repo.themeSettings.first(),
-                        onboardingComplete = repo.onboardingComplete.first(),
-                    )
+                    initialState =
+                        InitialAppState(
+                            theme = repo.themeSettings.first(),
+                            onboardingComplete = repo.onboardingComplete.first(),
+                        )
                 }
             } finally {
                 themeReady = true
@@ -212,7 +212,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        (application as LspStoreApp).container.installer.foregroundState.setResumed(false)
+        (application as LspStoreApp)
+            .container.installer.foregroundState
+            .setResumed(false)
         super.onPause()
     }
 }
@@ -232,11 +234,13 @@ private fun AppTheme(
         .collectAsStateWithLifecycle(initialValue = initial.theme)
     val dynamicActive = theme.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val starry = !dynamicActive && theme.palette == ThemePalette.STARRY
-    val darkTheme = starry || when (theme.mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val darkTheme =
+        starry ||
+            when (theme.mode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
     val view = LocalView.current
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -252,7 +256,8 @@ private fun AppTheme(
     ) {
         if (starry) {
             Box(Modifier.fillMaxSize()) {
-                io.github.tophtab.lspstore.ui.theme.StarryBackdrop()
+                io.github.tophtab.lspstore.ui.theme
+                    .StarryBackdrop()
                 content()
             }
         } else {
@@ -261,35 +266,39 @@ private fun AppTheme(
     }
 }
 
-private val navItemByRoute = mapOf(
-    Routes.INSTALLED to KomiNavItem(
-        route = Routes.INSTALLED,
-        labelRes = R.string.nav_installed,
-        selectedIcon = Icons.Filled.Apps,
-        unselectedIcon = Icons.Outlined.Apps,
-    ),
-    Routes.HOME to KomiNavItem(
-        route = Routes.HOME,
-        labelRes = R.string.nav_repository,
-        selectedIcon = Icons.Filled.Storefront,
-        unselectedIcon = Icons.Outlined.Storefront,
-    ),
-    Routes.EXPLORE to KomiNavItem(
-        route = Routes.EXPLORE,
-        labelRes = R.string.explore_title,
-        selectedIcon = Icons.Filled.Explore,
-        unselectedIcon = Icons.Outlined.Explore,
-    ),
-    Routes.SETTINGS to KomiNavItem(
-        route = Routes.SETTINGS,
-        labelRes = R.string.nav_settings,
-        selectedIcon = Icons.Filled.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
-    ),
-)
+private val navItemByRoute =
+    mapOf(
+        Routes.INSTALLED to
+            KomiNavItem(
+                route = Routes.INSTALLED,
+                labelRes = R.string.nav_installed,
+                selectedIcon = Icons.Filled.Apps,
+                unselectedIcon = Icons.Outlined.Apps,
+            ),
+        Routes.HOME to
+            KomiNavItem(
+                route = Routes.HOME,
+                labelRes = R.string.nav_repository,
+                selectedIcon = Icons.Filled.Storefront,
+                unselectedIcon = Icons.Outlined.Storefront,
+            ),
+        Routes.EXPLORE to
+            KomiNavItem(
+                route = Routes.EXPLORE,
+                labelRes = R.string.explore_title,
+                selectedIcon = Icons.Filled.Explore,
+                unselectedIcon = Icons.Outlined.Explore,
+            ),
+        Routes.SETTINGS to
+            KomiNavItem(
+                route = Routes.SETTINGS,
+                labelRes = R.string.nav_settings,
+                selectedIcon = Icons.Filled.Settings,
+                unselectedIcon = Icons.Outlined.Settings,
+            ),
+    )
 
-private fun topLevelNavItems(exploreMode: ExploreMode): List<KomiNavItem> =
-    topLevelRoutes(exploreMode).mapNotNull(navItemByRoute::get)
+private fun topLevelNavItems(exploreMode: ExploreMode): List<KomiNavItem> = topLevelRoutes(exploreMode).mapNotNull(navItemByRoute::get)
 
 @Composable
 private fun AppRoot(
@@ -345,11 +354,12 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     LaunchedEffect(container) {
         container.installer.installedPackages.collect {
             if (!container.batchInstallRunning.value) {
-                Toast.makeText(
-                    toastContext,
-                    installFinishedText,
-                    Toast.LENGTH_SHORT,
-                ).show()
+                Toast
+                    .makeText(
+                        toastContext,
+                        installFinishedText,
+                        Toast.LENGTH_SHORT,
+                    ).show()
             }
         }
     }
@@ -360,15 +370,19 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     // top, center and bottom alignment.
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
     val containerDpSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize
-    val placement = navPlacement(
-        widthDp = containerDpSize.width.value.toInt(),
-        heightDp = containerDpSize.height.value.toInt(),
-        tabletop = adaptiveInfo.windowPosture.isTabletop,
-    )
+    val placement =
+        navPlacement(
+            widthDp = containerDpSize.width.value.toInt(),
+            heightDp = containerDpSize.height.value.toInt(),
+            tabletop = adaptiveInfo.windowPosture.isTabletop,
+        )
 
     val selectedRootRoute = selectedTopLevelRoute(currentRoute, lastRootRoute, rootRoutes)
 
-    fun onNavigate(route: String, allowReselect: Boolean = true) {
+    fun onNavigate(
+        route: String,
+        allowReselect: Boolean = true,
+    ) {
         if (currentRoute == route) {
             if (allowReselect) {
                 // Re-selecting the current tab scrolls back to the top (and
@@ -409,23 +423,25 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
 
     // Material 3 tonal indicator pill keeps bottom navigation soft and balanced
     // while primary buttons and FABs hold visual emphasis.
-    val navigationItemColors = NavigationItemColors(
-        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedTextColorTopIconPosition = MaterialTheme.colorScheme.onSurface,
-        selectedTextColorStartIconPosition = MaterialTheme.colorScheme.onSurface,
-        selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        disabledIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    val navigationItemColors =
+        NavigationItemColors(
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedTextColorTopIconPosition = MaterialTheme.colorScheme.onSurface,
+            selectedTextColorStartIconPosition = MaterialTheme.colorScheme.onSurface,
+            selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
     val isRail = placement == NavPlacement.Rail
-    val navigationSuiteType = if (placement == NavPlacement.CompactBar) {
-        NavigationSuiteType.ShortNavigationBarCompact
-    } else {
-        NavigationSuiteType.ShortNavigationBarMedium
-    }
+    val navigationSuiteType =
+        if (placement == NavPlacement.CompactBar) {
+            NavigationSuiteType.ShortNavigationBarCompact
+        } else {
+            NavigationSuiteType.ShortNavigationBarMedium
+        }
 
     // Keep a single AppNavHost call site across Rail/Bar breakpoints so resizing
     // or folding a window preserves the navigation stack and screen state.
@@ -446,23 +462,25 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
             rootRoutes = rootRoutes,
             reselectRoute = reselectRoute,
             reselectTick = reselectTick,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .then(
-                    if (isRail) {
-                        // The rail already pads for the start inset.
-                        Modifier.consumeWindowInsets(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Start),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(
+                        if (isRail) {
+                            // The rail already pads for the start inset.
+                            Modifier.consumeWindowInsets(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Start),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             rootPage = { route, content ->
-                val pageBody = remember {
-                    movableContentOf<@Composable () -> Unit> { it() }
-                }
+                val pageBody =
+                    remember {
+                        movableContentOf<@Composable () -> Unit> { it() }
+                    }
                 if (isRail) {
                     pageBody(content)
                 } else {
@@ -513,10 +531,11 @@ private fun AppNavHost(
 ) {
     val navSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
     val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 220, easing = FastOutSlowInEasing)
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
-        initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes
+
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() = initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes
     val popBack: () -> Unit = { navController.popBackStack() }
     val openDetail: (String) -> Unit = { navController.navigate(Routes.detail(it)) }
+
     fun tickFor(route: String) = if (reselectRoute == route) reselectTick else 0
 
     NavHost(

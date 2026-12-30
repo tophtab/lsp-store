@@ -18,8 +18,7 @@ data class HiddenModules(
     private val keywordTerms: List<List<String>> =
         keywords.map(::searchTerms).filter { it.isNotEmpty() }
 
-    fun hides(module: Module): Boolean =
-        module.packageName in packages || keywordTerms.any(module::matchesTerms)
+    fun hides(module: Module): Boolean = module.packageName in packages || keywordTerms.any(module::matchesTerms)
 
     fun filter(modules: List<Module>): List<Module> = modules.filterNot(::hides)
 

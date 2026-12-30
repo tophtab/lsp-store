@@ -32,8 +32,9 @@ data class VariantTraits(
      * Vendor OS wins over the Android version: `A16_OneUI8.x` is One UI 8.
      */
     val osToken: String?
-        get() = vendor?.let { (family, major) -> family.name.lowercase() + (major?.toString() ?: "") }
-            ?: android?.let { "android$it" }
+        get() =
+            vendor?.let { (family, major) -> family.name.lowercase() + (major?.toString() ?: "") }
+                ?: android?.let { "android$it" }
 }
 
 private val SEPARATOR = Regex("[\\s_.,+()\\[\\]]+")
@@ -59,18 +60,30 @@ private val VENDOR_MIUI = Regex("miui(?:[_-]?(\\d+))?")
 private val VENDOR_ONEUI = Regex("oneui[_-]?(\\d+)")
 private val VENDOR_COLOROS = Regex("coloros(?:[_-]?(\\d+))?")
 private val VENDOR_ORIGINOS = Regex("originos(?:[_-]?(\\d+))?")
-private val TARGET_APP = Regex(
-    "(?<![a-z0-9])(" +
-        "(?:com|org|io|net|dev|me|cn|app|xyz|top|cc|tv|moe|github|eu|us|uk|de|fr|jp|kr|ru|in)" +
-        "\\.[a-z0-9_]+(?:\\.[a-z0-9_]+)+)" +
-        "(?![a-z0-9])",
-)
+private val TARGET_APP =
+    Regex(
+        "(?<![a-z0-9])(" +
+            "(?:com|org|io|net|dev|me|cn|app|xyz|top|cc|tv|moe|github|eu|us|uk|de|fr|jp|kr|ru|in)" +
+            "\\.[a-z0-9_]+(?:\\.[a-z0-9_]+)+)" +
+            "(?![a-z0-9])",
+    )
 
 private val EDITION_WORDS = setOf("full", "lite", "foss", "pro", "normal", "root", "native")
-private val FLAVOR_WORDS = setOf(
-    "toast", "panel", "tile", "all", "adblock", "simple", "sign",
-    "offline", "online", "log", "nolog", "icon",
-)
+private val FLAVOR_WORDS =
+    setOf(
+        "toast",
+        "panel",
+        "tile",
+        "all",
+        "adblock",
+        "simple",
+        "sign",
+        "offline",
+        "online",
+        "log",
+        "nolog",
+        "icon",
+    )
 
 fun parseTraits(assetName: String): VariantTraits {
     val raw = assetName.lowercase()
@@ -91,35 +104,56 @@ fun parseTraits(assetName: String): VariantTraits {
     val targetApp = targetAppMatch?.groupValues?.get(1)?.removeSuffix(".apk")
     // `dev.foo.bar.apk` is a package name, not a dev build, but `dev.foo.bar-debug.apk`
     // is still a debug build: strip only the `dev.*` package segment before checking.
-    val debugSource = if (targetAppMatch != null && targetApp?.startsWith("dev.") == true) {
-        raw.removeRange(targetAppMatch.range).replace(SEPARATOR, "-").replace(DASHES, "-")
-    } else {
-        name
-    }
+    val debugSource =
+        if (targetAppMatch != null && targetApp?.startsWith("dev.") == true) {
+            raw.removeRange(targetAppMatch.range).replace(SEPARATOR, "-").replace(DASHES, "-")
+        } else {
+            name
+        }
     val debugName = DEBUG_TOKEN.containsMatchIn(debugSource)
 
     val nonNative = name.contains("nonnative") || name.contains("non-native")
-    val edition = buildSet {
-        tokens.forEach { token ->
-            when (token) {
-                "native" -> if (!nonNative) add("native")
-                in EDITION_WORDS -> add(token)
+    val edition =
+        buildSet {
+            tokens.forEach { token ->
+                when (token) {
+                    "native" -> if (!nonNative) add("native")
+                    in EDITION_WORDS -> add(token)
+                }
             }
+            if (nonNative) add("non-native")
         }
-        if (nonNative) add("non-native")
-    }
 
     return VariantTraits(
         abis = abis,
         universal = UNIVERSAL_TOKEN.containsMatchIn(name),
         debugName = debugName,
-        libxposedApi = LIBXPOSED_API.find(name)?.groupValues?.get(2)?.toIntOrNull(),
+        libxposedApi =
+            LIBXPOSED_API
+                .find(name)
+                ?.groupValues
+                ?.get(2)
+                ?.toIntOrNull(),
         legacyWord = LEGACY_TOKEN.containsMatchIn(name),
         modernWord = MODERN_TOKEN.containsMatchIn(name),
-        android = ANDROID_LONG.find(name)?.groupValues?.get(2)?.toIntOrNull()
-            ?: ANDROID_SHORT.find(name)?.groupValues?.get(2)?.toIntOrNull(),
+        android =
+            ANDROID_LONG
+                .find(name)
+                ?.groupValues
+                ?.get(2)
+                ?.toIntOrNull()
+                ?: ANDROID_SHORT
+                    .find(name)
+                    ?.groupValues
+                    ?.get(2)
+                    ?.toIntOrNull(),
         vendor = parseVendor(name),
-        minSdkToken = MINSDK_TOKEN.find(name)?.groupValues?.get(1)?.toIntOrNull(),
+        minSdkToken =
+            MINSDK_TOKEN
+                .find(name)
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull(),
         edition = edition,
         flavors = tokens.filterTo(linkedSetOf()) { it in FLAVOR_WORDS },
     )

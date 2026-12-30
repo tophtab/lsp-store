@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InstalledSearchTest {
-
     private fun installed(
         label: String,
         packageName: String = "dev.$label",
@@ -54,13 +53,15 @@ class InstalledSearchTest {
     @Test
     fun `installed rows also match their repository entry`() {
         val better = installed("BetterHeybox", packageName = "com.better.heybox")
-        val repository = mapOf(
-            "com.better.heybox" to repo(
-                "BetterHeybox——小黑盒增强",
-                packageName = "com.better.heybox",
-                summary = "为小黑盒 App 添加更多功能项",
-            ),
-        )
+        val repository =
+            mapOf(
+                "com.better.heybox" to
+                    repo(
+                        "BetterHeybox——小黑盒增强",
+                        packageName = "com.better.heybox",
+                        summary = "为小黑盒 App 添加更多功能项",
+                    ),
+            )
 
         assertEquals(listOf(better), listOf(better).matching("小黑盒", repository))
         assertEquals(listOf(better), listOf(better).matching("小黑盒 增强", repository))
@@ -70,13 +71,15 @@ class InstalledSearchTest {
     @Test
     fun `installed search combines installed and repository fields`() {
         val row = installed("BetterHeybox", packageName = "com.better.heybox", description = "English only")
-        val repository = mapOf(
-            "com.better.heybox" to repo(
-                "BetterHeybox——小黑盒增强",
-                packageName = "com.better.heybox",
-                summary = "为小黑盒 App 添加更多功能项",
-            ),
-        )
+        val repository =
+            mapOf(
+                "com.better.heybox" to
+                    repo(
+                        "BetterHeybox——小黑盒增强",
+                        packageName = "com.better.heybox",
+                        summary = "为小黑盒 App 添加更多功能项",
+                    ),
+            )
 
         assertEquals(listOf(row), listOf(row).matching("english 小黑盒", repository))
         assertEquals(listOf(row), listOf(row).matching(" \u3000小黑盒\tenglish ", repository))
@@ -85,16 +88,18 @@ class InstalledSearchTest {
 
     @Test
     fun `update rows follow the installed row rule`() {
-        val douyin = UpdateInfo(
-            module = repo("Douyin Helper"),
-            installed = installed("抖音"),
-            latest = ModuleVersion(1, "1", "1-1"),
-        )
-        val wechat = UpdateInfo(
-            module = repo("WeChat"),
-            installed = installed("微信"),
-            latest = ModuleVersion(1, "1", "1-1"),
-        )
+        val douyin =
+            UpdateInfo(
+                module = repo("Douyin Helper"),
+                installed = installed("抖音"),
+                latest = ModuleVersion(1, "1", "1-1"),
+            )
+        val wechat =
+            UpdateInfo(
+                module = repo("WeChat"),
+                installed = installed("微信"),
+                latest = ModuleVersion(1, "1", "1-1"),
+            )
         val rows = listOf(douyin, wechat)
 
         assertEquals(rows, rows.matching("", completed = emptySet()))

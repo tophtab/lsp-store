@@ -24,17 +24,18 @@ class SystemInstallSerializer {
         val owner = packageName to taskId
         while (true) {
             var observed: Pair<String, String?>? = pending.value
-            val acquired = withTimeoutOrNull(timeoutMs) {
-                while (true) {
-                    val current = pending.value
-                    if (current == null) {
-                        if (pending.compareAndSet(null, owner)) break
-                    } else {
-                        observed = current
-                        pending.first { it != current }
+            val acquired =
+                withTimeoutOrNull(timeoutMs) {
+                    while (true) {
+                        val current = pending.value
+                        if (current == null) {
+                            if (pending.compareAndSet(null, owner)) break
+                        } else {
+                            observed = current
+                            pending.first { it != current }
+                        }
                     }
                 }
-            }
             if (acquired != null) return
             // The delegated installer never reported back in time; CAS-claim from
             // the stale holder we observed (or null) so a newly legitimized holder
@@ -48,7 +49,10 @@ class SystemInstallSerializer {
         }
     }
 
-    fun markCompleted(packageName: String, taskId: String? = null) {
+    fun markCompleted(
+        packageName: String,
+        taskId: String? = null,
+    ) {
         // Only the hand-off that owns the slot may release it: a late broadcast
         // for the previous install must not open the gate for the next one.
         pending.compareAndSet(packageName to taskId, null)

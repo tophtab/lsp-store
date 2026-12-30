@@ -34,13 +34,14 @@ fun KomiStat(
     contentDescription: String? = null,
 ) {
     Row(
-        modifier = modifier.then(
-            if (contentDescription != null) {
-                Modifier.clearAndSetSemantics { this.contentDescription = contentDescription }
-            } else {
-                Modifier
-            },
-        ),
+        modifier =
+            modifier.then(
+                if (contentDescription != null) {
+                    Modifier.clearAndSetSemantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -64,15 +65,19 @@ fun KomiStat(
 @Composable
 fun KomiDiamond(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier
-            .size(4.dp)
-            .rotate(45f)
-            .background(MaterialTheme.colorScheme.onSurfaceVariant),
+        modifier =
+            modifier
+                .size(4.dp)
+                .rotate(45f)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant),
     )
 }
 
 @Composable
-fun KomiStarValue(stars: Int, modifier: Modifier = Modifier) {
+fun KomiStarValue(
+    stars: Int,
+    modifier: Modifier = Modifier,
+) {
     if (stars <= 0) return
     val formatted = compactCount(stars)
     KomiStat(
@@ -84,8 +89,9 @@ fun KomiStarValue(stars: Int, modifier: Modifier = Modifier) {
     )
 }
 
-fun compactCount(value: Int): String = when {
-    value >= 1_000_000 -> "${(value / 100_000) / 10.0}M"
-    value >= 1_000 -> "${(value / 100) / 10.0}k"
-    else -> value.toString()
-}
+fun compactCount(value: Int): String =
+    when {
+        value >= 1_000_000 -> "${(value / 100_000) / 10.0}M"
+        value >= 1_000 -> "${(value / 100) / 10.0}k"
+        else -> value.toString()
+    }

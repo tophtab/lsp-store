@@ -14,12 +14,15 @@ import org.junit.Test
 import java.io.IOException
 
 class PendingInstallSettlementTest {
+    private fun pending(
+        versionCode: Long = 11L,
+        createdAt: Long = 1_000L,
+    ) = uiPending("com.example.module", versionCode = versionCode, createdAt = createdAt)
 
-    private fun pending(versionCode: Long = 11L, createdAt: Long = 1_000L) =
-        uiPending("com.example.module", versionCode = versionCode, createdAt = createdAt)
-
-    private fun installed(versionCode: Long = 11L, lastUpdateTime: Long = 0L) =
-        uiInstalled("com.example.module", code = versionCode, name = "1.1", updatedAt = lastUpdateTime)
+    private fun installed(
+        versionCode: Long = 11L,
+        lastUpdateTime: Long = 0L,
+    ) = uiInstalled("com.example.module", code = versionCode, name = "1.1", updatedAt = lastUpdateTime)
 
     @Test
     fun versionCodeAndTimestampRulesForLegacyPending() {
@@ -66,30 +69,38 @@ class PendingInstallSettlementTest {
     }
 
     @Test
-    fun checkPendingInstallsDeduplicatesIsolatesFailuresAndPropagatesCancellation() = runBlocking {
-        val queried = mutableListOf<String>()
-        val entries = listOf(uiPending("renamed", versionCode = 2), uiPending("direct", versionCode = 2), uiPending("renamed", versionCode = 2))
-        val checks = checkPendingInstalls(entries, { queried += it; uiInstalled(it, code = 2, updatedAt = 2_000) }, 3_000, 1_000, true)
-        assertEquals(listOf("renamed", "direct"), queried)
-        assertTrue(checks.all { it.readable && it.settlement == PendingSettlement.LANDED })
+    fun checkPendingInstallsDeduplicatesIsolatesFailuresAndPropagatesCancellation() =
+        runBlocking {
+            val queried = mutableListOf<String>()
+            val entries = listOf(uiPending("renamed", versionCode = 2), uiPending("direct", versionCode = 2), uiPending("renamed", versionCode = 2))
+            val checks =
+                checkPendingInstalls(entries, {
+                    queried += it
+                    uiInstalled(it, code = 2, updatedAt = 2_000)
+                }, 3_000, 1_000, true)
+            assertEquals(listOf("renamed", "direct"), queried)
+            assertTrue(checks.all { it.readable && it.settlement == PendingSettlement.LANDED })
 
-        val mixed = checkPendingInstalls(
-            listOf(uiPending("failed", versionCode = 2), uiPending("landed", versionCode = 2), uiPending("missing", versionCode = 2)),
-            {
-                when (it) {
-                    "failed" -> throw IOException("PackageManager unavailable")
-                    "missing" -> null
-                    else -> uiInstalled(it, code = 2, updatedAt = 2_000)
-                }
-            },
-            10_000, 1_000, true,
-        )
-        assertEquals(listOf(PendingSettlement.PENDING, PendingSettlement.LANDED, PendingSettlement.ABANDONED), mixed.map { it.settlement })
-        assertEquals(listOf(false, true, true), mixed.map { it.readable })
+            val mixed =
+                checkPendingInstalls(
+                    listOf(uiPending("failed", versionCode = 2), uiPending("landed", versionCode = 2), uiPending("missing", versionCode = 2)),
+                    {
+                        when (it) {
+                            "failed" -> throw IOException("PackageManager unavailable")
+                            "missing" -> null
+                            else -> uiInstalled(it, code = 2, updatedAt = 2_000)
+                        }
+                    },
+                    10_000,
+                    1_000,
+                    true,
+                )
+            assertEquals(listOf(PendingSettlement.PENDING, PendingSettlement.LANDED, PendingSettlement.ABANDONED), mixed.map { it.settlement })
+            assertEquals(listOf(false, true, true), mixed.map { it.readable })
 
-        assertThrows(CancellationException::class.java) {
-            runBlocking { checkPendingInstalls(listOf(uiPending("c")), { throw CancellationException() }, 3_000, 1_000, true) }
+            assertThrows(CancellationException::class.java) {
+                runBlocking { checkPendingInstalls(listOf(uiPending("c")), { throw CancellationException() }, 3_000, 1_000, true) }
+            }
+            Unit
         }
-        Unit
-    }
 }

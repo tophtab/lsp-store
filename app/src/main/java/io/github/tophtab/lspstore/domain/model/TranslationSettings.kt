@@ -30,10 +30,11 @@ data class TranslationSettings(
         get() = libreUrl.isBlank() || libreUrl.trim().toHttpUrlOrNull()?.isHttps == true
 
     val isConfigured: Boolean
-        get() = when (provider) {
-            TranslationProvider.GOOGLE -> true
-            TranslationProvider.LIBRE_TRANSLATE -> hasValidLibreUrl
-            TranslationProvider.DEEPL -> deeplKey.isNotBlank()
-            TranslationProvider.MICROSOFT -> microsoftKey.isNotBlank()
-        }
+        get() =
+            when (provider) {
+                TranslationProvider.GOOGLE -> true
+                TranslationProvider.LIBRE_TRANSLATE -> hasValidLibreUrl
+                TranslationProvider.DEEPL -> deeplKey.isNotBlank()
+                TranslationProvider.MICROSOFT -> microsoftKey.isNotBlank()
+            }
 }

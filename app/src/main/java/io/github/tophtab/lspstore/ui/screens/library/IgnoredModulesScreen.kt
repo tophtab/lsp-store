@@ -42,7 +42,10 @@ import io.github.tophtab.lspstore.ui.design.splitBottomInset
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
-fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
+fun IgnoredModulesScreen(
+    onBack: () -> Unit,
+    onOpenModule: (String) -> Unit,
+) {
     val viewModel = appViewModel(::IgnoredModulesViewModel)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -59,8 +62,9 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
         },
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
-        val nothingYet = !state.isLoading && state.error == null &&
-            state.items.isEmpty() && state.keywords.isEmpty()
+        val nothingYet =
+            !state.isLoading && state.error == null &&
+                state.items.isEmpty() && state.keywords.isEmpty()
         if (nothingYet) {
             KomiEmpty(
                 message = stringResource(R.string.library_empty_ignored_modules),
@@ -73,72 +77,76 @@ fun IgnoredModulesScreen(onBack: () -> Unit, onOpenModule: (String) -> Unit) {
                 bottomInset = split.bottom,
                 modifier = Modifier.fillMaxSize().padding(split.container),
             ) {
-                    if (state.keywords.isNotEmpty()) {
-                        item(span = StaggeredGridItemSpan.FullLine, key = "keywords-header") {
+                if (state.keywords.isNotEmpty()) {
+                    item(span = StaggeredGridItemSpan.FullLine, key = "keywords-header") {
+                        IgnoredSectionHeader(
+                            pluralStringResource(
+                                R.plurals.library_keywords_section,
+                                state.keywords.size,
+                                state.keywords.size,
+                            ),
+                        )
+                    }
+                    items(state.keywords, key = { "kw:${it.keyword}" }) { item ->
+                        KeywordRow(
+                            item = item,
+                            onRemove = { viewModel.removeKeyword(item.keyword) },
+                        )
+                    }
+                }
+                when {
+                    // Keyword rules are local; only the module titles need the
+                    // index, so a failed index load must not take the whole
+                    // screen (and the keyword editor) down with it.
+                    state.isLoading -> {
+                        item(span = StaggeredGridItemSpan.FullLine, key = "loading") {
+                            KomiLoading(Modifier.fillMaxWidth().height(160.dp))
+                        }
+                    }
+
+                    state.error != null && state.items.isEmpty() -> {
+                        item(span = StaggeredGridItemSpan.FullLine, key = "error") {
+                            KomiError(
+                                message = state.error!!,
+                                onRetry = viewModel::refresh,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    state.items.isEmpty() -> {
+                        item(span = StaggeredGridItemSpan.FullLine, key = "modules-empty") {
+                            KomiText(
+                                text = stringResource(R.string.library_empty_ignored_modules),
+                                role = KomiTextRole.Body,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        item(span = StaggeredGridItemSpan.FullLine, key = "modules-header") {
                             IgnoredSectionHeader(
                                 pluralStringResource(
-                                    R.plurals.library_keywords_section,
-                                    state.keywords.size,
-                                    state.keywords.size,
+                                    R.plurals.library_modules_section,
+                                    state.items.size,
+                                    state.items.size,
                                 ),
                             )
                         }
-                        items(state.keywords, key = { "kw:${it.keyword}" }) { item ->
-                            KeywordRow(
-                                item = item,
-                                onRemove = { viewModel.removeKeyword(item.keyword) },
+                        items(state.items, key = { it.packageName }) { item ->
+                            LibraryRestoreCard(
+                                title = item.title,
+                                packageName = item.packageName,
+                                restoreLabel = stringResource(R.string.action_unskip),
+                                onRestore = { viewModel.restore(item.packageName) },
+                                onOpen = { onOpenModule(item.packageName) },
                             )
                         }
                     }
-                    when {
-                        // Keyword rules are local; only the module titles need the
-                        // index, so a failed index load must not take the whole
-                        // screen (and the keyword editor) down with it.
-                        state.isLoading -> item(span = StaggeredGridItemSpan.FullLine, key = "loading") {
-                            KomiLoading(Modifier.fillMaxWidth().height(160.dp))
-                        }
-
-                        state.error != null && state.items.isEmpty() ->
-                            item(span = StaggeredGridItemSpan.FullLine, key = "error") {
-                                KomiError(
-                                    message = state.error!!,
-                                    onRetry = viewModel::refresh,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-
-                        state.items.isEmpty() ->
-                            item(span = StaggeredGridItemSpan.FullLine, key = "modules-empty") {
-                                KomiText(
-                                    text = stringResource(R.string.library_empty_ignored_modules),
-                                    role = KomiTextRole.Body,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                                )
-                            }
-
-                        else -> {
-                            item(span = StaggeredGridItemSpan.FullLine, key = "modules-header") {
-                                IgnoredSectionHeader(
-                                    pluralStringResource(
-                                        R.plurals.library_modules_section,
-                                        state.items.size,
-                                        state.items.size,
-                                    ),
-                                )
-                            }
-                            items(state.items, key = { it.packageName }) { item ->
-                                LibraryRestoreCard(
-                                    title = item.title,
-                                    packageName = item.packageName,
-                                    restoreLabel = stringResource(R.string.action_unskip),
-                                    onRestore = { viewModel.restore(item.packageName) },
-                                    onOpen = { onOpenModule(item.packageName) },
-                                )
-                            }
-                        }
-                    }
+                }
             }
         }
     }
@@ -167,7 +175,10 @@ private fun IgnoredSectionHeader(text: String) {
 }
 
 @Composable
-private fun KeywordRow(item: IgnoredKeywordItem, onRemove: () -> Unit) {
+private fun KeywordRow(
+    item: IgnoredKeywordItem,
+    onRemove: () -> Unit,
+) {
     KomiSurface(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -230,18 +241,20 @@ private fun AddIgnoreKeywordDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
             )
-            val feedback = error ?: matchCount?.let {
-                pluralStringResource(R.plurals.library_ignore_keyword_preview, it, it)
-            }
+            val feedback =
+                error ?: matchCount?.let {
+                    pluralStringResource(R.plurals.library_ignore_keyword_preview, it, it)
+                }
             if (feedback != null) {
                 KomiText(
                     text = feedback,
                     role = KomiTextRole.Label,
-                    color = if (error != null) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color =
+                        if (error != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     fontSize = 12.sp,
                 )
             }

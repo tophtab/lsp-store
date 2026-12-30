@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import io.github.tophtab.lspstore.ui.design.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,11 +61,13 @@ import io.github.tophtab.lspstore.ui.design.KomiStarValue
 import io.github.tophtab.lspstore.ui.design.KomiStat
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.Schedule
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import kotlinx.coroutines.delay
 
 private const val IGNORE_HOLD_START_DELAY_MILLIS = 400L
 private const val IGNORE_HOLD_ANIMATION_MILLIS = 100
+
 /** Wall-clock hold time; independent of the system's animation duration scale. */
 internal const val IGNORE_HOLD_MILLIS = IGNORE_HOLD_START_DELAY_MILLIS + IGNORE_HOLD_ANIMATION_MILLIS
 private const val IGNORE_HOLD_SCALE = 0.90f
@@ -103,6 +104,7 @@ internal class IgnoreHoldGesture(
     var startedAtMillis by mutableLongStateOf(0L)
         private set
     private var suppressClick = false
+
     // Once the hold animation starts, releasing cancels rather than opening details.
     private val captureMillis = platformLongPressMillis.coerceIn(0L, IGNORE_HOLD_START_DELAY_MILLIS)
 
@@ -116,11 +118,12 @@ internal class IgnoreHoldGesture(
         get() = phase == Phase.Ready
 
     val nextDeadlineMillis: Long?
-        get() = when (phase) {
-            Phase.Pressed -> startedAtMillis + captureMillis
-            Phase.Holding -> startedAtMillis + IGNORE_HOLD_MILLIS
-            else -> null
-        }
+        get() =
+            when (phase) {
+                Phase.Pressed -> startedAtMillis + captureMillis
+                Phase.Holding -> startedAtMillis + IGNORE_HOLD_MILLIS
+                else -> null
+            }
 
     fun press(nowMillis: Long) {
         startedAtMillis = nowMillis
@@ -153,7 +156,10 @@ internal class IgnoreHoldGesture(
         advance(nowMillis)
     }
 
-    fun release(nowMillis: Long, insideCard: Boolean) {
+    fun release(
+        nowMillis: Long,
+        insideCard: Boolean,
+    ) {
         // An up event on the deadline can arrive before the timeout callback.
         // Check bounds first so an outside release cannot briefly become ready.
         if (!insideCard) cancel(movedOutside = true)
@@ -200,14 +206,16 @@ private suspend fun PointerInputScope.detectIgnoreHold(
 
             try {
                 while (true) {
-                    val timeout = gesture.nextDeadlineMillis?.let {
-                        (it - SystemClock.uptimeMillis()).coerceAtLeast(1L)
-                    }
-                    val event = if (timeout != null) {
-                        withTimeoutOrNull(timeout) { awaitPointerEvent(PointerEventPass.Initial) }
-                    } else {
-                        awaitPointerEvent(PointerEventPass.Initial)
-                    }
+                    val timeout =
+                        gesture.nextDeadlineMillis?.let {
+                            (it - SystemClock.uptimeMillis()).coerceAtLeast(1L)
+                        }
+                    val event =
+                        if (timeout != null) {
+                            withTimeoutOrNull(timeout) { awaitPointerEvent(PointerEventPass.Initial) }
+                        } else {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                        }
                     if (event == null) {
                         gesture.advance(SystemClock.uptimeMillis())
                         continue
@@ -218,9 +226,10 @@ private suspend fun PointerInputScope.detectIgnoreHold(
                     gesture.updatePointer(
                         nowMillis = primary?.uptimeMillis ?: SystemClock.uptimeMillis(),
                         insideCard = inside,
-                        hasOtherPointers = event.changes.any {
-                            it.id != down.id && (it.pressed || it.previousPressed)
-                        },
+                        hasOtherPointers =
+                            event.changes.any {
+                                it.id != down.id && (it.pressed || it.previousPressed)
+                            },
                         interrupted = primary == null || event.changes.any { it.isConsumed },
                     )
                     if (!gesture.captured && primary != null &&
@@ -293,15 +302,16 @@ fun ModuleCard(
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnIgnore by rememberUpdatedState(onIgnore)
     val currentHaptics by rememberUpdatedState(haptics)
-    val gesture = remember(module.packageName, viewConfiguration.longPressTimeoutMillis) {
-        IgnoreHoldGesture(
-            platformLongPressMillis = viewConfiguration.longPressTimeoutMillis,
-            onOpen = { currentOnOpen() },
-            onIgnore = { currentOnIgnore() },
-            onReady = { currentHaptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-            onReject = { currentHaptics.performHapticFeedback(HapticFeedbackType.Reject) },
-        )
-    }
+    val gesture =
+        remember(module.packageName, viewConfiguration.longPressTimeoutMillis) {
+            IgnoreHoldGesture(
+                platformLongPressMillis = viewConfiguration.longPressTimeoutMillis,
+                onOpen = { currentOnOpen() },
+                onIgnore = { currentOnIgnore() },
+                onReady = { currentHaptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                onReject = { currentHaptics.performHapticFeedback(HapticFeedbackType.Reject) },
+            )
+        }
     val holdProgress = remember(module.packageName) { Animatable(0f) }
     LaunchedEffect(gesture, gesture.startedAtMillis, gesture.isPressed, interactionsEnabled) {
         if (gesture.isPressed && interactionsEnabled) {
@@ -327,33 +337,33 @@ fun ModuleCard(
     val ready = gesture.isReady && interactionsEnabled
     val ignoreActionLabel = stringResource(R.string.detail_ignore_module)
     KomiSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (interactionsEnabled) {
-                    Modifier
-                        .semantics {
-                            customActions = listOf(
-                                CustomAccessibilityAction(ignoreActionLabel) {
-                                    onIgnore()
-                                    true
-                                },
-                            )
-                        }
-                        .pointerInput(module.packageName, gesture, coordinator) {
-                            detectIgnoreHold(gesture, coordinator)
-                        }
-                } else {
-                    Modifier.clearAndSetSemantics { }
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (interactionsEnabled) {
+                        Modifier
+                            .semantics {
+                                customActions =
+                                    listOf(
+                                        CustomAccessibilityAction(ignoreActionLabel) {
+                                            onIgnore()
+                                            true
+                                        },
+                                    )
+                            }.pointerInput(module.packageName, gesture, coordinator) {
+                                detectIgnoreHold(gesture, coordinator)
+                            }
+                    } else {
+                        Modifier.clearAndSetSemantics { }
+                    },
+                ).graphicsLayer {
+                    val baseAlpha = if (dimmed) SESSION_DIMMED_ALPHA else 1f
+                    val scale = 1f + (IGNORE_HOLD_SCALE - 1f) * holdProgress.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = baseAlpha * (1f + (IGNORE_HOLD_ALPHA - 1f) * holdProgress.value)
                 },
-            )
-            .graphicsLayer {
-                val baseAlpha = if (dimmed) SESSION_DIMMED_ALPHA else 1f
-                val scale = 1f + (IGNORE_HOLD_SCALE - 1f) * holdProgress.value
-                scaleX = scale
-                scaleY = scale
-                alpha = baseAlpha * (1f + (IGNORE_HOLD_ALPHA - 1f) * holdProgress.value)
-            },
         onClick = if (interactionsEnabled) gesture::open else null,
         contentPadding = PaddingValues(15.dp),
     ) {
@@ -420,10 +430,11 @@ fun ModuleCard(
             // occupies exactly that height, including with larger system fonts.
             Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (ready) 0f else 1f)
-                        .then(if (ready) Modifier.clearAndSetSemantics { } else Modifier),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .alpha(if (ready) 0f else 1f)
+                            .then(if (ready) Modifier.clearAndSetSemantics { } else Modifier),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -448,22 +459,24 @@ fun ModuleCard(
                     ) {
                         status?.let { currentStatus ->
                             val colors = MaterialTheme.colorScheme
-                            val (pillBg, pillFg) = when (currentStatus) {
-                                ModuleCardStatus.INSTALLED -> colors.primaryContainer to colors.onPrimaryContainer
-                                ModuleCardStatus.FAVOURITE -> colors.tertiaryContainer to colors.onTertiaryContainer
-                                ModuleCardStatus.SEEN -> colors.surfaceContainerHigh to colors.onSurfaceVariant
-                            }
+                            val (pillBg, pillFg) =
+                                when (currentStatus) {
+                                    ModuleCardStatus.INSTALLED -> colors.primaryContainer to colors.onPrimaryContainer
+                                    ModuleCardStatus.FAVOURITE -> colors.tertiaryContainer to colors.onTertiaryContainer
+                                    ModuleCardStatus.SEEN -> colors.surfaceContainerHigh to colors.onSurfaceVariant
+                                }
                             Surface(
                                 shape = CircleShape,
                                 color = pillBg,
                                 contentColor = pillFg,
                             ) {
                                 KomiText(
-                                    text = when (currentStatus) {
-                                        ModuleCardStatus.INSTALLED -> stringResource(R.string.label_installed)
-                                        ModuleCardStatus.FAVOURITE -> stringResource(R.string.label_favourite)
-                                        ModuleCardStatus.SEEN -> stringResource(R.string.explore_label_seen)
-                                    },
+                                    text =
+                                        when (currentStatus) {
+                                            ModuleCardStatus.INSTALLED -> stringResource(R.string.label_installed)
+                                            ModuleCardStatus.FAVOURITE -> stringResource(R.string.label_favourite)
+                                            ModuleCardStatus.SEEN -> stringResource(R.string.explore_label_seen)
+                                        },
                                     role = KomiTextRole.LabelSmall,
                                     color = pillFg,
                                     fontWeight = FontWeight.SemiBold,

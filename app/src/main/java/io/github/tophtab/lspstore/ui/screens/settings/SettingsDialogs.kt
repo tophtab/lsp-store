@@ -40,6 +40,7 @@ internal fun CustomIntervalDialog(
 ) {
     var input by rememberSaveable(initialHours) { mutableStateOf(initialHours.toString()) }
     var invalid by rememberSaveable { mutableStateOf(false) }
+
     fun submit() {
         val hours = parseHours(input)
         if (hours == null) {
@@ -72,10 +73,11 @@ internal fun CustomIntervalDialog(
                     invalid = false
                 },
                 label = hourLabel,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done,
-                ),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
             if (invalid) {
@@ -104,12 +106,13 @@ internal fun LibraryImportDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             KomiText(
-                text = stringResource(
-                    R.string.backup_import_summary,
-                    pluralStringResource(R.plurals.backup_favourites_count, backup.favourites.size, backup.favourites.size),
-                    pluralStringResource(R.plurals.backup_ignored_modules_count, backup.ignoredModules.size, backup.ignoredModules.size),
-                    pluralStringResource(R.plurals.backup_skipped_versions_count, backup.skippedUpdates.size, backup.skippedUpdates.size),
-                ),
+                text =
+                    stringResource(
+                        R.string.backup_import_summary,
+                        pluralStringResource(R.plurals.backup_favourites_count, backup.favourites.size, backup.favourites.size),
+                        pluralStringResource(R.plurals.backup_ignored_modules_count, backup.ignoredModules.size, backup.ignoredModules.size),
+                        pluralStringResource(R.plurals.backup_skipped_versions_count, backup.skippedUpdates.size, backup.skippedUpdates.size),
+                    ),
                 role = KomiTextRole.Body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,

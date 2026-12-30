@@ -35,7 +35,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiStateHelpersTest {
-
     @Test
     fun refreshScrollGateConsumesMonotonicTicksOnce() {
         val gate = RefreshScrollGate()
@@ -54,7 +53,10 @@ class UiStateHelpersTest {
 
     @Test
     fun pinnedHistoryHeaderTracksExpandedItemOffsetAndDisappearsPastTop() {
-        fun slot(top: Int, size: Int = 1200) = listOf(VisibleHistorySlot("a", 0, top, size), VisibleHistorySlot("b", 1, top + size + 30, 200))
+        fun slot(
+            top: Int,
+            size: Int = 1200,
+        ) = listOf(VisibleHistorySlot("a", 0, top, size), VisibleHistorySlot("b", 1, top + size + 30, 200))
         assertNull(computePinnedHistoryHeader(slot(12), setOf("a"), 180))
         assertEquals(PinnedHistoryHeader("a", 0, 0), computePinnedHistoryHeader(slot(-400), setOf("a"), 180))
         assertEquals(PinnedHistoryHeader("a", 0, -80), computePinnedHistoryHeader(slot(-1100), setOf("a"), 180))
@@ -63,64 +65,75 @@ class UiStateHelpersTest {
     }
 
     @Test
-    fun progressStrippingIsolatesByteUpdatesOnInstalledAndDetailPages() = runTest {
-        val dl = BatchInstallState(BatchInstallPhase.DOWNLOADING, total = 1_000)
-        val installedFull = MutableStateFlow(InstalledUiState(rowStates = mapOf("a" to dl, "b" to dl)))
-        val installedPages = mutableListOf<InstalledUiState>()
-        val rowA = mutableListOf<BatchInstallState?>()
-        val rowB = mutableListOf<BatchInstallState?>()
-        backgroundScope.launch { installedFull.map(InstalledUiState::withoutProgress).distinctUntilChanged().collect { installedPages += it } }
-        backgroundScope.launch { installedFull.map { it.rowStates["a"] }.distinctUntilChanged().collect { rowA += it } }
-        backgroundScope.launch { installedFull.map { it.rowStates["b"] }.distinctUntilChanged().collect { rowB += it } }
-        runCurrent()
-        repeat(50) { n ->
-            installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to dl.copy(downloaded = n + 1L)))
+    fun progressStrippingIsolatesByteUpdatesOnInstalledAndDetailPages() =
+        runTest {
+            val dl = BatchInstallState(BatchInstallPhase.DOWNLOADING, total = 1_000)
+            val installedFull = MutableStateFlow(InstalledUiState(rowStates = mapOf("a" to dl, "b" to dl)))
+            val installedPages = mutableListOf<InstalledUiState>()
+            val rowA = mutableListOf<BatchInstallState?>()
+            val rowB = mutableListOf<BatchInstallState?>()
+            backgroundScope.launch { installedFull.map(InstalledUiState::withoutProgress).distinctUntilChanged().collect { installedPages += it } }
+            backgroundScope.launch { installedFull.map { it.rowStates["a"] }.distinctUntilChanged().collect { rowA += it } }
+            backgroundScope.launch { installedFull.map { it.rowStates["b"] }.distinctUntilChanged().collect { rowB += it } }
             runCurrent()
-        }
-        assertEquals(1, installedPages.size)
-        assertEquals(51, rowA.size)
-        assertEquals(1, rowB.size)
-        installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to dl.copy(phase = BatchInstallPhase.COMPLETED)))
-        runCurrent()
-        installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to installedFull.value.rowStates.getValue("a").copy(noticeVisible = false)))
-        runCurrent()
-        installedFull.value = installedFull.value.copy(rowStates = emptyMap(), message = "cancelled")
-        runCurrent()
-        assertEquals(4, installedPages.size)
-        assertEquals("cancelled", installedPages.last().message)
+            repeat(50) { n ->
+                installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to dl.copy(downloaded = n + 1L)))
+                runCurrent()
+            }
+            assertEquals(1, installedPages.size)
+            assertEquals(51, rowA.size)
+            assertEquals(1, rowB.size)
+            installedFull.value = installedFull.value.copy(rowStates = installedFull.value.rowStates + ("a" to dl.copy(phase = BatchInstallPhase.COMPLETED)))
+            runCurrent()
+            installedFull.value =
+                installedFull.value.copy(
+                    rowStates =
+                        installedFull.value.rowStates + (
+                            "a" to
+                                installedFull.value.rowStates
+                                    .getValue("a")
+                                    .copy(noticeVisible = false)
+                        ),
+                )
+            runCurrent()
+            installedFull.value = installedFull.value.copy(rowStates = emptyMap(), message = "cancelled")
+            runCurrent()
+            assertEquals(4, installedPages.size)
+            assertEquals("cancelled", installedPages.last().message)
 
-        val run = ModuleInstallRun(asset = null, stage = InstallStage.DOWNLOADING, total = 1_000)
-        val detailFull = MutableStateFlow(ModuleDetailUiState(activeInstall = run))
-        val detailPages = mutableListOf<ModuleDetailUiState>()
-        val buttons = mutableListOf<ModuleInstallRun?>()
-        backgroundScope.launch { detailFull.map(ModuleDetailUiState::withoutProgress).distinctUntilChanged().collect { detailPages += it } }
-        backgroundScope.launch { detailFull.map { it.activeInstall }.distinctUntilChanged().collect { buttons += it } }
-        runCurrent()
-        repeat(50) { n ->
-            detailFull.value = detailFull.value.copy(activeInstall = run.copy(downloaded = n + 1L))
+            val run = ModuleInstallRun(asset = null, stage = InstallStage.DOWNLOADING, total = 1_000)
+            val detailFull = MutableStateFlow(ModuleDetailUiState(activeInstall = run))
+            val detailPages = mutableListOf<ModuleDetailUiState>()
+            val buttons = mutableListOf<ModuleInstallRun?>()
+            backgroundScope.launch { detailFull.map(ModuleDetailUiState::withoutProgress).distinctUntilChanged().collect { detailPages += it } }
+            backgroundScope.launch { detailFull.map { it.activeInstall }.distinctUntilChanged().collect { buttons += it } }
             runCurrent()
+            repeat(50) { n ->
+                detailFull.value = detailFull.value.copy(activeInstall = run.copy(downloaded = n + 1L))
+                runCurrent()
+            }
+            assertEquals(1, detailPages.size)
+            assertEquals(51, buttons.size)
+            detailFull.value = detailFull.value.copy(activeInstall = run.copy(stage = InstallStage.INSTALLING, logs = listOf("ready")), installLogs = listOf("ready"))
+            runCurrent()
+            detailFull.value = detailFull.value.copy(activeInstall = null, message = "finished")
+            runCurrent()
+            assertEquals(3, detailPages.size)
+            assertEquals("finished", detailPages.last().message)
+            assertEquals(listOf("ready"), detailPages[1].installLogs)
         }
-        assertEquals(1, detailPages.size)
-        assertEquals(51, buttons.size)
-        detailFull.value = detailFull.value.copy(activeInstall = run.copy(stage = InstallStage.INSTALLING, logs = listOf("ready")), installLogs = listOf("ready"))
-        runCurrent()
-        detailFull.value = detailFull.value.copy(activeInstall = null, message = "finished")
-        runCurrent()
-        assertEquals(3, detailPages.size)
-        assertEquals("finished", detailPages.last().message)
-        assertEquals(listOf("ready"), detailPages[1].installLogs)
-    }
 
     @Test
     fun parseAiBodyExtractsBracketSectionsAndBullets() {
-        val raw = """
+        val raw =
+            """
             【一句话】用来去除开屏广告
             【为什么】
             · 当前手机已安装目标应用
             - 与其他模块无冲突
             【如果要装】
             勾选目标应用后重启
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(
             listOf(
                 AiBodySection("一句话", listOf(AiBodyLine("用来去除开屏广告", isBullet = false))),
@@ -152,17 +165,19 @@ class UiStateHelpersTest {
     }
 
     @Test
-    fun resolveLaunchIntentRunsOffCallerThreadAndReturnsNullOnFailure() = runBlocking {
-        val callerThread = Thread.currentThread()
-        var lookupThread: Thread? = null
-        val resolved = resolveLaunchIntent {
-            lookupThread = Thread.currentThread()
-            "launch-intent"
-        }
-        assertEquals("launch-intent", resolved)
-        assertNotEquals(callerThread, lookupThread)
+    fun resolveLaunchIntentRunsOffCallerThreadAndReturnsNullOnFailure() =
+        runBlocking {
+            val callerThread = Thread.currentThread()
+            var lookupThread: Thread? = null
+            val resolved =
+                resolveLaunchIntent {
+                    lookupThread = Thread.currentThread()
+                    "launch-intent"
+                }
+            assertEquals("launch-intent", resolved)
+            assertNotEquals(callerThread, lookupThread)
 
-        val failed = resolveLaunchIntent<String> { throw SecurityException("removed") }
-        assertNull(failed)
-    }
+            val failed = resolveLaunchIntent<String> { throw SecurityException("removed") }
+            assertNull(failed)
+        }
 }

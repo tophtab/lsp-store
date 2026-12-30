@@ -1,6 +1,14 @@
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
+import io.github.tophtab.lspstore.data.cache.readJsonCache
+import io.github.tophtab.lspstore.data.cache.writeJsonCache
+import io.github.tophtab.lspstore.data.device.AndroidInstalledPackageSource
+import io.github.tophtab.lspstore.data.device.InstalledPackageScanner
+import io.github.tophtab.lspstore.data.device.InstalledPackageSource
+import io.github.tophtab.lspstore.data.device.PackageFingerprint
+import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.domain.model.installedCopyForRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -11,14 +19,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import io.github.tophtab.lspstore.data.cache.readJsonCache
-import io.github.tophtab.lspstore.data.cache.writeJsonCache
-import io.github.tophtab.lspstore.data.device.AndroidInstalledPackageSource
-import io.github.tophtab.lspstore.data.device.InstalledPackageScanner
-import io.github.tophtab.lspstore.data.device.InstalledPackageSource
-import io.github.tophtab.lspstore.data.device.PackageFingerprint
-import io.github.tophtab.lspstore.domain.model.InstalledModule
-import io.github.tophtab.lspstore.domain.model.installedCopyForRepo
 import java.io.File
 
 interface InstalledModulesRepository {
@@ -39,7 +39,9 @@ class InstalledModulesRepositoryImpl internal constructor(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : InstalledModulesRepository {
     constructor(context: Context, json: Json) : this(
-        File(context.cacheDir, "installed_modules.json"), json, AndroidInstalledPackageSource(context),
+        File(context.cacheDir, "installed_modules.json"),
+        json,
+        AndroidInstalledPackageSource(context),
     )
 
     private val scanner = InstalledPackageScanner(source)
@@ -53,6 +55,7 @@ class InstalledModulesRepositoryImpl internal constructor(
     /** Serializes background writes of installed_modules.json off [cacheMutex]. */
     private val persistMutex = Mutex()
     private val cacheWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile private var pendingWriteJob: Job? = null
 
     @Volatile
@@ -99,7 +102,9 @@ class InstalledModulesRepositoryImpl internal constructor(
             cached?.let {
                 if (!force && lastScan != null && now - lastScan in 0 until SCAN_TTL_MILLIS &&
                     scannedEnvironment == environment
-                ) return@withLock it
+                ) {
+                    return@withLock it
+                }
             }
             val startSeq = cacheMutex.withLock { mutationSeq }
             val modules = withContext(Dispatchers.IO) { scanner.scan() }
@@ -110,12 +115,13 @@ class InstalledModulesRepositoryImpl internal constructor(
                     cached = modules
                     scannedAt = clock()
                     scannedEnvironment = environment
-                    pendingWriteJob = cacheWriteScope.launch {
-                        persistMutex.withLock {
-                            val stillCurrent = cacheMutex.withLock { mutationSeq == startSeq }
-                            if (stillCurrent) writeCache(snapshot)
+                    pendingWriteJob =
+                        cacheWriteScope.launch {
+                            persistMutex.withLock {
+                                val stillCurrent = cacheMutex.withLock { mutationSeq == startSeq }
+                                if (stillCurrent) writeCache(snapshot)
+                            }
                         }
-                    }
                     modules
                 } else {
                     cached ?: modules
@@ -142,11 +148,9 @@ class InstalledModulesRepositoryImpl internal constructor(
         return module
     }
 
-    private suspend fun readCache(): InstalledCache? =
-        readJsonCache(cacheFile, json, InstalledCache.serializer())
+    private suspend fun readCache(): InstalledCache? = readJsonCache(cacheFile, json, InstalledCache.serializer())
 
-    private suspend fun writeCache(cache: InstalledCache) =
-        writeJsonCache(cacheFile, json, InstalledCache.serializer(), cache)
+    private suspend fun writeCache(cache: InstalledCache) = writeJsonCache(cacheFile, json, InstalledCache.serializer(), cache)
 }
 
 @Serializable

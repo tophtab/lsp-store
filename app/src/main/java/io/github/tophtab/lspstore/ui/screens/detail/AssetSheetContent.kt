@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import io.github.tophtab.lspstore.ui.design.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import io.github.tophtab.lspstore.domain.variant.ScoredAsset
 import io.github.tophtab.lspstore.domain.variant.VariantResolver
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.design.KomiText
+import io.github.tophtab.lspstore.ui.design.Smartphone
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.ui.variant.variantCandidateText
 
@@ -72,18 +72,19 @@ internal fun AssetRow(
     DetailPickerRow(
         selected = isSelected,
         onClick = onClick,
-        unselectedTrailing = if (candidate.recommended) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Smartphone,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        } else {
-            null
-        },
+        unselectedTrailing =
+            if (candidate.recommended) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Smartphone,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else {
+                null
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -97,19 +98,24 @@ internal fun AssetRow(
             text = asset.name,
             role = KomiTextRole.Stamp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-            color = if (isSelected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurface,
+            color =
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
         KomiText(
-            text = pluralStringResource(
-                R.plurals.detail_downloads,
-                asset.downloadCount,
-                formatByteSize(asset.size),
-                asset.downloadCount,
-            ),
+            text =
+                pluralStringResource(
+                    R.plurals.detail_downloads,
+                    asset.downloadCount,
+                    formatByteSize(asset.size),
+                    asset.downloadCount,
+                ),
             role = KomiTextRole.Body,
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

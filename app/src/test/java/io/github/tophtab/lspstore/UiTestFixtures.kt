@@ -35,24 +35,25 @@ internal fun uiModule(
     latestBetaTime: String? = null,
     latestSnapshotTime: String? = null,
     contributor: String? = null,
-): Module = Module(
-    packageName = packageName,
-    title = title,
-    summary = summary,
-    url = null,
-    homepageUrl = null,
-    sourceUrl = null,
-    updatedAt = updatedAt,
-    stars = stars,
-    contributor = contributor,
-    contributorAvatarUrl = null,
-    latestRelease = ModuleVersion.parse(latest),
-    latestBetaRelease = ModuleVersion.parse(latestBeta),
-    latestSnapshotRelease = ModuleVersion.parse(latestSnapshot),
-    latestReleaseTime = latestTime,
-    latestBetaReleaseTime = latestBetaTime,
-    latestSnapshotReleaseTime = latestSnapshotTime,
-)
+): Module =
+    Module(
+        packageName = packageName,
+        title = title,
+        summary = summary,
+        url = null,
+        homepageUrl = null,
+        sourceUrl = null,
+        updatedAt = updatedAt,
+        stars = stars,
+        contributor = contributor,
+        contributorAvatarUrl = null,
+        latestRelease = ModuleVersion.parse(latest),
+        latestBetaRelease = ModuleVersion.parse(latestBeta),
+        latestSnapshotRelease = ModuleVersion.parse(latestSnapshot),
+        latestReleaseTime = latestTime,
+        latestBetaReleaseTime = latestBetaTime,
+        latestSnapshotReleaseTime = latestSnapshotTime,
+    )
 
 internal fun uiInstalled(
     packageName: String = "module",
@@ -62,15 +63,16 @@ internal fun uiInstalled(
     xposed: Boolean = true,
     updatedAt: Long = 0,
     description: String? = null,
-): InstalledModule = InstalledModule(
-    packageName = packageName,
-    versionCode = code,
-    versionName = name,
-    label = label,
-    isXposedModule = xposed,
-    description = description,
-    lastUpdateTime = updatedAt,
-)
+): InstalledModule =
+    InstalledModule(
+        packageName = packageName,
+        versionCode = code,
+        versionName = name,
+        label = label,
+        isXposedModule = xposed,
+        description = description,
+        lastUpdateTime = updatedAt,
+    )
 
 internal fun uiRelease(
     tag: String = "2-new",
@@ -79,16 +81,17 @@ internal fun uiRelease(
     publishedAt: Instant? = null,
     descriptionHtml: String? = "Release notes",
     name: String? = tag,
-): Release = Release(
-    tagName = tag,
-    name = name,
-    url = null,
-    isPrerelease = isPrerelease,
-    publishedAt = publishedAt,
-    descriptionHtml = descriptionHtml,
-    version = ModuleVersion.parse(tag),
-    assets = names.map { uiAsset(it) },
-)
+): Release =
+    Release(
+        tagName = tag,
+        name = name,
+        url = null,
+        isPrerelease = isPrerelease,
+        publishedAt = publishedAt,
+        descriptionHtml = descriptionHtml,
+        version = ModuleVersion.parse(tag),
+        assets = names.map { uiAsset(it) },
+    )
 
 internal fun uiDetail(
     module: Module = uiModule(),
@@ -96,9 +99,18 @@ internal fun uiDetail(
     releases: List<Release> = listOf(uiRelease()),
     betaReleases: List<Release> = emptyList(),
     snapshotReleases: List<Release> = emptyList(),
-): ModuleDetail = ModuleDetail(
-    module, readme, emptyList(), emptyList(), releases, betaReleases, snapshotReleases, null, null,
-)
+): ModuleDetail =
+    ModuleDetail(
+        module,
+        readme,
+        emptyList(),
+        emptyList(),
+        releases,
+        betaReleases,
+        snapshotReleases,
+        null,
+        null,
+    )
 
 internal fun uiUpdate(
     packageName: String = "module",
@@ -122,16 +134,17 @@ internal fun uiTarget(
     apkPackage: String? = "io.example.mod",
     apkCode: Long? = 15,
     apkName: String? = "1.5",
-): ResolvedInstallTarget = ResolvedInstallTarget(
-    releaseTag = tag,
-    releaseVersion = ModuleVersion.parse(tag),
-    publishedAt = publishedAt,
-    asset = asset,
-    signature = VariantSignature.ofAsset(asset.name),
-    apkPackageName = apkPackage,
-    apkVersionCode = apkCode,
-    apkVersionName = apkName,
-)
+): ResolvedInstallTarget =
+    ResolvedInstallTarget(
+        releaseTag = tag,
+        releaseVersion = ModuleVersion.parse(tag),
+        publishedAt = publishedAt,
+        asset = asset,
+        signature = VariantSignature.ofAsset(asset.name),
+        apkPackageName = apkPackage,
+        apkVersionCode = apkCode,
+        apkVersionName = apkName,
+    )
 
 internal fun uiPending(
     packageName: String = "com.example.mod",
@@ -143,16 +156,17 @@ internal fun uiPending(
     taskId: String? = null,
     target: ResolvedInstallTarget? = null,
     source: InstallSource = InstallSource.MANUAL,
-): PendingInstall = PendingInstall(
-    packageName = packageName,
-    repoPackageName = repoPackage,
-    title = packageName,
-    versionCode = versionCode,
-    versionName = versionName,
-    assetName = target?.asset?.name ?: "module.apk",
-    createdAt = createdAt,
-    taskId = taskId,
-    target = target,
-    previousLastUpdateTime = previousLastUpdateTime,
-    source = source,
-)
+): PendingInstall =
+    PendingInstall(
+        packageName = packageName,
+        repoPackageName = repoPackage,
+        title = packageName,
+        versionCode = versionCode,
+        versionName = versionName,
+        assetName = target?.asset?.name ?: "module.apk",
+        createdAt = createdAt,
+        taskId = taskId,
+        target = target,
+        previousLastUpdateTime = previousLastUpdateTime,
+        source = source,
+    )

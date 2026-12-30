@@ -112,9 +112,10 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             message = resources.getString(R.string.ai_base_url_required)
             return@LaunchedEffect
         }
-        val key = keyState.text.toString().trim().ifBlank {
-            withContext(Dispatchers.IO) { store.load().key }
-        }
+        val key =
+            keyState.text.toString().trim().ifBlank {
+                withContext(Dispatchers.IO) { store.load().key }
+            }
         if (key.isBlank()) {
             modelPickerOpen = false
             message = resources.getString(R.string.ai_key_required)
@@ -131,8 +132,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                     } else {
                         models = loaded
                     }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     modelsError = error.toAiErrorMessage(container.appContext, R.string.ai_model_list_failed)
                 }
         } finally {
@@ -147,19 +147,25 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             return false
         }
         val current = withContext(Dispatchers.IO) { store.load() }
-        val key = keyState.text.toString().trim().ifBlank { current.key }
+        val key =
+            keyState.text
+                .toString()
+                .trim()
+                .ifBlank { current.key }
         if (key.isBlank()) {
             message = resources.getString(R.string.ai_key_required)
             return false
         }
-        val config = withContext(Dispatchers.IO) {
-            AiConfigStore.Config(
-                baseUrl = trimmedBase,
-                model = model,
-                key = key,
-                enabled = stored.enabled,
-            ).also(store::save)
-        }
+        val config =
+            withContext(Dispatchers.IO) {
+                AiConfigStore
+                    .Config(
+                        baseUrl = trimmedBase,
+                        model = model,
+                        key = key,
+                        enabled = stored.enabled,
+                    ).also(store::save)
+            }
         base = config.baseUrl
         model = config.model
         keyState.clearText()
@@ -174,104 +180,111 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         KomiSettingsGroup {
-                    KomiSettingsSwitchRow(
-                        title = stringResource(R.string.ai_enable),
-                        subtitle = null,
-                        checked = stored.enabled,
-                        onCheckedChange = { checked ->
-                            container.appScope.launch(Dispatchers.IO) { store.setEnabled(checked) }
-                        },
-                        enabled = !testing,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        KomiTextField(
-                            value = base,
-                            onValueChange = { edited = true; base = it },
-                            label = stringResource(R.string.ai_base_url),
-                            enabled = formEnabled,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Next,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        KomiSecureTextField(
-                            state = keyState,
-                            label = stringResource(R.string.ai_key_hint),
-                            enabled = formEnabled,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    KomiDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                    )
-                    KomiSettingsRow(
-                        title = stringResource(R.string.ai_model),
-                        onClick = { modelPickerOpen = true },
-                        enabled = formEnabled,
-                        trailing = {
-                            KomiButton(
-                                onClick = { modelPickerOpen = true },
-                                label = model.ifBlank { stringResource(R.string.ai_model_pick) },
-                                variant = KomiButtonVariant.Text,
-                                size = KomiButtonSize.Small,
-                                enabled = formEnabled,
-                            )
-                        },
-                        last = true,
-                    )
-                }
-                Row(
+            KomiSettingsSwitchRow(
+                title = stringResource(R.string.ai_enable),
+                subtitle = null,
+                checked = stored.enabled,
+                onCheckedChange = { checked ->
+                    container.appScope.launch(Dispatchers.IO) { store.setEnabled(checked) }
+                },
+                enabled = !testing,
+            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KomiTextField(
+                    value = base,
+                    onValueChange = {
+                        edited = true
+                        base = it
+                    },
+                    label = stringResource(R.string.ai_base_url),
+                    enabled = formEnabled,
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next,
+                        ),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                )
+                KomiSecureTextField(
+                    state = keyState,
+                    label = stringResource(R.string.ai_key_hint),
+                    enabled = formEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            KomiDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+            )
+            KomiSettingsRow(
+                title = stringResource(R.string.ai_model),
+                onClick = { modelPickerOpen = true },
+                enabled = formEnabled,
+                trailing = {
                     KomiButton(
-                        onClick = {
-                            if (formEnabled) scope.launch {
-                                if (persistDraft()) {
-                                    message = resources.getString(R.string.ai_saved)
-                                }
-                            }
-                        },
-                        label = stringResource(R.string.ai_save),
+                        onClick = { modelPickerOpen = true },
+                        label = model.ifBlank { stringResource(R.string.ai_model_pick) },
+                        variant = KomiButtonVariant.Text,
+                        size = KomiButtonSize.Small,
                         enabled = formEnabled,
-                        fullWidth = true,
-                        modifier = Modifier.weight(1f),
                     )
-                    KomiButton(
-                        onClick = {
-                            if (!formEnabled) return@KomiButton
-                            testing = true
-                            scope.launch {
-                                try {
-                                    if (!persistDraft()) return@launch
-                                    val started = System.currentTimeMillis()
-                                    runCatchingCancellable {
-                                        aiClient.chat("You are a connectivity check. Reply with OK.", "ping", maxTokens = 8)
-                                    }.onSuccess {
-                                        message = resources.getString(R.string.ai_test_ok, System.currentTimeMillis() - started)
-                                    }.onFailure { error ->
-                                        message = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
-                                    }
-                                } finally {
-                                    testing = false
-                                }
+                },
+                last = true,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            KomiButton(
+                onClick = {
+                    if (formEnabled) {
+                        scope.launch {
+                            if (persistDraft()) {
+                                message = resources.getString(R.string.ai_saved)
                             }
-                        },
-                        label = stringResource(R.string.ai_save_test),
-                        variant = KomiButtonVariant.Outline,
-                        loading = testing,
-                        enabled = formEnabled,
-                        fullWidth = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                        }
+                    }
+                },
+                label = stringResource(R.string.ai_save),
+                enabled = formEnabled,
+                fullWidth = true,
+                modifier = Modifier.weight(1f),
+            )
+            KomiButton(
+                onClick = {
+                    if (!formEnabled) return@KomiButton
+                    testing = true
+                    scope.launch {
+                        try {
+                            if (!persistDraft()) return@launch
+                            val started = System.currentTimeMillis()
+                            runCatchingCancellable {
+                                aiClient.chat("You are a connectivity check. Reply with OK.", "ping", maxTokens = 8)
+                            }.onSuccess {
+                                message = resources.getString(R.string.ai_test_ok, System.currentTimeMillis() - started)
+                            }.onFailure { error ->
+                                message = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
+                            }
+                        } finally {
+                            testing = false
+                        }
+                    }
+                },
+                label = stringResource(R.string.ai_save_test),
+                variant = KomiButtonVariant.Outline,
+                loading = testing,
+                enabled = formEnabled,
+                fullWidth = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 
     if (modelPickerOpen) {
@@ -302,10 +315,14 @@ private fun ModelPickerDialog(
     var query by rememberSaveable { mutableStateOf("") }
     val trimmedQuery = query.trim()
     val listState = rememberLazyListState()
-    val filtered = remember(models, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) models
-        else models.filter { it.contains(trimmedQuery, ignoreCase = true) }
-    }
+    val filtered =
+        remember(models, trimmedQuery) {
+            if (trimmedQuery.isEmpty()) {
+                models
+            } else {
+                models.filter { it.contains(trimmedQuery, ignoreCase = true) }
+            }
+        }
     val offerCustom = trimmedQuery.isNotEmpty() && models.none { it.equals(trimmedQuery, ignoreCase = true) }
 
     LaunchedEffect(trimmedQuery) {
@@ -325,32 +342,36 @@ private fun ModelPickerDialog(
                 onValueChange = { query = it },
                 placeholder = stringResource(R.string.ai_model_search),
                 leadingIcon = Icons.Filled.Search,
-                trailing = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.action_clear))
+                trailing =
+                    if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.action_clear))
+                            }
                         }
-                    }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        when {
-                            filtered.size == 1 -> onSelect(filtered.first())
-                            trimmedQuery.isNotEmpty() -> onSelect(trimmedQuery)
-                        }
+                    } else {
+                        null
                     },
-                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions =
+                    KeyboardActions(
+                        onDone = {
+                            when {
+                                filtered.size == 1 -> onSelect(filtered.first())
+                                trimmedQuery.isNotEmpty() -> onSelect(trimmedQuery)
+                            }
+                        },
+                    ),
                 modifier = Modifier.fillMaxWidth(),
             )
             when {
-                loading && trimmedQuery.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
+                loading && trimmedQuery.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
                 }
 
                 else -> {
@@ -364,10 +385,11 @@ private fun ModelPickerDialog(
                     if (filtered.isNotEmpty() || offerCustom) {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 320.dp)
-                                .selectableGroup(),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 320.dp)
+                                    .selectableGroup(),
                         ) {
                             items(filtered, key = { "model:$it" }) { id ->
                                 val selected = id == currentModel.trim()

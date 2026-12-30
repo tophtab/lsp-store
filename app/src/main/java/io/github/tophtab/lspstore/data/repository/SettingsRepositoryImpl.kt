@@ -11,18 +11,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.withContext
-import io.github.tophtab.lspstore.data.install.DownloadSlots
-import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.data.install.DownloadRetention
+import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
 import io.github.tophtab.lspstore.data.webdav.CredentialStore
@@ -40,6 +32,14 @@ import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withContext
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
@@ -106,26 +106,47 @@ interface SettingsRepository {
     val webDavEncryptedPassword: Flow<String>
 
     suspend fun setRootInstall(enabled: Boolean)
+
     suspend fun setThemeMode(mode: ThemeMode)
+
     suspend fun setThemePalette(palette: ThemePalette)
+
     suspend fun setAmoled(enabled: Boolean)
+
     suspend fun setDynamicColor(enabled: Boolean)
+
     suspend fun setOnboardingComplete(complete: Boolean)
+
     suspend fun setTranslationSettings(settings: TranslationSettings)
+
     suspend fun setPreferredMirror(host: String)
+
     suspend fun setDownloadMirror(id: String)
+
     suspend fun setCustomDownloadMirror(template: String)
+
     suspend fun setDownloadMirrorOrder(ids: List<String>)
+
     suspend fun setMaxConcurrentDownloads(count: Int)
+
     suspend fun setDownloadRetentionWeeks(weeks: Int)
+
     suspend fun setUpdateMode(mode: UpdateMode)
+
     suspend fun setCheckIntervalHours(hours: Int)
+
     suspend fun setWifiOnly(enabled: Boolean)
+
     suspend fun setHideLauncherIcon(hidden: Boolean)
+
     suspend fun setExploreMode(mode: ExploreMode)
+
     suspend fun setExploreCooldownDays(days: Int)
+
     suspend fun setDownloadLocation(treeUri: String)
+
     suspend fun setNotifiedUpdateSignature(signature: String)
+
     suspend fun setLastBackgroundCheckAt(timestampMillis: Long)
 
     /**
@@ -144,6 +165,7 @@ interface SettingsRepository {
     )
 
     suspend fun setWebDavAutoSync(enabled: Boolean)
+
     suspend fun setWebDavIntervalHours(hours: Int)
 
     /** Writes only the runtime bookkeeping keys; the configuration stays put. */
@@ -160,7 +182,10 @@ interface SettingsRepository {
      * hashes to [expectedHash]. A concurrent change returns false without
      * writing anything.
      */
-    suspend fun restoreBackupIfUnchanged(backup: SettingsBackup, expectedHash: String): Boolean
+    suspend fun restoreBackupIfUnchanged(
+        backup: SettingsBackup,
+        expectedHash: String,
+    ): Boolean
 }
 
 class SettingsRepositoryImpl internal constructor(
@@ -169,7 +194,6 @@ class SettingsRepositoryImpl internal constructor(
     private val writeLegacyStarry: (Boolean) -> Unit,
     private val credentials: CredentialStore = AndroidWebDavCredentialStore(),
 ) : SettingsRepository {
-
     constructor(
         context: Context,
         credentials: CredentialStore = AndroidWebDavCredentialStore(),
@@ -234,13 +258,17 @@ class SettingsRepositoryImpl internal constructor(
         val WEBDAV_CONFLICT_PENDING = booleanPreferencesKey("webdav_conflict_pending")
     }
 
-    private fun <T> pref(read: (Preferences) -> T): Flow<T> =
-        dataStore.data.map(read).distinctUntilChanged()
+    private fun <T> pref(read: (Preferences) -> T): Flow<T> = dataStore.data.map(read).distinctUntilChanged()
 
-    private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> =
-        pref { it[key] ?: default }
+    private fun <T> pref(
+        key: Preferences.Key<T>,
+        default: T,
+    ): Flow<T> = pref { it[key] ?: default }
 
-    private suspend fun <T> write(key: Preferences.Key<T>, value: T) {
+    private suspend fun <T> write(
+        key: Preferences.Key<T>,
+        value: T,
+    ) {
         dataStore.edit { it[key] = value }
     }
 
@@ -249,62 +277,71 @@ class SettingsRepositoryImpl internal constructor(
     override val themePalette: Flow<ThemePalette> = pref(::readThemePalette).flowOn(Dispatchers.IO)
     override val amoled: Flow<Boolean> = pref(Keys.AMOLED, true)
     override val dynamicColor: Flow<Boolean> = pref(Keys.DYNAMIC_COLOR, false)
-    override val themeSettings: Flow<ThemeSettings> = pref { prefs ->
-        ThemeSettings(
-            mode = readThemeMode(prefs),
-            palette = readThemePalette(prefs),
-            amoled = prefs[Keys.AMOLED] ?: true,
-            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
-        )
-    }.flowOn(Dispatchers.IO)
+    override val themeSettings: Flow<ThemeSettings> =
+        pref { prefs ->
+            ThemeSettings(
+                mode = readThemeMode(prefs),
+                palette = readThemePalette(prefs),
+                amoled = prefs[Keys.AMOLED] ?: true,
+                dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            )
+        }.flowOn(Dispatchers.IO)
     override val onboardingComplete: Flow<Boolean> = pref(Keys.ONBOARDING_DONE, false)
     override val preferredMirror: Flow<String> = pref(Keys.PREFERRED_MIRROR, "")
     override val downloadMirror: Flow<String> = pref(Keys.DOWNLOAD_MIRROR, "")
     override val customDownloadMirror: Flow<String> = pref(Keys.CUSTOM_DOWNLOAD_MIRROR, "")
-    override val downloadMirrorOrder: Flow<List<String>> = pref { prefs ->
-        prefs[Keys.DOWNLOAD_MIRROR_ORDER]
-            .orEmpty()
-            .split(',')
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-    }
-    override val maxConcurrentDownloads: Flow<Int> = pref {
-        (it[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT).coerceIn(1, DownloadSlots.MAX_LIMIT)
-    }
+    override val downloadMirrorOrder: Flow<List<String>> =
+        pref { prefs ->
+            prefs[Keys.DOWNLOAD_MIRROR_ORDER]
+                .orEmpty()
+                .split(',')
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+        }
+    override val maxConcurrentDownloads: Flow<Int> =
+        pref {
+            (it[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT).coerceIn(1, DownloadSlots.MAX_LIMIT)
+        }
     override val updateMode: Flow<UpdateMode> = pref(::readUpdateMode)
-    override val downloadRetentionWeeks: Flow<Int> = pref {
-        DownloadRetention.normalize(it[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS)
-    }
-    override val checkIntervalHours: Flow<Int> = pref {
-        (it[Keys.CHECK_INTERVAL_HOURS] ?: UpdateScheduler.DEFAULT_INTERVAL_HOURS)
-            .coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
-    }
+    override val downloadRetentionWeeks: Flow<Int> =
+        pref {
+            DownloadRetention.normalize(it[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS)
+        }
+    override val checkIntervalHours: Flow<Int> =
+        pref {
+            (it[Keys.CHECK_INTERVAL_HOURS] ?: UpdateScheduler.DEFAULT_INTERVAL_HOURS)
+                .coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS)
+        }
     override val wifiOnly: Flow<Boolean> = pref(Keys.WIFI_ONLY, false)
     override val hideLauncherIcon: Flow<Boolean> = pref(Keys.HIDE_LAUNCHER_ICON, false)
     override val exploreMode: Flow<ExploreMode> = pref(::readExploreMode)
-    override val exploreCooldownDays: Flow<Int> = pref {
-        ExploreCooldown.normalize(it[Keys.EXPLORE_COOLDOWN_DAYS] ?: ExploreCooldown.DEFAULT_DAYS)
-    }
+    override val exploreCooldownDays: Flow<Int> =
+        pref {
+            ExploreCooldown.normalize(it[Keys.EXPLORE_COOLDOWN_DAYS] ?: ExploreCooldown.DEFAULT_DAYS)
+        }
     override val downloadLocation: Flow<String> = pref(Keys.DOWNLOAD_LOCATION, "")
     override val notifiedUpdateSignature: Flow<String> = pref(Keys.NOTIFIED_UPDATE_SIGNATURE, "")
     override val lastBackgroundCheckAt: Flow<Long> = pref(Keys.LAST_BACKGROUND_CHECK_AT, 0L)
-    override val webDavSettings: Flow<WebDavSettings> = pref { prefs ->
-        WebDavSettings(
-            serverUrl = prefs[Keys.WEBDAV_SERVER_URL].orEmpty(),
-            username = prefs[Keys.WEBDAV_USERNAME].orEmpty(),
-            hasPassword = prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD].orEmpty().isNotBlank(),
-            autoSync = prefs[Keys.WEBDAV_AUTO_SYNC] ?: true,
-            intervalHours = webDavInterval(prefs),
-        )
-    }
+    override val webDavSettings: Flow<WebDavSettings> =
+        pref { prefs ->
+            WebDavSettings(
+                serverUrl = prefs[Keys.WEBDAV_SERVER_URL].orEmpty(),
+                username = prefs[Keys.WEBDAV_USERNAME].orEmpty(),
+                hasPassword = prefs[Keys.WEBDAV_ENCRYPTED_PASSWORD].orEmpty().isNotBlank(),
+                autoSync = prefs[Keys.WEBDAV_AUTO_SYNC] ?: true,
+                intervalHours = webDavInterval(prefs),
+            )
+        }
     override val webDavSyncState: Flow<WebDavSyncState> = pref(::readWebDavSyncState)
     override val webDavEncryptedPassword: Flow<String> = pref(Keys.WEBDAV_ENCRYPTED_PASSWORD, "")
-    override val translationSettings: Flow<TranslationSettings> = dataStore.data
-        .onEach(::migrateLegacyTranslationKeysIfNeeded)
-        .map(::readTranslation)
-        .distinctUntilChanged()
+    override val translationSettings: Flow<TranslationSettings> =
+        dataStore.data
+            .onEach(::migrateLegacyTranslationKeysIfNeeded)
+            .map(::readTranslation)
+            .distinctUntilChanged()
 
     override suspend fun setRootInstall(enabled: Boolean) = write(Keys.ROOT_INSTALL, enabled)
+
     override suspend fun setThemeMode(mode: ThemeMode) = write(Keys.THEME_MODE, mode.name)
 
     override suspend fun setThemePalette(palette: ThemePalette) {
@@ -316,7 +353,9 @@ class SettingsRepositoryImpl internal constructor(
     }
 
     override suspend fun setAmoled(enabled: Boolean) = write(Keys.AMOLED, enabled)
+
     override suspend fun setDynamicColor(enabled: Boolean) = write(Keys.DYNAMIC_COLOR, enabled)
+
     override suspend fun setOnboardingComplete(complete: Boolean) = write(Keys.ONBOARDING_DONE, complete)
 
     override suspend fun setTranslationSettings(settings: TranslationSettings) {
@@ -335,14 +374,19 @@ class SettingsRepositoryImpl internal constructor(
 
     override suspend fun setDownloadMirror(id: String) = write(Keys.DOWNLOAD_MIRROR, id.trim())
 
-    override suspend fun setCustomDownloadMirror(template: String) =
-        write(Keys.CUSTOM_DOWNLOAD_MIRROR, template.trim())
+    override suspend fun setCustomDownloadMirror(template: String) = write(Keys.CUSTOM_DOWNLOAD_MIRROR, template.trim())
 
     override suspend fun setDownloadMirrorOrder(ids: List<String>) =
-        write(Keys.DOWNLOAD_MIRROR_ORDER, ids.map(String::trim).filter(String::isNotEmpty).distinct().joinToString(","))
+        write(
+            Keys.DOWNLOAD_MIRROR_ORDER,
+            ids
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .distinct()
+                .joinToString(","),
+        )
 
-    override suspend fun setMaxConcurrentDownloads(count: Int) =
-        write(Keys.MAX_CONCURRENT_DOWNLOADS, count.coerceIn(1, DownloadSlots.MAX_LIMIT))
+    override suspend fun setMaxConcurrentDownloads(count: Int) = write(Keys.MAX_CONCURRENT_DOWNLOADS, count.coerceIn(1, DownloadSlots.MAX_LIMIT))
 
     override suspend fun setUpdateMode(mode: UpdateMode) {
         dataStore.edit {
@@ -351,15 +395,16 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setDownloadRetentionWeeks(weeks: Int) =
-        write(Keys.DOWNLOAD_RETENTION_WEEKS, DownloadRetention.normalize(weeks))
+    override suspend fun setDownloadRetentionWeeks(weeks: Int) = write(Keys.DOWNLOAD_RETENTION_WEEKS, DownloadRetention.normalize(weeks))
 
-    override suspend fun setCheckIntervalHours(hours: Int) = write(
-        Keys.CHECK_INTERVAL_HOURS,
-        hours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS),
-    )
+    override suspend fun setCheckIntervalHours(hours: Int) =
+        write(
+            Keys.CHECK_INTERVAL_HOURS,
+            hours.coerceIn(UpdateScheduler.MIN_INTERVAL_HOURS, UpdateScheduler.MAX_INTERVAL_HOURS),
+        )
 
     override suspend fun setWifiOnly(enabled: Boolean) = write(Keys.WIFI_ONLY, enabled)
+
     override suspend fun setHideLauncherIcon(hidden: Boolean) = write(Keys.HIDE_LAUNCHER_ICON, hidden)
 
     override suspend fun setExploreMode(mode: ExploreMode) {
@@ -369,11 +414,12 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setExploreCooldownDays(days: Int) =
-        write(Keys.EXPLORE_COOLDOWN_DAYS, ExploreCooldown.normalize(days))
+    override suspend fun setExploreCooldownDays(days: Int) = write(Keys.EXPLORE_COOLDOWN_DAYS, ExploreCooldown.normalize(days))
 
     override suspend fun setDownloadLocation(treeUri: String) = write(Keys.DOWNLOAD_LOCATION, treeUri)
+
     override suspend fun setNotifiedUpdateSignature(signature: String) = write(Keys.NOTIFIED_UPDATE_SIGNATURE, signature)
+
     override suspend fun setLastBackgroundCheckAt(timestampMillis: Long) = write(Keys.LAST_BACKGROUND_CHECK_AT, timestampMillis)
 
     override suspend fun saveWebDavConfig(
@@ -407,10 +453,11 @@ class SettingsRepositoryImpl internal constructor(
 
     override suspend fun setWebDavAutoSync(enabled: Boolean) = write(Keys.WEBDAV_AUTO_SYNC, enabled)
 
-    override suspend fun setWebDavIntervalHours(hours: Int) = write(
-        Keys.WEBDAV_INTERVAL_HOURS,
-        hours.coerceAtLeast(WebDavSettings.MIN_INTERVAL_HOURS),
-    )
+    override suspend fun setWebDavIntervalHours(hours: Int) =
+        write(
+            Keys.WEBDAV_INTERVAL_HOURS,
+            hours.coerceAtLeast(WebDavSettings.MIN_INTERVAL_HOURS),
+        )
 
     override suspend fun setWebDavSyncState(state: WebDavSyncState) {
         dataStore.edit { prefs ->
@@ -421,11 +468,12 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun backupSnapshot(): SettingsBackup = withContext(Dispatchers.IO) {
-        val prefs = dataStore.data.first()
-        migrateLegacyTranslationKeysIfNeeded(prefs)
-        readSettingsBackup(prefs)
-    }
+    override suspend fun backupSnapshot(): SettingsBackup =
+        withContext(Dispatchers.IO) {
+            val prefs = dataStore.data.first()
+            migrateLegacyTranslationKeysIfNeeded(prefs)
+            readSettingsBackup(prefs)
+        }
 
     override suspend fun restoreBackup(backup: SettingsBackup) {
         val normalized = backup.normalized()
@@ -453,8 +501,7 @@ class SettingsRepositoryImpl internal constructor(
     @Volatile
     private var legacyStarryCache: Boolean? = null
 
-    private fun cachedLegacyStarry(): Boolean =
-        legacyStarryCache ?: readLegacyStarry().also { legacyStarryCache = it }
+    private fun cachedLegacyStarry(): Boolean = legacyStarryCache ?: readLegacyStarry().also { legacyStarryCache = it }
 
     private suspend fun syncLegacyStarryPref(palette: ThemePalette) {
         val starry = palette == ThemePalette.STARRY
@@ -464,8 +511,7 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    private fun readThemeMode(prefs: Preferences): ThemeMode =
-        ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] } ?: ThemeMode.SYSTEM
+    private fun readThemeMode(prefs: Preferences): ThemeMode = ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] } ?: ThemeMode.SYSTEM
 
     private fun readThemePalette(prefs: Preferences): ThemePalette {
         val stored = prefs[Keys.THEME_PALETTE]
@@ -476,11 +522,12 @@ class SettingsRepositoryImpl internal constructor(
         return if (legacyStarry) ThemePalette.STARRY else ThemePalette.TEAL
     }
 
-    private fun readUpdateMode(prefs: Preferences): UpdateMode = UpdateMode.fromStored(
-        rootInstall = prefs[Keys.ROOT_INSTALL] ?: false,
-        backgroundCheck = prefs[Keys.BACKGROUND_CHECK] ?: false,
-        autoUpdateRoot = prefs[Keys.AUTO_UPDATE_ROOT] ?: false,
-    )
+    private fun readUpdateMode(prefs: Preferences): UpdateMode =
+        UpdateMode.fromStored(
+            rootInstall = prefs[Keys.ROOT_INSTALL] ?: false,
+            backgroundCheck = prefs[Keys.BACKGROUND_CHECK] ?: false,
+            autoUpdateRoot = prefs[Keys.AUTO_UPDATE_ROOT] ?: false,
+        )
 
     private fun readExploreMode(prefs: Preferences): ExploreMode {
         val raw = prefs[Keys.EXPLORE_MODE]
@@ -494,14 +541,15 @@ class SettingsRepositoryImpl internal constructor(
         (prefs[Keys.WEBDAV_INTERVAL_HOURS] ?: WebDavSettings.DEFAULT_INTERVAL_HOURS)
             .coerceAtLeast(WebDavSettings.MIN_INTERVAL_HOURS)
 
-    private fun readWebDavSyncState(prefs: Preferences): WebDavSyncState = WebDavSyncState(
-        configFingerprint = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty(),
-        configLocalHash = prefs[Keys.WEBDAV_CONFIG_LOCAL_HASH].orEmpty(),
-        baselineHash = prefs[Keys.WEBDAV_BASELINE_HASH].orEmpty(),
-        lastSuccessAt = prefs[Keys.WEBDAV_LAST_SUCCESS_AT] ?: 0L,
-        lastError = prefs[Keys.WEBDAV_LAST_ERROR].orEmpty(),
-        conflictPending = prefs[Keys.WEBDAV_CONFLICT_PENDING] ?: false,
-    )
+    private fun readWebDavSyncState(prefs: Preferences): WebDavSyncState =
+        WebDavSyncState(
+            configFingerprint = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty(),
+            configLocalHash = prefs[Keys.WEBDAV_CONFIG_LOCAL_HASH].orEmpty(),
+            baselineHash = prefs[Keys.WEBDAV_BASELINE_HASH].orEmpty(),
+            lastSuccessAt = prefs[Keys.WEBDAV_LAST_SUCCESS_AT] ?: 0L,
+            lastError = prefs[Keys.WEBDAV_LAST_ERROR].orEmpty(),
+            conflictPending = prefs[Keys.WEBDAV_CONFLICT_PENDING] ?: false,
+        )
 
     private suspend fun migrateLegacyTranslationKeysIfNeeded(prefs: Preferences) {
         if (TRANSLATION_SECRET_KEYS.none { isLegacyPlaintextSecret(prefs[it]) }) return
@@ -517,17 +565,19 @@ class SettingsRepositoryImpl internal constructor(
         }
     }
 
-    private fun readTranslation(prefs: Preferences): TranslationSettings = TranslationSettings(
-        provider = TranslationProvider.entries
-            .firstOrNull { it.name == prefs[Keys.TRANSLATION_PROVIDER] }
-            ?: TranslationProvider.GOOGLE,
-        autoTranslate = prefs[Keys.TRANSLATION_AUTO] ?: false,
-        deeplKey = credentials.decryptSecret(prefs[Keys.DEEPL_KEY]),
-        libreUrl = prefs[Keys.LIBRE_URL] ?: "",
-        libreKey = credentials.decryptSecret(prefs[Keys.LIBRE_KEY]),
-        microsoftKey = credentials.decryptSecret(prefs[Keys.MICROSOFT_KEY]),
-        microsoftRegion = prefs[Keys.MICROSOFT_REGION] ?: "",
-    )
+    private fun readTranslation(prefs: Preferences): TranslationSettings =
+        TranslationSettings(
+            provider =
+                TranslationProvider.entries
+                    .firstOrNull { it.name == prefs[Keys.TRANSLATION_PROVIDER] }
+                    ?: TranslationProvider.GOOGLE,
+            autoTranslate = prefs[Keys.TRANSLATION_AUTO] ?: false,
+            deeplKey = credentials.decryptSecret(prefs[Keys.DEEPL_KEY]),
+            libreUrl = prefs[Keys.LIBRE_URL] ?: "",
+            libreKey = credentials.decryptSecret(prefs[Keys.LIBRE_KEY]),
+            microsoftKey = credentials.decryptSecret(prefs[Keys.MICROSOFT_KEY]),
+            microsoftRegion = prefs[Keys.MICROSOFT_REGION] ?: "",
+        )
 
     /**
      * Reads one settings payload with every value normalized the same way the
@@ -564,7 +614,10 @@ class SettingsRepositoryImpl internal constructor(
      * the download location and its grant, the notification signature and every
      * `webdav_*` preference stay on this device. Caller passes a normalized backup.
      */
-    private fun writeSettingsBackup(prefs: MutablePreferences, backup: SettingsBackup) {
+    private fun writeSettingsBackup(
+        prefs: MutablePreferences,
+        backup: SettingsBackup,
+    ) {
         prefs[Keys.ONBOARDING_DONE] = backup.onboardingComplete
         prefs[Keys.ROOT_INSTALL] = backup.rootInstall
         prefs[Keys.THEME_MODE] = backup.themeMode.name

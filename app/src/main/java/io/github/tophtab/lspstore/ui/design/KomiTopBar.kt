@@ -42,19 +42,21 @@ fun KomiTopBar(
     onBack: (() -> Unit)? = null,
     backContentDescription: String? = null,
     scrolled: Boolean = false,
-    windowInsets: WindowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
-    ),
+    windowInsets: WindowInsets =
+        WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
+        ),
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val starry = LocalIsStarryTheme.current
-    val targetContainer = when {
-        scrolled && starry -> colors.surfaceContainerHigh
-        scrolled -> colors.surfaceContainer
-        starry -> Color.Transparent
-        else -> colors.background
-    }
+    val targetContainer =
+        when {
+            scrolled && starry -> colors.surfaceContainerHigh
+            scrolled -> colors.surfaceContainer
+            starry -> Color.Transparent
+            else -> colors.background
+        }
     val containerColor by animateColorAsState(targetContainer, tween(180), label = "topbar-bg")
 
     TopAppBar(
@@ -88,12 +90,13 @@ fun KomiTopBar(
                 )
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = containerColor,
-            scrolledContainerColor = containerColor,
-            titleContentColor = colors.onSurface,
-            navigationIconContentColor = colors.onSurface,
-            actionIconContentColor = colors.onSurface,
-        ),
+        colors =
+            TopAppBarDefaults.topAppBarColors(
+                containerColor = containerColor,
+                scrolledContainerColor = containerColor,
+                titleContentColor = colors.onSurface,
+                navigationIconContentColor = colors.onSurface,
+                actionIconContentColor = colors.onSurface,
+            ),
     )
 }

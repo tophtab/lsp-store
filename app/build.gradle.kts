@@ -10,10 +10,12 @@ plugins {
 // that gets published when that commit is tagged, so its versionName has to match
 // the tag. About/Diagnostics show the stamped sha, which is what tells a dev build
 // and a released build apart on a phone.
-val buildSha = providers.gradleProperty("buildSha")
-    .getOrElse("")
-    .takeIf { it.matches(Regex("[0-9a-fA-F]{7,40}")) }
-    .orEmpty()
+val buildSha =
+    providers
+        .gradleProperty("buildSha")
+        .getOrElse("")
+        .takeIf { it.matches(Regex("[0-9a-fA-F]{7,40}")) }
+        .orEmpty()
 
 android {
     // The application id is what the Xposed module repository keys everything on:
@@ -21,9 +23,10 @@ android {
     // change after the first published release.
     namespace = "io.github.tophtab.lspstore"
     compileSdk {
-        version = release(37) {
-            minorApiLevel = 1
-        }
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
     }
 
     defaultConfig {
@@ -45,10 +48,23 @@ android {
     androidResources {
         // Keep resource tables aligned with res/xml/locales_config.xml so
         // unused AndroidX/Material translations do not bloat resources.arsc.
-        localeFilters += listOf(
-            "en", "ar", "bn", "es", "fr", "hi", "it",
-            "ja", "ko", "pl", "ru", "tr", "zh-rCN", "zh-rTW",
-        )
+        localeFilters +=
+            listOf(
+                "en",
+                "ar",
+                "bn",
+                "es",
+                "fr",
+                "hi",
+                "it",
+                "ja",
+                "ko",
+                "pl",
+                "ru",
+                "tr",
+                "zh-rCN",
+                "zh-rTW",
+            )
     }
 
     signingConfigs {
@@ -72,21 +88,23 @@ android {
             // it has to carry the release signature or the install is rejected
             // as incompatible. Without the keystore in the environment it stays
             // on the default debug key, which is enough for CI pull requests.
-            signingConfig = if (System.getenv("KEYSTORE_FILE").isNullOrEmpty()) {
-                signingConfigs.getByName("debug")
-            } else {
-                signingConfigs.getByName("release")
-            }
+            signingConfig =
+                if (System.getenv("KEYSTORE_FILE").isNullOrEmpty()) {
+                    signingConfigs.getByName("debug")
+                } else {
+                    signingConfigs.getByName("release")
+                }
         }
         release {
             // Without KEYSTORE_FILE the APK stays unsigned, so a local
             // `assembleRelease` works without the release key; publishing jobs
             // verify the signature separately.
-            signingConfig = if (System.getenv("KEYSTORE_FILE").isNullOrEmpty()) {
-                null
-            } else {
-                signingConfigs.getByName("release")
-            }
+            signingConfig =
+                if (System.getenv("KEYSTORE_FILE").isNullOrEmpty()) {
+                    null
+                } else {
+                    signingConfigs.getByName("release")
+                }
             isMinifyEnabled = true
             // Off by measurement (CI A/B on 1.1.0): resource shrinking saved 361 KB
             // (10.3%) of the APK but cost ~50s of every release build - it is an R8
@@ -103,18 +121,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-
     buildFeatures {
         compose = true
         buildConfig = true
     }
 
     packaging {
-        resources.excludes += setOf(
-            "/META-INF/{AL2.0,LGPL2.1}",
-            "/META-INF/androidx/**",
-            "DebugProbesKt.bin",
-        )
+        resources.excludes +=
+            setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/androidx/**",
+                "DebugProbesKt.bin",
+            )
         // LSPosed reads the module declaration from the APK itself; keep the
         // resource merger from dropping META-INF/xposed/*.
         resources.merges += "META-INF/xposed/*"

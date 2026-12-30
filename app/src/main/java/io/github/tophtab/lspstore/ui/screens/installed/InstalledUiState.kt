@@ -62,24 +62,26 @@ data class InstalledUiState(
 )
 
 /** Controllers retain byte counters; the page only observes structural changes. */
-internal fun InstalledUiState.withoutProgress(): InstalledUiState = copy(
-    rowStates = rowStates.mapValues { (_, state) -> state.copy(downloaded = 0, total = 0) },
-    detailRuns = detailRuns.mapValues { (_, state) -> state.copy(downloaded = 0, total = 0) },
-)
+internal fun InstalledUiState.withoutProgress(): InstalledUiState =
+    copy(
+        rowStates = rowStates.mapValues { (_, state) -> state.copy(downloaded = 0, total = 0) },
+        detailRuns = detailRuns.mapValues { (_, state) -> state.copy(downloaded = 0, total = 0) },
+    )
 
-internal fun InstalledUiState.withSnapshot(snapshot: InstalledListSnapshot): InstalledUiState = copy(
-    updates = orderStreamedUpdates(updates, snapshot.updates),
-    pendingInstalls = snapshot.pendingInstalls,
-    upToDate = snapshot.upToDate,
-    unknown = snapshot.unknown,
-    repoPackageByInstalled = snapshot.repoPackageByInstalled,
-    repoModulesByInstalled = snapshot.repoModulesByInstalled,
-    installedCount = snapshot.installedCount,
-    preReleases = snapshot.preReleases,
-    preReleaseCapable = snapshot.preReleaseCapable,
-    ignoredUpdates = snapshot.ignoredUpdates,
-    variantStates = snapshot.variantStates,
-)
+internal fun InstalledUiState.withSnapshot(snapshot: InstalledListSnapshot): InstalledUiState =
+    copy(
+        updates = orderStreamedUpdates(updates, snapshot.updates),
+        pendingInstalls = snapshot.pendingInstalls,
+        upToDate = snapshot.upToDate,
+        unknown = snapshot.unknown,
+        repoPackageByInstalled = snapshot.repoPackageByInstalled,
+        repoModulesByInstalled = snapshot.repoModulesByInstalled,
+        installedCount = snapshot.installedCount,
+        preReleases = snapshot.preReleases,
+        preReleaseCapable = snapshot.preReleaseCapable,
+        ignoredUpdates = snapshot.ignoredUpdates,
+        variantStates = snapshot.variantStates,
+    )
 
 /**
  * Keeps already-visible updates in their existing positions and appends newly
@@ -116,14 +118,15 @@ private fun installedRowMatches(
     repository: Module?,
     installed: InstalledModule,
 ): Boolean =
-    terms.isNotEmpty() && terms.all { term ->
-        repository?.title?.contains(term, ignoreCase = true) == true ||
-            repository?.packageName?.contains(term, ignoreCase = true) == true ||
-            repository?.summary?.contains(term, ignoreCase = true) == true ||
-            installed.label.contains(term, ignoreCase = true) ||
-            installed.packageName.contains(term, ignoreCase = true) ||
-            installed.description?.contains(term, ignoreCase = true) == true
-    }
+    terms.isNotEmpty() &&
+        terms.all { term ->
+            repository?.title?.contains(term, ignoreCase = true) == true ||
+                repository?.packageName?.contains(term, ignoreCase = true) == true ||
+                repository?.summary?.contains(term, ignoreCase = true) == true ||
+                installed.label.contains(term, ignoreCase = true) ||
+                installed.packageName.contains(term, ignoreCase = true) ||
+                installed.description?.contains(term, ignoreCase = true) == true
+        }
 
 /** Installed rows use [installedRowMatches] with the repository entry they link to, if any. */
 internal fun List<InstalledModule>.matching(
@@ -131,8 +134,12 @@ internal fun List<InstalledModule>.matching(
     repository: Map<String, Module> = emptyMap(),
 ): List<InstalledModule> {
     val terms = searchTerms(query)
-    return if (terms.isEmpty()) this else filter { module ->
-        installedRowMatches(terms, repository[module.packageName], module)
+    return if (terms.isEmpty()) {
+        this
+    } else {
+        filter { module ->
+            installedRowMatches(terms, repository[module.packageName], module)
+        }
     }
 }
 
@@ -140,7 +147,10 @@ internal fun List<InstalledModule>.matching(
  * Update rows use the same [installedRowMatches] rule as every other installed
  * row. [completed] rows stay hidden even when they match.
  */
-internal fun List<UpdateInfo>.matching(query: String, completed: Set<String>): List<UpdateInfo> {
+internal fun List<UpdateInfo>.matching(
+    query: String,
+    completed: Set<String>,
+): List<UpdateInfo> {
     val terms = searchTerms(query)
     return filter { info ->
         info.module.packageName !in completed &&

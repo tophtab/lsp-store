@@ -22,8 +22,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
 fun KomiLoading(modifier: Modifier = Modifier) {
@@ -43,13 +43,18 @@ fun KomiError(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
         contentAlignment = Alignment.Center,
     ) {
-        KomiSurface(contentPadding = androidx.compose.foundation.layout.PaddingValues(24.dp)) {
+        KomiSurface(
+            contentPadding =
+                androidx.compose.foundation.layout
+                    .PaddingValues(24.dp),
+        ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     Icons.Filled.WarningAmber,
@@ -67,7 +72,9 @@ fun KomiError(
                 Spacer(Modifier.height(16.dp))
                 KomiButton(
                     onClick = onRetry,
-                    label = androidx.compose.ui.res.stringResource(R.string.action_retry),
+                    label =
+                        androidx.compose.ui.res
+                            .stringResource(R.string.action_retry),
                     variant = KomiButtonVariant.Tonal,
                     size = KomiButtonSize.Small,
                 )

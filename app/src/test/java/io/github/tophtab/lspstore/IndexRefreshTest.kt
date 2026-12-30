@@ -8,10 +8,6 @@ import io.github.tophtab.lspstore.data.remote.MirrorState
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.repository.ModuleRepositoryImpl
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -21,11 +17,21 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlin.coroutines.cancellation.CancellationException
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
 
 class IndexRefreshTest {
     @get:Rule val directory = TemporaryFolder()
@@ -36,35 +42,40 @@ class IndexRefreshTest {
         clock: () -> Long = { 1_000_000L },
     ) : AutoCloseable {
         private val json = createJson()
-        private val server = LoopbackHttpServer { exchange ->
-            val path = exchange.requestURI.path
-            if (path == "/modules.json") {
-                exchange.respondText(200, "[{\"name\":\"backup\"}]")
-            } else {
-                val page = path.substringAfterLast('/').substringBefore('.').toInt()
-                val (body, headers) = pageHandler?.invoke(page) ?: (
-                    "{\"page\":$page,\"pageCount\":3,\"total\":3,\"modules\":[{\"name\":\"page-$page\"}]}" to emptyMap()
-                )
-                exchange.respondText(200, body, headers = headers)
+        private val server =
+            LoopbackHttpServer { exchange ->
+                val path = exchange.requestURI.path
+                if (path == "/modules.json") {
+                    exchange.respondText(200, "[{\"name\":\"backup\"}]")
+                } else {
+                    val page = path.substringAfterLast('/').substringBefore('.').toInt()
+                    val (body, headers) =
+                        pageHandler?.invoke(page) ?: (
+                            "{\"page\":$page,\"pageCount\":3,\"total\":3,\"modules\":[{\"name\":\"page-$page\"}]}" to emptyMap()
+                        )
+                    exchange.respondText(200, body, headers = headers)
+                }
             }
-        }
         val requests = CopyOnWriteArrayList<String>()
+
         @Volatile var beforeRequest: suspend (String) -> Unit = {}
         val mirror = MirrorState()
-        private val client = createHttpClient().newBuilder()
-            .addInterceptor { chain ->
-                val original = chain.request()
-                val path = original.url.encodedPath
-                requests += path
-                try {
-                    runBlocking { beforeRequest(path) }
-                } catch (e: InterruptedException) {
-                    throw IOException("cancelled", e)
-                }
-                chain.proceed(original.newBuilder().url(server.url(path)).build())
-            }
-            .build()
+        private val client =
+            createHttpClient()
+                .newBuilder()
+                .addInterceptor { chain ->
+                    val original = chain.request()
+                    val path = original.url.encodedPath
+                    requests += path
+                    try {
+                        runBlocking { beforeRequest(path) }
+                    } catch (e: InterruptedException) {
+                        throw IOException("cancelled", e)
+                    }
+                    chain.proceed(original.newBuilder().url(server.url(path)).build())
+                }.build()
         val repository = ModuleRepositoryImpl(file, LsposedRepoApi(client, mirror, json), json, clock)
+
         override fun close() {
             client.dispatcher.executorService.shutdown()
             client.connectionPool.evictAll()
@@ -73,166 +84,207 @@ class IndexRefreshTest {
     }
 
     @Test
-    fun `overlapping forced refreshes share one full pagination round and a later refresh is independent`() = runBlocking {
-        Fixture(directory.newFile()).use { fixture ->
-            val entered = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            fixture.beforeRequest = { path -> if (path == "/module-list/1.json") { entered.complete(Unit); release.await() } }
-            val repository = fixture.repository
-            val first = async(start = CoroutineStart.UNDISPATCHED) { repository.getIndex(force = true) }
-            entered.await()
-            val second = async(start = CoroutineStart.UNDISPATCHED) { repository.refreshIndexIfNeeded(force = true) }
-            val third = async(start = CoroutineStart.UNDISPATCHED) { repository.getIndex(force = true) }
-            release.complete(Unit)
-            val modules = first.await()
-            assertSame(modules, second.await())
-            assertSame(modules, third.await())
-            assertEquals(listOf("page-1", "page-2", "page-3"), modules.map { it.packageName })
-            assertEquals(3, fixture.requests.size)
-            repository.getIndex(force = true)
-            assertEquals(6, fixture.requests.size)
-            repository.getIndex(force = false)
-            repository.refreshIndexIfNeeded(force = false)
-            assertEquals(6, fixture.requests.size)
-        }
-    }
-
-    @Test
-    fun `a failed refresh is not shared and a waiting refresh can retry`() = runBlocking {
-        Fixture(directory.newFile()).use { fixture ->
-            val entered = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val firstPages = AtomicInteger()
-            fixture.beforeRequest = { path ->
-                if (path == "/module-list/1.json" && firstPages.getAndIncrement() == 0) {
-                    entered.complete(Unit)
-                    release.await()
-                    throw IOException("first paginated attempt failed")
+    fun `overlapping forced refreshes share one full pagination round and a later refresh is independent`() =
+        runBlocking {
+            Fixture(directory.newFile()).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module-list/1.json") {
+                        entered.complete(Unit)
+                        release.await()
+                    }
                 }
-                if (path == "/modules.json") throw IOException("backup unavailable")
+                val repository = fixture.repository
+                val first = async(start = CoroutineStart.UNDISPATCHED) { repository.getIndex(force = true) }
+                entered.await()
+                val second = async(start = CoroutineStart.UNDISPATCHED) { repository.refreshIndexIfNeeded(force = true) }
+                val third = async(start = CoroutineStart.UNDISPATCHED) { repository.getIndex(force = true) }
+                release.complete(Unit)
+                val modules = first.await()
+                assertSame(modules, second.await())
+                assertSame(modules, third.await())
+                assertEquals(listOf("page-1", "page-2", "page-3"), modules.map { it.packageName })
+                assertEquals(3, fixture.requests.size)
+                repository.getIndex(force = true)
+                assertEquals(6, fixture.requests.size)
+                repository.getIndex(force = false)
+                repository.refreshIndexIfNeeded(force = false)
+                assertEquals(6, fixture.requests.size)
             }
-            val first = async(start = CoroutineStart.UNDISPATCHED) { runCatching { fixture.repository.getIndex(force = true) } }
-            entered.await()
-            val second = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.refreshIndexIfNeeded(force = true) }
-            release.complete(Unit)
-            assertTrue(first.await().isFailure)
-            assertEquals(3, second.await().size)
-            assertEquals(2, firstPages.get())
-            assertEquals(1, fixture.requests.count { it == "/modules.json" })
         }
-    }
 
     @Test
-    fun `mirror changes do not reuse a success from another index source`() = runBlocking {
-        Fixture(directory.newFile()).use { fixture ->
-            val entered = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            fixture.beforeRequest = { path -> if (path == "/module-list/1.json") { entered.complete(Unit); release.await() } }
-            val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
-            entered.await()
-            fixture.mirror.preferred = "https://backup.modules.lsposed.org/"
-            val backup = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
-            release.complete(Unit)
-            assertEquals(3, first.await().size)
-            assertEquals(listOf("backup"), backup.await().map { it.packageName })
-            assertEquals(4, fixture.requests.size)
-            assertTrue(fixture.repository.hasFetchedIndexThisSession())
-            fixture.mirror.preferred = ""
-            assertFalse(fixture.repository.hasFetchedIndexThisSession())
-            assertEquals(3, fixture.repository.refreshIndexIfNeeded(force = false).size)
-            assertEquals(7, fixture.requests.size)
-
-            // Within TTL, switching mirrors must invalidate the memory cache on getIndex(force = false).
-            fixture.mirror.preferred = "https://backup.modules.lsposed.org/"
-            assertEquals(listOf("backup"), fixture.repository.getIndex(force = false).map { it.packageName })
-            assertEquals(8, fixture.requests.size)
-        }
-    }
-
-    @Test
-    fun `clear invalidates in-flight and queued writes while overlapping callers still share the result`() = runBlocking {
-        val file = directory.newFile()
-        Fixture(file).use { fixture ->
-            val entered = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            fixture.beforeRequest = { path -> if (path == "/module-list/1.json") { entered.complete(Unit); release.await() } }
-            val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
-            entered.await()
-            val waiting = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.refreshIndexIfNeeded(force = true) }
-            fixture.repository.clearCache()
-            release.complete(Unit)
-            assertSame(first.await(), waiting.await())
-            assertEquals(3, fixture.requests.size)
-            assertFalse(file.exists())
-            assertEquals(0L, fixture.repository.cacheSizeBytes())
-            assertNull(fixture.repository.getCachedIndex())
-            assertFalse(fixture.repository.hasFetchedIndexThisSession())
-            fixture.repository.getIndex(force = true)
-            assertEquals(6, fixture.requests.size)
-            assertTrue(file.exists())
-            assertNotNull(fixture.repository.getCachedIndex())
-        }
-    }
-
-    @Test
-    fun `a cancelled caller releases refresh ownership and does not suppress a waiting retry`() = runBlocking {
-        Fixture(directory.newFile()).use { fixture ->
-            val entered = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val firstPages = AtomicInteger()
-            fixture.beforeRequest = { path ->
-                if (path == "/module-list/1.json" && firstPages.getAndIncrement() == 0) {
-                    entered.complete(Unit)
-                    release.await()
+    fun `a failed refresh is not shared and a waiting refresh can retry`() =
+        runBlocking {
+            Fixture(directory.newFile()).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                val firstPages = AtomicInteger()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module-list/1.json" && firstPages.getAndIncrement() == 0) {
+                        entered.complete(Unit)
+                        release.await()
+                        throw IOException("first paginated attempt failed")
+                    }
+                    if (path == "/modules.json") throw IOException("backup unavailable")
                 }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { runCatching { fixture.repository.getIndex(force = true) } }
+                entered.await()
+                val second = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.refreshIndexIfNeeded(force = true) }
+                release.complete(Unit)
+                assertTrue(first.await().isFailure)
+                assertEquals(3, second.await().size)
+                assertEquals(2, firstPages.get())
+                assertEquals(1, fixture.requests.count { it == "/modules.json" })
             }
-            val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
-            entered.await()
-            val waiting = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
-            first.cancelAndJoin()
-            assertEquals(3, waiting.await().size)
-            assertEquals(2, firstPages.get())
         }
-    }
 
     @Test
-    fun `old cache format is readable and stale cache remains the ordinary offline fallback`() = runBlocking {
-        val file = directory.newFile().apply { writeText("{\"savedAt\":1,\"modules\":[{\"name\":\"old\"}]}") }
-        Fixture(file) { 30_000_000L }.use { fixture ->
-            fixture.beforeRequest = { throw IOException("offline") }
-            assertEquals("old", fixture.repository.getCachedIndex()!!.single().packageName)
-            assertEquals("old", fixture.repository.getIndex(force = false).single().packageName)
-            val forced = runCatching { fixture.repository.getIndex(force = true) }
-            assertTrue(forced.isFailure)
-            assertFalse(fixture.repository.hasFetchedIndexThisSession())
+    fun `mirror changes do not reuse a success from another index source`() =
+        runBlocking {
+            Fixture(directory.newFile()).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module-list/1.json") {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
+                entered.await()
+                fixture.mirror.preferred = "https://backup.modules.lsposed.org/"
+                val backup = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
+                release.complete(Unit)
+                assertEquals(3, first.await().size)
+                assertEquals(listOf("backup"), backup.await().map { it.packageName })
+                assertEquals(4, fixture.requests.size)
+                assertTrue(fixture.repository.hasFetchedIndexThisSession())
+                fixture.mirror.preferred = ""
+                assertFalse(fixture.repository.hasFetchedIndexThisSession())
+                assertEquals(3, fixture.repository.refreshIndexIfNeeded(force = false).size)
+                assertEquals(7, fixture.requests.size)
+
+                // Within TTL, switching mirrors must invalidate the memory cache on getIndex(force = false).
+                fixture.mirror.preferred = "https://backup.modules.lsposed.org/"
+                assertEquals(listOf("backup"), fixture.repository.getIndex(force = false).map { it.packageName })
+                assertEquals(8, fixture.requests.size)
+            }
         }
-    }
 
     @Test
-    fun `corrupt cache is ignored and rebuilt from the entire index`() = runBlocking {
-        val file = directory.newFile().apply { writeText("{truncated") }
-        Fixture(file).use { fixture ->
-            assertNull(fixture.repository.getCachedIndex())
-            assertEquals(3, fixture.repository.getIndex().size)
-            assertEquals(3, fixture.requests.size)
-            assertTrue(file.readText().contains("page-3"))
-            assertEquals(setOf(file.name), file.parentFile!!.listFiles()!!.map { it.name }.toSet())
+    fun `clear invalidates in-flight and queued writes while overlapping callers still share the result`() =
+        runBlocking {
+            val file = directory.newFile()
+            Fixture(file).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module-list/1.json") {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
+                entered.await()
+                val waiting = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.refreshIndexIfNeeded(force = true) }
+                fixture.repository.clearCache()
+                release.complete(Unit)
+                assertSame(first.await(), waiting.await())
+                assertEquals(3, fixture.requests.size)
+                assertFalse(file.exists())
+                assertEquals(0L, fixture.repository.cacheSizeBytes())
+                assertNull(fixture.repository.getCachedIndex())
+                assertFalse(fixture.repository.hasFetchedIndexThisSession())
+                fixture.repository.getIndex(force = true)
+                assertEquals(6, fixture.requests.size)
+                assertTrue(file.exists())
+                assertNotNull(fixture.repository.getCachedIndex())
+            }
         }
-    }
 
     @Test
-    fun `atomic cache failure does not lose a successful network result or trigger fallback`() = runBlocking {
-        val unwritableTarget = directory.newFolder("cache.json")
-        Fixture(unwritableTarget).use { fixture ->
-            val modules = fixture.repository.getIndex(force = true)
-            assertEquals(3, modules.size)
-            assertEquals(3, fixture.requests.size)
-            assertTrue(fixture.repository.hasFetchedIndexThisSession())
-            assertSame(modules, fixture.repository.getCachedIndex())
-            assertTrue(unwritableTarget.isDirectory)
-            assertEquals(listOf("cache.json"), directory.root.listFiles()!!.map { it.name })
+    fun `a cancelled caller releases refresh ownership and does not suppress a waiting retry`() =
+        runBlocking {
+            Fixture(directory.newFile()).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                val firstPages = AtomicInteger()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module-list/1.json" && firstPages.getAndIncrement() == 0) {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
+                entered.await()
+                val waiting = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
+                first.cancelAndJoin()
+                assertEquals(3, waiting.await().size)
+                assertEquals(2, firstPages.get())
+            }
         }
-    }
+
+    @Test
+    fun `old cache format is readable and stale cache remains the ordinary offline fallback`() =
+        runBlocking {
+            val file = directory.newFile().apply { writeText("{\"savedAt\":1,\"modules\":[{\"name\":\"old\"}]}") }
+            Fixture(file) { 30_000_000L }.use { fixture ->
+                fixture.beforeRequest = { throw IOException("offline") }
+                assertEquals(
+                    "old",
+                    fixture.repository
+                        .getCachedIndex()!!
+                        .single()
+                        .packageName,
+                )
+                assertEquals(
+                    "old",
+                    fixture.repository
+                        .getIndex(force = false)
+                        .single()
+                        .packageName,
+                )
+                val forced = runCatching { fixture.repository.getIndex(force = true) }
+                assertTrue(forced.isFailure)
+                assertFalse(fixture.repository.hasFetchedIndexThisSession())
+            }
+        }
+
+    @Test
+    fun `corrupt cache is ignored and rebuilt from the entire index`() =
+        runBlocking {
+            val file = directory.newFile().apply { writeText("{truncated") }
+            Fixture(file).use { fixture ->
+                assertNull(fixture.repository.getCachedIndex())
+                assertEquals(3, fixture.repository.getIndex().size)
+                assertEquals(3, fixture.requests.size)
+                assertTrue(file.readText().contains("page-3"))
+                assertEquals(
+                    setOf(file.name),
+                    file.parentFile!!
+                        .listFiles()!!
+                        .map { it.name }
+                        .toSet(),
+                )
+            }
+        }
+
+    @Test
+    fun `atomic cache failure does not lose a successful network result or trigger fallback`() =
+        runBlocking {
+            val unwritableTarget = directory.newFolder("cache.json")
+            Fixture(unwritableTarget).use { fixture ->
+                val modules = fixture.repository.getIndex(force = true)
+                assertEquals(3, modules.size)
+                assertEquals(3, fixture.requests.size)
+                assertTrue(fixture.repository.hasFetchedIndexThisSession())
+                assertSame(modules, fixture.repository.getCachedIndex())
+                assertTrue(unwritableTarget.isDirectory)
+                assertEquals(listOf("cache.json"), directory.root.listFiles()!!.map { it.name })
+            }
+        }
 
     @Test
     fun `atomic cache writes replace cleanly and preserve old file on failure`() {
@@ -256,404 +308,431 @@ class IndexRefreshTest {
     }
 
     @Test
-    fun `json cache helpers round-trip, handle corrupt or unwritable targets, and propagate cancellation`() = runBlocking {
-        val json = createJson()
-        val serializer = MapSerializer(String.serializer(), String.serializer())
-        val missing = File(directory.root, "missing.json")
-        assertNull(readJsonCache(missing, json, serializer))
+    fun `json cache helpers round-trip, handle corrupt or unwritable targets, and propagate cancellation`() =
+        runBlocking {
+            val json = createJson()
+            val serializer = MapSerializer(String.serializer(), String.serializer())
+            val missing = File(directory.root, "missing.json")
+            assertNull(readJsonCache(missing, json, serializer))
 
-        val file = File(directory.root, "nested-json/cache.json")
-        val payload = mapOf("k" to "v")
-        writeJsonCache(file, json, serializer, payload)
-        assertEquals(payload, readJsonCache(file, json, serializer))
+            val file = File(directory.root, "nested-json/cache.json")
+            val payload = mapOf("k" to "v")
+            writeJsonCache(file, json, serializer, payload)
+            assertEquals(payload, readJsonCache(file, json, serializer))
 
-        file.writeText("{not valid json")
-        assertNull(readJsonCache(file, json, serializer))
+            file.writeText("{not valid json")
+            assertNull(readJsonCache(file, json, serializer))
 
-        val unwritable = directory.newFolder("unwritable.json")
-        writeJsonCache(unwritable, json, serializer, payload)
-        assertTrue(unwritable.isDirectory)
+            val unwritable = directory.newFolder("unwritable.json")
+            writeJsonCache(unwritable, json, serializer, payload)
+            assertTrue(unwritable.isDirectory)
 
-        val cancelledJob = Job().apply { cancel() }
-        var readCancelled = false
-        try {
-            withContext(cancelledJob) { readJsonCache(file, json, serializer) }
-        } catch (_: CancellationException) {
-            readCancelled = true
+            val cancelledJob = Job().apply { cancel() }
+            var readCancelled = false
+            try {
+                withContext(cancelledJob) { readJsonCache(file, json, serializer) }
+            } catch (_: CancellationException) {
+                readCancelled = true
+            }
+            assertTrue(readCancelled)
+
+            var writeCancelled = false
+            try {
+                withContext(cancelledJob) { writeJsonCache(file, json, serializer, payload) }
+            } catch (_: CancellationException) {
+                writeCancelled = true
+            }
+            assertTrue(writeCancelled)
         }
-        assertTrue(readCancelled)
-
-        var writeCancelled = false
-        try {
-            withContext(cancelledJob) { writeJsonCache(file, json, serializer, payload) }
-        } catch (_: CancellationException) {
-            writeCancelled = true
-        }
-        assertTrue(writeCancelled)
-    }
 
     @Test
-    fun `fresh disk cache skips network on restart until cooldown expires and force still refreshes`() = runBlocking {
-        val file = directory.newFile()
-        var now = 10_000_000L
-        Fixture(file, clock = { now }).use { firstSession ->
-            assertEquals(3, firstSession.repository.refreshIndexIfNeeded(force = false).size)
-            assertEquals(3, firstSession.requests.size)
-            firstSession.repository.awaitPendingWrite()
-        }
-        now += 3 * 60 * 1000L // 3 minutes later, inside 5-minute cooldown
-        Fixture(file, clock = { now }).use { secondSession ->
-            val cached = secondSession.repository.getCachedIndex()!!
-            assertTrue(secondSession.repository.hasFetchedIndexThisSession())
-            assertSame(cached, secondSession.repository.refreshIndexIfNeeded(force = false))
-            assertTrue(secondSession.requests.isEmpty())
+    fun `fresh disk cache skips network on restart until cooldown expires and force still refreshes`() =
+        runBlocking {
+            val file = directory.newFile()
+            var now = 10_000_000L
+            Fixture(file, clock = { now }).use { firstSession ->
+                assertEquals(3, firstSession.repository.refreshIndexIfNeeded(force = false).size)
+                assertEquals(3, firstSession.requests.size)
+                firstSession.repository.awaitPendingWrite()
+            }
+            now += 3 * 60 * 1000L // 3 minutes later, inside 5-minute cooldown
+            Fixture(file, clock = { now }).use { secondSession ->
+                val cached = secondSession.repository.getCachedIndex()!!
+                assertTrue(secondSession.repository.hasFetchedIndexThisSession())
+                assertSame(cached, secondSession.repository.refreshIndexIfNeeded(force = false))
+                assertTrue(secondSession.requests.isEmpty())
 
-            // Pull-to-refresh bypasses cooldown.
-            secondSession.repository.refreshIndexIfNeeded(force = true)
-            assertEquals(3, secondSession.requests.size)
+                // Pull-to-refresh bypasses cooldown.
+                secondSession.repository.refreshIndexIfNeeded(force = true)
+                assertEquals(3, secondSession.requests.size)
+            }
         }
-    }
-
-    @Test
-    fun `unchanged page 1 etag short-circuits incremental refresh in one request`() = runBlocking {
-        val file = directory.newFile()
-        var now = 10_000_000L
-        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
-            val ts = "2026-12-1${9 - page}T10:00:00Z"
-            val body = """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestReleaseTime":"$ts"}]}"""
-            body to if (page == 1) mapOf("ETag" to """W/"etag-v1"""") else emptyMap()
-        }
-        Fixture(file, pageHandler = handler, clock = { now }).use { first ->
-            assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
-            assertEquals(5, first.requests.size)
-            first.repository.awaitPendingWrite()
-        }
-        now += 24 * 60 * 60 * 1000L // 24 hours later: past 5m cooldown, within 72h full-sync window
-        Fixture(file, pageHandler = handler, clock = { now }).use { second ->
-            val cached = second.repository.getCachedIndex()!!
-            assertFalse(second.repository.hasFetchedIndexThisSession())
-            val refreshed = second.repository.refreshIndexIfNeeded(force = false)
-            assertSame(cached, refreshed)
-            assertEquals(listOf("/module-list/1.json"), second.requests)
-        }
-    }
 
     @Test
-    fun `watermark incremental refresh fetches only pages until tail predates cached watermark and merges updates`() = runBlocking {
-        val file = directory.newFile()
-        var now = 10_000_000L
-        var version = 1
-        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
-            val body = if (version == 1) {
+    fun `unchanged page 1 etag short-circuits incremental refresh in one request`() =
+        runBlocking {
+            val file = directory.newFile()
+            var now = 10_000_000L
+            val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
                 val ts = "2026-12-1${9 - page}T10:00:00Z"
-                """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
-            } else if (version == 2) {
-                when (page) {
-                    1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-new","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T12:00:00Z"},{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-19T11:00:00Z"}]}"""
-                    2 -> """{"page":2,"pageCount":5,"total":6,"modules":[{"name":"mod-2","latestRelease":"1-1.0","latestReleaseTime":"2026-12-17T10:00:00Z"}]}"""
-                    else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
-                }
-            } else {
-                // Single new release on page 1 whose tail already predates the cached watermark (2026-12-19T12:00:00Z).
-                """{"page":1,"pageCount":5,"total":7,"modules":[{"name":"mod-latest","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T15:00:00Z"},{"name":"mod-old-tail","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T11:00:00Z"}]}"""
+                val body = """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestReleaseTime":"$ts"}]}"""
+                body to if (page == 1) mapOf("ETag" to """W/"etag-v1"""") else emptyMap()
             }
-            body to if (page == 1) mapOf("ETag" to """W/"etag-v$version"""") else emptyMap()
+            Fixture(file, pageHandler = handler, clock = { now }).use { first ->
+                assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
+                assertEquals(5, first.requests.size)
+                first.repository.awaitPendingWrite()
+            }
+            now += 24 * 60 * 60 * 1000L // 24 hours later: past 5m cooldown, within 72h full-sync window
+            Fixture(file, pageHandler = handler, clock = { now }).use { second ->
+                val cached = second.repository.getCachedIndex()!!
+                assertFalse(second.repository.hasFetchedIndexThisSession())
+                val refreshed = second.repository.refreshIndexIfNeeded(force = false)
+                assertSame(cached, refreshed)
+                assertEquals(listOf("/module-list/1.json"), second.requests)
+            }
         }
-        Fixture(file, pageHandler = handler, clock = { now }).use { first ->
-            assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
-            assertEquals(5, first.requests.size)
-            first.repository.awaitPendingWrite()
-        }
-        version = 2
-        now += 60 * 60 * 1000L
-        Fixture(file, pageHandler = handler, clock = { now }).use { second ->
-            val modules = second.repository.refreshIndexIfNeeded(force = false)
-            // Page 1 tail is still newer than cached watermark (2026-12-18T10:00:00Z), so batch 2..4 runs and stops before page 5.
-            assertFalse("/module-list/5.json" in second.requests)
-            val byPkg = modules.associateBy { it.packageName }
-            assertEquals(setOf("mod-new", "mod-1", "mod-2", "mod-3", "mod-4", "mod-5"), byPkg.keys)
-            assertEquals("2-2.0", byPkg["mod-1"]!!.latestRelease!!.raw)
-            second.repository.awaitPendingWrite()
-        }
-        version = 3
-        now += 60 * 60 * 1000L
-        Fixture(file, pageHandler = handler, clock = { now }).use { third ->
-            val modules = third.repository.refreshIndexIfNeeded(force = false)
-            assertEquals(listOf("/module-list/1.json"), third.requests)
-            assertTrue(modules.any { it.packageName == "mod-latest" })
-            assertTrue(modules.any { it.packageName == "mod-5" })
-        }
-    }
 
     @Test
-    fun `expired full sync interval and backup fallback both trigger full paginated sync`() = runBlocking {
-        val file = directory.newFile()
-        var now = 10_000_000L
-        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
-            val ts = "2026-12-1${9 - page}T10:00:00Z"
-            """{"page":$page,"pageCount":4,"total":4,"modules":[{"name":"mod-$page","latestReleaseTime":"$ts"}]}""" to
-                if (page == 1) mapOf("ETag" to """W/"etag-1"""") else emptyMap()
-        }
-        Fixture(file, pageHandler = handler, clock = { now }).use { first ->
-            assertEquals(4, first.repository.refreshIndexIfNeeded(force = false).size)
-            first.repository.awaitPendingWrite()
-        }
-        now += 73 * 60 * 60 * 1000L // past 72h full-sync interval
-        Fixture(file, pageHandler = handler, clock = { now }).use { second ->
-            assertEquals(4, second.repository.refreshIndexIfNeeded(force = false).size)
-            assertEquals(4, second.requests.size)
-        }
-
-        // Degrading to backup on official failure must not suppress an official retry either in-session or after restart.
-        val degradedFile = directory.newFile()
-        Fixture(degradedFile, pageHandler = handler, clock = { now }).use { degraded ->
-            degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("down") }
-            assertEquals(listOf("backup"), degraded.repository.refreshIndexIfNeeded(force = false).map { it.packageName })
-            assertFalse(degraded.repository.hasFetchedIndexThisSession())
-            degraded.beforeRequest = {}
-            assertEquals(4, degraded.repository.refreshIndexIfNeeded(force = false).size)
-            assertTrue(degraded.repository.hasFetchedIndexThisSession())
-            degraded.repository.awaitPendingWrite()
-        }
-        val restartFile = directory.newFile()
-        Fixture(restartFile, pageHandler = handler, clock = { now }).use { degraded ->
-            degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("down") }
-            assertEquals(listOf("backup"), degraded.repository.refreshIndexIfNeeded(force = false).map { it.packageName })
-            degraded.repository.awaitPendingWrite()
-        }
-        now += 2 * 60 * 1000L
-        Fixture(restartFile, pageHandler = handler, clock = { now }).use { recovered ->
-            recovered.repository.getCachedIndex()
-            assertFalse(recovered.repository.hasFetchedIndexThisSession())
-            assertEquals(4, recovered.repository.refreshIndexIfNeeded(force = false).size)
-            assertEquals(4, recovered.requests.size)
-        }
-    }
-
-    @Test
-    fun `multi-page full refresh streams page 1 and subsequent pages as they arrive`() = runBlocking {
-        val file = directory.newFile()
-        var version = 1
-        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
-            val name = if (version == 2 && page in listOf(1, 3)) "page-$page-fresh" else "page-$page"
-            """{"page":$page,"pageCount":3,"total":3,"modules":[{"name":"$name"}]}""" to emptyMap()
-        }
-        Fixture(file, pageHandler = handler).use { fixture ->
-            val page2Blocked = CompletableDeferred<Unit>()
-            val releasePage2 = CompletableDeferred<Unit>()
-            val page3Blocked = CompletableDeferred<Unit>()
-            val releasePage3 = CompletableDeferred<Unit>()
-            fixture.beforeRequest = { path ->
-                when (path) {
-                    "/module-list/2.json" -> {
-                        page2Blocked.complete(Unit)
-                        releasePage2.await()
+    fun `watermark incremental refresh fetches only pages until tail predates cached watermark and merges updates`() =
+        runBlocking {
+            val file = directory.newFile()
+            var now = 10_000_000L
+            var version = 1
+            val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+                val body =
+                    if (version == 1) {
+                        val ts = "2026-12-1${9 - page}T10:00:00Z"
+                        """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
+                    } else if (version == 2) {
+                        when (page) {
+                            1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-new","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T12:00:00Z"},{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-19T11:00:00Z"}]}"""
+                            2 -> """{"page":2,"pageCount":5,"total":6,"modules":[{"name":"mod-2","latestRelease":"1-1.0","latestReleaseTime":"2026-12-17T10:00:00Z"}]}"""
+                            else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
+                        }
+                    } else {
+                        // Single new release on page 1 whose tail already predates the cached watermark (2026-12-19T12:00:00Z).
+                        """{"page":1,"pageCount":5,"total":7,"modules":[{"name":"mod-latest","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T15:00:00Z"},{"name":"mod-old-tail","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T11:00:00Z"}]}"""
                     }
-                    "/module-list/3.json" -> {
-                        page3Blocked.complete(Unit)
-                        releasePage3.await()
-                    }
-                }
+                body to if (page == 1) mapOf("ETag" to """W/"etag-v$version"""") else emptyMap()
             }
-            val coldPartials = CopyOnWriteArrayList<List<String>>()
-            val page1Emitted = CompletableDeferred<Unit>()
-            val page3Emitted = CompletableDeferred<Unit>()
-            val coldJob = async(start = CoroutineStart.UNDISPATCHED) {
-                fixture.repository.refreshIndexIfNeeded(force = false) { partial ->
-                    val names = partial.map { it.packageName }
-                    coldPartials += names
-                    if (names == listOf("page-1")) page1Emitted.complete(Unit)
-                    if ("page-3" in names) page3Emitted.complete(Unit)
-                }
+            Fixture(file, pageHandler = handler, clock = { now }).use { first ->
+                assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
+                assertEquals(5, first.requests.size)
+                first.repository.awaitPendingWrite()
             }
-            page2Blocked.await()
-            page3Blocked.await()
-            page1Emitted.await()
-            assertEquals(listOf(listOf("page-1")), coldPartials)
-
-            // Releasing page 3 while page 2 is still blocked streams page 3 immediately.
-            releasePage3.complete(Unit)
-            page3Emitted.await()
-            assertEquals(listOf("page-1", "page-3"), coldPartials.last())
-
-            releasePage2.complete(Unit)
-            assertEquals(listOf("page-1", "page-2", "page-3"), coldJob.await().map { it.packageName })
-
-            // Warm forced refresh merges fresh pages onto the existing cache as each page arrives.
             version = 2
-            val warmPage2Blocked = CompletableDeferred<Unit>()
-            val releaseWarmPage2 = CompletableDeferred<Unit>()
-            val warmPage3Blocked = CompletableDeferred<Unit>()
-            val releaseWarmPage3 = CompletableDeferred<Unit>()
-            fixture.beforeRequest = { path ->
-                when (path) {
-                    "/module-list/2.json" -> {
-                        warmPage2Blocked.complete(Unit)
-                        releaseWarmPage2.await()
-                    }
-                    "/module-list/3.json" -> {
-                        warmPage3Blocked.complete(Unit)
-                        releaseWarmPage3.await()
-                    }
-                }
+            now += 60 * 60 * 1000L
+            Fixture(file, pageHandler = handler, clock = { now }).use { second ->
+                val modules = second.repository.refreshIndexIfNeeded(force = false)
+                // Page 1 tail is still newer than cached watermark (2026-12-18T10:00:00Z), so batch 2..4 runs and stops before page 5.
+                assertFalse("/module-list/5.json" in second.requests)
+                val byPkg = modules.associateBy { it.packageName }
+                assertEquals(setOf("mod-new", "mod-1", "mod-2", "mod-3", "mod-4", "mod-5"), byPkg.keys)
+                assertEquals("2-2.0", byPkg["mod-1"]!!.latestRelease!!.raw)
+                second.repository.awaitPendingWrite()
             }
-            val warmPartials = CopyOnWriteArrayList<List<String>>()
-            val warmPage1Emitted = CompletableDeferred<Unit>()
-            val warmPage3Emitted = CompletableDeferred<Unit>()
-            var warmFinished = false
-            val warmJob = async(start = CoroutineStart.UNDISPATCHED) {
-                fixture.repository.refreshIndexIfNeeded(force = true) { partial ->
-                    assertFalse(warmFinished)
-                    val names = partial.map { it.packageName }
-                    warmPartials += names
-                    if ("page-1-fresh" in names && "page-3-fresh" !in names) warmPage1Emitted.complete(Unit)
-                    if ("page-3-fresh" in names) warmPage3Emitted.complete(Unit)
-                }
+            version = 3
+            now += 60 * 60 * 1000L
+            Fixture(file, pageHandler = handler, clock = { now }).use { third ->
+                val modules = third.repository.refreshIndexIfNeeded(force = false)
+                assertEquals(listOf("/module-list/1.json"), third.requests)
+                assertTrue(modules.any { it.packageName == "mod-latest" })
+                assertTrue(modules.any { it.packageName == "mod-5" })
             }
-            warmPage2Blocked.await()
-            warmPage3Blocked.await()
-            warmPage1Emitted.await()
-            assertEquals(listOf("page-1-fresh", "page-1", "page-2", "page-3"), warmPartials.first())
-
-            releaseWarmPage3.complete(Unit)
-            warmPage3Emitted.await()
-            assertEquals(listOf("page-1-fresh", "page-3-fresh", "page-1", "page-2", "page-3"), warmPartials.last())
-
-            releaseWarmPage2.complete(Unit)
-            val warm = warmJob.await()
-            warmFinished = true
-            assertEquals(listOf("page-1-fresh", "page-2", "page-3-fresh"), warm.map { it.packageName })
         }
-    }
 
     @Test
-    fun `incremental watermark refresh streams page 1 and later batch pages before finishing`() = runBlocking {
-        val file = directory.newFile()
-        var now = 10_000_000L
-        var version = 1
-        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
-            val body = if (version == 1) {
+    fun `expired full sync interval and backup fallback both trigger full paginated sync`() =
+        runBlocking {
+            val file = directory.newFile()
+            var now = 10_000_000L
+            val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
                 val ts = "2026-12-1${9 - page}T10:00:00Z"
-                """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
-            } else {
-                when (page) {
-                    1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-19T12:00:00Z"}]}"""
-                    2 -> """{"page":2,"pageCount":5,"total":6,"modules":[{"name":"mod-2","latestRelease":"2-2.0","latestReleaseTime":"2026-12-18T11:00:00Z"}]}"""
-                    3 -> """{"page":3,"pageCount":5,"total":6,"modules":[{"name":"mod-3","latestRelease":"2-2.0","latestReleaseTime":"2026-12-17T09:00:00Z"}]}"""
-                    else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
-                }
+                """{"page":$page,"pageCount":4,"total":4,"modules":[{"name":"mod-$page","latestReleaseTime":"$ts"}]}""" to
+                    if (page == 1) mapOf("ETag" to """W/"etag-1"""") else emptyMap()
             }
-            body to if (page == 1) mapOf("ETag" to """W/"etag-inc-$version"""") else emptyMap()
-        }
-        Fixture(file, pageHandler = handler, clock = { now }).use { first ->
-            assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
-            first.repository.awaitPendingWrite()
-        }
-        version = 2
-        now += 60 * 60 * 1000L
-        Fixture(file, pageHandler = handler, clock = { now }).use { second ->
-            val page2Blocked = CompletableDeferred<Unit>()
-            val releasePage2 = CompletableDeferred<Unit>()
-            val page3Blocked = CompletableDeferred<Unit>()
-            val releasePage3 = CompletableDeferred<Unit>()
-            val page4Blocked = CompletableDeferred<Unit>()
-            val releasePage4 = CompletableDeferred<Unit>()
-            second.beforeRequest = { path ->
-                when (path) {
-                    "/module-list/2.json" -> { page2Blocked.complete(Unit); releasePage2.await() }
-                    "/module-list/3.json" -> { page3Blocked.complete(Unit); releasePage3.await() }
-                    "/module-list/4.json" -> { page4Blocked.complete(Unit); releasePage4.await() }
-                }
+            Fixture(file, pageHandler = handler, clock = { now }).use { first ->
+                assertEquals(4, first.repository.refreshIndexIfNeeded(force = false).size)
+                first.repository.awaitPendingWrite()
             }
-            val partials = CopyOnWriteArrayList<Map<String, String?>>()
-            val page1Updated = CompletableDeferred<Unit>()
-            val page3Updated = CompletableDeferred<Unit>()
-            val job = async(start = CoroutineStart.UNDISPATCHED) {
-                second.repository.refreshIndexIfNeeded(force = false) { partial ->
-                    val versions = partial.associate { it.packageName to it.latestRelease?.raw }
-                    partials += versions
-                    if (versions["mod-1"] == "2-2.0" && versions["mod-3"] == "1-1.0") page1Updated.complete(Unit)
-                    if (versions["mod-3"] == "2-2.0") page3Updated.complete(Unit)
-                }
+            now += 73 * 60 * 60 * 1000L // past 72h full-sync interval
+            Fixture(file, pageHandler = handler, clock = { now }).use { second ->
+                assertEquals(4, second.repository.refreshIndexIfNeeded(force = false).size)
+                assertEquals(4, second.requests.size)
             }
-            page2Blocked.await()
-            page3Blocked.await()
-            page4Blocked.await()
-            page1Updated.await()
-            assertEquals("2-2.0", partials.first()["mod-1"])
-            assertEquals("1-1.0", partials.first()["mod-5"])
 
-            releasePage3.complete(Unit)
-            page3Updated.await()
-            assertEquals("2-2.0", partials.last()["mod-1"])
-            assertEquals("2-2.0", partials.last()["mod-3"])
-            assertEquals("1-1.0", partials.last()["mod-2"])
-
-            releasePage2.complete(Unit)
-            releasePage4.complete(Unit)
-            val finalModules = job.await().associateBy { it.packageName }
-            assertEquals("2-2.0", finalModules["mod-2"]!!.latestRelease!!.raw)
-            assertFalse("/module-list/5.json" in second.requests)
+            // Degrading to backup on official failure must not suppress an official retry either in-session or after restart.
+            val degradedFile = directory.newFile()
+            Fixture(degradedFile, pageHandler = handler, clock = { now }).use { degraded ->
+                degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("down") }
+                assertEquals(listOf("backup"), degraded.repository.refreshIndexIfNeeded(force = false).map { it.packageName })
+                assertFalse(degraded.repository.hasFetchedIndexThisSession())
+                degraded.beforeRequest = {}
+                assertEquals(4, degraded.repository.refreshIndexIfNeeded(force = false).size)
+                assertTrue(degraded.repository.hasFetchedIndexThisSession())
+                degraded.repository.awaitPendingWrite()
+            }
+            val restartFile = directory.newFile()
+            Fixture(restartFile, pageHandler = handler, clock = { now }).use { degraded ->
+                degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("down") }
+                assertEquals(listOf("backup"), degraded.repository.refreshIndexIfNeeded(force = false).map { it.packageName })
+                degraded.repository.awaitPendingWrite()
+            }
+            now += 2 * 60 * 1000L
+            Fixture(restartFile, pageHandler = handler, clock = { now }).use { recovered ->
+                recovered.repository.getCachedIndex()
+                assertFalse(recovered.repository.hasFetchedIndexThisSession())
+                assertEquals(4, recovered.repository.refreshIndexIfNeeded(force = false).size)
+                assertEquals(4, recovered.requests.size)
+            }
         }
-    }
 
     @Test
-    fun `cold-start revalidateIndex uses 1 request on unchanged etag, stops at watermark, calibrates after 72h, and throws on error`() = runBlocking {
-        val file = directory.newFile()
-        var now = 10_000_000L
-        var version = 1
-        val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
-            val body = if (version == 1) {
-                val ts = "2026-12-1${9 - page}T10:00:00Z"
-                """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
-            } else {
-                when (page) {
-                    1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-new","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T12:00:00Z"},{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-18T09:00:00Z"}]}"""
-                    else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
-                }
+    fun `multi-page full refresh streams page 1 and subsequent pages as they arrive`() =
+        runBlocking {
+            val file = directory.newFile()
+            var version = 1
+            val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+                val name = if (version == 2 && page in listOf(1, 3)) "page-$page-fresh" else "page-$page"
+                """{"page":$page,"pageCount":3,"total":3,"modules":[{"name":"$name"}]}""" to emptyMap()
             }
-            body to if (page == 1) mapOf("ETag" to """W/"bg-etag-v$version"""") else emptyMap()
+            Fixture(file, pageHandler = handler).use { fixture ->
+                val page2Blocked = CompletableDeferred<Unit>()
+                val releasePage2 = CompletableDeferred<Unit>()
+                val page3Blocked = CompletableDeferred<Unit>()
+                val releasePage3 = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    when (path) {
+                        "/module-list/2.json" -> {
+                            page2Blocked.complete(Unit)
+                            releasePage2.await()
+                        }
+
+                        "/module-list/3.json" -> {
+                            page3Blocked.complete(Unit)
+                            releasePage3.await()
+                        }
+                    }
+                }
+                val coldPartials = CopyOnWriteArrayList<List<String>>()
+                val page1Emitted = CompletableDeferred<Unit>()
+                val page3Emitted = CompletableDeferred<Unit>()
+                val coldJob =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.repository.refreshIndexIfNeeded(force = false) { partial ->
+                            val names = partial.map { it.packageName }
+                            coldPartials += names
+                            if (names == listOf("page-1")) page1Emitted.complete(Unit)
+                            if ("page-3" in names) page3Emitted.complete(Unit)
+                        }
+                    }
+                page2Blocked.await()
+                page3Blocked.await()
+                page1Emitted.await()
+                assertEquals(listOf(listOf("page-1")), coldPartials)
+
+                // Releasing page 3 while page 2 is still blocked streams page 3 immediately.
+                releasePage3.complete(Unit)
+                page3Emitted.await()
+                assertEquals(listOf("page-1", "page-3"), coldPartials.last())
+
+                releasePage2.complete(Unit)
+                assertEquals(listOf("page-1", "page-2", "page-3"), coldJob.await().map { it.packageName })
+
+                // Warm forced refresh merges fresh pages onto the existing cache as each page arrives.
+                version = 2
+                val warmPage2Blocked = CompletableDeferred<Unit>()
+                val releaseWarmPage2 = CompletableDeferred<Unit>()
+                val warmPage3Blocked = CompletableDeferred<Unit>()
+                val releaseWarmPage3 = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    when (path) {
+                        "/module-list/2.json" -> {
+                            warmPage2Blocked.complete(Unit)
+                            releaseWarmPage2.await()
+                        }
+
+                        "/module-list/3.json" -> {
+                            warmPage3Blocked.complete(Unit)
+                            releaseWarmPage3.await()
+                        }
+                    }
+                }
+                val warmPartials = CopyOnWriteArrayList<List<String>>()
+                val warmPage1Emitted = CompletableDeferred<Unit>()
+                val warmPage3Emitted = CompletableDeferred<Unit>()
+                var warmFinished = false
+                val warmJob =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.repository.refreshIndexIfNeeded(force = true) { partial ->
+                            assertFalse(warmFinished)
+                            val names = partial.map { it.packageName }
+                            warmPartials += names
+                            if ("page-1-fresh" in names && "page-3-fresh" !in names) warmPage1Emitted.complete(Unit)
+                            if ("page-3-fresh" in names) warmPage3Emitted.complete(Unit)
+                        }
+                    }
+                warmPage2Blocked.await()
+                warmPage3Blocked.await()
+                warmPage1Emitted.await()
+                assertEquals(listOf("page-1-fresh", "page-1", "page-2", "page-3"), warmPartials.first())
+
+                releaseWarmPage3.complete(Unit)
+                warmPage3Emitted.await()
+                assertEquals(listOf("page-1-fresh", "page-3-fresh", "page-1", "page-2", "page-3"), warmPartials.last())
+
+                releaseWarmPage2.complete(Unit)
+                val warm = warmJob.await()
+                warmFinished = true
+                assertEquals(listOf("page-1-fresh", "page-2", "page-3-fresh"), warm.map { it.packageName })
+            }
         }
 
-        // Seed cache on initial full sync (5 requests).
-        Fixture(file, pageHandler = handler, clock = { now }).use { seed ->
-            assertEquals(5, seed.repository.revalidateIndex().size)
-            assertEquals(5, seed.requests.size)
+    @Test
+    fun `incremental watermark refresh streams page 1 and later batch pages before finishing`() =
+        runBlocking {
+            val file = directory.newFile()
+            var now = 10_000_000L
+            var version = 1
+            val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+                val body =
+                    if (version == 1) {
+                        val ts = "2026-12-1${9 - page}T10:00:00Z"
+                        """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
+                    } else {
+                        when (page) {
+                            1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-19T12:00:00Z"}]}"""
+                            2 -> """{"page":2,"pageCount":5,"total":6,"modules":[{"name":"mod-2","latestRelease":"2-2.0","latestReleaseTime":"2026-12-18T11:00:00Z"}]}"""
+                            3 -> """{"page":3,"pageCount":5,"total":6,"modules":[{"name":"mod-3","latestRelease":"2-2.0","latestReleaseTime":"2026-12-17T09:00:00Z"}]}"""
+                            else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
+                        }
+                    }
+                body to if (page == 1) mapOf("ETag" to """W/"etag-inc-$version"""") else emptyMap()
+            }
+            Fixture(file, pageHandler = handler, clock = { now }).use { first ->
+                assertEquals(5, first.repository.refreshIndexIfNeeded(force = false).size)
+                first.repository.awaitPendingWrite()
+            }
+            version = 2
+            now += 60 * 60 * 1000L
+            Fixture(file, pageHandler = handler, clock = { now }).use { second ->
+                val page2Blocked = CompletableDeferred<Unit>()
+                val releasePage2 = CompletableDeferred<Unit>()
+                val page3Blocked = CompletableDeferred<Unit>()
+                val releasePage3 = CompletableDeferred<Unit>()
+                val page4Blocked = CompletableDeferred<Unit>()
+                val releasePage4 = CompletableDeferred<Unit>()
+                second.beforeRequest = { path ->
+                    when (path) {
+                        "/module-list/2.json" -> {
+                            page2Blocked.complete(Unit)
+                            releasePage2.await()
+                        }
+
+                        "/module-list/3.json" -> {
+                            page3Blocked.complete(Unit)
+                            releasePage3.await()
+                        }
+
+                        "/module-list/4.json" -> {
+                            page4Blocked.complete(Unit)
+                            releasePage4.await()
+                        }
+                    }
+                }
+                val partials = CopyOnWriteArrayList<Map<String, String?>>()
+                val page1Updated = CompletableDeferred<Unit>()
+                val page3Updated = CompletableDeferred<Unit>()
+                val job =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        second.repository.refreshIndexIfNeeded(force = false) { partial ->
+                            val versions = partial.associate { it.packageName to it.latestRelease?.raw }
+                            partials += versions
+                            if (versions["mod-1"] == "2-2.0" && versions["mod-3"] == "1-1.0") page1Updated.complete(Unit)
+                            if (versions["mod-3"] == "2-2.0") page3Updated.complete(Unit)
+                        }
+                    }
+                page2Blocked.await()
+                page3Blocked.await()
+                page4Blocked.await()
+                page1Updated.await()
+                assertEquals("2-2.0", partials.first()["mod-1"])
+                assertEquals("1-1.0", partials.first()["mod-5"])
+
+                releasePage3.complete(Unit)
+                page3Updated.await()
+                assertEquals("2-2.0", partials.last()["mod-1"])
+                assertEquals("2-2.0", partials.last()["mod-3"])
+                assertEquals("1-1.0", partials.last()["mod-2"])
+
+                releasePage2.complete(Unit)
+                releasePage4.complete(Unit)
+                val finalModules = job.await().associateBy { it.packageName }
+                assertEquals("2-2.0", finalModules["mod-2"]!!.latestRelease!!.raw)
+                assertFalse("/module-list/5.json" in second.requests)
+            }
         }
 
-        // Cold worker start with unchanged ETag: 1 request (down from 5) and no disk rewrite.
-        now += 60 * 60 * 1000L
-        val mtimeBefore = file.lastModified()
-        Fixture(file, pageHandler = handler, clock = { now }).use { unchanged ->
-            val modules = unchanged.repository.revalidateIndex()
-            assertEquals(5, modules.size)
-            assertEquals(listOf("/module-list/1.json"), unchanged.requests)
-            assertEquals(mtimeBefore, file.lastModified())
-        }
+    @Test
+    fun `cold-start revalidateIndex uses 1 request on unchanged etag, stops at watermark, calibrates after 72h, and throws on error`() =
+        runBlocking {
+            val file = directory.newFile()
+            var now = 10_000_000L
+            var version = 1
+            val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+                val body =
+                    if (version == 1) {
+                        val ts = "2026-12-1${9 - page}T10:00:00Z"
+                        """{"page":$page,"pageCount":5,"total":5,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"$ts"}]}"""
+                    } else {
+                        when (page) {
+                            1 -> """{"page":1,"pageCount":5,"total":6,"modules":[{"name":"mod-new","latestRelease":"1-1.0","latestReleaseTime":"2026-12-19T12:00:00Z"},{"name":"mod-1","latestRelease":"2-2.0","latestReleaseTime":"2026-12-18T09:00:00Z"}]}"""
+                            else -> """{"page":$page,"pageCount":5,"total":6,"modules":[{"name":"mod-$page","latestRelease":"1-1.0","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}"""
+                        }
+                    }
+                body to if (page == 1) mapOf("ETag" to """W/"bg-etag-v$version"""") else emptyMap()
+            }
 
-        // Cold worker start with new release whose page 1 tail predates watermark: 1 request and persisted before return.
-        version = 2
-        now += 60 * 60 * 1000L
-        Fixture(file, pageHandler = handler, clock = { now }).use { incremental ->
-            val modules = incremental.repository.revalidateIndex()
-            assertEquals(listOf("/module-list/1.json"), incremental.requests)
-            assertTrue(modules.any { it.packageName == "mod-new" })
-            assertTrue(file.readText().contains("mod-new"))
-        }
+            // Seed cache on initial full sync (5 requests).
+            Fixture(file, pageHandler = handler, clock = { now }).use { seed ->
+                assertEquals(5, seed.repository.revalidateIndex().size)
+                assertEquals(5, seed.requests.size)
+            }
 
-        // Cold worker start after 72h calibration window: full 5-page sync.
-        now += 73 * 60 * 60 * 1000L
-        Fixture(file, pageHandler = handler, clock = { now }).use { calibrated ->
-            assertEquals(6, calibrated.repository.revalidateIndex().size)
-            assertEquals(5, calibrated.requests.size)
-        }
+            // Cold worker start with unchanged ETag: 1 request (down from 5) and no disk rewrite.
+            now += 60 * 60 * 1000L
+            val mtimeBefore = file.lastModified()
+            Fixture(file, pageHandler = handler, clock = { now }).use { unchanged ->
+                val modules = unchanged.repository.revalidateIndex()
+                assertEquals(5, modules.size)
+                assertEquals(listOf("/module-list/1.json"), unchanged.requests)
+                assertEquals(mtimeBefore, file.lastModified())
+            }
 
-        // Network failure during background revalidation must throw instead of returning stale cache.
-        now += 60 * 60 * 1000L
-        Fixture(file, pageHandler = handler, clock = { now }).use { offline ->
-            offline.beforeRequest = { throw IOException("offline") }
-            val result = runCatching { offline.repository.revalidateIndex() }
-            assertTrue(result.isFailure)
+            // Cold worker start with new release whose page 1 tail predates watermark: 1 request and persisted before return.
+            version = 2
+            now += 60 * 60 * 1000L
+            Fixture(file, pageHandler = handler, clock = { now }).use { incremental ->
+                val modules = incremental.repository.revalidateIndex()
+                assertEquals(listOf("/module-list/1.json"), incremental.requests)
+                assertTrue(modules.any { it.packageName == "mod-new" })
+                assertTrue(file.readText().contains("mod-new"))
+            }
+
+            // Cold worker start after 72h calibration window: full 5-page sync.
+            now += 73 * 60 * 60 * 1000L
+            Fixture(file, pageHandler = handler, clock = { now }).use { calibrated ->
+                assertEquals(6, calibrated.repository.revalidateIndex().size)
+                assertEquals(5, calibrated.requests.size)
+            }
+
+            // Network failure during background revalidation must throw instead of returning stale cache.
+            now += 60 * 60 * 1000L
+            Fixture(file, pageHandler = handler, clock = { now }).use { offline ->
+                offline.beforeRequest = { throw IOException("offline") }
+                val result = runCatching { offline.repository.revalidateIndex() }
+                assertTrue(result.isFailure)
+            }
         }
-    }
 }

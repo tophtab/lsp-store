@@ -21,16 +21,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import io.github.tophtab.lspstore.ui.design.Apps
-import io.github.tophtab.lspstore.ui.design.Download
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +68,8 @@ import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.ThemeSettings
 import io.github.tophtab.lspstore.ui.LocalAppContainer
+import io.github.tophtab.lspstore.ui.design.Apps
+import io.github.tophtab.lspstore.ui.design.Download
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -100,16 +100,18 @@ fun OnboardingScreen() {
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding(),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding(),
     ) {
         KomiConstrainedContent(modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -125,20 +127,28 @@ fun OnboardingScreen() {
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp)) {
                     when (steps[currentIndex]) {
-                        OnboardingStep.WELCOME -> WelcomeStep()
-                        OnboardingStep.APPEARANCE -> AppearanceStep(
-                            theme = theme,
-                            onThemeModeChange = { scope.launch { settings.setThemeMode(it) } },
-                            onPaletteChange = { palette ->
-                                scope.launch {
-                                    settings.setThemePalette(palette)
-                                    if (theme.dynamicColor) settings.setDynamicColor(false)
-                                }
-                            },
-                            onAmoledChange = { scope.launch { settings.setAmoled(it) } },
-                            onDynamicColorChange = { scope.launch { settings.setDynamicColor(it) } },
-                        )
-                        OnboardingStep.PERMISSIONS -> PermissionsStep(permissions)
+                        OnboardingStep.WELCOME -> {
+                            WelcomeStep()
+                        }
+
+                        OnboardingStep.APPEARANCE -> {
+                            AppearanceStep(
+                                theme = theme,
+                                onThemeModeChange = { scope.launch { settings.setThemeMode(it) } },
+                                onPaletteChange = { palette ->
+                                    scope.launch {
+                                        settings.setThemePalette(palette)
+                                        if (theme.dynamicColor) settings.setDynamicColor(false)
+                                    }
+                                },
+                                onAmoledChange = { scope.launch { settings.setAmoled(it) } },
+                                onDynamicColorChange = { scope.launch { settings.setDynamicColor(it) } },
+                            )
+                        }
+
+                        OnboardingStep.PERMISSIONS -> {
+                            PermissionsStep(permissions)
+                        }
                     }
                 }
                 ActionRow(
@@ -155,25 +165,33 @@ fun OnboardingScreen() {
 }
 
 @Composable
-private fun StepIndicator(total: Int, currentIndex: Int) {
+private fun StepIndicator(
+    total: Int,
+    currentIndex: Int,
+) {
     val description = stringResource(R.string.a11y_onboarding_step, currentIndex + 1, total)
     Row(
-        modifier = Modifier.clearAndSetSemantics {
-            contentDescription = description
-            liveRegion = LiveRegionMode.Polite
-        },
+        modifier =
+            Modifier.clearAndSetSemantics {
+                contentDescription = description
+                liveRegion = LiveRegionMode.Polite
+            },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         repeat(total) { index ->
             val active = index <= currentIndex
             Box(
-                modifier = Modifier
-                    .size(width = if (index == currentIndex) 22.dp else 7.dp, height = 7.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                    ),
+                modifier =
+                    Modifier
+                        .size(width = if (index == currentIndex) 22.dp else 7.dp, height = 7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        ),
             )
         }
     }
@@ -182,9 +200,10 @@ private fun StepIndicator(total: Int, currentIndex: Int) {
 @Composable
 private fun WelcomeStep() {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -220,9 +239,10 @@ private fun AppearanceStep(
     onDynamicColorChange: (Boolean) -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         KomiText(
@@ -255,9 +275,10 @@ private fun AppearanceStep(
 @Composable
 private fun PermissionsStep(permissions: OnboardingPermissions) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         KomiText(
@@ -382,9 +403,10 @@ private fun ActionRow(
         }
         KomiButton(
             onClick = onNext,
-            label = stringResource(
-                if (isLast) R.string.onboarding_get_started else R.string.onboarding_next,
-            ),
+            label =
+                stringResource(
+                    if (isLast) R.string.onboarding_get_started else R.string.onboarding_next,
+                ),
             size = KomiButtonSize.Medium,
         )
     }
@@ -406,9 +428,10 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
     var installSources by remember { mutableStateOf(readInstallSourcesGranted(context)) }
     var installedApps by remember { mutableStateOf(readInstalledAppsGranted(context)) }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notifications = it
-    }
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            notifications = it
+        }
     val installedAppsLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val nowGranted = granted || readInstalledAppsGranted(context)
@@ -420,13 +443,14 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                notifications = context.hasNotificationPermission()
-                installSources = readInstallSourcesGranted(context)
-                installedApps = readInstalledAppsGranted(context)
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    notifications = context.hasNotificationPermission()
+                    installSources = readInstallSourcesGranted(context)
+                    installedApps = readInstalledAppsGranted(context)
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -443,10 +467,11 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
             }
         },
         requestInstallSources = {
-            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                data = "package:${context.packageName}".toUri()
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val intent =
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = "package:${context.packageName}".toUri()
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             runCatching { context.startActivity(intent) }
         },
         requestInstalledApps = {
@@ -455,8 +480,7 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
     )
 }
 
-private fun readInstallSourcesGranted(context: Context): Boolean =
-    context.packageManager.canRequestPackageInstalls()
+private fun readInstallSourcesGranted(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
 
 private const val GET_INSTALLED_APPS_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
 
@@ -466,9 +490,10 @@ private const val GET_INSTALLED_APPS_PERMISSION = "com.android.permission.GET_IN
  * an unknown permission means the list is already unrestricted.
  */
 private fun readInstalledAppsGranted(context: Context): Boolean {
-    val supported = runCatching {
-        context.packageManager.getPermissionInfo(GET_INSTALLED_APPS_PERMISSION, 0)
-    }.isSuccess
+    val supported =
+        runCatching {
+            context.packageManager.getPermissionInfo(GET_INSTALLED_APPS_PERMISSION, 0)
+        }.isSuccess
     if (!supported) return true
     return ContextCompat.checkSelfPermission(
         context,
@@ -480,12 +505,13 @@ private fun openPermissionSettingsIfUnavailable(context: Context) {
     val activity = context.findActivity() ?: return
     // A rationale means the system will still show the dialog; nothing to
     // send the user away for.
-    val canAskAgain = runCatching {
-        ActivityCompat.shouldShowRequestPermissionRationale(
-            activity,
-            GET_INSTALLED_APPS_PERMISSION,
-        )
-    }.getOrDefault(false)
+    val canAskAgain =
+        runCatching {
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                GET_INSTALLED_APPS_PERMISSION,
+            )
+        }.getOrDefault(false)
     if (canAskAgain) return
     runCatching {
         context.startActivity(

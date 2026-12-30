@@ -26,8 +26,9 @@ import io.github.tophtab.lspstore.domain.model.Release
  * A remembered [VariantSignature] takes priority over ranking. Probe results
  * can clarify defaults but cannot prevent a user's selection.
  */
-class VariantResolver(private val device: DeviceProfile) {
-
+class VariantResolver(
+    private val device: DeviceProfile,
+) {
     private val deviceAndroid: Int? = androidVersionFromSdk(device.sdkInt)
 
     /**
@@ -45,21 +46,24 @@ class VariantResolver(private val device: DeviceProfile) {
         return assets.map { asset ->
             val traits = parseTraits(asset.name)
             val meta = if (allowProbes) probes[asset.name] else null
-            val bundledName = multiVariant && isBundledName(asset.name) &&
-                !identifiesAsModule(meta, expectedPackage)
-            val foreignPackage = meta?.packageName != null && expectedPackage != null &&
-                meta.packageName != expectedPackage && !meta.hasXposedDeclaration && !meta.hasLegacyInit
+            val bundledName =
+                multiVariant && isBundledName(asset.name) &&
+                    !identifiesAsModule(meta, expectedPackage)
+            val foreignPackage =
+                meta?.packageName != null && expectedPackage != null &&
+                    meta.packageName != expectedPackage && !meta.hasXposedDeclaration && !meta.hasLegacyInit
             val debug = meta?.debuggable ?: traits.debugName
             ScoredAsset(
                 asset = asset,
                 traits = traits,
                 score = score(traits, meta),
                 recommended = false,
-                warning = when {
-                    foreignPackage -> Reason(Reason.Kind.PACKAGE_MISMATCH)
-                    bundledName -> Reason(Reason.Kind.BUNDLED_APP)
-                    else -> warning(traits, meta)
-                },
+                warning =
+                    when {
+                        foreignPackage -> Reason(Reason.Kind.PACKAGE_MISMATCH)
+                        bundledName -> Reason(Reason.Kind.BUNDLED_APP)
+                        else -> warning(traits, meta)
+                    },
                 debug = debug,
                 meta = meta,
                 installedFit = installedFit(traits, meta, installed),
@@ -72,8 +76,7 @@ class VariantResolver(private val device: DeviceProfile) {
      * UI lists and probe targets share it so a row never disagrees with the
      * default above it. Every candidate remains selectable.
      */
-    fun ranked(candidates: List<ScoredAsset>): List<ScoredAsset> =
-        candidates.sortedWith(comparator)
+    fun ranked(candidates: List<ScoredAsset>): List<ScoredAsset> = candidates.sortedWith(comparator)
 
     /**
      * @param signature remembered choices take priority over automatic ranking.
@@ -89,12 +92,17 @@ class VariantResolver(private val device: DeviceProfile) {
         allowProbes: Boolean = signature == null,
         expectedPackage: String? = null,
         installed: InstalledVariantHint? = null,
-    ): VariantDecision = resolveCandidates(
-        candidates(release, probes, allowProbes, expectedPackage, installed), signature,
-    )
+    ): VariantDecision =
+        resolveCandidates(
+            candidates(release, probes, allowProbes, expectedPackage, installed),
+            signature,
+        )
 
     /** A resolution and its picker rows share the same scored evidence. */
-    internal fun resolveCandidates(scored: List<ScoredAsset>, signature: VariantSignature? = null): VariantDecision {
+    internal fun resolveCandidates(
+        scored: List<ScoredAsset>,
+        signature: VariantSignature? = null,
+    ): VariantDecision {
         if (scored.isEmpty()) {
             return VariantDecision.NotApplicable(Reason(Reason.Kind.NO_APK))
         }
@@ -140,27 +148,35 @@ class VariantResolver(private val device: DeviceProfile) {
 
         val ranked = defaults.sortedWith(comparator)
         val top = ranked[0]
-        val confidence = if (isDecisive(top, ranked[1])) {
-            VariantDecision.Confidence.HIGH
-        } else {
-            VariantDecision.Confidence.DEFAULT
-        }
+        val confidence =
+            if (isDecisive(top, ranked[1])) {
+                VariantDecision.Confidence.HIGH
+            } else {
+                VariantDecision.Confidence.DEFAULT
+            }
         return pick(top, confidence = confidence)
     }
 
     /** Human-readable match labels, e.g. `["arm64-v8a", "libxposed API 102"]`. */
-    fun matchLabels(traits: VariantTraits, meta: ApkMeta? = null): List<String> = buildList {
-        val fit = deviceFit(traits, meta)
-        if (fit.matchedAbi != null) add(fit.matchedAbi)
-        else if (fit.universalOnly) add("universal")
-        fit.matchedVendor?.let { add(it.label()) }
-        fit.matchedAndroid?.let { add("Android $it") }
-        when {
-            fit.matchedApi != null -> add("libxposed API ${fit.matchedApi}")
-            fit.modernApi -> add("libxposed")
+    fun matchLabels(
+        traits: VariantTraits,
+        meta: ApkMeta? = null,
+    ): List<String> =
+        buildList {
+            val fit = deviceFit(traits, meta)
+            if (fit.matchedAbi != null) {
+                add(fit.matchedAbi)
+            } else if (fit.universalOnly) {
+                add("universal")
+            }
+            fit.matchedVendor?.let { add(it.label()) }
+            fit.matchedAndroid?.let { add("Android $it") }
+            when {
+                fit.matchedApi != null -> add("libxposed API ${fit.matchedApi}")
+                fit.modernApi -> add("libxposed")
+            }
+            fit.compatibleMinSdk?.let { add("minSdk $it") }
         }
-        fit.compatibleMinSdk?.let { add("minSdk $it") }
-    }
 
     private data class DeviceFit(
         val matchedAbi: String?,
@@ -171,16 +187,23 @@ class VariantResolver(private val device: DeviceProfile) {
         val matchedApi: Int?,
         val modernApi: Boolean,
     ) {
-        fun baseSignals(hasDeviceLsposedApi: Boolean): Set<String> = buildSet {
-            if (matchedAbi != null) add("abi:$matchedAbi")
-            else if (universalOnly) add("universal")
-            matchedAndroid?.let { add("android:$it") }
-            matchedVendor?.let { add("os:${it.token}") }
-            if (hasDeviceLsposedApi && (matchedApi != null || modernApi)) add("api:libxposed")
-        }
+        fun baseSignals(hasDeviceLsposedApi: Boolean): Set<String> =
+            buildSet {
+                if (matchedAbi != null) {
+                    add("abi:$matchedAbi")
+                } else if (universalOnly) {
+                    add("universal")
+                }
+                matchedAndroid?.let { add("android:$it") }
+                matchedVendor?.let { add("os:${it.token}") }
+                if (hasDeviceLsposedApi && (matchedApi != null || modernApi)) add("api:libxposed")
+            }
     }
 
-    private fun deviceFit(traits: VariantTraits, meta: ApkMeta?): DeviceFit {
+    private fun deviceFit(
+        traits: VariantTraits,
+        meta: ApkMeta?,
+    ): DeviceFit {
         val abis = effectiveAbis(traits, meta)
         val matchedAbi = abis.firstOrNull { it in device.abis }
         val minSdk = meta?.minSdk ?: traits.minSdkToken
@@ -201,11 +224,12 @@ class VariantResolver(private val device: DeviceProfile) {
         candidate: ScoredAsset,
         confidence: VariantDecision.Confidence = VariantDecision.Confidence.HIGH,
         remembered: Boolean = false,
-    ): VariantDecision.Pick = VariantDecision.Pick(
-        asset = candidate.asset,
-        reasons = (if (remembered) listOf(Reason(Reason.Kind.REMEMBERED)) else emptyList()) + matchReasons(candidate),
-        confidence = confidence,
-    )
+    ): VariantDecision.Pick =
+        VariantDecision.Pick(
+            asset = candidate.asset,
+            reasons = (if (remembered) listOf(Reason(Reason.Kind.REMEMBERED)) else emptyList()) + matchReasons(candidate),
+            confidence = confidence,
+        )
 
     private fun matchReasons(candidate: ScoredAsset): List<Reason> {
         val labels = matchLabels(candidate.traits, candidate.meta)
@@ -217,17 +241,25 @@ class VariantResolver(private val device: DeviceProfile) {
     }
 
     /** The archive says it is the module, so a companion-app looking name is moot. */
-    private fun identifiesAsModule(meta: ApkMeta?, expectedPackage: String?): Boolean {
+    private fun identifiesAsModule(
+        meta: ApkMeta?,
+        expectedPackage: String?,
+    ): Boolean {
         if (meta == null) return false
         return meta.hasXposedDeclaration || meta.hasLegacyInit ||
             (expectedPackage != null && meta.packageName == expectedPackage)
     }
 
-    private fun effectiveAbis(traits: VariantTraits, meta: ApkMeta?): Set<String> =
-        meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
+    private fun effectiveAbis(
+        traits: VariantTraits,
+        meta: ApkMeta?,
+    ): Set<String> = meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
 
-    private fun isUniversalOnly(traits: VariantTraits, meta: ApkMeta?, abis: Set<String>): Boolean =
-        abis.isEmpty() && (meta?.universal == true || traits.universal)
+    private fun isUniversalOnly(
+        traits: VariantTraits,
+        meta: ApkMeta?,
+        abis: Set<String>,
+    ): Boolean = abis.isEmpty() && (meta?.universal == true || traits.universal)
 
     private fun matchedVendorOs(traits: VariantTraits): Pair<VendorOs.Family, Int?>? {
         val vendor = device.vendorOs ?: return null
@@ -243,7 +275,10 @@ class VariantResolver(private val device: DeviceProfile) {
             (vendor.major != null && candidate.second != null && candidate.second != vendor.major)
     }
 
-    private fun score(traits: VariantTraits, meta: ApkMeta?): Int {
+    private fun score(
+        traits: VariantTraits,
+        meta: ApkMeta?,
+    ): Int {
         val fit = deviceFit(traits, meta)
         var score = 0
         when {
@@ -260,7 +295,10 @@ class VariantResolver(private val device: DeviceProfile) {
         return score.coerceAtLeast(0)
     }
 
-    private fun isDecisive(top: ScoredAsset, second: ScoredAsset): Boolean {
+    private fun isDecisive(
+        top: ScoredAsset,
+        second: ScoredAsset,
+    ): Boolean {
         if (fitTier(top) > fitTier(second) && !hasVendorOsConflict(top.traits)) return true
         val hasApi = device.lsposedApi != null
         val topFit = deviceFit(top.traits, top.meta)
@@ -319,8 +357,7 @@ class VariantResolver(private val device: DeviceProfile) {
      * `-log`, `-noui`, ...). A `KnoxPatch-sep-lite.apk` next to `KnoxPatch.apk`
      * must never win just because `s` sorts behind `K`.
      */
-    private fun plainBuildTier(candidate: ScoredAsset): Int =
-        if (candidate.traits.edition.isEmpty() && candidate.traits.flavors.isEmpty()) 1 else 0
+    private fun plainBuildTier(candidate: ScoredAsset): Int = if (candidate.traits.edition.isEmpty() && candidate.traits.flavors.isEmpty()) 1 else 0
 
     /**
      * Observable overlap with the installed copy. Weights only order candidates
@@ -366,15 +403,12 @@ class VariantResolver(private val device: DeviceProfile) {
      * the better guess than the alphabetically first name (`OS2_...` used to win
      * over `OS3_...` purely because `2` sorts before `3`).
      */
-    private fun osTier(candidate: ScoredAsset): Int =
-        candidate.traits.vendor?.second ?: candidate.traits.android ?: 0
+    private fun osTier(candidate: ScoredAsset): Int = candidate.traits.vendor?.second ?: candidate.traits.android ?: 0
 
     /** The newest libxposed API number, mirroring the "modern wins" decision. */
-    private fun apiTier(candidate: ScoredAsset): Int =
-        apiRequirement(candidate.meta, candidate.traits) ?: 0
+    private fun apiTier(candidate: ScoredAsset): Int = apiRequirement(candidate.meta, candidate.traits) ?: 0
 
-    private fun minSdkTier(candidate: ScoredAsset): Int =
-        candidate.meta?.minSdk ?: candidate.traits.minSdkToken ?: -1
+    private fun minSdkTier(candidate: ScoredAsset): Int = candidate.meta?.minSdk ?: candidate.traits.minSdkToken ?: -1
 
     /**
      * The libxposed API this candidate is expected to be loaded with. The
@@ -382,7 +416,10 @@ class VariantResolver(private val device: DeviceProfile) {
      * entry; `minApiVersion` is only the author's floor (see
      * [libXposedApiRequirement]).
      */
-    private fun apiRequirement(meta: ApkMeta?, traits: VariantTraits): Int? =
+    private fun apiRequirement(
+        meta: ApkMeta?,
+        traits: VariantTraits,
+    ): Int? =
         libXposedApiRequirement(
             targetApiVersion = meta?.targetApiVersion,
             hasLegacyInit = meta?.hasLegacyInit == true,
@@ -394,8 +431,10 @@ class VariantResolver(private val device: DeviceProfile) {
      * not fit this device (a minsdk above the device, ABI) is the most useful
      * hint, then the libxposed API number (#47).
      */
-    private fun warning(traits: VariantTraits, meta: ApkMeta?): Reason? =
-        minSdkWarning(traits, meta) ?: abiWarning(meta) ?: apiWarning(meta, traits)
+    private fun warning(
+        traits: VariantTraits,
+        meta: ApkMeta?,
+    ): Reason? = minSdkWarning(traits, meta) ?: abiWarning(meta) ?: apiWarning(meta, traits)
 
     /**
      * A minSdk above the device - read from the manifest or guessed from a
@@ -404,7 +443,10 @@ class VariantResolver(private val device: DeviceProfile) {
      * decides whether to try. Nothing here may hide or grey out a candidate
      * (#65, #69).
      */
-    private fun minSdkWarning(traits: VariantTraits, meta: ApkMeta?): Reason? {
+    private fun minSdkWarning(
+        traits: VariantTraits,
+        meta: ApkMeta?,
+    ): Reason? {
         val required = meta?.minSdk ?: traits.minSdkToken ?: return null
         return if (required > device.sdkInt) {
             Reason(
@@ -431,7 +473,10 @@ class VariantResolver(private val device: DeviceProfile) {
      * A newer API than the framework reports is advisory: LSPosed/Vector load
      * the module anyway, so it only ranks lower and warns (#47).
      */
-    private fun apiWarning(meta: ApkMeta?, traits: VariantTraits): Reason? {
+    private fun apiWarning(
+        meta: ApkMeta?,
+        traits: VariantTraits,
+    ): Reason? {
         val supported = device.lsposedApi ?: return null
         val required = apiRequirement(meta, traits) ?: return null
         return if (required > supported) {
@@ -461,16 +506,18 @@ class VariantResolver(private val device: DeviceProfile) {
         /** [installedFit] weight of a probe that names the installed package. */
         const val INSTALLED_PACKAGE_MATCH = 16
 
-        val BUNDLED_SUBSTRINGS = listOf(
-            "wearos",
-            "wear_app",
-            "wearapp",
-            "bridge",
-            "provider",
-            "client",
-            "trigger",
-            "demo",
-        )
+        val BUNDLED_SUBSTRINGS =
+            listOf(
+                "wearos",
+                "wear_app",
+                "wearapp",
+                "bridge",
+                "provider",
+                "client",
+                "trigger",
+                "demo",
+            )
+
         // `pro` alone is a legitimate edition variant; only the known standalone
         // companion app gets folded.
         val BUNDLED_SPECIAL = listOf("luapro", "xlua.pro")
@@ -485,9 +532,10 @@ fun libXposedApiRequirement(
     targetApiVersion: Int?,
     hasLegacyInit: Boolean,
     minApiVersion: Int?,
-): Int? = when {
-    targetApiVersion != null && targetApiVersion >= 101 -> targetApiVersion
-    hasLegacyInit -> null
-    targetApiVersion != null -> targetApiVersion
-    else -> minApiVersion
-}
+): Int? =
+    when {
+        targetApiVersion != null && targetApiVersion >= 101 -> targetApiVersion
+        hasLegacyInit -> null
+        targetApiVersion != null -> targetApiVersion
+        else -> minApiVersion
+    }

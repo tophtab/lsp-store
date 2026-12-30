@@ -105,7 +105,10 @@ internal fun ModulePickerDialog(
 }
 
 @Composable
-private fun PickerRow(module: Module, onClick: () -> Unit) {
+private fun PickerRow(
+    module: Module,
+    onClick: () -> Unit,
+) {
     KomiSurface(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,

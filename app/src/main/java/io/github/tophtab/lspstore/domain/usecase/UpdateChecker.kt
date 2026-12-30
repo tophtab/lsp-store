@@ -15,7 +15,6 @@ import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 
 object UpdateChecker {
-
     // Remembered variants affect asset selection, never update visibility.
     fun findUpdates(
         installed: List<InstalledModule>,
@@ -25,12 +24,13 @@ object UpdateChecker {
         links: Map<String, String> = emptyMap(),
         ignored: Set<String> = emptySet(),
         variantStates: Map<String, ModuleVariantState> = emptyMap(),
-    ): List<UpdateInfo> {
-        return findUpdates(
+    ): List<UpdateInfo> =
+        findUpdates(
             InstalledCatalog.build(RepositoryIndex.build(index), InstalledCopies.build(installed, links), variantStates),
-            preReleases, skipped, ignored,
+            preReleases,
+            skipped,
+            ignored,
         )
-    }
 
     /** Reuses the page's catalog and installed-copy grouping. */
     fun findUpdates(
@@ -38,7 +38,9 @@ object UpdateChecker {
         preReleases: Set<String> = emptySet(),
         skipped: Map<String, SkippedVersion> = emptyMap(),
         ignored: Set<String> = emptySet(),
-    ): List<UpdateInfo> = catalog.modules.asSequence()
+    ): List<UpdateInfo> =
+        catalog.modules
+            .asSequence()
             .mapNotNull { installedModule ->
                 val module = catalog.repoByInstalled[installedModule.packageName] ?: return@mapNotNull null
                 // Skipped/ignored lists may be keyed by either the installed package
@@ -48,20 +50,26 @@ object UpdateChecker {
                 }
                 // Pre-release tracking is per module and keyed by either the
                 // installed or the linked repository package.
-                val includePreReleases = preReleases.tracksPreReleases(
-                    installedPackage = installedModule.packageName,
-                    repoPackage = module.packageName,
-                )
+                val includePreReleases =
+                    preReleases.tracksPreReleases(
+                        installedPackage = installedModule.packageName,
+                        repoPackage = module.packageName,
+                    )
                 val latest = module.latestFor(includePreReleases) ?: return@mapNotNull null
                 val skippedVersion = skipped[installedModule.packageName] ?: skipped[module.packageName]
                 if (skippedVersion?.matches(latest) == true) return@mapNotNull null
-                if (isUpdateAvailable(latest, installedModule, module.latestTimeFor(includePreReleases), catalog.variantState(module)?.confirmedInstall)) {
+                if (isUpdateAvailable(
+                        latest,
+                        installedModule,
+                        module.latestTimeFor(includePreReleases),
+                        catalog.variantState(module)?.confirmedInstall,
+                    )
+                ) {
                     UpdateInfo(module = module, installed = installedModule, latest = latest)
                 } else {
                     null
                 }
-            }
-            .sortedByDescending { it.latest.versionCode }
+            }.sortedByDescending { it.latest.versionCode }
             .toList()
 
     /**
@@ -101,12 +109,14 @@ object UpdateChecker {
         if (latest.versionCode != installed.versionCode) {
             return latest.versionCode > installed.versionCode
         }
-        val sameName = normalizeVersionName(installed.versionName) ==
-            normalizeVersionName(latest.versionName)
+        val sameName =
+            normalizeVersionName(installed.versionName) ==
+                normalizeVersionName(latest.versionName)
         if (sameName || installed.lastUpdateTime <= 0L) return false
-        val published = parseInstantOrNull(publishedRaw)
-            ?.toEpochMilli()
-            ?: return false
+        val published =
+            parseInstantOrNull(publishedRaw)
+                ?.toEpochMilli()
+                ?: return false
         return published > installed.lastUpdateTime
     }
 }

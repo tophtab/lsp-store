@@ -31,7 +31,11 @@ import io.github.tophtab.lspstore.ui.design.KomiSubScreenScaffold
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
 
 @Composable
-fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> Unit) {
+fun AuthorScreen(
+    author: String,
+    onBack: () -> Unit,
+    onOpenModule: (String) -> Unit,
+) {
     val viewModel = appViewModel(key = "author-$author") { AuthorViewModel(it, author) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyStaggeredGridState()
@@ -43,39 +47,50 @@ fun AuthorScreen(author: String, onBack: () -> Unit, onOpenModule: (String) -> U
     ) { innerPadding ->
         val split = innerPadding.splitBottomInset()
         when {
-            state.isLoading -> KomiLoading(Modifier.padding(innerPadding))
-            state.error != null ->
+            state.isLoading -> {
+                KomiLoading(Modifier.padding(innerPadding))
+            }
+
+            state.error != null -> {
                 KomiError(state.error!!, viewModel::refresh, Modifier.padding(innerPadding))
-            state.modules.isEmpty() && !listExit.hasContent ->
+            }
+
+            state.modules.isEmpty() && !listExit.hasContent -> {
                 KomiEmpty(stringResource(R.string.author_no_modules), Modifier.padding(innerPadding))
-            else -> ModuleListExit(listExit, Modifier.fillMaxSize().padding(split.container)) { displayed ->
-                KomiAdaptiveGridContainer(
-                    bottomInset = split.bottom,
-                    modifier = Modifier.fillMaxSize(),
-                    gridModifier = Modifier.clipToBounds(),
-                    state = listState,
-                ) {
-                    item(key = "author-count", span = StaggeredGridItemSpan.FullLine) {
-                        KomiSectionHeader(
-                            title = pluralStringResource(R.plurals.author_module_count, displayed.size, displayed.size),
-                        )
-                    }
-                    items(displayed, key = { it.packageName }) { module ->
-                        ModuleCard(
-                            module = module,
-                            status = if (module.packageName in state.installedPackages) {
-                                ModuleCardStatus.INSTALLED
-                            } else {
-                                null
-                            },
-                            onOpen = { onOpenModule(module.packageName) },
-                            onIgnore = { viewModel.ignoreModule(module.packageName) },
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = tween(MODULE_ITEM_PLACEMENT_MILLIS, easing = FastOutSlowInEasing),
-                                fadeOutSpec = tween(MODULE_ITEM_FADE_MILLIS, easing = FastOutSlowInEasing),
-                            ),
-                        )
+            }
+
+            else -> {
+                ModuleListExit(listExit, Modifier.fillMaxSize().padding(split.container)) { displayed ->
+                    KomiAdaptiveGridContainer(
+                        bottomInset = split.bottom,
+                        modifier = Modifier.fillMaxSize(),
+                        gridModifier = Modifier.clipToBounds(),
+                        state = listState,
+                    ) {
+                        item(key = "author-count", span = StaggeredGridItemSpan.FullLine) {
+                            KomiSectionHeader(
+                                title = pluralStringResource(R.plurals.author_module_count, displayed.size, displayed.size),
+                            )
+                        }
+                        items(displayed, key = { it.packageName }) { module ->
+                            ModuleCard(
+                                module = module,
+                                status =
+                                    if (module.packageName in state.installedPackages) {
+                                        ModuleCardStatus.INSTALLED
+                                    } else {
+                                        null
+                                    },
+                                onOpen = { onOpenModule(module.packageName) },
+                                onIgnore = { viewModel.ignoreModule(module.packageName) },
+                                modifier =
+                                    Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = tween(MODULE_ITEM_PLACEMENT_MILLIS, easing = FastOutSlowInEasing),
+                                        fadeOutSpec = tween(MODULE_ITEM_FADE_MILLIS, easing = FastOutSlowInEasing),
+                                    ),
+                            )
+                        }
                     }
                 }
             }

@@ -28,18 +28,21 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 @Suppress("UNCHECKED_CAST")
-internal fun <T> strictProxy(type: Class<T>, call: (String, Array<out Any?>) -> Any?): T =
+internal fun <T> strictProxy(
+    type: Class<T>,
+    call: (String, Array<out Any?>) -> Any?,
+): T =
     Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
-        if (method.name == "toString") "Proxy(${type.simpleName})"
-        else call(method.name, args ?: emptyArray())
+        if (method.name == "toString") {
+            "Proxy(${type.simpleName})"
+        } else {
+            call(method.name, args ?: emptyArray())
+        }
     } as T
 
-internal fun preparerOf(
-    block: suspend (UpdateInfo, (ReleaseAsset) -> Unit, (Long, Long) -> Unit) -> PreparedInstall,
-) = ModuleInstallPreparer { info, _, _, onAsset, onProgress -> block(info, onAsset, onProgress) }
+internal fun preparerOf(block: suspend (UpdateInfo, (ReleaseAsset) -> Unit, (Long, Long) -> Unit) -> PreparedInstall) = ModuleInstallPreparer { info, _, _, onAsset, onProgress -> block(info, onAsset, onProgress) }
 
-internal fun installerOf(block: suspend (PreparedInstall.Ready) -> InstallOutcome) =
-    ModuleInstaller { block(it) }
+internal fun installerOf(block: suspend (PreparedInstall.Ready) -> InstallOutcome) = ModuleInstaller { block(it) }
 
 internal class FakeApkDriver(
     var outcome: InstallOutcome = InstallOutcome.Completed,
@@ -51,7 +54,11 @@ internal class FakeApkDriver(
     override var canLaunchUi: Boolean = true
     var onAwaitForeground: suspend () -> Unit = {}
 
-    override suspend fun install(file: File, useRoot: Boolean, allowUi: Boolean): InstallOutcome {
+    override suspend fun install(
+        file: File,
+        useRoot: Boolean,
+        allowUi: Boolean,
+    ): InstallOutcome {
         files += file
         attempts += useRoot to allowUi
         return onInstall(file, useRoot, allowUi)
@@ -68,10 +75,12 @@ internal class FakeInstallHistory : InstallHistoryRepository {
     val recorded = mutableListOf<InstallHistoryEntry>()
     private val flow = MutableStateFlow<List<InstallHistoryEntry>>(emptyList())
     override val entries: Flow<List<InstallHistoryEntry>> = flow
+
     override suspend fun record(entry: InstallHistoryEntry) {
         recorded.add(0, entry)
         flow.value = recorded.toList()
     }
+
     override suspend fun clear() {
         recorded.clear()
         flow.value = emptyList()
@@ -96,67 +105,98 @@ internal class InstallPipelineHarness(
     val serializer = SystemInstallSerializer()
     var installedLookup: (String) -> InstalledModule? = readInstalled
 
-    val settings: SettingsRepository = strictProxy(SettingsRepository::class.java) { name, _ ->
-        check(name == "getRootInstall") { "Unexpected settings call $name" }
-        flowOf(rootInstall)
-    }
-    val library: LibraryRepository = strictProxy(LibraryRepository::class.java) { name, args ->
-        when (name) {
-            "getVariantStates" -> states
-            "linkModule" -> {
-                val pair = args[0] as String to args[1] as String
-                links += pair
-                events += "link:${pair.first}:${pair.second}"
-                Unit
-            }
-            "recordConfirmedInstall" -> {
-                events += "record"
-                val repo = args[0] as String
-                states.value = states.value + (repo to (states.value[repo] ?: ModuleVariantState()).copy(
-                    confirmedInstall = args[1] as ConfirmedInstallRecord,
-                ))
-                Unit
-            }
-            "recordInstallResult" -> {
-                events += "legacy"
-                results += Triple(args[0] as String, args[1] as Boolean, args[2] as VariantSignature?)
-                Unit
-            }
-            else -> error("Unexpected library call $name")
+    val settings: SettingsRepository =
+        strictProxy(SettingsRepository::class.java) { name, _ ->
+            check(name == "getRootInstall") { "Unexpected settings call $name" }
+            flowOf(rootInstall)
         }
-    }
-    val pendingRepo: PendingInstallRepository = strictProxy(PendingInstallRepository::class.java) { name, args ->
-        when (name) {
-            "getPending" -> pending
-            "markPending" -> {
-                val entry = args[0] as PendingInstall
-                markedPending += entry
-                pending.value = pending.value + (entry.packageName to entry)
-                Unit
-            }
-            "clearIfCurrent" -> {
-                val entry = args[0] as PendingInstall
-                val match = pending.value[entry.packageName] == entry
-                if (match) {
-                    events += "clear"
-                    pending.value = pending.value - entry.packageName
+    val library: LibraryRepository =
+        strictProxy(LibraryRepository::class.java) { name, args ->
+            when (name) {
+                "getVariantStates" -> {
+                    states
                 }
-                match
-            }
-            else -> error("Unexpected pending call $name")
-        }
-    }
-    val confirmation = InstallConfirmation(
-        library = library,
-        pendingRepository = pendingRepo,
-        registry = registry,
-        serializer = serializer,
-        history = history,
-        clock = clock,
-        onSettled = onSettled,
-    ) { installedLookup(it) }
 
-    val execution = InstallExecution(
-        driver, settings, library, pendingRepo, serializer, registry, confirmation, history, clock,
-    )
+                "linkModule" -> {
+                    val pair = args[0] as String to args[1] as String
+                    links += pair
+                    events += "link:${pair.first}:${pair.second}"
+                    Unit
+                }
+
+                "recordConfirmedInstall" -> {
+                    events += "record"
+                    val repo = args[0] as String
+                    states.value = states.value + (
+                        repo to
+                            (states.value[repo] ?: ModuleVariantState()).copy(
+                                confirmedInstall = args[1] as ConfirmedInstallRecord,
+                            )
+                    )
+                    Unit
+                }
+
+                "recordInstallResult" -> {
+                    events += "legacy"
+                    results += Triple(args[0] as String, args[1] as Boolean, args[2] as VariantSignature?)
+                    Unit
+                }
+
+                else -> {
+                    error("Unexpected library call $name")
+                }
+            }
+        }
+    val pendingRepo: PendingInstallRepository =
+        strictProxy(PendingInstallRepository::class.java) { name, args ->
+            when (name) {
+                "getPending" -> {
+                    pending
+                }
+
+                "markPending" -> {
+                    val entry = args[0] as PendingInstall
+                    markedPending += entry
+                    pending.value = pending.value + (entry.packageName to entry)
+                    Unit
+                }
+
+                "clearIfCurrent" -> {
+                    val entry = args[0] as PendingInstall
+                    val match = pending.value[entry.packageName] == entry
+                    if (match) {
+                        events += "clear"
+                        pending.value = pending.value - entry.packageName
+                    }
+                    match
+                }
+
+                else -> {
+                    error("Unexpected pending call $name")
+                }
+            }
+        }
+    val confirmation =
+        InstallConfirmation(
+            library = library,
+            pendingRepository = pendingRepo,
+            registry = registry,
+            serializer = serializer,
+            history = history,
+            clock = clock,
+            onSettled = onSettled,
+        ) { installedLookup(it) }
+
+    val execution =
+        InstallExecution(
+            driver,
+            settings,
+            library,
+            pendingRepo,
+            serializer,
+            registry,
+            confirmation,
+            history,
+            clock,
+        )
 }

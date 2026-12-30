@@ -22,12 +22,12 @@ internal inline fun <reified W : ListenableWorker> buildHourlyPeriodicRequest(
     return PeriodicWorkRequestBuilder<W>(clamped, TimeUnit.HOURS)
         .setInitialDelay(clamped, TimeUnit.HOURS)
         .setConstraints(
-            Constraints.Builder()
+            Constraints
+                .Builder()
                 .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
                 .build(),
-        )
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+        ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
         .build()
 }
 
@@ -56,7 +56,6 @@ internal fun syncPeriodicWork(
  * `RECEIVE_BOOT_COMPLETED` permission.
  */
 object UpdateScheduler {
-
     const val WORK_NAME = "lspstore_update_check"
     const val DEFAULT_INTERVAL_HOURS = 24
 
@@ -75,11 +74,9 @@ object UpdateScheduler {
      * A custom interval typed in settings: a whole number of hours inside
      * [MIN_INTERVAL_HOURS]..[MAX_INTERVAL_HOURS], or null for anything else.
      */
-    fun parseIntervalHours(raw: String): Int? =
-        raw.trim().toIntOrNull()?.takeIf { it in MIN_INTERVAL_HOURS..MAX_INTERVAL_HOURS }
+    fun parseIntervalHours(raw: String): Int? = raw.trim().toIntOrNull()?.takeIf { it in MIN_INTERVAL_HOURS..MAX_INTERVAL_HOURS }
 
-    fun clampIntervalHours(intervalHours: Int): Int =
-        intervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS)
+    fun clampIntervalHours(intervalHours: Int): Int = intervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS)
 
     /**
      * The periodic check runs for every mode except [UpdateMode.OFF]; the mode
@@ -100,13 +97,20 @@ object UpdateScheduler {
         nextMode: UpdateMode,
         nextIntervalHours: Int,
         nextWifiOnly: Boolean,
-    ): Boolean = shouldSchedule(previousMode) != shouldSchedule(nextMode) ||
-        clampIntervalHours(previousIntervalHours) != clampIntervalHours(nextIntervalHours) ||
-        previousWifiOnly != nextWifiOnly
+    ): Boolean =
+        shouldSchedule(previousMode) != shouldSchedule(nextMode) ||
+            clampIntervalHours(previousIntervalHours) != clampIntervalHours(nextIntervalHours) ||
+            previousWifiOnly != nextWifiOnly
 
-    internal fun buildWorkRequest(intervalHours: Int, wifiOnly: Boolean): PeriodicWorkRequest =
+    internal fun buildWorkRequest(
+        intervalHours: Int,
+        wifiOnly: Boolean,
+    ): PeriodicWorkRequest =
         buildHourlyPeriodicRequest<UpdateCheckWorker>(
-            intervalHours, MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS, wifiOnly,
+            intervalHours,
+            MIN_INTERVAL_HOURS,
+            MAX_INTERVAL_HOURS,
+            wifiOnly,
         )
 
     fun sync(

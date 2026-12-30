@@ -1,8 +1,17 @@
 package io.github.tophtab.lspstore.ui.screens.home
 
-import io.github.tophtab.lspstore.ui.CatalogLoader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.di.AppContainer
+import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.repoPackagesOf
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.ui.CatalogLoader
+import io.github.tophtab.lspstore.ui.RefreshScrollGate
+import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,15 +19,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.di.AppContainer
-import io.github.tophtab.lspstore.ui.RefreshScrollGate
-import io.github.tophtab.lspstore.ui.toUserMessage
-import io.github.tophtab.lspstore.domain.model.HiddenModules
-import io.github.tophtab.lspstore.domain.model.InstalledModule
-import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.repoPackagesOf
-import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 
 data class HomeUiState(
     val isLoading: Boolean = true,
@@ -49,8 +49,9 @@ data class HomeUiState(
     val refreshTick: Int = 0,
 )
 
-class HomeViewModel(private val container: AppContainer) : ViewModel() {
-
+class HomeViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
     private val libraryRepository = container.libraryRepository
@@ -72,13 +73,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            libraryRepository.links.collect { links = it; rebuildInstalledBadges() }
+            libraryRepository.links.collect {
+                links = it
+                rebuildInstalledBadges()
+            }
         }
         viewModelScope.launch {
             // Ignoring a module, by package or by keyword, hides it from every
             // shelf and from search, but not from the installed tab: the package
             // is still installed and still needs managing.
-            libraryRepository.hiddenModules.collect { hidden = it; rebuildShelves() }
+            libraryRepository.hiddenModules.collect {
+                hidden = it
+                rebuildShelves()
+            }
         }
         viewModelScope.launch {
             libraryRepository.favourites.collect { favourites ->
@@ -161,52 +168,53 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun load(force: Boolean) {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            catalogLoader.load(
-                hasIndex = index.isNotEmpty(),
-                forceRefresh = force,
-                forceScan = false,
-                onCache = { modules, cachedInstalled ->
-                    updateIndex(modules)
-                    cachedInstalled?.let { installed = it }
-                    rebuildInstalledBadges()
-                },
-                onLoading = { loading, refreshing ->
-                    _state.update {
-                        it.copy(isLoading = loading, isRefreshing = refreshing, error = null)
-                    }
-                },
-                onScanned = { modules ->
-                    installed = modules
-                    rebuildInstalledBadges()
-                },
-                onPartial = { modules ->
-                    updateIndex(modules)
-                    _state.update { it.copy(isLoading = false, error = null) }
-                },
-                onRefreshed = { modules ->
-                    val unchanged = modules === index
-                    if (!unchanged) updateIndex(modules)
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = null,
-                            refreshTick = if (force || !unchanged) it.refreshTick + 1 else it.refreshTick,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = error?.toUserMessage(container.appContext, R.string.home_load_failed),
-                        )
-                    }
-                },
-            )
-        }
+        loadJob =
+            viewModelScope.launch {
+                catalogLoader.load(
+                    hasIndex = index.isNotEmpty(),
+                    forceRefresh = force,
+                    forceScan = false,
+                    onCache = { modules, cachedInstalled ->
+                        updateIndex(modules)
+                        cachedInstalled?.let { installed = it }
+                        rebuildInstalledBadges()
+                    },
+                    onLoading = { loading, refreshing ->
+                        _state.update {
+                            it.copy(isLoading = loading, isRefreshing = refreshing, error = null)
+                        }
+                    },
+                    onScanned = { modules ->
+                        installed = modules
+                        rebuildInstalledBadges()
+                    },
+                    onPartial = { modules ->
+                        updateIndex(modules)
+                        _state.update { it.copy(isLoading = false, error = null) }
+                    },
+                    onRefreshed = { modules ->
+                        val unchanged = modules === index
+                        if (!unchanged) updateIndex(modules)
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = null,
+                                refreshTick = if (force || !unchanged) it.refreshTick + 1 else it.refreshTick,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = error?.toUserMessage(container.appContext, R.string.home_load_failed),
+                            )
+                        }
+                    },
+                )
+            }
     }
 
     private suspend fun updateIndex(modules: List<Module>) {

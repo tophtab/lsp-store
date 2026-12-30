@@ -19,52 +19,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebDavBackupTest {
-
-    private fun sample() = WebDavBackup(
-        schemaVersion = WebDavBackup.SCHEMA_VERSION,
-        exportedAt = 1_700_000_000_000L,
-        library = LibraryBackup(
-            schemaVersion = LibraryBackup.SCHEMA_VERSION,
+    private fun sample() =
+        WebDavBackup(
+            schemaVersion = WebDavBackup.SCHEMA_VERSION,
             exportedAt = 1_700_000_000_000L,
-            favourites = listOf("com.example.a", "com.example.b"),
-            ignoredModules = listOf("com.example.hidden"),
-            links = mapOf("com.installed" to "com.example.a"),
-            variantStates = mapOf(
-                "com.example.a" to ModuleVariantState(
-                    status = ModuleVariantState.Status.TRUSTED,
-                    updatedAt = 42L,
+            library =
+                LibraryBackup(
+                    schemaVersion = LibraryBackup.SCHEMA_VERSION,
+                    exportedAt = 1_700_000_000_000L,
+                    favourites = listOf("com.example.a", "com.example.b"),
+                    ignoredModules = listOf("com.example.hidden"),
+                    links = mapOf("com.installed" to "com.example.a"),
+                    variantStates =
+                        mapOf(
+                            "com.example.a" to
+                                ModuleVariantState(
+                                    status = ModuleVariantState.Status.TRUSTED,
+                                    updatedAt = 42L,
+                                ),
+                        ),
                 ),
-            ),
-        ),
-        settings = SettingsBackup(
-            onboardingComplete = true,
-            rootInstall = true,
-            themeMode = ThemeMode.DARK,
-            amoled = false,
-            dynamicColor = true,
-            preferredMirror = "https://mirror.example/",
-            downloadMirror = "hk_gh_proxy_org",
-            customDownloadMirror = "https://custom.example/{url}",
-            translation = TranslationSettings(
-                provider = TranslationProvider.DEEPL,
-                autoTranslate = true,
-                deeplKey = "deepl-key",
-                libreUrl = "https://libre.example/",
-                libreKey = "libre-key",
-                microsoftKey = "ms-key",
-                microsoftRegion = "westeurope",
-            ),
-            maxConcurrentDownloads = 4,
-            downloadRetentionWeeks = 2,
-            backgroundCheck = true,
-            checkIntervalHours = 12,
-            wifiOnly = true,
-            autoUpdateRoot = true,
-            hideLauncherIcon = true,
-            exploreMode = ExploreMode.ADD_TAB,
-            exploreCooldownDays = 14,
-        ),
-    )
+            settings =
+                SettingsBackup(
+                    onboardingComplete = true,
+                    rootInstall = true,
+                    themeMode = ThemeMode.DARK,
+                    amoled = false,
+                    dynamicColor = true,
+                    preferredMirror = "https://mirror.example/",
+                    downloadMirror = "hk_gh_proxy_org",
+                    customDownloadMirror = "https://custom.example/{url}",
+                    translation =
+                        TranslationSettings(
+                            provider = TranslationProvider.DEEPL,
+                            autoTranslate = true,
+                            deeplKey = "deepl-key",
+                            libreUrl = "https://libre.example/",
+                            libreKey = "libre-key",
+                            microsoftKey = "ms-key",
+                            microsoftRegion = "westeurope",
+                        ),
+                    maxConcurrentDownloads = 4,
+                    downloadRetentionWeeks = 2,
+                    backgroundCheck = true,
+                    checkIntervalHours = 12,
+                    wifiOnly = true,
+                    autoUpdateRoot = true,
+                    hideLauncherIcon = true,
+                    exploreMode = ExploreMode.ADD_TAB,
+                    exploreCooldownDays = 14,
+                ),
+        )
 
     @Test
     fun `round trip keeps library settings and translation keys`() {
@@ -111,10 +116,11 @@ class WebDavBackupTest {
     @Test
     fun `content hash ignores both timestamps`() {
         val first = sample().copy(exportedAt = 1L)
-        val second = sample().copy(
-            exportedAt = 2L,
-            library = sample().library.copy(exportedAt = 99L),
-        )
+        val second =
+            sample().copy(
+                exportedAt = 2L,
+                library = sample().library.copy(exportedAt = 99L),
+            )
 
         assertEquals(first.contentHash(), second.contentHash())
         assertNotEquals(
@@ -125,17 +131,21 @@ class WebDavBackupTest {
 
     @Test
     fun `content hash ignores device-confirmation fields stripped by portable`() {
-        val withSignature = sample().copy(
-            library = sample().library.copy(
-                variantStates = mapOf(
-                    "com.example.a" to ModuleVariantState(
-                        status = ModuleVariantState.Status.TRUSTED,
-                        signature = VariantSignature(abi = "arm64-v8a"),
-                        updatedAt = 42L,
+        val withSignature =
+            sample().copy(
+                library =
+                    sample().library.copy(
+                        variantStates =
+                            mapOf(
+                                "com.example.a" to
+                                    ModuleVariantState(
+                                        status = ModuleVariantState.Status.TRUSTED,
+                                        signature = VariantSignature(abi = "arm64-v8a"),
+                                        updatedAt = 42L,
+                                    ),
+                            ),
                     ),
-                ),
-            ),
-        )
+            )
 
         assertEquals(sample().contentHash(), withSignature.contentHash())
     }
@@ -158,38 +168,45 @@ class WebDavBackupTest {
 
     @Test
     fun `a document from a newer schema is rejected`() {
-        val encoded = WebDavBackup.encode(
-            sample().copy(schemaVersion = WebDavBackup.SCHEMA_VERSION + 1),
-        )
+        val encoded =
+            WebDavBackup.encode(
+                sample().copy(schemaVersion = WebDavBackup.SCHEMA_VERSION + 1),
+            )
 
-        val error = assertThrows(LibraryBackupException::class.java) {
-            WebDavBackup.decode(encoded)
-        }
+        val error =
+            assertThrows(LibraryBackupException::class.java) {
+                WebDavBackup.decode(encoded)
+            }
         assertEquals(LibraryBackupException.Problem.UNSUPPORTED_VERSION, error.problem)
     }
 
     @Test
     fun `a document without a schema version or settings is rejected`() {
-        val missingVersion = assertThrows(LibraryBackupException::class.java) {
-            WebDavBackup.decode("""{"library":{"schemaVersion":1},"settings":{}}""")
-        }
+        val missingVersion =
+            assertThrows(LibraryBackupException::class.java) {
+                WebDavBackup.decode("""{"library":{"schemaVersion":1},"settings":{}}""")
+            }
         assertEquals(LibraryBackupException.Problem.MALFORMED, missingVersion.problem)
 
-        val missingSettings = assertThrows(LibraryBackupException::class.java) {
-            WebDavBackup.decode("""{"schemaVersion":1,"library":{"schemaVersion":1}}""")
-        }
+        val missingSettings =
+            assertThrows(LibraryBackupException::class.java) {
+                WebDavBackup.decode("""{"schemaVersion":1,"library":{"schemaVersion":1}}""")
+            }
         assertEquals(LibraryBackupException.Problem.MALFORMED, missingSettings.problem)
 
-        val garbage = assertThrows(LibraryBackupException::class.java) {
-            WebDavBackup.decode("not a backup")
-        }
+        val garbage =
+            assertThrows(LibraryBackupException::class.java) {
+                WebDavBackup.decode("not a backup")
+            }
         assertEquals(LibraryBackupException.Problem.MALFORMED, garbage.problem)
     }
 
     @Test
     fun `unknown keys are ignored`() {
-        val encoded = WebDavBackup.encode(sample())
-            .replaceFirst("{", "{\n  \"futureField\": [1, 2],")
+        val encoded =
+            WebDavBackup
+                .encode(sample())
+                .replaceFirst("{", "{\n  \"futureField\": [1, 2],")
 
         assertEquals(sample(), WebDavBackup.decode(encoded))
         assertTrue(encoded.contains("futureField"))
@@ -197,11 +214,13 @@ class WebDavBackupTest {
 
     @Test
     fun `older settings backup without explore or download mirror fields falls back to defaults`() {
-        val encoded = WebDavBackup.encode(sample())
-            .replace(Regex(""",\s*"exploreMode":\s*"ADD_TAB""""), "")
-            .replace(Regex(""",\s*"exploreCooldownDays":\s*14"""), "")
-            .replace(Regex(""",\s*"downloadMirror":\s*"hk_gh_proxy_org""""), "")
-            .replace(Regex(""",\s*"customDownloadMirror":\s*"https://custom\.example/\{url\}""""), "")
+        val encoded =
+            WebDavBackup
+                .encode(sample())
+                .replace(Regex(""",\s*"exploreMode":\s*"ADD_TAB""""), "")
+                .replace(Regex(""",\s*"exploreCooldownDays":\s*14"""), "")
+                .replace(Regex(""",\s*"downloadMirror":\s*"hk_gh_proxy_org""""), "")
+                .replace(Regex(""",\s*"customDownloadMirror":\s*"https://custom\.example/\{url\}""""), "")
 
         val restored = WebDavBackup.decode(encoded)
         assertEquals(ExploreMode.OFF, restored.settings.exploreMode)
@@ -212,20 +231,22 @@ class WebDavBackupTest {
 
     @Test
     fun `settings normalization clamps out-of-range fields and stabilizes hashes`() {
-        val raw = SettingsBackup(
-            rootInstall = false,
-            maxConcurrentDownloads = 99,
-            downloadRetentionWeeks = 999,
-            backgroundCheck = true,
-            autoUpdateRoot = true,
-            checkIntervalHours = 0,
-            exploreCooldownDays = -5,
-            translation = TranslationSettings(
-                provider = TranslationProvider.LIBRE_TRANSLATE,
-                libreUrl = "  https://libre.example/  ",
-                libreKey = "  secret  ",
-            ),
-        )
+        val raw =
+            SettingsBackup(
+                rootInstall = false,
+                maxConcurrentDownloads = 99,
+                downloadRetentionWeeks = 999,
+                backgroundCheck = true,
+                autoUpdateRoot = true,
+                checkIntervalHours = 0,
+                exploreCooldownDays = -5,
+                translation =
+                    TranslationSettings(
+                        provider = TranslationProvider.LIBRE_TRANSLATE,
+                        libreUrl = "  https://libre.example/  ",
+                        libreKey = "  secret  ",
+                    ),
+            )
         val normalized = raw.normalized()
         assertEquals(5, normalized.maxConcurrentDownloads)
         assertEquals(-1, normalized.downloadRetentionWeeks)

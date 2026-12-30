@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.InstallStage
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
-import kotlinx.coroutines.flow.Flow
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
@@ -59,6 +58,7 @@ import io.github.tophtab.lspstore.ui.design.OpenInNew
 import io.github.tophtab.lspstore.ui.design.Stop
 import io.github.tophtab.lspstore.ui.design.SystemUpdate
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
+import kotlinx.coroutines.flow.Flow
 
 internal data class InstallButtonModel(
     val label: String,
@@ -87,35 +87,59 @@ internal fun rememberInstallButtonModel(
     val cancellable = queued != null || downloading != null
     val action = target?.let { installAction(it, state.installed, state.variantState) }
 
-    val label = when {
-        pending -> stringResource(R.string.pending_install)
-        run?.stage == InstallStage.PREPARING -> stringResource(R.string.installed_state_preparing)
-        run?.stage == InstallStage.WAITING_TO_INSTALL -> stringResource(R.string.installed_state_waiting)
-        queued != null -> stringResource(R.string.detail_queued)
-        downloading != null -> stringResource(R.string.detail_downloading)
-        installing -> stringResource(R.string.detail_installing)
-        target == null -> stringResource(R.string.detail_no_release)
-        else -> {
-            val versionName = target.apkVersionName ?: targetVersion?.versionName ?: target.asset.name
-            when (action!!) {
-                InstallAction.INSTALL -> stringResource(R.string.detail_install, versionName)
-                InstallAction.UPDATE -> stringResource(R.string.detail_update_to, versionName)
-                InstallAction.REINSTALL -> stringResource(R.string.detail_reinstall, versionName)
-                InstallAction.DOWNGRADE -> stringResource(R.string.detail_downgrade, versionName)
+    val label =
+        when {
+            pending -> {
+                stringResource(R.string.pending_install)
+            }
+
+            run?.stage == InstallStage.PREPARING -> {
+                stringResource(R.string.installed_state_preparing)
+            }
+
+            run?.stage == InstallStage.WAITING_TO_INSTALL -> {
+                stringResource(R.string.installed_state_waiting)
+            }
+
+            queued != null -> {
+                stringResource(R.string.detail_queued)
+            }
+
+            downloading != null -> {
+                stringResource(R.string.detail_downloading)
+            }
+
+            installing -> {
+                stringResource(R.string.detail_installing)
+            }
+
+            target == null -> {
+                stringResource(R.string.detail_no_release)
+            }
+
+            else -> {
+                val versionName = target.apkVersionName ?: targetVersion?.versionName ?: target.asset.name
+                when (action!!) {
+                    InstallAction.INSTALL -> stringResource(R.string.detail_install, versionName)
+                    InstallAction.UPDATE -> stringResource(R.string.detail_update_to, versionName)
+                    InstallAction.REINSTALL -> stringResource(R.string.detail_reinstall, versionName)
+                    InstallAction.DOWNGRADE -> stringResource(R.string.detail_downgrade, versionName)
+                }
             }
         }
-    }
-    val fabLabel = when {
-        downloading?.progress != null -> "${(downloading.progress.coerceIn(0f, 1f) * 100).toInt()}%"
-        else -> label
-    }
-    val subtitle = downloading?.let {
-        stringResource(
-            R.string.download_progress,
-            formatByteSize(it.downloaded),
-            formatByteSize(it.total),
-        ) + " · " + stringResource(R.string.download_tap_to_cancel)
-    }
+    val fabLabel =
+        when {
+            downloading?.progress != null -> "${(downloading.progress.coerceIn(0f, 1f) * 100).toInt()}%"
+            else -> label
+        }
+    val subtitle =
+        downloading?.let {
+            stringResource(
+                R.string.download_progress,
+                formatByteSize(it.downloaded),
+                formatByteSize(it.total),
+            ) + " · " + stringResource(R.string.download_tap_to_cancel)
+        }
 
     return InstallButtonModel(
         label = label,
@@ -147,21 +171,24 @@ internal fun InstallControls(
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
-    val model = rememberInstallButtonModel(
-        state = state,
-        run = run,
-        targetVersion = targetVersion,
-        target = target,
-        installEnabled = installEnabled,
-    )
-    val launchIntent = remember(state.installed?.packageName, state.installed?.versionCode) {
-        state.installed?.packageName?.let { context.packageManager.getLaunchIntentForPackage(it) }
-    }
-    val leadingIcon = when {
-        model.active -> null
-        model.action == InstallAction.UPDATE -> Icons.Filled.SystemUpdate
-        else -> Icons.Filled.Download
-    }
+    val model =
+        rememberInstallButtonModel(
+            state = state,
+            run = run,
+            targetVersion = targetVersion,
+            target = target,
+            installEnabled = installEnabled,
+        )
+    val launchIntent =
+        remember(state.installed?.packageName, state.installed?.versionCode) {
+            state.installed?.packageName?.let { context.packageManager.getLaunchIntentForPackage(it) }
+        }
+    val leadingIcon =
+        when {
+            model.active -> null
+            model.action == InstallAction.UPDATE -> Icons.Filled.SystemUpdate
+            else -> Icons.Filled.Download
+        }
 
     Column {
         Row(
@@ -221,19 +248,21 @@ internal fun DetailInstallFab(
         modifier = modifier,
     ) {
         val run by installProgress.collectAsStateWithLifecycle(initialValue = state.activeInstall)
-        val model = rememberInstallButtonModel(
-            state = state,
-            run = run,
-            targetVersion = targetVersion,
-            target = target,
-            installEnabled = installEnabled,
-        )
-        val icon = when {
-            model.cancellable -> Icons.Filled.Stop
-            model.active -> null
-            model.action == InstallAction.UPDATE -> Icons.Filled.SystemUpdate
-            else -> Icons.Filled.Download
-        }
+        val model =
+            rememberInstallButtonModel(
+                state = state,
+                run = run,
+                targetVersion = targetVersion,
+                target = target,
+                installEnabled = installEnabled,
+            )
+        val icon =
+            when {
+                model.cancellable -> Icons.Filled.Stop
+                model.active -> null
+                model.action == InstallAction.UPDATE -> Icons.Filled.SystemUpdate
+                else -> Icons.Filled.Download
+            }
         KomiExtendedFab(
             onClick = {
                 when {
@@ -252,12 +281,13 @@ private fun OpenAppActionButton(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
     Box(
-        modifier = Modifier
-            .heightIn(min = 52.dp)
-            .clip(shape)
-            .background(colors.primaryContainer)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp),
+        modifier =
+            Modifier
+                .heightIn(min = 52.dp)
+                .clip(shape)
+                .background(colors.primaryContainer)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -305,29 +335,32 @@ private fun InstallActionButton(
         animationSpec = tween(durationMillis = 320),
         label = "install-progress",
     )
-    val baseBg = when {
-        active -> colors.primaryContainer
-        enabled -> colors.primary
-        else -> colors.surfaceContainerHigh
-    }
-    val baseFg = when {
-        active -> colors.onPrimaryContainer
-        enabled -> colors.onPrimary
-        else -> colors.onSurface.copy(alpha = 0.42f)
-    }
+    val baseBg =
+        when {
+            active -> colors.primaryContainer
+            enabled -> colors.primary
+            else -> colors.surfaceContainerHigh
+        }
+    val baseFg =
+        when {
+            active -> colors.onPrimaryContainer
+            enabled -> colors.onPrimary
+            else -> colors.onSurface.copy(alpha = 0.42f)
+        }
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(shape)
-            .background(baseBg)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics {
-                if (active && progress != null) {
-                    progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
-                }
-            },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(shape)
+                .background(baseBg)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics {
+                    if (active && progress != null) {
+                        progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                    }
+                },
         contentAlignment = Alignment.Center,
     ) {
         ActionLabelContent(
@@ -338,15 +371,16 @@ private fun InstallActionButton(
         )
         if (active && progress != null && animatedProgress > 0f) {
             Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clearAndSetSemantics {}
-                    .drawWithContent {
-                        clipRect(right = size.width * animatedProgress) {
-                            drawRect(colors.primary)
-                            this@drawWithContent.drawContent()
-                        }
-                    },
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .clearAndSetSemantics {}
+                        .drawWithContent {
+                            clipRect(right = size.width * animatedProgress) {
+                                drawRect(colors.primary)
+                                this@drawWithContent.drawContent()
+                            }
+                        },
                 contentAlignment = Alignment.Center,
             ) {
                 ActionLabelContent(

@@ -2,19 +2,19 @@ package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
-import io.github.tophtab.lspstore.ui.SingleLoadRunner
-import io.github.tophtab.lspstore.ui.toUserMessage
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.InstalledCopies
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.ui.SingleLoadRunner
+import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class FavouritesUiState(
     val isLoading: Boolean = true,
@@ -23,8 +23,9 @@ data class FavouritesUiState(
     val installedCopies: Map<String, InstalledModule> = emptyMap(),
 )
 
-class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
-
+class FavouritesViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
     private val libraryRepository = container.libraryRepository
@@ -43,7 +44,10 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            libraryRepository.favourites.collect { names = it; rebuild() }
+            libraryRepository.favourites.collect {
+                names = it
+                rebuild()
+            }
         }
         viewModelScope.launch {
             libraryRepository.links.collect { value ->
@@ -60,10 +64,12 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
                 rebuild()
             }
         }
+
         suspend fun reloadInstalled() {
-            val installed = runCatchingCancellable {
-                installedRepository.getInstalledModules(force = true).filter { it.isXposedModule }
-            }.getOrNull() ?: return
+            val installed =
+                runCatchingCancellable {
+                    installedRepository.getInstalledModules(force = true).filter { it.isXposedModule }
+                }.getOrNull() ?: return
             installedRaw = installed
             refreshInstalledBadges()
         }
@@ -83,8 +89,10 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
             onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
             load = {
                 val modules = moduleRepository.getIndex(force = false)
-                val installed = installedRepository.getInstalledModules()
-                    .filter { it.isXposedModule }
+                val installed =
+                    installedRepository
+                        .getInstalledModules()
+                        .filter { it.isXposedModule }
                 modules to installed
             },
             onSuccess = { (modules, installed) ->
@@ -109,9 +117,10 @@ class FavouritesViewModel(private val container: AppContainer) : ViewModel() {
     private fun rebuild() {
         _state.update {
             it.copy(
-                modules = names
-                    .mapNotNull { name -> byPackage[name] }
-                    .filterNot(hidden::hides),
+                modules =
+                    names
+                        .mapNotNull { name -> byPackage[name] }
+                        .filterNot(hidden::hides),
             )
         }
     }

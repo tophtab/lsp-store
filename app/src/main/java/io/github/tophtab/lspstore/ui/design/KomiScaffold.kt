@@ -105,12 +105,13 @@ fun KomiScrollableSubScreen(
         val split = innerPadding.splitBottomInset()
         KomiConstrainedContent(modifier = Modifier.fillMaxSize().padding(split.container)) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .consumeWindowInsets(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp + split.bottom),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .consumeWindowInsets(innerPadding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 8.dp, bottom = 28.dp + split.bottom),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
             )
@@ -158,12 +159,13 @@ data class KomiSplitPadding(
 fun PaddingValues.splitBottomInset(): KomiSplitPadding {
     val layoutDirection = LocalLayoutDirection.current
     return KomiSplitPadding(
-        container = PaddingValues(
-            start = calculateStartPadding(layoutDirection),
-            top = calculateTopPadding(),
-            end = calculateEndPadding(layoutDirection),
-            bottom = 0.dp,
-        ),
+        container =
+            PaddingValues(
+                start = calculateStartPadding(layoutDirection),
+                top = calculateTopPadding(),
+                end = calculateEndPadding(layoutDirection),
+                bottom = 0.dp,
+            ),
         bottom = calculateBottomPadding(),
     )
 }

@@ -12,12 +12,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NavigationLayoutTest {
-
     private val roots = setOf("installed", "home", "settings")
 
     @Test
     fun navPlacementBoundaries() {
-        data class Case(val w: Int, val h: Int, val tabletop: Boolean, val expected: NavPlacement)
+        data class Case(
+            val w: Int,
+            val h: Int,
+            val tabletop: Boolean,
+            val expected: NavPlacement,
+        )
         listOf(
             Case(599, 800, false, NavPlacement.CompactBar),
             Case(599, 800, true, NavPlacement.CompactBar),
@@ -35,7 +39,7 @@ class NavigationLayoutTest {
             Case(700, 700, false, NavPlacement.MediumBar),
             Case(1100, 920, false, NavPlacement.Rail),
         ).forEach { (w, h, tabletop, expected) ->
-            assertEquals("${w}x${h}/tabletop=$tabletop", expected, navPlacement(w, h, tabletop))
+            assertEquals("${w}x$h/tabletop=$tabletop", expected, navPlacement(w, h, tabletop))
         }
     }
 

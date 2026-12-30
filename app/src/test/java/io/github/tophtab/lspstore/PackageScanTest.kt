@@ -16,17 +16,17 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class PackageScanTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun tempApk(entry: String): File = tempFolder.newFile("mod-${System.nanoTime()}.apk").also { file ->
-        ZipOutputStream(file.outputStream()).use { zip ->
-            zip.putNextEntry(ZipEntry(entry))
-            zip.write("minApiVersion=101\n".toByteArray())
-            zip.closeEntry()
+    private fun tempApk(entry: String): File =
+        tempFolder.newFile("mod-${System.nanoTime()}.apk").also { file ->
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry(entry))
+                zip.write("minApiVersion=101\n".toByteArray())
+                zip.closeEntry()
+            }
         }
-    }
 
     private fun pkg(
         legacy: Boolean = false,
@@ -37,11 +37,20 @@ class PackageScanTest {
         versionCode: Long = 42L,
         debuggable: Boolean = false,
     ) = ScannedPackage(
-        packageName = "com.example.module", label = "Module", versionCode = versionCode, versionName = "1.0",
-        hasLegacyXposedMeta = legacy, hasLibXposedProvider = provider, hasModernMarker = modern,
-        description = "does things", minSdk = 26, targetSdk = 34,
-        reflectedPrimaryCpuAbi = reflectedAbi, nativeLibraryDir = libDir,
-        debuggable = debuggable, lastUpdateTime = 1_700_000_000_000L,
+        packageName = "com.example.module",
+        label = "Module",
+        versionCode = versionCode,
+        versionName = "1.0",
+        hasLegacyXposedMeta = legacy,
+        hasLibXposedProvider = provider,
+        hasModernMarker = modern,
+        description = "does things",
+        minSdk = 26,
+        targetSdk = 34,
+        reflectedPrimaryCpuAbi = reflectedAbi,
+        nativeLibraryDir = libDir,
+        debuggable = debuggable,
+        lastUpdateTime = 1_700_000_000_000L,
     )
 
     @Test
@@ -94,8 +103,15 @@ class PackageScanTest {
         assertEquals(4_294_967_296L, pkg(versionCode = 4_294_967_296L).toInstalledModule().versionCode)
         val mapped = pkg(provider = true, libDir = "/data/app/~~abc/lib/arm64", debuggable = true).toInstalledModule()
         assertEquals(
-            uiInstalled("com.example.module", "Module", 42L, "1.0", xposed = true, updatedAt = 1_700_000_000_000L, description = "does things")
-                .copy(minSdk = 26, targetSdk = 34, primaryCpuAbi = "arm64-v8a", debuggable = true, hasLibXposedProvider = true),
+            uiInstalled(
+                "com.example.module",
+                "Module",
+                42L,
+                "1.0",
+                xposed = true,
+                updatedAt = 1_700_000_000_000L,
+                description = "does things",
+            ).copy(minSdk = 26, targetSdk = 34, primaryCpuAbi = "arm64-v8a", debuggable = true, hasLibXposedProvider = true),
             mapped,
         )
 

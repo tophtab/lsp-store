@@ -19,7 +19,6 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class DownloadStorageTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -30,13 +29,14 @@ class DownloadStorageTest {
 
     @Test
     fun exportedApkNameDerivesProjectNameAndSanitizes() {
-        val cases = listOf(
-            Triple("app-release.apk", "https://github.com/owner/Wren/releases/download/v1.2/app-release.apk", "Wren-$key.apk"),
-            Triple("module.apk", "https://assets.lsposed.org/a/com.example.module/1.2.3/module.apk", "com.example.module-$key.apk"),
-            Triple("Wren-v1.2.apk", "https://example.com/Wren-v1.2.apk", "Wren-v1.2-$key.apk"),
-            Triple("app-release.apk", "https://example.com/download", "app-release-$key.apk"),
-            Triple("Wren build #2.apk", "https://example.com/Wren build #2.apk", "Wren_build__2-$key.apk"),
-        )
+        val cases =
+            listOf(
+                Triple("app-release.apk", "https://github.com/owner/Wren/releases/download/v1.2/app-release.apk", "Wren-$key.apk"),
+                Triple("module.apk", "https://assets.lsposed.org/a/com.example.module/1.2.3/module.apk", "com.example.module-$key.apk"),
+                Triple("Wren-v1.2.apk", "https://example.com/Wren-v1.2.apk", "Wren-v1.2-$key.apk"),
+                Triple("app-release.apk", "https://example.com/download", "app-release-$key.apk"),
+                Triple("Wren build #2.apk", "https://example.com/Wren build #2.apk", "Wren_build__2-$key.apk"),
+            )
         for ((name, url, expected) in cases) {
             assertEquals(expected, exportedApkName(key, uiAsset(name).copy(downloadUrl = url)))
         }
@@ -85,16 +85,34 @@ class DownloadStorageTest {
         val dir = tempFolder.newFolder("working")
         val activeKey = "0123456789abcdef"
         val idleKey = "fedcba9876543210"
-        val active = File(dir, "$activeKey-active.apk").apply { writeBytes(ByteArray(32)); setLastModified(now) }
-        val idle = File(dir, "$idleKey-idle.apk").apply { writeBytes(ByteArray(64)); setLastModified(now) }
-        val orphan = File(dir, "leftover.tmp").apply { writeBytes(ByteArray(16)); setLastModified(now) }
-        val subdir = File(dir, "nested").apply { mkdir() }
-        fun prune(directory: File, weeks: Int, protectedKeys: Set<String> = emptySet()): Set<String> = buildSet {
-            forEachExpiredWorkingFile(directory, weeks, now) { file, key ->
-                if (key != null && key in protectedKeys) return@forEachExpiredWorkingFile
-                if (file.delete() && key != null) add(key)
+        val active =
+            File(dir, "$activeKey-active.apk").apply {
+                writeBytes(ByteArray(32))
+                setLastModified(now)
             }
-        }
+        val idle =
+            File(dir, "$idleKey-idle.apk").apply {
+                writeBytes(ByteArray(64))
+                setLastModified(now)
+            }
+        val orphan =
+            File(dir, "leftover.tmp").apply {
+                writeBytes(ByteArray(16))
+                setLastModified(now)
+            }
+        val subdir = File(dir, "nested").apply { mkdir() }
+
+        fun prune(
+            directory: File,
+            weeks: Int,
+            protectedKeys: Set<String> = emptySet(),
+        ): Set<String> =
+            buildSet {
+                forEachExpiredWorkingFile(directory, weeks, now) { file, key ->
+                    if (key != null && key in protectedKeys) return@forEachExpiredWorkingFile
+                    if (file.delete() && key != null) add(key)
+                }
+            }
         assertEquals(setOf(idleKey), prune(dir, weeks = 0, protectedKeys = setOf(activeKey)))
         assertTrue(active.exists() && subdir.exists())
         assertFalse(idle.exists() || orphan.exists())
@@ -104,9 +122,21 @@ class DownloadStorageTest {
         val expiredKey = "0123456789abcdef"
         val protectedKey = "1111111111111111"
         val freshKey = "fedcba9876543210"
-        val expired = File(finiteDir, "$expiredKey-old.apk").apply { writeBytes(ByteArray(16)); setLastModified(boundary) }
-        val kept = File(finiteDir, "$protectedKey-p.apk").apply { writeBytes(ByteArray(16)); setLastModified(boundary - 1_000) }
-        val fresh = File(finiteDir, "$freshKey-new.apk").apply { writeBytes(ByteArray(16)); setLastModified(boundary + 1_000) }
+        val expired =
+            File(finiteDir, "$expiredKey-old.apk").apply {
+                writeBytes(ByteArray(16))
+                setLastModified(boundary)
+            }
+        val kept =
+            File(finiteDir, "$protectedKey-p.apk").apply {
+                writeBytes(ByteArray(16))
+                setLastModified(boundary - 1_000)
+            }
+        val fresh =
+            File(finiteDir, "$freshKey-new.apk").apply {
+                writeBytes(ByteArray(16))
+                setLastModified(boundary + 1_000)
+            }
         assertTrue(prune(finiteDir, weeks = DownloadRetention.FOREVER).isEmpty())
         assertEquals(setOf(expiredKey), prune(finiteDir, weeks = 1, protectedKeys = setOf(protectedKey)))
         assertFalse(expired.exists())
@@ -121,12 +151,13 @@ class DownloadStorageTest {
     fun bulkWorkingFileGroupingUsesSingleDirectoryScan() {
         val rawDir = tempFolder.newFolder("bulk-working")
         var listCalls = 0
-        val countingDir = object : File(rawDir.absolutePath) {
-            override fun listFiles(): Array<File>? {
-                listCalls++
-                return super.listFiles()
+        val countingDir =
+            object : File(rawDir.absolutePath) {
+                override fun listFiles(): Array<File>? {
+                    listCalls++
+                    return super.listFiles()
+                }
             }
-        }
         val protectedKey = "%016x".format(0)
         repeat(200) { i ->
             val key = "%016x".format(i)

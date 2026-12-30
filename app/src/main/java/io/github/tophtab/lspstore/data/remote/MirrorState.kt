@@ -10,7 +10,10 @@ import kotlinx.coroutines.CompletableDeferred
  *  - [LIST]   `module-list/<page>.json`, the paginated catalogue.
  *  - [DETAIL] `module/<package>.json`, one module per file.
  */
-enum class RepoEndpoint(val path: String, val probePath: String) {
+enum class RepoEndpoint(
+    val path: String,
+    val probePath: String,
+) {
     INDEX("modules.json", "modules.json"),
     LIST("module-list/*.json", "module-list/1.json"),
     DETAIL("module/*.json", ""),
@@ -34,21 +37,24 @@ data class Mirror(
  *    `modules-cloudflare.lsposed.org` has no DNS record at all; only the frozen
  *    LSPosed Manager (2024-01) still lists those two.
  */
-val MIRRORS: List<Mirror> = listOf(
-    Mirror(
-        name = "Official",
-        host = "https://modules.lsposed.org/",
-        endpoints = setOf(RepoEndpoint.LIST, RepoEndpoint.DETAIL),
-    ),
-    Mirror(
-        name = "Backup",
-        host = "https://backup.modules.lsposed.org/",
-        endpoints = setOf(RepoEndpoint.INDEX, RepoEndpoint.DETAIL),
-    ),
-)
+val MIRRORS: List<Mirror> =
+    listOf(
+        Mirror(
+            name = "Official",
+            host = "https://modules.lsposed.org/",
+            endpoints = setOf(RepoEndpoint.LIST, RepoEndpoint.DETAIL),
+        ),
+        Mirror(
+            name = "Backup",
+            host = "https://backup.modules.lsposed.org/",
+            endpoints = setOf(RepoEndpoint.INDEX, RepoEndpoint.DETAIL),
+        ),
+    )
 
 /** Preferred mirror host; blank means the built-in order. */
-class MirrorState(initiallyLoaded: Boolean = true) {
+class MirrorState(
+    initiallyLoaded: Boolean = true,
+) {
     private val ready = CompletableDeferred<Unit>().apply { if (initiallyLoaded) complete(Unit) }
 
     @Volatile

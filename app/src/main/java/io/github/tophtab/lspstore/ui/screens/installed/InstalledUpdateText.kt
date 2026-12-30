@@ -20,25 +20,40 @@ internal data class InstalledUpdateText(
 )
 
 /** Resolve messages at the time of the outcome, including after a locale change. */
-internal fun installedUpdateText(context: Context) = InstalledUpdateText(
-    repositoryStale = { context.getString(R.string.error_repository_stale) },
-    checkFailed = { it.toUserMessage(context, R.string.installed_check_failed) },
-    variantReason = { context.variantReasonText(it) },
-    cancelled = { context.getString(R.string.installed_batch_cancelled) },
-    completion = { result, items ->
-        when (batchCompletion(result, items)) {
-            BatchCompletion.FAILURES -> failureMessage(
-                context, items.count { it.phase == BatchInstallPhase.FAILED },
-            )
-            BatchCompletion.CANCELLED -> items.count { it.phase == BatchInstallPhase.CANCELLED }.let {
-                context.resources.getQuantityString(R.plurals.installed_finished_cancelled, it, it)
+internal fun installedUpdateText(context: Context) =
+    InstalledUpdateText(
+        repositoryStale = { context.getString(R.string.error_repository_stale) },
+        checkFailed = { it.toUserMessage(context, R.string.installed_check_failed) },
+        variantReason = { context.variantReasonText(it) },
+        cancelled = { context.getString(R.string.installed_batch_cancelled) },
+        completion = { result, items ->
+            when (batchCompletion(result, items)) {
+                BatchCompletion.FAILURES -> {
+                    failureMessage(
+                        context,
+                        items.count { it.phase == BatchInstallPhase.FAILED },
+                    )
+                }
+
+                BatchCompletion.CANCELLED -> {
+                    items.count { it.phase == BatchInstallPhase.CANCELLED }.let {
+                        context.resources.getQuantityString(R.plurals.installed_finished_cancelled, it, it)
+                    }
+                }
+
+                BatchCompletion.PROCESSED -> {
+                    context.getString(R.string.installed_batch_processed)
+                }
+
+                BatchCompletion.COMPLETED -> {
+                    context.getString(R.string.installed_all_updated)
+                }
             }
-            BatchCompletion.PROCESSED -> context.getString(R.string.installed_batch_processed)
-            BatchCompletion.COMPLETED -> context.getString(R.string.installed_all_updated)
-        }
-    },
-)
+        },
+    )
 
 /** Report only the count: per-module failures stay visible in the row state. */
-private fun failureMessage(context: Context, failedCount: Int): String =
-    context.resources.getQuantityString(R.plurals.installed_finished_failures, failedCount, failedCount)
+private fun failureMessage(
+    context: Context,
+    failedCount: Int,
+): String = context.resources.getQuantityString(R.plurals.installed_finished_failures, failedCount, failedCount)

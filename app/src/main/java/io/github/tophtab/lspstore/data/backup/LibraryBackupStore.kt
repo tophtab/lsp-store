@@ -11,18 +11,24 @@ import java.io.IOException
  * user, so no storage permission is involved and the file may live anywhere the
  * document picker can reach (Downloads, an SD card, a cloud provider).
  */
-class LibraryBackupStore(context: Context) {
-
+class LibraryBackupStore(
+    context: Context,
+) {
     private val resolver = context.applicationContext.contentResolver
 
-    suspend fun read(uri: Uri): LibraryBackup = withContext(Dispatchers.IO) {
-        val text = resolver.openInputStream(uri)?.use {
-            it.readBytes().toString(Charsets.UTF_8)
-        } ?: throw IOException("Cannot open $uri")
-        LibraryBackup.decode(text)
-    }
+    suspend fun read(uri: Uri): LibraryBackup =
+        withContext(Dispatchers.IO) {
+            val text =
+                resolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                } ?: throw IOException("Cannot open $uri")
+            LibraryBackup.decode(text)
+        }
 
-    suspend fun write(uri: Uri, backup: LibraryBackup) = withContext(Dispatchers.IO) {
+    suspend fun write(
+        uri: Uri,
+        backup: LibraryBackup,
+    ) = withContext(Dispatchers.IO) {
         val bytes = LibraryBackup.encode(backup).toByteArray(Charsets.UTF_8)
         // "wt" truncates: overwriting a longer file must not leave a tail.
         val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open $uri")

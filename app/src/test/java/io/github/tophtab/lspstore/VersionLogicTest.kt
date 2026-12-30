@@ -25,7 +25,6 @@ import org.junit.Test
 import java.time.Instant
 
 class VersionLogicTest {
-
     @Test
     fun parsesAndRejectsModuleVersionTags() {
         val version = ModuleVersion.parse("4019-3.4.3")
@@ -45,12 +44,27 @@ class VersionLogicTest {
         assertFalse(UpdateChecker.isUpdateAvailable(version, uiInstalled("a.b", code = 4020, name = "3.4.3"), releaseTime))
 
         // Same-code timestamp gate & detail page agreement.
-        fun mod(code: Long, name: String, published: String?) =
-            uiModule("com.example.module", latest = "$code-$name", latestTime = published)
-        fun inst(code: Long, name: String, at: Long = installTime) =
-            uiInstalled("com.example.module", code = code, name = name, updatedAt = at)
-        fun hasUpdate(i: InstalledModule, m: Module) = UpdateChecker.findUpdates(listOf(i), listOf(m)).isNotEmpty()
-        fun detailUpdate(i: InstalledModule, m: Module) = ModuleDetailUiState(detail = uiDetail(m, releases = emptyList()), installed = i).updateAvailable
+        fun mod(
+            code: Long,
+            name: String,
+            published: String?,
+        ) = uiModule("com.example.module", latest = "$code-$name", latestTime = published)
+
+        fun inst(
+            code: Long,
+            name: String,
+            at: Long = installTime,
+        ) = uiInstalled("com.example.module", code = code, name = name, updatedAt = at)
+
+        fun hasUpdate(
+            i: InstalledModule,
+            m: Module,
+        ) = UpdateChecker.findUpdates(listOf(i), listOf(m)).isNotEmpty()
+
+        fun detailUpdate(
+            i: InstalledModule,
+            m: Module,
+        ) = ModuleDetailUiState(detail = uiDetail(m, releases = emptyList()), installed = i).updateAvailable
 
         assertTrue(hasUpdate(inst(10, "1.0"), mod(11, "1.0", null)))
         assertFalse(hasUpdate(inst(11, "1.0"), mod(10, "1.0", null)))
@@ -66,11 +80,18 @@ class VersionLogicTest {
         assertFalse(detailUpdate(inst(10, "4.8"), drift))
 
         // Beta stream uses beta timestamp.
-        val betaReupload = mod(10, "1.0b", "2023-11-01T00:00:00Z").copy(
-            latestBetaRelease = ModuleVersion.parse("10-1.0b"),
-            latestBetaReleaseTime = "2023-11-15T00:00:00Z",
+        val betaReupload =
+            mod(10, "1.0b", "2023-11-01T00:00:00Z").copy(
+                latestBetaRelease = ModuleVersion.parse("10-1.0b"),
+                latestBetaReleaseTime = "2023-11-15T00:00:00Z",
+            )
+        assertEquals(
+            "1.0b",
+            UpdateChecker
+                .findUpdates(listOf(inst(10, "1.0")), listOf(betaReupload), preReleases = setOf("com.example.module"))
+                .single()
+                .latest.versionName,
         )
-        assertEquals("1.0b", UpdateChecker.findUpdates(listOf(inst(10, "1.0")), listOf(betaReupload), preReleases = setOf("com.example.module")).single().latest.versionName)
     }
 
     @Test
@@ -78,19 +99,43 @@ class VersionLogicTest {
         val newerBeta = uiModule("a.b", latest = "10-1.0", latestBeta = "12-1.2-beta")
         val outdated = uiInstalled("a.b", code = 9, name = "0.9")
         assertTrue(newerBeta.hasPreReleases)
-        assertEquals("1.0", UpdateChecker.findUpdates(listOf(outdated), listOf(newerBeta)).single().latest.versionName)
-        assertEquals("1.2-beta", UpdateChecker.findUpdates(listOf(outdated), listOf(newerBeta), preReleases = setOf("a.b")).single().latest.versionName)
+        assertEquals(
+            "1.0",
+            UpdateChecker
+                .findUpdates(listOf(outdated), listOf(newerBeta))
+                .single()
+                .latest.versionName,
+        )
+        assertEquals(
+            "1.2-beta",
+            UpdateChecker
+                .findUpdates(listOf(outdated), listOf(newerBeta), preReleases = setOf("a.b"))
+                .single()
+                .latest.versionName,
+        )
         assertTrue(UpdateChecker.findUpdates(listOf(uiInstalled("a.b", code = 12, name = "1.2-beta")), listOf(newerBeta), preReleases = setOf("a.b")).isEmpty())
         assertTrue(UpdateChecker.findUpdates(listOf(uiInstalled("c.d", code = 1, xposed = false)), listOf(newerBeta)).isEmpty())
 
         // Newer stable wins even when opted into pre-releases.
         val olderBeta = uiModule("a.b", latest = "60-3.5.0", latestBeta = "37-2.7.0", latestTime = "2026-09-30T06:58:32Z", latestBetaTime = "2024-09-08T15:29:29Z")
-        assertEquals("3.5.0", UpdateChecker.findUpdates(listOf(uiInstalled("a.b", code = 30)), listOf(olderBeta), preReleases = setOf("a.b")).single().latest.versionName)
+        assertEquals(
+            "3.5.0",
+            UpdateChecker
+                .findUpdates(listOf(uiInstalled("a.b", code = 30)), listOf(olderBeta), preReleases = setOf("a.b"))
+                .single()
+                .latest.versionName,
+        )
 
         // Pre-release-only module surfaces only when opted in.
         val betaOnly = uiModule("a.b", latest = null, latestBeta = "5-0.5.0", latestBetaTime = "2026-09-23T06:57:41Z")
         assertTrue(UpdateChecker.findUpdates(listOf(uiInstalled("a.b", code = 1)), listOf(betaOnly)).isEmpty())
-        assertEquals("0.5.0", UpdateChecker.findUpdates(listOf(uiInstalled("a.b", code = 1)), listOf(betaOnly), preReleases = setOf("a.b")).single().latest.versionName)
+        assertEquals(
+            "0.5.0",
+            UpdateChecker
+                .findUpdates(listOf(uiInstalled("a.b", code = 1)), listOf(betaOnly), preReleases = setOf("a.b"))
+                .single()
+                .latest.versionName,
+        )
 
         // Identity helpers & legacy installed-package pre-release key.
         assertEquals("com.vendor.alias", expectedPackage("com.vendor.alias", "repo.pkg"))
@@ -101,7 +146,13 @@ class VersionLogicTest {
 
         val linkedMod = uiModule("repo.pkg", latest = "10-1.0", latestBeta = "12-1.2-beta")
         val linkedInst = uiInstalled("com.vendor.alias", code = 9)
-        assertEquals("1.2-beta", UpdateChecker.findUpdates(listOf(linkedInst), listOf(linkedMod), preReleases = setOf("com.vendor.alias"), links = mapOf("com.vendor.alias" to "repo.pkg")).single().latest.versionName)
+        assertEquals(
+            "1.2-beta",
+            UpdateChecker
+                .findUpdates(listOf(linkedInst), listOf(linkedMod), preReleases = setOf("com.vendor.alias"), links = mapOf("com.vendor.alias" to "repo.pkg"))
+                .single()
+                .latest.versionName,
+        )
 
         // Boolean latestFor/latestTimeFor never borrow stable timestamp for beta.
         val noBetaTime = uiModule(latest = "10-1.0", latestBeta = "12-1.2-beta", latestTime = "2026-04-01T00:00:00Z", latestBetaTime = null)
@@ -116,7 +167,13 @@ class VersionLogicTest {
         val links = mapOf("com.vendor.alias" to "repo.pkg")
 
         assertTrue(UpdateChecker.findUpdates(listOf(inst), listOf(mod)).isEmpty())
-        assertEquals("repo.pkg", UpdateChecker.findUpdates(listOf(inst), listOf(mod), links = links).single().module.packageName)
+        assertEquals(
+            "repo.pkg",
+            UpdateChecker
+                .findUpdates(listOf(inst), listOf(mod), links = links)
+                .single()
+                .module.packageName,
+        )
         assertTrue(UpdateChecker.findUpdates(listOf(inst), listOf(mod), skipped = mapOf("repo.pkg" to SkippedVersion("10")), links = links).isEmpty())
         assertTrue(UpdateChecker.findUpdates(listOf(inst), listOf(mod), ignored = setOf("com.vendor.alias"), links = links).isEmpty())
         assertTrue(UpdateChecker.findUpdates(listOf(inst), listOf(mod), ignored = setOf("repo.pkg"), links = links).isEmpty())
@@ -130,11 +187,12 @@ class VersionLogicTest {
 
         // Legacy NOT_APPLICABLE verdicts never hide updates (stale, undated, or fresh).
         val naMod = uiModule("a.b", latest = "11-1.1", latestTime = "2026-11-08T06:52:49Z")
-        val naCases = listOf(
-            naMod to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, reason = "API_TOO_NEW\u001f102", updatedAt = Instant.parse("2026-11-04T09:50:31Z").toEpochMilli()),
-            naMod.copy(latestReleaseTime = null) to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33", updatedAt = Instant.parse("2026-11-10T09:50:31Z").toEpochMilli()),
-            naMod to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33", updatedAt = Instant.parse("2026-11-10T09:50:31Z").toEpochMilli()),
-        )
+        val naCases =
+            listOf(
+                naMod to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, reason = "API_TOO_NEW\u001f102", updatedAt = Instant.parse("2026-11-04T09:50:31Z").toEpochMilli()),
+                naMod.copy(latestReleaseTime = null) to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33", updatedAt = Instant.parse("2026-11-10T09:50:31Z").toEpochMilli()),
+                naMod to ModuleVariantState(ModuleVariantState.Status.NOT_APPLICABLE, reason = "MIN_SDK_TOO_HIGH\u001f35\u001f33", updatedAt = Instant.parse("2026-11-10T09:50:31Z").toEpochMilli()),
+            )
         for ((m, verdict) in naCases) {
             assertEquals(1, UpdateChecker.findUpdates(listOf(uiInstalled("a.b", code = 10)), listOf(m), variantStates = mapOf("a.b" to verdict)).size)
         }
@@ -147,24 +205,42 @@ class VersionLogicTest {
         val renamed = uiInstalled("com.example.renamed", code = 10)
         val renamedLinks = mapOf(renamed.packageName to repoPkg)
         assertTrue(UpdateChecker.findUpdates(listOf(orig, renamed), listOf(m10), links = renamedLinks).isEmpty())
-        assertEquals(renamed.packageName, UpdateChecker.findUpdates(listOf(orig, renamed), listOf(m11), links = renamedLinks).single().installed.packageName)
-        assertEquals(repoPkg, UpdateChecker.findUpdates(listOf(orig), listOf(m11), links = renamedLinks).single().installed.packageName)
+        assertEquals(
+            renamed.packageName,
+            UpdateChecker
+                .findUpdates(listOf(orig, renamed), listOf(m11), links = renamedLinks)
+                .single()
+                .installed.packageName,
+        )
+        assertEquals(
+            repoPkg,
+            UpdateChecker
+                .findUpdates(listOf(orig), listOf(m11), links = renamedLinks)
+                .single()
+                .installed.packageName,
+        )
 
         val selected = uiInstalled("com.example.selected", code = 8, xposed = false)
         assertEquals(
             selected.packageName,
-            UpdateChecker.findUpdates(
-                listOf(uiInstalled(repoPkg, code = 10), selected), listOf(m10),
-                links = mapOf(selected.packageName to repoPkg),
-                variantStates = mapOf(repoPkg to ModuleVariantState(signature = VariantSignature.ofAsset("selected_1.0.apk", selected.packageName))),
-            ).single().installed.packageName,
+            UpdateChecker
+                .findUpdates(
+                    listOf(uiInstalled(repoPkg, code = 10), selected),
+                    listOf(m10),
+                    links = mapOf(selected.packageName to repoPkg),
+                    variantStates = mapOf(repoPkg to ModuleVariantState(signature = VariantSignature.ofAsset("selected_1.0.apk", selected.packageName))),
+                ).single()
+                .installed.packageName,
         )
         assertEquals(
             repoPkg,
-            UpdateChecker.findUpdates(
-                listOf(uiInstalled(repoPkg, code = 9, xposed = false)), listOf(m10),
-                variantStates = mapOf(repoPkg to ModuleVariantState(signature = VariantSignature.ofAsset("module.apk", repoPkg))),
-            ).single().installed.packageName,
+            UpdateChecker
+                .findUpdates(
+                    listOf(uiInstalled(repoPkg, code = 9, xposed = false)),
+                    listOf(m10),
+                    variantStates = mapOf(repoPkg to ModuleVariantState(signature = VariantSignature.ofAsset("module.apk", repoPkg))),
+                ).single()
+                .installed.packageName,
         )
     }
 
@@ -172,9 +248,12 @@ class VersionLogicTest {
     fun confirmedInstallSourceEvidenceAndInstallActions() {
         val publishedAt = "2026-11-01T00:00:00Z"
         val release = uiRelease("4571-2.10", listOf("OS2_module.apk"), publishedAt = Instant.parse(publishedAt))
-        val target = ResolvedInstallTarget.of(release, release.assets.single()).copy(
-            apkPackageName = "com.example.module", apkVersionCode = 4559, apkVersionName = "2.10",
-        )
+        val target =
+            ResolvedInstallTarget.of(release, release.assets.single()).copy(
+                apkPackageName = "com.example.module",
+                apkVersionCode = 4559,
+                apkVersionName = "2.10",
+            )
         val installed = uiInstalled("com.example.module", code = 4559, name = "2.10", updatedAt = 1793577601000L)
         val record = ConfirmedInstallRecord(target, installed.packageName, installed.versionCode, installed.versionName, installed.lastUpdateTime)
 
@@ -220,10 +299,11 @@ class VersionLogicTest {
         assertTrue(r42.matchesVersion(ModuleVersion.parse("42-2.0.5")!!))
         assertFalse(r42.matchesVersion(ModuleVersion.parse("14-1.1.1")!!))
 
-        val detail = uiDetail(
-            module = uiModule(latest = "10-1.0"),
-            releases = listOf(uiRelease("15-1.5"), uiRelease("25-2.5"), uiRelease("20-2.0")),
-        )
+        val detail =
+            uiDetail(
+                module = uiModule(latest = "10-1.0"),
+                releases = listOf(uiRelease("15-1.5"), uiRelease("25-2.5"), uiRelease("20-2.0")),
+            )
         assertEquals("25-2.5", detail.releaseForUpdate(ModuleVersion.parse("12-1.2")!!, ReleaseChannel.STABLE)?.tagName)
 
         val current = uiRelease("4571-2.10", publishedAt = Instant.parse("2026-11-01T00:00:00Z"))
@@ -242,18 +322,28 @@ class VersionLogicTest {
         val starBump = uiModule(updatedAt = Instant.parse("2026-10-24T02:18:44Z"), latest = "118-2.0.3", latestTime = "2026-10-22T04:34:14Z")
         assertEquals(Instant.parse("2026-10-22T04:34:14Z"), starBump.lastPublishedAt)
 
-        val newestStream = uiModule(
-            updatedAt = Instant.parse("2026-10-24T02:18:44Z"),
-            latest = "1-1.0", latestBeta = "2-2.0", latestSnapshot = "3-3.0",
-            latestTime = "2026-10-20T00:00:00Z", latestBetaTime = "2026-10-22T00:00:00Z", latestSnapshotTime = "2026-10-23T00:00:00Z",
-        )
+        val newestStream =
+            uiModule(
+                updatedAt = Instant.parse("2026-10-24T02:18:44Z"),
+                latest = "1-1.0",
+                latestBeta = "2-2.0",
+                latestSnapshot = "3-3.0",
+                latestTime = "2026-10-20T00:00:00Z",
+                latestBetaTime = "2026-10-22T00:00:00Z",
+                latestSnapshotTime = "2026-10-23T00:00:00Z",
+            )
         assertEquals(Instant.parse("2026-10-23T00:00:00Z"), newestStream.lastPublishedAt)
 
-        val betaOnly = uiModule(
-            updatedAt = Instant.parse("2026-10-24T02:18:44Z"),
-            latest = null, latestBeta = "2-2.0", latestSnapshot = null,
-            latestTime = "2026-10-20T00:00:00Z", latestBetaTime = "2026-10-22T00:00:00Z", latestSnapshotTime = "2026-10-23T00:00:00Z",
-        )
+        val betaOnly =
+            uiModule(
+                updatedAt = Instant.parse("2026-10-24T02:18:44Z"),
+                latest = null,
+                latestBeta = "2-2.0",
+                latestSnapshot = null,
+                latestTime = "2026-10-20T00:00:00Z",
+                latestBetaTime = "2026-10-22T00:00:00Z",
+                latestSnapshotTime = "2026-10-23T00:00:00Z",
+            )
         assertEquals(Instant.parse("2026-10-22T00:00:00Z"), betaOnly.lastPublishedAt)
         assertNull(uiModule(updatedAt = Instant.parse("2026-10-24T02:18:44Z"), latest = null).lastPublishedAt)
         assertNull(uiModule(updatedAt = null, latest = null).lastPublishedAt)

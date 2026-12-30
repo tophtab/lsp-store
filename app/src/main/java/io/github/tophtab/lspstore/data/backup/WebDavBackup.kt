@@ -34,7 +34,6 @@ data class WebDavBackup(
     val library: LibraryBackup,
     val settings: SettingsBackup,
 ) {
-
     /** Canonical fingerprint of the content, independent of write timestamps. */
     fun contentHash(): String = contentHash(this)
 
@@ -47,27 +46,31 @@ data class WebDavBackup(
 
         fun encode(backup: WebDavBackup): String = BACKUP_JSON.encodeToString(serializer(), backup)
 
-        fun decode(text: String): WebDavBackup = decodeBackup(
-            serializer(), text, WebDavBackup::schemaVersion, MIN_SCHEMA_VERSION, SCHEMA_VERSION,
-        )
+        fun decode(text: String): WebDavBackup =
+            decodeBackup(
+                serializer(),
+                text,
+                WebDavBackup::schemaVersion,
+                MIN_SCHEMA_VERSION,
+                SCHEMA_VERSION,
+            )
 
-        fun contentHash(backup: WebDavBackup): String = sha256Hex(
-            encode(
-                backup.copy(
-                    exportedAt = 0L,
-                    library = backup.library.portable().copy(exportedAt = 0L),
-                    settings = backup.settings.normalized(),
+        fun contentHash(backup: WebDavBackup): String =
+            sha256Hex(
+                encode(
+                    backup.copy(
+                        exportedAt = 0L,
+                        library = backup.library.portable().copy(exportedAt = 0L),
+                        settings = backup.settings.normalized(),
+                    ),
                 ),
-            ),
-        )
+            )
 
         /** Canonical hash of one library payload, used to guard a download. */
-        fun libraryHash(backup: LibraryBackup): String =
-            sha256Hex(LibraryBackup.encode(backup.portable().copy(exportedAt = 0L)))
+        fun libraryHash(backup: LibraryBackup): String = sha256Hex(LibraryBackup.encode(backup.portable().copy(exportedAt = 0L)))
 
         /** Canonical hash of one settings payload, used to guard a download. */
-        fun settingsHash(backup: SettingsBackup): String =
-            sha256Hex(BACKUP_JSON.encodeToString(SettingsBackup.serializer(), backup.normalized()))
+        fun settingsHash(backup: SettingsBackup): String = sha256Hex(BACKUP_JSON.encodeToString(SettingsBackup.serializer(), backup.normalized()))
     }
 }
 
@@ -115,20 +118,22 @@ data class SettingsBackup(
         return copy(
             downloadMirror = downloadMirror.trim(),
             customDownloadMirror = customDownloadMirror.trim(),
-            translation = translation.copy(
-                deeplKey = translation.deeplKey.trim(),
-                libreUrl = translation.libreUrl.trim(),
-                libreKey = translation.libreKey.trim(),
-                microsoftKey = translation.microsoftKey.trim(),
-                microsoftRegion = translation.microsoftRegion.trim(),
-            ),
+            translation =
+                translation.copy(
+                    deeplKey = translation.deeplKey.trim(),
+                    libreUrl = translation.libreUrl.trim(),
+                    libreKey = translation.libreKey.trim(),
+                    microsoftKey = translation.microsoftKey.trim(),
+                    microsoftRegion = translation.microsoftRegion.trim(),
+                ),
             maxConcurrentDownloads = maxConcurrentDownloads.coerceIn(1, DownloadSlots.MAX_LIMIT),
             downloadRetentionWeeks = DownloadRetention.normalize(downloadRetentionWeeks),
             backgroundCheck = mode.backgroundCheck,
-            checkIntervalHours = checkIntervalHours.coerceIn(
-                UpdateScheduler.MIN_INTERVAL_HOURS,
-                UpdateScheduler.MAX_INTERVAL_HOURS,
-            ),
+            checkIntervalHours =
+                checkIntervalHours.coerceIn(
+                    UpdateScheduler.MIN_INTERVAL_HOURS,
+                    UpdateScheduler.MAX_INTERVAL_HOURS,
+                ),
             autoUpdateRoot = mode.autoUpdateRoot,
             exploreCooldownDays = ExploreCooldown.normalize(exploreCooldownDays),
         )

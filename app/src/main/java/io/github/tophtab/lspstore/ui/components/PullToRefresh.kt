@@ -36,13 +36,14 @@ fun PullToRefreshBox(
 ) {
     val state = rememberPullToRefreshState()
     Box(
-        modifier = modifier.pullToRefresh(
-            isRefreshing = isRefreshing,
-            state = state,
-            enabled = true,
-            threshold = RefreshPullThreshold,
-            onRefresh = onRefresh,
-        ),
+        modifier =
+            modifier.pullToRefresh(
+                isRefreshing = isRefreshing,
+                state = state,
+                enabled = true,
+                threshold = RefreshPullThreshold,
+                onRefresh = onRefresh,
+            ),
     ) {
         content()
         PullToRefreshDefaults.Indicator(

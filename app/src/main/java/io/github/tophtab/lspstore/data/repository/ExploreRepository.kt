@@ -40,7 +40,10 @@ interface ExploreRepository {
     val state: Flow<ExploreState>
         get() = combine(seenAt, snapshot, ::ExploreState).distinctUntilChanged()
 
-    suspend fun markSeen(packageName: String, nowMillis: Long = System.currentTimeMillis())
+    suspend fun markSeen(
+        packageName: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    )
 
     suspend fun saveSnapshot(
         packages: List<String>,
@@ -48,7 +51,10 @@ interface ExploreRepository {
         starredAnchorPackage: String? = null,
     )
 
-    suspend fun saveAnchor(tabIndex: Int, packageName: String?)
+    suspend fun saveAnchor(
+        tabIndex: Int,
+        packageName: String?,
+    )
 
     suspend fun clearSeen()
 
@@ -59,8 +65,9 @@ interface ExploreRepository {
     )
 }
 
-class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
-
+class ExploreRepositoryImpl(
+    private val context: Context,
+) : ExploreRepository {
     private object Keys {
         val SEEN_AT = stringPreferencesKey("seen_at")
         val SNAPSHOT_PACKAGES = stringPreferencesKey("snapshot_packages")
@@ -68,54 +75,65 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
         val STARRED_ANCHOR_PACKAGE = stringPreferencesKey("starred_anchor_package")
     }
 
-    override val seenAt: Flow<Map<String, Long>> = context.exploreDataStore.data
-        .decodedField(Keys.SEEN_AT, ::decodeSeenAt)
-        .flowOn(Dispatchers.Default)
+    override val seenAt: Flow<Map<String, Long>> =
+        context.exploreDataStore.data
+            .decodedField(Keys.SEEN_AT, ::decodeSeenAt)
+            .flowOn(Dispatchers.Default)
 
-    override val snapshot: Flow<ExploreSnapshot> = flow {
-        var lastRawPackages: String? = null
-        var lastPackages: List<String> = emptyList()
-        context.exploreDataStore.data.collect { prefs ->
-            val rawPackages = prefs[Keys.SNAPSHOT_PACKAGES]
-            if (rawPackages != lastRawPackages) {
-                lastRawPackages = rawPackages
-                lastPackages = decodeSnapshotPackages(rawPackages)
+    override val snapshot: Flow<ExploreSnapshot> =
+        flow {
+            var lastRawPackages: String? = null
+            var lastPackages: List<String> = emptyList()
+            context.exploreDataStore.data.collect { prefs ->
+                val rawPackages = prefs[Keys.SNAPSHOT_PACKAGES]
+                if (rawPackages != lastRawPackages) {
+                    lastRawPackages = rawPackages
+                    lastPackages = decodeSnapshotPackages(rawPackages)
+                }
+                emit(decodeSnapshot(prefs, lastPackages))
             }
-            emit(decodeSnapshot(prefs, lastPackages))
-        }
-    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    override val state: Flow<ExploreState> = flow {
-        var lastRawSeen: String? = null
-        var lastSeen: Map<String, Long> = emptyMap()
-        var lastRawPackages: String? = null
-        var lastPackages: List<String> = emptyList()
-        context.exploreDataStore.data.collect { prefs ->
-            val rawSeen = prefs[Keys.SEEN_AT]
-            if (rawSeen != lastRawSeen) {
-                lastRawSeen = rawSeen
-                lastSeen = decodeSeenAt(rawSeen)
+    override val state: Flow<ExploreState> =
+        flow {
+            var lastRawSeen: String? = null
+            var lastSeen: Map<String, Long> = emptyMap()
+            var lastRawPackages: String? = null
+            var lastPackages: List<String> = emptyList()
+            context.exploreDataStore.data.collect { prefs ->
+                val rawSeen = prefs[Keys.SEEN_AT]
+                if (rawSeen != lastRawSeen) {
+                    lastRawSeen = rawSeen
+                    lastSeen = decodeSeenAt(rawSeen)
+                }
+                val rawPackages = prefs[Keys.SNAPSHOT_PACKAGES]
+                if (rawPackages != lastRawPackages) {
+                    lastRawPackages = rawPackages
+                    lastPackages = decodeSnapshotPackages(rawPackages)
+                }
+                emit(ExploreState(lastSeen, decodeSnapshot(prefs, lastPackages)))
             }
-            val rawPackages = prefs[Keys.SNAPSHOT_PACKAGES]
-            if (rawPackages != lastRawPackages) {
-                lastRawPackages = rawPackages
-                lastPackages = decodeSnapshotPackages(rawPackages)
-            }
-            emit(ExploreState(lastSeen, decodeSnapshot(prefs, lastPackages)))
-        }
-    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    private fun decodeSnapshot(prefs: Preferences, packages: List<String>) = ExploreSnapshot(
+    private fun decodeSnapshot(
+        prefs: Preferences,
+        packages: List<String>,
+    ) = ExploreSnapshot(
         packages = packages,
         recentAnchorPackage = prefs[Keys.RECENT_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
         starredAnchorPackage = prefs[Keys.STARRED_ANCHOR_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() },
     )
 
-    override suspend fun markSeen(packageName: String, nowMillis: Long) {
+    override suspend fun markSeen(
+        packageName: String,
+        nowMillis: Long,
+    ) {
         if (packageName.isBlank()) return
         context.exploreDataStore.edit { prefs ->
-            val current = ExploreDeck.pruneExpired(decodeSeenAt(prefs[Keys.SEEN_AT]), nowMillis)
-                .toMutableMap()
+            val current =
+                ExploreDeck
+                    .pruneExpired(decodeSeenAt(prefs[Keys.SEEN_AT]), nowMillis)
+                    .toMutableMap()
             current[packageName] = nowMillis
             prefs[Keys.SEEN_AT] = encodeSeenAt(current)
         }
@@ -127,7 +145,10 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
         starredAnchorPackage: String?,
     ) = writeSnapshot(packages, recentAnchorPackage, starredAnchorPackage, clearSeen = false)
 
-    override suspend fun saveAnchor(tabIndex: Int, packageName: String?) {
+    override suspend fun saveAnchor(
+        tabIndex: Int,
+        packageName: String?,
+    ) {
         val key = if (tabIndex == 1) Keys.STARRED_ANCHOR_PACKAGE else Keys.RECENT_ANCHOR_PACKAGE
         context.exploreDataStore.edit { prefs -> prefs[key] = packageName?.trim().orEmpty() }
     }
@@ -155,16 +176,12 @@ class ExploreRepositoryImpl(private val context: Context) : ExploreRepository {
     }
 
     companion object {
-        internal fun decodeSeenAt(raw: String?): Map<String, Long> =
-            decodeDelimitedMap(raw, '=', trimKey = true) { it.trim().toLongOrNull()?.takeIf { ts -> ts > 0L } }
+        internal fun decodeSeenAt(raw: String?): Map<String, Long> = decodeDelimitedMap(raw, '=', trimKey = true) { it.trim().toLongOrNull()?.takeIf { ts -> ts > 0L } }
 
-        internal fun encodeSeenAt(values: Map<String, Long>): String =
-            encodeDelimitedMap(values, '=')
+        internal fun encodeSeenAt(values: Map<String, Long>): String = encodeDelimitedMap(values, '=')
 
-        internal fun decodeSnapshotPackages(raw: String?): List<String> =
-            decodeLines(raw).distinct()
+        internal fun decodeSnapshotPackages(raw: String?): List<String> = decodeLines(raw).distinct()
 
-        internal fun encodeSnapshotPackages(packages: List<String>): String =
-            encodeLines(packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+        internal fun encodeSnapshotPackages(packages: List<String>): String = encodeLines(packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct())
     }
 }

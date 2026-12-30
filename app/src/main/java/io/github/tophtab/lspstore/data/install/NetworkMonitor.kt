@@ -13,7 +13,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * socket. With no monitor, a retry simply backs off.
  */
 interface NetworkMonitor {
-
     /** Whether a network that is actually validated can reach the internet. */
     fun isAvailable(): Boolean
 
@@ -39,8 +38,9 @@ interface NetworkMonitor {
  * state right after a router reboots or a phone loses range) would make a retry
  * fail again immediately. Validation is what turns that into "wait a moment".
  */
-class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
-
+class AndroidNetworkMonitor(
+    context: Context,
+) : NetworkMonitor {
     private val connectivity: ConnectivityManager? =
         context.applicationContext.getSystemService(ConnectivityManager::class.java)
 
@@ -55,20 +55,21 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
         // Register before the second check: a reconnection between the first
         // check and the registration must not be missed.
         val reconnected = CompletableDeferred<Unit>()
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = qualify(network)
+        val callback =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = qualify(network)
 
-            override fun onCapabilitiesChanged(
-                network: Network,
-                capabilities: NetworkCapabilities,
-            ) = qualify(network)
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    capabilities: NetworkCapabilities,
+                ) = qualify(network)
 
-            private fun qualify(network: Network) {
-                if (manager.getNetworkCapabilities(network).isUsable()) {
-                    reconnected.complete(Unit)
+                private fun qualify(network: Network) {
+                    if (manager.getNetworkCapabilities(network).isUsable()) {
+                        reconnected.complete(Unit)
+                    }
                 }
             }
-        }
         return try {
             manager.registerDefaultNetworkCallback(callback)
             if (isAvailable()) reconnected.complete(Unit)

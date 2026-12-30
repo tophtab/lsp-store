@@ -33,7 +33,10 @@ internal class IgnoreHoldCoordinator {
     val captured: Boolean
         get() = retainedCapture || owner?.captured == true
 
-    fun observePointers(pressedIds: Set<Long>, participatingIds: Set<Long>) {
+    fun observePointers(
+        pressedIds: Set<Long>,
+        participatingIds: Set<Long>,
+    ) {
         if (!sequenceActive) {
             sequenceActive = true
             primaryPointerId = participatingIds.singleOrNull()
@@ -45,7 +48,10 @@ internal class IgnoreHoldCoordinator {
         }
     }
 
-    fun claim(gesture: IgnoreHoldGesture, pointerId: Long): Boolean {
+    fun claim(
+        gesture: IgnoreHoldGesture,
+        pointerId: Long,
+    ): Boolean {
         if (!sequenceActive || cancelled || captured || owner != null ||
             pointerId != primaryPointerId || pressedPointerIds != setOf(pointerId)
         ) {
@@ -57,8 +63,7 @@ internal class IgnoreHoldCoordinator {
 
     fun owns(gesture: IgnoreHoldGesture): Boolean = owner === gesture
 
-    fun consumesAtHost(pointerId: Long): Boolean =
-        captured && (owner == null || pointerId != primaryPointerId)
+    fun consumesAtHost(pointerId: Long): Boolean = captured && (owner == null || pointerId != primaryPointerId)
 
     fun detach(gesture: IgnoreHoldGesture) {
         if (owner !== gesture) return
@@ -88,10 +93,16 @@ private suspend fun PointerInputScope.observeIgnoreHolds(coordinator: IgnoreHold
                 var event = currentEvent
                 while (true) {
                     coordinator.observePointers(
-                        pressedIds = event.changes.filter { it.pressed }.map { it.id.value }.toSet(),
-                        participatingIds = event.changes
-                            .filter { it.pressed || it.previousPressed }
-                            .map { it.id.value }.toSet(),
+                        pressedIds =
+                            event.changes
+                                .filter { it.pressed }
+                                .map { it.id.value }
+                                .toSet(),
+                        participatingIds =
+                            event.changes
+                                .filter { it.pressed || it.previousPressed }
+                                .map { it.id.value }
+                                .toSet(),
                     )
                     // The active card drains its own pointer in Initial. Leave
                     // that change untouched here: Compose's synthetic CANCEL

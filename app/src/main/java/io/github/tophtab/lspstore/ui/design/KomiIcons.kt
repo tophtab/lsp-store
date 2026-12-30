@@ -15,17 +15,19 @@ private fun materialVector(
     name: String,
     pathData: String,
     autoMirror: Boolean = false,
-): ImageVector = ImageVector.Builder(
-    name = name,
-    defaultWidth = 24.dp,
-    defaultHeight = 24.dp,
-    viewportWidth = 24f,
-    viewportHeight = 24f,
-    autoMirror = autoMirror,
-).addPath(
-    pathData = PathParser().parsePathString(pathData).toNodes(),
-    fill = SolidColor(Color.Black),
-).build()
+): ImageVector =
+    ImageVector
+        .Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+            autoMirror = autoMirror,
+        ).addPath(
+            pathData = PathParser().parsePathString(pathData).toNodes(),
+            fill = SolidColor(Color.Black),
+        ).build()
 
 private val openInNewIcon by lazy {
     materialVector(

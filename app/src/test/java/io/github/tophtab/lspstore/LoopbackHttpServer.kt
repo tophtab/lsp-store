@@ -19,26 +19,29 @@ internal class LoopbackHttpServer(
     threaded: Boolean = false,
     handler: (HttpExchange) -> Unit,
 ) : AutoCloseable {
-    private val executor: ExecutorService? = if (threaded) {
-        Executors.newCachedThreadPool { r -> Thread(r, "test-http").apply { isDaemon = true } }
-    } else {
-        null
-    }
-    private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-        if (this@LoopbackHttpServer.executor != null) this.executor = this@LoopbackHttpServer.executor
-        createContext("/") { exchange ->
-            try {
-                handler(exchange)
-            } catch (_: Exception) {
-                // Socket close / client cancellation.
-            } finally {
-                exchange.close()
-            }
+    private val executor: ExecutorService? =
+        if (threaded) {
+            Executors.newCachedThreadPool { r -> Thread(r, "test-http").apply { isDaemon = true } }
+        } else {
+            null
         }
-        start()
-    }
+    private val server: HttpServer =
+        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            if (this@LoopbackHttpServer.executor != null) this.executor = this@LoopbackHttpServer.executor
+            createContext("/") { exchange ->
+                try {
+                    handler(exchange)
+                } catch (_: Exception) {
+                    // Socket close / client cancellation.
+                } finally {
+                    exchange.close()
+                }
+            }
+            start()
+        }
 
     val port: Int get() = server.address.port
+
     fun url(path: String = "/"): String = "http://127.0.0.1:$port$path"
 
     override fun close() {
@@ -50,26 +53,30 @@ internal class LoopbackHttpServer(
 internal class LoopbackHttpsServer(
     handler: (HttpExchange) -> Unit,
 ) : AutoCloseable {
-    private val server: HttpsServer = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-        httpsConfigurator = HttpsConfigurator(LoopbackTls.sslContext)
-        createContext("/") { exchange ->
-            try {
-                handler(exchange)
-            } catch (_: Exception) {
-                // Socket close / client cancellation.
-            } finally {
-                exchange.close()
+    private val server: HttpsServer =
+        HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            httpsConfigurator = HttpsConfigurator(LoopbackTls.sslContext)
+            createContext("/") { exchange ->
+                try {
+                    handler(exchange)
+                } catch (_: Exception) {
+                    // Socket close / client cancellation.
+                } finally {
+                    exchange.close()
+                }
             }
+            start()
         }
-        start()
-    }
 
     val port: Int get() = server.address.port
+
     fun url(path: String = "/"): String = "https://127.0.0.1:$port$path"
 
-    fun trustOn(client: OkHttpClient): OkHttpClient = client.newBuilder()
-        .sslSocketFactory(LoopbackTls.sslContext.socketFactory, LoopbackTls.trustManager)
-        .build()
+    fun trustOn(client: OkHttpClient): OkHttpClient =
+        client
+            .newBuilder()
+            .sslSocketFactory(LoopbackTls.sslContext.socketFactory, LoopbackTls.trustManager)
+            .build()
 
     override fun close() {
         server.stop(0)
@@ -81,38 +88,55 @@ private object LoopbackTls {
         val keystoreFile = File.createTempFile("lspstore-loopback-", ".p12").apply { delete() }
         try {
             val password = "changeit"
-            val keytool = File(System.getProperty("java.home"), "bin/keytool")
-                .takeIf { it.exists() }?.absolutePath ?: "keytool"
-            val process = ProcessBuilder(
-                keytool,
-                "-genkeypair",
-                "-alias", "loopback",
-                "-keyalg", "RSA",
-                "-keysize", "2048",
-                "-storetype", "PKCS12",
-                "-keystore", keystoreFile.absolutePath,
-                "-storepass", password,
-                "-keypass", password,
-                "-dname", "CN=127.0.0.1",
-                "-ext", "SAN=ip:127.0.0.1",
-                "-validity", "1",
-            ).redirectErrorStream(true).start()
+            val keytool =
+                File(System.getProperty("java.home"), "bin/keytool")
+                    .takeIf { it.exists() }
+                    ?.absolutePath ?: "keytool"
+            val process =
+                ProcessBuilder(
+                    keytool,
+                    "-genkeypair",
+                    "-alias",
+                    "loopback",
+                    "-keyalg",
+                    "RSA",
+                    "-keysize",
+                    "2048",
+                    "-storetype",
+                    "PKCS12",
+                    "-keystore",
+                    keystoreFile.absolutePath,
+                    "-storepass",
+                    password,
+                    "-keypass",
+                    password,
+                    "-dname",
+                    "CN=127.0.0.1",
+                    "-ext",
+                    "SAN=ip:127.0.0.1",
+                    "-validity",
+                    "1",
+                ).redirectErrorStream(true).start()
             val output = process.inputStream.bufferedReader().readText()
             check(process.waitFor() == 0) { "keytool failed: $output" }
 
-            val keyStore = KeyStore.getInstance("PKCS12").apply {
-                keystoreFile.inputStream().use { load(it, password.toCharArray()) }
-            }
-            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
-                init(keyStore, password.toCharArray())
-            }
-            val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
-                init(keyStore)
-            }
+            val keyStore =
+                KeyStore.getInstance("PKCS12").apply {
+                    keystoreFile.inputStream().use { load(it, password.toCharArray()) }
+                }
+            val kmf =
+                KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+                    init(keyStore, password.toCharArray())
+                }
+            val tmf =
+                TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+                    init(keyStore)
+                }
             val trustManager = tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
-            val sslContext = SSLContext.getInstance("TLS").apply {
-                init(kmf.keyManagers, arrayOf(trustManager), null)
-            }
+            val sslContext =
+                SSLContext.getInstance("TLS").apply {
+                    init(kmf.keyManagers, arrayOf(trustManager), null)
+                }
             sslContext to trustManager
         } finally {
             keystoreFile.delete()

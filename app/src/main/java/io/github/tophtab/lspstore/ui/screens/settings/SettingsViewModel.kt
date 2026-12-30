@@ -64,8 +64,9 @@ data class SettingsUiState(
     val webDavStoredServerUrl: String = "",
 )
 
-class SettingsViewModel(private val container: AppContainer) : ViewModel() {
-
+class SettingsViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val settingsRepository = container.settingsRepository
     private val moduleRepository = container.moduleRepository
     private val libraryRepository = container.libraryRepository
@@ -185,13 +186,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
-    private fun TranslationSettings.trimmed(): TranslationSettings = copy(
-        deeplKey = deeplKey.trim(),
-        libreUrl = libreUrl.trim(),
-        libreKey = libreKey.trim(),
-        microsoftKey = microsoftKey.trim(),
-        microsoftRegion = microsoftRegion.trim(),
-    )
+    private fun TranslationSettings.trimmed(): TranslationSettings =
+        copy(
+            deeplKey = deeplKey.trim(),
+            libreUrl = libreUrl.trim(),
+            libreKey = libreKey.trim(),
+            microsoftKey = microsoftKey.trim(),
+            microsoftRegion = microsoftRegion.trim(),
+        )
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
@@ -308,8 +310,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private fun syncUpdateSchedule(mode: UpdateMode, intervalHours: Int, wifiOnly: Boolean) =
-        UpdateScheduler.sync(appContext, mode, intervalHours, wifiOnly, reset = true)
+    private fun syncUpdateSchedule(
+        mode: UpdateMode,
+        intervalHours: Int,
+        wifiOnly: Boolean,
+    ) = UpdateScheduler.sync(appContext, mode, intervalHours, wifiOnly, reset = true)
 
     fun setHideLauncherIcon(hidden: Boolean) {
         settingsWriter.save(settingsRepository.hideLauncherIcon, hidden) {
@@ -364,9 +369,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         val value = uri.toString()
         settingsWriter.save(settingsRepository.downloadLocation, value) {
             val previous = settingsRepository.downloadLocation.first()
-            val granted = runCatching {
-                appContext.contentResolver.takePersistableUriPermission(uri, GRANT_FLAGS)
-            }.isSuccess
+            val granted =
+                runCatching {
+                    appContext.contentResolver.takePersistableUriPermission(uri, GRANT_FLAGS)
+                }.isSuccess
             if (!granted) {
                 showMessage(R.string.settings_download_location_failed)
                 return@save
@@ -390,14 +396,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             runCatchingCancellable { libraryBackupStore.read(uri) }
                 .onSuccess { backup -> _state.update { it.copy(pendingImport = backup) } }
                 .onFailure { error ->
-                    val messageRes = if (
-                        error is LibraryBackupException &&
-                        error.problem == LibraryBackupException.Problem.UNSUPPORTED_VERSION
-                    ) {
-                        R.string.backup_import_unsupported
-                    } else {
-                        R.string.backup_import_invalid
-                    }
+                    val messageRes =
+                        if (
+                            error is LibraryBackupException &&
+                            error.problem == LibraryBackupException.Problem.UNSUPPORTED_VERSION
+                        ) {
+                            R.string.backup_import_unsupported
+                        } else {
+                            R.string.backup_import_invalid
+                        }
                     showMessage(messageRes)
                 }
         }
@@ -422,7 +429,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         runCatching { appContext.contentResolver.releasePersistableUriPermission(treeUri.toUri(), GRANT_FLAGS) }
     }
 
-    fun showMessage(@StringRes messageRes: Int) {
+    fun showMessage(
+        @StringRes messageRes: Int,
+    ) {
         _state.update { it.copy(message = appContext.getString(messageRes)) }
     }
 

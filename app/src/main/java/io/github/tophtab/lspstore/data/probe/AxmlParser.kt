@@ -20,7 +20,6 @@ internal data class ManifestFacts(
  * caller falls back to the file-name layer.
  */
 internal object AxmlParser {
-
     private const val XML_TYPE = 0x0003
     private const val STRING_POOL = 0x0001
     private const val START_ELEMENT = 0x0102
@@ -54,7 +53,10 @@ internal object AxmlParser {
             if (chunkSizeLong < 8L || chunkSizeLong > (bytes.size - position).toLong()) break
             val chunkSize = chunkSizeLong.toInt()
             when (chunkType) {
-                STRING_POOL -> strings = readStringPool(bytes, position, chunkSize)
+                STRING_POOL -> {
+                    strings = readStringPool(bytes, position, chunkSize)
+                }
+
                 START_ELEMENT -> {
                     val pool = strings ?: return null
                     if (chunkSize < 36) return null
@@ -84,11 +86,12 @@ internal object AxmlParser {
                             packageName = attributes["package"]
                             val minor = attributes["versionCode"]?.toLongOrNull()
                             val major = attributes["versionCodeMajor"]?.toLongOrNull()
-                            versionCode = when {
-                                minor == null -> null
-                                major != null -> (major shl 32) or (minor and 0xFFFFFFFFL)
-                                else -> minor
-                            }
+                            versionCode =
+                                when {
+                                    minor == null -> null
+                                    major != null -> (major shl 32) or (minor and 0xFFFFFFFFL)
+                                    else -> minor
+                                }
                             versionName = attributes["versionName"]
                         }
 
@@ -112,8 +115,13 @@ internal object AxmlParser {
                     }
                 }
 
-                RESOURCE_MAP -> Unit
-                else -> Unit
+                RESOURCE_MAP -> {
+                    Unit
+                }
+
+                else -> {
+                    Unit
+                }
             }
             position += chunkSize
         }
@@ -132,15 +140,24 @@ internal object AxmlParser {
         )
     }
 
-    private fun decodeTyped(pool: List<String>, dataType: Int, data: Int): String? = when (dataType) {
-        TYPE_STRING -> pool.getOrNull(data)
-        TYPE_INT_DEC -> data.toString()
-        TYPE_INT_HEX -> "0x" + Integer.toHexString(data)
-        TYPE_INT_BOOLEAN -> if (data != 0) "true" else "false"
-        else -> null
-    }
+    private fun decodeTyped(
+        pool: List<String>,
+        dataType: Int,
+        data: Int,
+    ): String? =
+        when (dataType) {
+            TYPE_STRING -> pool.getOrNull(data)
+            TYPE_INT_DEC -> data.toString()
+            TYPE_INT_HEX -> "0x" + Integer.toHexString(data)
+            TYPE_INT_BOOLEAN -> if (data != 0) "true" else "false"
+            else -> null
+        }
 
-    private fun readStringPool(bytes: ByteArray, start: Int, chunkSize: Int): List<String> {
+    private fun readStringPool(
+        bytes: ByteArray,
+        start: Int,
+        chunkSize: Int,
+    ): List<String> {
         val chunkEnd = start + chunkSize
         if (chunkSize < 28 || chunkEnd > bytes.size) return emptyList()
         val headerSize = bytes.le16(start + 2)
@@ -165,7 +182,12 @@ internal object AxmlParser {
         return strings
     }
 
-    private fun readString(bytes: ByteArray, position: Int, limit: Int, utf8: Boolean): String? {
+    private fun readString(
+        bytes: ByteArray,
+        position: Int,
+        limit: Int,
+        utf8: Boolean,
+    ): String? {
         var cursor = position
         if (cursor < 0 || cursor >= limit) return null
         if (utf8) {

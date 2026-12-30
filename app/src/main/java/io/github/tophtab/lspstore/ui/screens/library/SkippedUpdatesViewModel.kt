@@ -2,18 +2,18 @@ package io.github.tophtab.lspstore.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
-import io.github.tophtab.lspstore.ui.SingleLoadRunner
-import io.github.tophtab.lspstore.ui.toUserMessage
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.SkippedVersion
 import io.github.tophtab.lspstore.domain.model.repoModuleFor
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
+import io.github.tophtab.lspstore.ui.SingleLoadRunner
+import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * One row in the "Ignored updates" screen. A row is either a module whose update
@@ -36,8 +36,9 @@ data class SkippedUiState(
     val items: List<SkippedItem> = emptyList(),
 )
 
-class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel() {
-
+class SkippedUpdatesViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val libraryRepository = container.libraryRepository
 
@@ -53,16 +54,28 @@ class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel()
 
     init {
         viewModelScope.launch {
-            libraryRepository.skippedUpdates.collect { value -> skipped = value; rebuild() }
+            libraryRepository.skippedUpdates.collect { value ->
+                skipped = value
+                rebuild()
+            }
         }
         viewModelScope.launch {
-            libraryRepository.ignoredUpdates.collect { value -> ignored = value; rebuild() }
+            libraryRepository.ignoredUpdates.collect { value ->
+                ignored = value
+                rebuild()
+            }
         }
         viewModelScope.launch {
-            libraryRepository.links.collect { value -> links = value; rebuild() }
+            libraryRepository.links.collect { value ->
+                links = value
+                rebuild()
+            }
         }
         viewModelScope.launch {
-            libraryRepository.preReleaseModules.collect { value -> preReleases = value; rebuild() }
+            libraryRepository.preReleaseModules.collect { value ->
+                preReleases = value
+                rebuild()
+            }
         }
         load()
     }
@@ -130,15 +143,17 @@ class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel()
             val module = repoModuleFor(name, byPackage, links)
             val key = module?.packageName ?: name
             return builders.getOrPut(key) {
-                val includePreReleases = module
-                    ?.let { preReleases.tracksPreReleases(name, it.packageName) }
-                    ?: (name in preReleases)
+                val includePreReleases =
+                    module
+                        ?.let { preReleases.tracksPreReleases(name, it.packageName) }
+                        ?: (name in preReleases)
                 ItemBuilder(
                     packageName = key,
                     title = module?.title ?: name,
-                    latestVersion = module
-                        ?.latestFor(includePreReleases)
-                        ?.raw,
+                    latestVersion =
+                        module
+                            ?.latestFor(includePreReleases)
+                            ?.raw,
                 )
             }
         }
@@ -156,21 +171,20 @@ class SkippedUpdatesViewModel(private val container: AppContainer) : ViewModel()
             }
         }
 
-        val items = builders.values
-            .map { builder ->
-                SkippedItem(
-                    packageName = builder.packageName,
-                    title = builder.title,
-                    skippedVersion = builder.skippedVersion?.versionName,
-                    latestVersion = displayVersion(builder.latestVersion),
-                    ignoredNames = builder.ignoredNames,
-                    skippedNames = builder.skippedNames,
-                )
-            }
-            .sortedBy { it.title.lowercase() }
+        val items =
+            builders.values
+                .map { builder ->
+                    SkippedItem(
+                        packageName = builder.packageName,
+                        title = builder.title,
+                        skippedVersion = builder.skippedVersion?.versionName,
+                        latestVersion = displayVersion(builder.latestVersion),
+                        ignoredNames = builder.ignoredNames,
+                        skippedNames = builder.skippedNames,
+                    )
+                }.sortedBy { it.title.lowercase() }
         _state.update { it.copy(items = items) }
     }
 
-    private fun displayVersion(raw: String?): String? =
-        raw?.let { it.substringAfter('-', "").ifBlank { it } }
+    private fun displayVersion(raw: String?): String? = raw?.let { it.substringAfter('-', "").ifBlank { it } }
 }

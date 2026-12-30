@@ -21,14 +21,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VariantResolverTest {
-
     private val device = DeviceProfile(sdkInt = 36, abis = listOf("arm64-v8a", "armeabi-v7a"))
     private val resolver = VariantResolver(device)
 
-    private class CountingProbes(private val delegate: Map<String, ApkMeta>) : Map<String, ApkMeta> by delegate {
+    private class CountingProbes(
+        private val delegate: Map<String, ApkMeta>,
+    ) : Map<String, ApkMeta> by delegate {
         var reads = 0
             private set
-        override fun get(key: String): ApkMeta? { reads++; return delegate[key] }
+
+        override fun get(key: String): ApkMeta? {
+            reads++
+            return delegate[key]
+        }
     }
 
     @Test
@@ -57,7 +62,14 @@ class VariantResolverTest {
 
         // Bundled companion only warns and never displaces even a lone debug build
         val bundled = releaseOf("module.apk", "Module_Client.apk")
-        assertEquals(Reason.Kind.BUNDLED_APP, resolver.candidates(bundled, expectedPackage = "com.example.module").first { it.asset.name == "Module_Client.apk" }.warning?.kind)
+        assertEquals(
+            Reason.Kind.BUNDLED_APP,
+            resolver
+                .candidates(bundled, expectedPackage = "com.example.module")
+                .first { it.asset.name == "Module_Client.apk" }
+                .warning
+                ?.kind,
+        )
         assertEquals("module.apk", (resolver.resolve(bundled) as VariantDecision.Pick).asset.name)
         assertEquals("module-debug.apk", (resolver.resolve(releaseOf("module-debug.apk", "Module_Client.apk")) as VariantDecision.Pick).asset.name)
 
@@ -94,17 +106,32 @@ class VariantResolverTest {
         val olderApi = VariantResolver(DeviceProfile(36, listOf("arm64-v8a"), lsposedApi = 100))
         val apiRel = releaseOf("Hook_app-api-102.apk")
         assertEquals("Hook_app-api-102.apk", (olderApi.resolve(apiRel) as VariantDecision.Pick).asset.name)
-        assertEquals(Reason.Kind.API_TOO_NEW, olderApi.candidates(apiRel).single().warning?.kind)
-        assertEquals(listOf("102"), olderApi.candidates(apiRel).single().warning?.args)
+        assertEquals(
+            Reason.Kind.API_TOO_NEW,
+            olderApi
+                .candidates(apiRel)
+                .single()
+                .warning
+                ?.kind,
+        )
+        assertEquals(
+            listOf("102"),
+            olderApi
+                .candidates(apiRel)
+                .single()
+                .warning
+                ?.args,
+        )
     }
 
     @Test
     fun probeRulesInstalledPackageTrustedSignatureAndAdvisoryWarnings() {
         val rel = uiRelease("1-1.0").copy(assets = listOf(asset("Other-App-release.apk", 9000), asset("Installed-App-release.apk", 5)))
-        val probes = mapOf(
-            "Other-App-release.apk" to ApkMeta(packageName = "com.other.module", hasXposedDeclaration = true),
-            "Installed-App-release.apk" to ApkMeta(packageName = "com.example.module", hasXposedDeclaration = true),
-        )
+        val probes =
+            mapOf(
+                "Other-App-release.apk" to ApkMeta(packageName = "com.other.module", hasXposedDeclaration = true),
+                "Installed-App-release.apk" to ApkMeta(packageName = "com.example.module", hasXposedDeclaration = true),
+            )
         val installed = InstalledVariantHint("com.example.module", abi = "arm64-v8a", minSdk = 29, targetSdk = 34)
         val updatePick = resolver.resolve(rel, probes = probes, expectedPackage = "com.example.module", installed = installed) as VariantDecision.Pick
         assertEquals("Installed-App-release.apk", updatePick.asset.name)
@@ -128,8 +155,22 @@ class VariantResolverTest {
 
         // Probe-derived advisory warnings
         val appRel = releaseOf("app.apk")
-        assertEquals(Reason.Kind.ABI_INCOMPATIBLE, resolver.candidates(appRel, mapOf("app.apk" to ApkMeta(abis = setOf("riscv64"), hasXposedDeclaration = true)), expectedPackage = "com.example").single().warning?.kind)
-        assertEquals(Reason.Kind.MIN_SDK_TOO_HIGH, resolver.candidates(appRel, mapOf("app.apk" to ApkMeta(minSdk = 37, hasXposedDeclaration = true)), expectedPackage = "com.example").single().warning?.kind)
+        assertEquals(
+            Reason.Kind.ABI_INCOMPATIBLE,
+            resolver
+                .candidates(appRel, mapOf("app.apk" to ApkMeta(abis = setOf("riscv64"), hasXposedDeclaration = true)), expectedPackage = "com.example")
+                .single()
+                .warning
+                ?.kind,
+        )
+        assertEquals(
+            Reason.Kind.MIN_SDK_TOO_HIGH,
+            resolver
+                .candidates(appRel, mapOf("app.apk" to ApkMeta(minSdk = 37, hasXposedDeclaration = true)), expectedPackage = "com.example")
+                .single()
+                .warning
+                ?.kind,
+        )
 
         val bundled = releaseOf("module.apk", "Module_Client.apk")
         assertNull(resolver.candidates(bundled, mapOf("Module_Client.apk" to ApkMeta(packageName = "com.example.module", hasXposedDeclaration = true)), expectedPackage = "com.example.module").first { it.asset.name == "Module_Client.apk" }.warning)
@@ -137,18 +178,35 @@ class VariantResolverTest {
         val companion = releaseOf("module.apk", "companion.apk")
         val compProbes = mapOf("companion.apk" to ApkMeta(packageName = "com.other", hasXposedDeclaration = false))
         assertEquals("module.apk", (resolver.resolve(companion, probes = compProbes, expectedPackage = "com.example.module") as VariantDecision.Pick).asset.name)
-        assertEquals(Reason.Kind.PACKAGE_MISMATCH, resolver.candidates(companion, probes = compProbes, expectedPackage = "com.example.module").first { it.asset.name == "companion.apk" }.warning?.kind)
+        assertEquals(
+            Reason.Kind.PACKAGE_MISMATCH,
+            resolver
+                .candidates(companion, probes = compProbes, expectedPackage = "com.example.module")
+                .first { it.asset.name == "companion.apk" }
+                .warning
+                ?.kind,
+        )
         assertEquals(2, resolver.candidates(releaseOf("module.apk", "renamed.apk"), mapOf("renamed.apk" to ApkMeta(packageName = "com.other", hasXposedDeclaration = true)), expectedPackage = "com.example.module").size)
 
         // Legacy init suppresses API warning; targetApiVersion overrides minApiVersion floor.
         val older = VariantResolver(DeviceProfile(36, listOf("arm64-v8a"), lsposedApi = 100))
         assertNull(older.candidates(releaseOf("module.apk"), mapOf("module.apk" to ApkMeta("com.example", hasXposedDeclaration = true, minApiVersion = 102, targetApiVersion = 100, hasLegacyInit = true))).single().warning)
-        assertEquals(listOf("101"), older.candidates(releaseOf("module.apk"), mapOf("module.apk" to ApkMeta("com.example", hasXposedDeclaration = true, minApiVersion = 102, targetApiVersion = 101))).single().warning?.args)
+        assertEquals(
+            listOf("101"),
+            older
+                .candidates(releaseOf("module.apk"), mapOf("module.apk" to ApkMeta("com.example", hasXposedDeclaration = true, minApiVersion = 102, targetApiVersion = 101)))
+                .single()
+                .warning
+                ?.args,
+        )
     }
 
     @Test
     fun selectInstallAssetPreservesManualPickAcrossWarningsAndFallsBackWhenMissing() {
-        fun cand(name: String, warning: Reason? = null) = ScoredAsset(uiAsset(name), parseTraits(name), 0, false, warning)
+        fun cand(
+            name: String,
+            warning: Reason? = null,
+        ) = ScoredAsset(uiAsset(name), parseTraits(name), 0, false, warning)
         val warn = Reason(Reason.Kind.PACKAGE_MISMATCH)
         val pair = listOf(cand("a.apk", warn), cand("b.apk"))
         assertEquals("a.apk", selectInstallAsset(pair, uiAsset("a.apk"), "")?.name)

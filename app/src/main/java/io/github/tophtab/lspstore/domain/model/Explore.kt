@@ -1,7 +1,7 @@
 package io.github.tophtab.lspstore.domain.model
 
-import java.time.Instant
 import kotlinx.serialization.Serializable
+import java.time.Instant
 
 /** Where the Explore browse tab appears in top-level navigation. */
 @Serializable
@@ -51,8 +51,11 @@ data class ExploreShelves(
  * repository shelves or search.
  */
 object ExploreDeck {
-
-    fun isCoolingDown(seenAtMillis: Long?, nowMillis: Long, cooldownDays: Int): Boolean {
+    fun isCoolingDown(
+        seenAtMillis: Long?,
+        nowMillis: Long,
+        cooldownDays: Int,
+    ): Boolean {
         if (seenAtMillis == null || seenAtMillis <= 0L) return false
         return nowMillis - seenAtMillis < ExploreCooldown.cooldownMillis(cooldownDays)
     }
@@ -80,30 +83,32 @@ object ExploreDeck {
         seenAtMillis: Map<String, Long>,
         cooldownDays: Int,
         nowMillis: Long,
-    ): List<Module> = index
-        .filter { module ->
-            isEligible(
-                module = module,
-                hidden = hidden,
-                installedPackages = installedPackages,
-                favouritePackages = favouritePackages,
-                seenAtMillis = seenAtMillis,
-                cooldownDays = cooldownDays,
-                nowMillis = nowMillis,
+    ): List<Module> =
+        index
+            .filter { module ->
+                isEligible(
+                    module = module,
+                    hidden = hidden,
+                    installedPackages = installedPackages,
+                    favouritePackages = favouritePackages,
+                    seenAtMillis = seenAtMillis,
+                    cooldownDays = cooldownDays,
+                    nowMillis = nowMillis,
+                )
+            }.sortedWith(
+                compareByDescending<Module> { it.lastPublishedAt ?: Instant.EPOCH }
+                    .thenBy { it.title },
             )
-        }
-        .sortedWith(
-            compareByDescending<Module> { it.lastPublishedAt ?: Instant.EPOCH }
-                .thenBy { it.title },
-        )
 
     /** Builds both shelves from a single resolved module list. */
-    fun shelvesFrom(recentlyUpdated: List<Module>): ExploreShelves = ExploreShelves(
-        recentlyUpdated = recentlyUpdated,
-        mostStarred = recentlyUpdated.sortedWith(
-            compareByDescending<Module> { it.stars }.thenBy { it.title },
-        ),
-    )
+    fun shelvesFrom(recentlyUpdated: List<Module>): ExploreShelves =
+        ExploreShelves(
+            recentlyUpdated = recentlyUpdated,
+            mostStarred =
+                recentlyUpdated.sortedWith(
+                    compareByDescending<Module> { it.stars }.thenBy { it.title },
+                ),
+        )
 
     /**
      * Resolves both Explore shelves from [snapshotPackages] using live metadata
@@ -124,23 +129,24 @@ object ExploreDeck {
         byPackage: Map<String, Module>? = null,
     ): ExploreShelves {
         val lookup = byPackage ?: index.associateBy { it.packageName }
-        val recentlyUpdated = buildList {
-            for (pkg in snapshotPackages) {
-                val module = lookup[pkg] ?: continue
-                if (hidden.hides(module)) continue
-                val keepForSession = pkg in sessionKeptPackages
-                if (
-                    keepForSession ||
-                    (
-                        pkg !in installedPackages &&
-                            pkg !in favouritePackages &&
-                            !isCoolingDown(seenAtMillis[pkg], nowMillis, cooldownDays)
+        val recentlyUpdated =
+            buildList {
+                for (pkg in snapshotPackages) {
+                    val module = lookup[pkg] ?: continue
+                    if (hidden.hides(module)) continue
+                    val keepForSession = pkg in sessionKeptPackages
+                    if (
+                        keepForSession ||
+                        (
+                            pkg !in installedPackages &&
+                                pkg !in favouritePackages &&
+                                !isCoolingDown(seenAtMillis[pkg], nowMillis, cooldownDays)
                         )
-                ) {
-                    add(module)
+                    ) {
+                        add(module)
+                    }
                 }
             }
-        }
         return shelvesFrom(recentlyUpdated)
     }
 
@@ -175,7 +181,10 @@ object ExploreDeck {
     }
 
     /** Drops entries older than the maximum supported cooldown so storage stays bounded. */
-    fun pruneExpired(seenAtMillis: Map<String, Long>, nowMillis: Long): Map<String, Long> {
+    fun pruneExpired(
+        seenAtMillis: Map<String, Long>,
+        nowMillis: Long,
+    ): Map<String, Long> {
         val retentionMillis = ExploreCooldown.cooldownMillis(ExploreCooldown.MAX_DAYS)
         return seenAtMillis.filterValues { ts ->
             ts > 0L && nowMillis - ts < retentionMillis

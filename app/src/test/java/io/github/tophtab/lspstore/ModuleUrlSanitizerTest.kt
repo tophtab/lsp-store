@@ -11,7 +11,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ModuleUrlSanitizerTest {
-
     @Test
     fun acceptsValidHttpAndHttpsUrlsWithTrimmingAndMixedCase() {
         assertEquals("https://github.com/tophtab/lsp-store", sanitizeHttpUrl("https://github.com/tophtab/lsp-store"))
@@ -23,28 +22,29 @@ class ModuleUrlSanitizerTest {
 
     @Test
     fun rejectsDisallowedSchemesAndMalformedStrings() {
-        val rejected = listOf(
-            null,
-            "",
-            "   \t\n  ",
-            "tel:+15551234567",
-            "sms:+15551234567",
-            "market://details?id=com.example.app",
-            "content://com.example.provider/item/1",
-            "intent:#Intent;scheme=https;package=com.example;end",
-            "javascript:alert(1)",
-            "file:///etc/passwd",
-            "mailto:user@example.com",
-            "example-scheme://marker-action",
-            "//github.com/tophtab/lsp-store",
-            "github.com/tophtab/lsp-store",
-            "https:github.com/tophtab/lsp-store",
-            "https://",
-            "http://",
-            "https:///path-without-host",
-            "https://user@",
-            "https://github.com/space in path",
-        )
+        val rejected =
+            listOf(
+                null,
+                "",
+                "   \t\n  ",
+                "tel:+15551234567",
+                "sms:+15551234567",
+                "market://details?id=com.example.app",
+                "content://com.example.provider/item/1",
+                "intent:#Intent;scheme=https;package=com.example;end",
+                "javascript:alert(1)",
+                "file:///etc/passwd",
+                "mailto:user@example.com",
+                "example-scheme://marker-action",
+                "//github.com/tophtab/lsp-store",
+                "github.com/tophtab/lsp-store",
+                "https:github.com/tophtab/lsp-store",
+                "https://",
+                "http://",
+                "https:///path-without-host",
+                "https://user@",
+                "https://github.com/space in path",
+            )
         for (raw in rejected) {
             assertNull("Expected null for: $raw", sanitizeHttpUrl(raw))
         }
@@ -52,35 +52,38 @@ class ModuleUrlSanitizerTest {
 
     @Test
     fun mappersSanitizeUrlsAndPreserveValidFallback() {
-        val item = ModuleListItemDto(
-            name = "com.example.mod",
-            url = "  https://github.com/example/mod  ",
-            homepageUrl = "javascript:alert(1)",
-            sourceUrl = "intent:#Intent;action=android.intent.action.VIEW;end",
-        ).toModule()
+        val item =
+            ModuleListItemDto(
+                name = "com.example.mod",
+                url = "  https://github.com/example/mod  ",
+                homepageUrl = "javascript:alert(1)",
+                sourceUrl = "intent:#Intent;action=android.intent.action.VIEW;end",
+            ).toModule()
 
         assertEquals("https://github.com/example/mod", item.url)
         assertNull(item.homepageUrl)
         assertNull(item.sourceUrl)
 
-        val detailWithFallback = OnlineModuleDto(
-            name = "com.example.mod",
-            url = "https://github.com/example/mod",
-            homepageUrl = "market://details?id=com.example.mod",
-            sourceUrl = "tel:12345",
-        ).toDetail()
+        val detailWithFallback =
+            OnlineModuleDto(
+                name = "com.example.mod",
+                url = "https://github.com/example/mod",
+                homepageUrl = "market://details?id=com.example.mod",
+                sourceUrl = "tel:12345",
+            ).toDetail()
 
         assertEquals("https://github.com/example/mod", detailWithFallback.module.url)
         assertNull(detailWithFallback.sourceUrl)
         assertNull(detailWithFallback.homepageUrl)
         assertEquals("https://github.com/example/mod", resolveSourceUrl(detailWithFallback))
 
-        val detailBothInvalid = OnlineModuleDto(
-            name = "com.example.mod",
-            url = "content://com.example.provider/1",
-            homepageUrl = "  ",
-            sourceUrl = "example-scheme://marker-action",
-        ).toDetail()
+        val detailBothInvalid =
+            OnlineModuleDto(
+                name = "com.example.mod",
+                url = "content://com.example.provider/1",
+                homepageUrl = "  ",
+                sourceUrl = "example-scheme://marker-action",
+            ).toDetail()
 
         assertNull(detailBothInvalid.module.url)
         assertNull(detailBothInvalid.sourceUrl)
@@ -90,14 +93,16 @@ class ModuleUrlSanitizerTest {
     @Test
     fun resolveSourceUrlGuardsUnmappedDetailAndFallsBackToModuleUrl() {
         val moduleWithValidUrl = uiModule("com.example.mod").copy(url = "https://gitlab.com/example/mod")
-        val directDetailInvalidSource = uiDetail(moduleWithValidUrl).copy(
-            sourceUrl = "example-scheme://marker-action",
-        )
+        val directDetailInvalidSource =
+            uiDetail(moduleWithValidUrl).copy(
+                sourceUrl = "example-scheme://marker-action",
+            )
         assertEquals("https://gitlab.com/example/mod", resolveSourceUrl(directDetailInvalidSource))
 
-        val directDetailValidSource = uiDetail(moduleWithValidUrl).copy(
-            sourceUrl = "  HTTPS://github.com/example/mod  ",
-        )
+        val directDetailValidSource =
+            uiDetail(moduleWithValidUrl).copy(
+                sourceUrl = "  HTTPS://github.com/example/mod  ",
+            )
         assertEquals("HTTPS://github.com/example/mod", resolveSourceUrl(directDetailValidSource))
 
         val moduleWithInvalidUrl = uiModule("com.example.mod").copy(url = "javascript:void(0)")

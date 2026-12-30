@@ -24,8 +24,9 @@ internal data class ModuleListExitState<T>(
     val interactionsEnabled: Boolean,
 ) {
     val hasContent: Boolean
-        get() = items.isNotEmpty() &&
-            (visibility.currentState || visibility.targetState || !visibility.isIdle)
+        get() =
+            items.isNotEmpty() &&
+                (visibility.currentState || visibility.targetState || !visibility.isIdle)
 }
 
 /**
@@ -43,11 +44,12 @@ internal fun <T> rememberModuleListExitState(
         mutableStateOf(MutableTransitionState(items.isNotEmpty()))
     }
     val visible = items.isNotEmpty()
-    val visibility = if (visible && !savedVisibility.targetState) {
-        MutableTransitionState(true)
-    } else {
-        savedVisibility
-    }
+    val visibility =
+        if (visible && !savedVisibility.targetState) {
+            MutableTransitionState(true)
+        } else {
+            savedVisibility
+        }
     val displayed = if (visible) items else snapshot
 
     SideEffect {

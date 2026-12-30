@@ -1,16 +1,16 @@
 package io.github.tophtab.lspstore
 
-import java.io.IOException
-import java.net.UnknownHostException
+import io.github.tophtab.lspstore.data.install.DownloadRetry
+import io.github.tophtab.lspstore.data.install.NetworkMonitor
+import io.github.tophtab.lspstore.data.install.isTransientDownloadError
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import io.github.tophtab.lspstore.data.install.DownloadRetry
-import io.github.tophtab.lspstore.data.install.NetworkMonitor
-import io.github.tophtab.lspstore.data.install.isTransientDownloadError
-import io.github.tophtab.lspstore.data.remote.HttpStatusException
+import java.io.IOException
+import java.net.UnknownHostException
 
 /**
  * The retry policy behind resumable downloads: transient failures retry a few
@@ -18,7 +18,6 @@ import io.github.tophtab.lspstore.data.remote.HttpStatusException
  * burning through the attempts in a second.
  */
 class DownloadRetryTest {
-
     private class FakeNetwork(
         private var online: Boolean,
         private val comesBack: Boolean,
@@ -76,37 +75,42 @@ class DownloadRetryTest {
     }
 
     @Test
-    fun onlineRetryBacksOff() = runBlocking {
-        val sleeps = mutableListOf<Long>()
-        val retry = DownloadRetry(
-            network = FakeNetwork(online = true, comesBack = true),
-            sleep = { sleeps += it },
-        )
+    fun onlineRetryBacksOff() =
+        runBlocking {
+            val sleeps = mutableListOf<Long>()
+            val retry =
+                DownloadRetry(
+                    network = FakeNetwork(online = true, comesBack = true),
+                    sleep = { sleeps += it },
+                )
 
-        assertTrue(retry.awaitNextAttempt(nextAttempt = 3))
-        assertEquals(listOf(2_000L), sleeps)
-    }
-
-    @Test
-    fun offlineRetryWaitsForTheNetworkInsteadOfBackingOff() = runBlocking {
-        val network = FakeNetwork(online = false, comesBack = true)
-        val sleeps = mutableListOf<Long>()
-        val retry = DownloadRetry(
-            offlineWaitMs = 20_000L,
-            network = network,
-            sleep = { sleeps += it },
-        )
-
-        assertTrue(retry.awaitNextAttempt(nextAttempt = 2))
-        assertEquals(listOf(20_000L), network.waits)
-        assertTrue(sleeps.isEmpty())
-    }
+            assertTrue(retry.awaitNextAttempt(nextAttempt = 3))
+            assertEquals(listOf(2_000L), sleeps)
+        }
 
     @Test
-    fun offlineRetryGivesUpWhenTheNetworkNeverReturns() = runBlocking {
-        val network = FakeNetwork(online = false, comesBack = false)
-        val retry = DownloadRetry(network = network, sleep = {})
+    fun offlineRetryWaitsForTheNetworkInsteadOfBackingOff() =
+        runBlocking {
+            val network = FakeNetwork(online = false, comesBack = true)
+            val sleeps = mutableListOf<Long>()
+            val retry =
+                DownloadRetry(
+                    offlineWaitMs = 20_000L,
+                    network = network,
+                    sleep = { sleeps += it },
+                )
 
-        assertFalse(retry.awaitNextAttempt(nextAttempt = 2))
-    }
+            assertTrue(retry.awaitNextAttempt(nextAttempt = 2))
+            assertEquals(listOf(20_000L), network.waits)
+            assertTrue(sleeps.isEmpty())
+        }
+
+    @Test
+    fun offlineRetryGivesUpWhenTheNetworkNeverReturns() =
+        runBlocking {
+            val network = FakeNetwork(online = false, comesBack = false)
+            val retry = DownloadRetry(network = network, sleep = {})
+
+            assertFalse(retry.awaitNextAttempt(nextAttempt = 2))
+        }
 }

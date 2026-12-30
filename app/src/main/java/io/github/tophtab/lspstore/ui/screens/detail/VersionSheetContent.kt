@@ -37,47 +37,50 @@ internal fun VersionSheetContent(
     installedVersionName: String? = null,
     onSelect: (Release) -> Unit,
 ) {
-    val lines = remember(releases) {
-        releases.mapNotNull { releaseLine(it) }.distinct()
-    }
+    val lines =
+        remember(releases) {
+            releases.mapNotNull { releaseLine(it) }.distinct()
+        }
     var lineFilter by remember(selectedRelease?.tagName, lines) {
         mutableStateOf(
             if (lines.size > 1) selectedRelease?.let(::releaseLine)?.takeIf { it in lines } else null,
         )
     }
-    val visibleReleases = remember(releases, lineFilter) {
-        val line = lineFilter
-        if (line == null) releases else releases.filter { releaseLine(it) == line }
-    }
+    val visibleReleases =
+        remember(releases, lineFilter) {
+            val line = lineFilter
+            if (line == null) releases else releases.filter { releaseLine(it) == line }
+        }
     DetailPickerSheet(
         title = stringResource(R.string.detail_releases),
         items = visibleReleases,
         key = { it.tagName.ifBlank { it.hashCode().toString() } },
         emptyText = stringResource(R.string.detail_no_releases),
-        header = if (lines.size > 1) {
-            {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    KomiFilterChip(
-                        label = stringResource(R.string.detail_all),
-                        selected = lineFilter == null,
-                        onClick = { lineFilter = null },
-                    )
-                    lines.forEach { line ->
+        header =
+            if (lines.size > 1) {
+                {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         KomiFilterChip(
-                            label = line,
-                            selected = lineFilter == line,
-                            onClick = { lineFilter = line },
+                            label = stringResource(R.string.detail_all),
+                            selected = lineFilter == null,
+                            onClick = { lineFilter = null },
                         )
+                        lines.forEach { line ->
+                            KomiFilterChip(
+                                label = line,
+                                selected = lineFilter == line,
+                                onClick = { lineFilter = line },
+                            )
+                        }
                     }
                 }
-            }
-        } else {
-            null
-        },
+            } else {
+                null
+            },
     ) { release ->
         val isInstalled = isInstalledRelease(release, installedVersionCode, installedVersionName)
         VersionRow(
@@ -93,7 +96,13 @@ internal fun VersionSheetContent(
 /** Major-version release line, e.g. `v2.1.3` -> `v2.x`. */
 internal fun releaseLine(release: Release): String? {
     val name = release.version?.versionName ?: release.tagName
-    val core = name.trim().removePrefix("v").removePrefix("V").substringBefore(' ').substringBefore('-')
+    val core =
+        name
+            .trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .substringBefore(' ')
+            .substringBefore('-')
     val major = core.substringBefore('.')
     if (major.isBlank() || major.toIntOrNull() == null) return null
     return "v$major.x"
@@ -107,10 +116,16 @@ internal fun isInstalledRelease(
     val v = release.version ?: return false
     if (installedVersionCode == null || v.versionCode != installedVersionCode) return false
     if (installedVersionName.isNullOrBlank()) return true
-    val releaseNorm = io.github.tophtab.lspstore.domain.model.normalizeVersionName(v.versionName)
-        .removePrefix("v").removePrefix("V")
-    val installedNorm = io.github.tophtab.lspstore.domain.model.normalizeVersionName(installedVersionName)
-        .removePrefix("v").removePrefix("V")
+    val releaseNorm =
+        io.github.tophtab.lspstore.domain.model
+            .normalizeVersionName(v.versionName)
+            .removePrefix("v")
+            .removePrefix("V")
+    val installedNorm =
+        io.github.tophtab.lspstore.domain.model
+            .normalizeVersionName(installedVersionName)
+            .removePrefix("v")
+            .removePrefix("V")
     return releaseNorm == installedNorm
 }
 
@@ -134,8 +149,12 @@ internal fun VersionRow(
                 text = release.version?.versionName ?: release.tagName,
                 role = KomiTextRole.Stamp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (isSelected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
+                color =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 maxLines = 1,
             )
             if (isLatest) {
@@ -169,7 +188,10 @@ internal fun VersionRow(
 }
 
 @Composable
-internal fun VersionBadge(text: String, filled: Boolean = false) {
+internal fun VersionBadge(
+    text: String,
+    filled: Boolean = false,
+) {
     val shape = MaterialTheme.shapes.small
     if (filled) {
         Surface(
@@ -193,10 +215,11 @@ internal fun VersionBadge(text: String, filled: Boolean = false) {
             fontWeight = FontWeight.Bold,
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .clip(shape)
-                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), shape)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier =
+                Modifier
+                    .clip(shape)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), shape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }

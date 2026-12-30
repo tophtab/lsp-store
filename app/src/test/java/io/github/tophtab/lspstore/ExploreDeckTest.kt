@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExploreDeckTest {
-
     private fun module(
         name: String,
         date: String? = null,
@@ -37,23 +36,26 @@ class ExploreDeckTest {
         val fav = module("Favourite", "2026-03-08T00:00:00Z")
         val cooling = module("Cooling", "2026-03-09T00:00:00Z")
 
-        val seenAt = mapOf(
-            cooling.packageName to now - 6L * ExploreCooldown.DAY_MILLIS,
-            expired.packageName to now - 7L * ExploreCooldown.DAY_MILLIS,
-        )
+        val seenAt =
+            mapOf(
+                cooling.packageName to now - 6L * ExploreCooldown.DAY_MILLIS,
+                expired.packageName to now - 7L * ExploreCooldown.DAY_MILLIS,
+            )
 
-        val deck = ExploreDeck.buildFresh(
-            index = listOf(expired, installed, ignored, keywordHidden, fav, cooling, keep),
-            hidden = HiddenModules(
-                packages = setOf(ignored.packageName),
-                keywords = listOf("HyperOS"),
-            ),
-            installedPackages = setOf(installed.packageName),
-            favouritePackages = setOf(fav.packageName),
-            seenAtMillis = seenAt,
-            cooldownDays = 7,
-            nowMillis = now,
-        )
+        val deck =
+            ExploreDeck.buildFresh(
+                index = listOf(expired, installed, ignored, keywordHidden, fav, cooling, keep),
+                hidden =
+                    HiddenModules(
+                        packages = setOf(ignored.packageName),
+                        keywords = listOf("HyperOS"),
+                    ),
+                installedPackages = setOf(installed.packageName),
+                favouritePackages = setOf(fav.packageName),
+                seenAtMillis = seenAt,
+                cooldownDays = 7,
+                nowMillis = now,
+            )
 
         assertEquals(listOf(keep, expired), deck)
     }
@@ -64,26 +66,28 @@ class ExploreDeckTest {
         val fourDaysAgo = module("FourDays", "2026-03-01T00:00:00Z")
         val seenAt = mapOf(fourDaysAgo.packageName to now - 4L * ExploreCooldown.DAY_MILLIS)
 
-        val hiddenAt7 = ExploreDeck.buildFresh(
-            index = listOf(fourDaysAgo),
-            hidden = HiddenModules(),
-            installedPackages = emptySet(),
-            favouritePackages = emptySet(),
-            seenAtMillis = seenAt,
-            cooldownDays = 7,
-            nowMillis = now,
-        )
+        val hiddenAt7 =
+            ExploreDeck.buildFresh(
+                index = listOf(fourDaysAgo),
+                hidden = HiddenModules(),
+                installedPackages = emptySet(),
+                favouritePackages = emptySet(),
+                seenAtMillis = seenAt,
+                cooldownDays = 7,
+                nowMillis = now,
+            )
         assertTrue(hiddenAt7.isEmpty())
 
-        val visibleAt3 = ExploreDeck.buildFresh(
-            index = listOf(fourDaysAgo),
-            hidden = HiddenModules(),
-            installedPackages = emptySet(),
-            favouritePackages = emptySet(),
-            seenAtMillis = seenAt,
-            cooldownDays = 3,
-            nowMillis = now,
-        )
+        val visibleAt3 =
+            ExploreDeck.buildFresh(
+                index = listOf(fourDaysAgo),
+                hidden = HiddenModules(),
+                installedPackages = emptySet(),
+                favouritePackages = emptySet(),
+                seenAtMillis = seenAt,
+                cooldownDays = 3,
+                nowMillis = now,
+            )
         assertEquals(listOf(fourDaysAgo), visibleAt3)
     }
 
@@ -96,17 +100,18 @@ class ExploreDeckTest {
         val coolingNewcomer = module("CoolingNewcomer", "2026-03-12T00:00:00Z")
         val ignoredNewcomer = module("IgnoredNewcomer", "2026-03-13T00:00:00Z")
 
-        val shelves = ExploreDeck.resolveSnapshot(
-            index = listOf(ignoredNewcomer, coolingNewcomer, newcomer, bUpdated, aUpdated),
-            // Frozen order had A before B, plus a removed package "dev.Gone".
-            snapshotPackages = listOf("dev.A", "dev.Gone", "dev.B"),
-            hidden = HiddenModules(packages = setOf(ignoredNewcomer.packageName)),
-            installedPackages = emptySet(),
-            favouritePackages = emptySet(),
-            seenAtMillis = mapOf(coolingNewcomer.packageName to now - 1_000L),
-            cooldownDays = 7,
-            nowMillis = now,
-        )
+        val shelves =
+            ExploreDeck.resolveSnapshot(
+                index = listOf(ignoredNewcomer, coolingNewcomer, newcomer, bUpdated, aUpdated),
+                // Frozen order had A before B, plus a removed package "dev.Gone".
+                snapshotPackages = listOf("dev.A", "dev.Gone", "dev.B"),
+                hidden = HiddenModules(packages = setOf(ignoredNewcomer.packageName)),
+                installedPackages = emptySet(),
+                favouritePackages = emptySet(),
+                seenAtMillis = mapOf(coolingNewcomer.packageName to now - 1_000L),
+                cooldownDays = 7,
+                nowMillis = now,
+            )
 
         assertEquals(listOf(aUpdated, bUpdated), shelves.recentlyUpdated)
         assertEquals(listOf(aUpdated, bUpdated), shelves.mostStarred)
@@ -120,16 +125,17 @@ class ExploreDeckTest {
         val olderHighStars = module("Popular", "2026-03-01T00:00:00Z", stars = 500)
         val outsideSnapshot = module("Newcomer", "2026-03-12T00:00:00Z", stars = 999)
 
-        val shelves = ExploreDeck.resolveSnapshot(
-            index = listOf(outsideSnapshot, recentLowStars, olderHighStars),
-            snapshotPackages = listOf(recentLowStars.packageName, olderHighStars.packageName),
-            hidden = HiddenModules(),
-            installedPackages = emptySet(),
-            favouritePackages = emptySet(),
-            seenAtMillis = emptyMap(),
-            cooldownDays = 7,
-            nowMillis = now,
-        )
+        val shelves =
+            ExploreDeck.resolveSnapshot(
+                index = listOf(outsideSnapshot, recentLowStars, olderHighStars),
+                snapshotPackages = listOf(recentLowStars.packageName, olderHighStars.packageName),
+                hidden = HiddenModules(),
+                installedPackages = emptySet(),
+                favouritePackages = emptySet(),
+                seenAtMillis = emptyMap(),
+                cooldownDays = 7,
+                nowMillis = now,
+            )
 
         assertEquals(listOf(recentLowStars, olderHighStars), shelves.recentlyUpdated)
         assertEquals(listOf(olderHighStars, recentLowStars), shelves.mostStarred)
@@ -142,20 +148,22 @@ class ExploreDeckTest {
         val openedAndIgnored = module("OpenedIgnored", "2026-03-02T00:00:00Z")
         val fresh = module("Fresh", "2026-03-03T00:00:00Z")
 
-        val shelves = ExploreDeck.resolveSnapshot(
-            index = listOf(opened, openedAndIgnored, fresh),
-            snapshotPackages = listOf(opened.packageName, openedAndIgnored.packageName, fresh.packageName),
-            hidden = HiddenModules(packages = setOf(openedAndIgnored.packageName)),
-            installedPackages = emptySet(),
-            favouritePackages = setOf(opened.packageName),
-            seenAtMillis = mapOf(
-                opened.packageName to now,
-                openedAndIgnored.packageName to now,
-            ),
-            sessionKeptPackages = setOf(opened.packageName, openedAndIgnored.packageName),
-            cooldownDays = 7,
-            nowMillis = now,
-        )
+        val shelves =
+            ExploreDeck.resolveSnapshot(
+                index = listOf(opened, openedAndIgnored, fresh),
+                snapshotPackages = listOf(opened.packageName, openedAndIgnored.packageName, fresh.packageName),
+                hidden = HiddenModules(packages = setOf(openedAndIgnored.packageName)),
+                installedPackages = emptySet(),
+                favouritePackages = setOf(opened.packageName),
+                seenAtMillis =
+                    mapOf(
+                        opened.packageName to now,
+                        openedAndIgnored.packageName to now,
+                    ),
+                sessionKeptPackages = setOf(opened.packageName, openedAndIgnored.packageName),
+                cooldownDays = 7,
+                nowMillis = now,
+            )
 
         assertEquals(listOf(opened, fresh), shelves.recentlyUpdated)
     }
@@ -198,10 +206,11 @@ class ExploreDeckTest {
         val now = 2_000_000_000_000L
         val kept = now - 10L * ExploreCooldown.DAY_MILLIS
         val expired = now - (ExploreCooldown.MAX_DAYS + 1L) * ExploreCooldown.DAY_MILLIS
-        val pruned = ExploreDeck.pruneExpired(
-            mapOf("a" to kept, "b" to expired, "c" to 0L),
-            now,
-        )
+        val pruned =
+            ExploreDeck.pruneExpired(
+                mapOf("a" to kept, "b" to expired, "c" to 0L),
+                now,
+            )
         assertEquals(mapOf("a" to kept), pruned)
     }
 
@@ -213,9 +222,10 @@ class ExploreDeckTest {
         assertFalse(ExploreDeck.isCoolingDown(null, 10_000L, 7))
         assertFalse(ExploreDeck.isCoolingDown(0L, 10_000L, 7))
 
-        val rawSnapshot = ExploreRepositoryImpl.encodeSnapshotPackages(
-            listOf("dev.a", " ", "dev.b", "dev.a", " dev.c "),
-        )
+        val rawSnapshot =
+            ExploreRepositoryImpl.encodeSnapshotPackages(
+                listOf("dev.a", " ", "dev.b", "dev.a", " dev.c "),
+            )
         assertEquals(
             listOf("dev.a", "dev.b", "dev.c"),
             ExploreRepositoryImpl.decodeSnapshotPackages("$rawSnapshot\n\ndev.b"),
@@ -228,22 +238,25 @@ class ExploreDeckTest {
         val a = module("A", "2026-03-10T00:00:00Z", stars = 10)
         val b = module("B", "2026-03-01T00:00:00Z", stars = 500)
         val byPackage = mapOf(a.packageName to a, b.packageName to b)
-        val uniterableIndex = object : AbstractList<Module>() {
-            override val size: Int get() = throw AssertionError("index should not be scanned when byPackage is supplied")
-            override fun get(index: Int): Module = throw AssertionError("index should not be scanned when byPackage is supplied")
-        }
+        val uniterableIndex =
+            object : AbstractList<Module>() {
+                override val size: Int get() = throw AssertionError("index should not be scanned when byPackage is supplied")
 
-        val shelves = ExploreDeck.resolveSnapshot(
-            index = uniterableIndex,
-            snapshotPackages = listOf(a.packageName, b.packageName),
-            hidden = HiddenModules(),
-            installedPackages = emptySet(),
-            favouritePackages = emptySet(),
-            seenAtMillis = emptyMap(),
-            cooldownDays = 7,
-            nowMillis = now,
-            byPackage = byPackage,
-        )
+                override fun get(index: Int): Module = throw AssertionError("index should not be scanned when byPackage is supplied")
+            }
+
+        val shelves =
+            ExploreDeck.resolveSnapshot(
+                index = uniterableIndex,
+                snapshotPackages = listOf(a.packageName, b.packageName),
+                hidden = HiddenModules(),
+                installedPackages = emptySet(),
+                favouritePackages = emptySet(),
+                seenAtMillis = emptyMap(),
+                cooldownDays = 7,
+                nowMillis = now,
+                byPackage = byPackage,
+            )
 
         assertEquals(listOf(a, b), shelves.recentlyUpdated)
         assertEquals(listOf(b, a), shelves.mostStarred)

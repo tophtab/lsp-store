@@ -64,7 +64,11 @@ import kotlinx.coroutines.withContext
 
 private const val SCOPE_COLLAPSED_LIMIT = 6
 
-internal fun copyToClipboard(context: Context, label: String, text: String) {
+internal fun copyToClipboard(
+    context: Context,
+    label: String,
+    text: String,
+) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
     Toast.makeText(context, context.getString(R.string.action_copied), Toast.LENGTH_SHORT).show()
@@ -89,11 +93,13 @@ internal fun DetailHero(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val otherCollaborators = remember(collaborators, module.contributor) {
-        collaborators.filterNot { it.equals(module.contributor, ignoreCase = true) }.take(8)
-    }
+    val otherCollaborators =
+        remember(collaborators, module.contributor) {
+            collaborators.filterNot { it.equals(module.contributor, ignoreCase = true) }.take(8)
+        }
     val updatedRelative = rememberRelativeTime(module.lastPublishedAt)
-    val hasMeta = module.stars > 0 || totalReleaseCount > 0 || (selectedAssetSize != null && selectedAssetSize > 0) || updatedRelative.isNotBlank()
+    val hasMeta =
+        module.stars > 0 || totalReleaseCount > 0 || (selectedAssetSize != null && selectedAssetSize > 0) || updatedRelative.isNotBlank()
 
     KomiSurface(
         modifier = Modifier.fillMaxWidth(),
@@ -106,20 +112,21 @@ internal fun DetailHero(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .then(
-                            if (module.contributor != null) {
-                                Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(MaterialTheme.shapes.extraSmall)
-                                    .clickable(role = Role.Button) {
-                                        module.contributor.let(onOpenAuthor)
-                                    }
-                            } else {
-                                Modifier
-                            },
-                        ),
+                    modifier =
+                        Modifier
+                            .weight(1f, fill = false)
+                            .then(
+                                if (module.contributor != null) {
+                                    Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clickable(role = Role.Button) {
+                                            module.contributor.let(onOpenAuthor)
+                                        }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     KomiText(
@@ -138,10 +145,11 @@ internal fun DetailHero(
                         contentColor = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 8.dp),
                     ) {
-                        val installedText = listOfNotNull(
-                            stringResource(R.string.label_installed),
-                            installed.versionName?.takeIf { it.isNotBlank() },
-                        ).joinToString(" ")
+                        val installedText =
+                            listOfNotNull(
+                                stringResource(R.string.label_installed),
+                                installed.versionName?.takeIf { it.isNotBlank() },
+                            ).joinToString(" ")
                         KomiText(
                             text = installedText,
                             role = KomiTextRole.LabelSmall,
@@ -169,13 +177,14 @@ internal fun DetailHero(
             Spacer(Modifier.height(4.dp))
 
             Row(
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.diagnostics_copy),
-                    ) { copyToClipboard(context, module.title, module.packageName) }
-                    .padding(vertical = 2.dp),
+                modifier =
+                    Modifier
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.diagnostics_copy),
+                        ) { copyToClipboard(context, module.title, module.packageName) }
+                        .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -267,9 +276,10 @@ internal fun DetailHero(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                 ) {
                     KomiText(
                         text = stringResource(R.string.detail_contributors),
@@ -299,16 +309,24 @@ internal fun HeroStatusPill(
     latestVersion: String?,
     latestCode: Long?,
 ) {
-    val label = when {
-        pending -> stringResource(R.string.pending_install)
-        !installedVersion.isNullOrBlank() && !latestVersion.isNullOrBlank() ->
-            stringResource(R.string.installed_version_arrow, installedVersion, latestVersion)
-        else -> stringResource(
-            R.string.detail_update_available,
-            latestVersion ?: "?",
-            latestCode ?: 0L,
-        )
-    }
+    val label =
+        when {
+            pending -> {
+                stringResource(R.string.pending_install)
+            }
+
+            !installedVersion.isNullOrBlank() && !latestVersion.isNullOrBlank() -> {
+                stringResource(R.string.installed_version_arrow, installedVersion, latestVersion)
+            }
+
+            else -> {
+                stringResource(
+                    R.string.detail_update_available,
+                    latestVersion ?: "?",
+                    latestCode ?: 0L,
+                )
+            }
+        }
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -320,10 +338,11 @@ internal fun HeroStatusPill(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                modifier =
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
             )
             KomiText(
                 text = label,
@@ -357,31 +376,36 @@ internal fun ScopeSection(scope: List<String>) {
         initialValue = scope.map { ResolvedScopeItem(it, it, installed = it == "android" || it == "system") },
         key1 = scope,
     ) {
-        value = withContext(Dispatchers.IO) {
-            val pm = context.packageManager
-            scope.map { pkg ->
-                if (pkg == "android" || pkg == "system") {
-                    ResolvedScopeItem(pkg, pkg, installed = true)
-                } else {
-                    val info = runCatching { pm.getApplicationInfoCompat(pkg) }.getOrNull()
-                    if (info != null) {
-                        val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrNull()
-                            ?.takeIf { it.isNotBlank() } ?: pkg
-                        ResolvedScopeItem(pkg, label, installed = true)
-                    } else {
-                        ResolvedScopeItem(pkg, pkg, installed = false)
-                    }
-                }
-            }.sortedByDescending { it.installed }
-        }
+        value =
+            withContext(Dispatchers.IO) {
+                val pm = context.packageManager
+                scope
+                    .map { pkg ->
+                        if (pkg == "android" || pkg == "system") {
+                            ResolvedScopeItem(pkg, pkg, installed = true)
+                        } else {
+                            val info = runCatching { pm.getApplicationInfoCompat(pkg) }.getOrNull()
+                            if (info != null) {
+                                val label =
+                                    runCatching { pm.getApplicationLabel(info).toString() }
+                                        .getOrNull()
+                                        ?.takeIf { it.isNotBlank() } ?: pkg
+                                ResolvedScopeItem(pkg, label, installed = true)
+                            } else {
+                                ResolvedScopeItem(pkg, pkg, installed = false)
+                            }
+                        }
+                    }.sortedByDescending { it.installed }
+            }
     }
     val hasOverflow = resolved.size > SCOPE_COLLAPSED_LIMIT
     val visibleItems = if (expanded || !hasOverflow) resolved else resolved.take(SCOPE_COLLAPSED_LIMIT)
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .animateContentSize(),
     ) {
         SectionHeading(
             title = "${stringResource(R.string.detail_scope)} (${scope.size})",
@@ -406,10 +430,11 @@ internal fun ScopeSection(scope: List<String>) {
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         ) {
                             Box(
-                                modifier = Modifier
-                                    .size(5.5.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.primary),
+                                modifier =
+                                    Modifier
+                                        .size(5.5.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.primary),
                             )
                             KomiText(
                                 text = item.label,
@@ -432,11 +457,12 @@ internal fun ScopeSection(scope: List<String>) {
                     contentColor = colors.onPrimaryContainer,
                 ) {
                     KomiText(
-                        text = if (expanded) {
-                            stringResource(R.string.show_less)
-                        } else {
-                            "+${resolved.size - SCOPE_COLLAPSED_LIMIT}"
-                        },
+                        text =
+                            if (expanded) {
+                                stringResource(R.string.show_less)
+                            } else {
+                                "+${resolved.size - SCOPE_COLLAPSED_LIMIT}"
+                            },
                         role = KomiTextRole.LabelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onPrimaryContainer,
