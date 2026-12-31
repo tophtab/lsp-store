@@ -2,33 +2,50 @@ name: Stitch auto-merge
 
 # Automatically enable GitHub's native squash auto-merge for non-draft pull
 # requests opened by Stitch (`google-labs-stitch[bot]`) from branches in this
-# repository targeting `master`, and delete merged `stitch/*` head branches
-# afterward (GitHub's native auto-delete setting does not delete head branches
-# when `github-actions[bot]` merges a PR using `GITHUB_TOKEN`). GitHub itself
-# enforces branch protection, the required `checks` status check, and
-# mergeability before merging.
+# repository targeting `master`, and sweep merged `stitch/*` head branches on
+# an hourly schedule or manual dispatch. GitHub itself enforces branch
+# protection, the required `checks` status check, and mergeability before
+# merging.
+#
+# Why branch cleanup runs on a schedule instead of `pull_request: closed`:
+# Because `auto-merge` enables auto-merge with `GITHUB_TOKEN`, GitHub Actions
+# suppresses downstream `pull_request: closed` workflow runs caused by
+# `github-actions[bot]` merges (anti-recursion rule), and GitHub's native
+# auto-delete setting does not delete head branches for those merges. Running a
+# scheduled + manual sweep (`schedule` + `workflow_dispatch`) works reliably
+# with `GITHUB_TOKEN` and also cleans up any lingering merged `stitch/*`
+# branches.
 #
 # Security isolation:
+# - Top-level `permissions: {}` grants no default permissions; each job scopes
+#   its own minimal permissions.
 # - Uses `pull_request` (not `pull_request_target`) so fork PRs never receive a
 #   write token at the platform level.
-# - Enforces a strict job-level allowlist rejecting forks, null head repos, and
-#   any author other than `google-labs-stitch[bot]`.
-# - Never checks out or executes any code or scripts from the pull request.
+# - `auto-merge` enforces a strict job-level allowlist rejecting forks, null
+#   head repos, and any author other than `google-labs-stitch[bot]`.
+# - `cleanup-merged-branches` only runs on `schedule` or `workflow_dispatch`,
+#   only touches `stitch/*` refs, and deletes a branch only when it has zero
+#   open PRs and at least one merged PR targeting `master`.
+# - Neither job checks out or executes any code or scripts from the repository
+#   or pull requests.
 on:
   pull_request:
     branches: [master]
-    types: [opened, reopened, ready_for_review, synchronize, closed]
+    types: [opened, reopened, ready_for_review, synchronize]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch: {}
 
 permissions: {}
 
 concurrency:
-  group: stitch-auto-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   auto-merge:
     if: >-
-      github.event.action != 'closed' &&
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo != null &&
       github.event.pull_request.head.repo.fork == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -55,39 +72,64 @@ jobs:
             --squash \
             --match-head-commit "$PR_HEAD_SHA"
 
-  delete-merged-branch:
-    if: >-
-      github.event.action == 'closed' &&
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.head.repo != null &&
-      github.event.pull_request.head.repo.fork == false &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == 'google-labs-stitch[bot]' &&
-      github.event.pull_request.base.ref == 'master' &&
-      startsWith(github.event.pull_request.head.ref, 'stitch/')
+  cleanup-merged-branches:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pull-requests: read
     steps:
-      - name: Delete merged stitch branch
+      - name: Delete merged stitch/* branches
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          GH_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          if [[ "$HEAD_REF" != stitch/* ]]; then
-            echo "::error::Refusing to delete non-stitch branch: ${HEAD_REF}"
-            exit 1
+
+          refs_json="$(gh api --paginate "repos/${GH_REPO}/git/matching-refs/heads/stitch/")"
+          refs_list="$(jq -sr '(add // []) | .[].ref' <<< "$refs_json")"
+          if [ -z "$refs_list" ]; then
+            echo "No stitch/* branches found."
+            exit 0
           fi
-          ENCODED_REF="$(printf '%s' "$HEAD_REF" | jq -sRr 'split("/") | map(@uri) | join("/")')"
-          OUT_FILE="$(mktemp)"
-          trap 'rm -f "$OUT_FILE"' EXIT
-          if gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${ENCODED_REF}" >"$OUT_FILE" 2>&1; then
-            echo "Deleted branch ${HEAD_REF}"
-          elif grep -q "Reference does not exist" "$OUT_FILE" && grep -q "HTTP 422" "$OUT_FILE"; then
-            echo "Branch ${HEAD_REF} was already deleted; nothing to do."
-          else
-            cat "$OUT_FILE" >&2
-            exit 1
-          fi
+
+          out_file="$(mktemp)"
+          trap 'rm -f "$out_file"' EXIT
+
+          while IFS= read -r ref; do
+            if [[ "$ref" != refs/heads/stitch/* ]]; then
+              echo "::warning::Skipping unexpected ref: ${ref}"
+              continue
+            fi
+
+            branch="${ref#refs/heads/}"
+            if [[ "$branch" != stitch/* ]]; then
+              echo "::warning::Skipping non-stitch branch: ${branch}"
+              continue
+            fi
+
+            encoded_head="$(printf '%s:%s' "$GH_OWNER" "$branch" | jq -sRr '@uri')"
+            prs_json="$(gh api --paginate "repos/${GH_REPO}/pulls?state=all&per_page=100&head=${encoded_head}")"
+            counts="$(jq -sr '(add // []) | "\([.[] | select(.state == "open")] | length) \([.[] | select(.merged_at != null and .base.ref == "master")] | length)"' <<< "$prs_json")"
+            read -r open_count merged_master_count <<< "$counts"
+
+            if (( open_count > 0 )); then
+              echo "Skipping ${branch}: ${open_count} open PR(s)"
+              continue
+            fi
+            if (( merged_master_count == 0 )); then
+              echo "Skipping ${branch}: no merged PR targeting master"
+              continue
+            fi
+
+            encoded_branch="$(printf '%s' "$branch" | jq -sRr 'split("/") | map(@uri) | join("/")')"
+            if gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${encoded_branch}" >"$out_file" 2>&1; then
+              echo "Deleted branch ${branch}"
+            elif grep -q "HTTP 404" "$out_file" || { grep -q "HTTP 422" "$out_file" && grep -q "Reference does not exist" "$out_file"; }; then
+              echo "Branch ${branch} was already deleted; nothing to do."
+            else
+              cat "$out_file" >&2
+              exit 1
+            fi
+          done <<< "$refs_list"
