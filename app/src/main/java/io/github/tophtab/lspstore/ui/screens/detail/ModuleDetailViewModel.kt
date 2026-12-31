@@ -70,6 +70,7 @@ class ModuleDetailViewModel(
 
     private var loadJob: Job? = null
     internal val readmeDocument = ReadmeDocument()
+    internal val releaseNotesDocument = ReleaseNotesDocument()
     private var hiddenKeywords: List<String> = emptyList()
 
     private val translationController =

@@ -5,7 +5,10 @@ import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.resolveInstallHistoryAction
 import io.github.tophtab.lspstore.domain.usecase.resolveHistoryChangelogs
+import io.github.tophtab.lspstore.ui.screens.library.prepareHistoryChangelogs
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Test
 import java.time.Instant
 
@@ -239,4 +242,27 @@ class ResolveHistoryChangelogsTest {
             )
         assertEquals(listOf("10-1.0.1"), resolveHistoryChangelogs(entry, d).map { it.tagName })
     }
+
+    @Test
+    fun prepareHistoryChangelogsParsesHtmlOnWorkerThread() =
+        runBlocking {
+            val caller = Thread.currentThread()
+            val workerThreads = mutableListOf<Thread>()
+            val stable =
+                listOf(
+                    release(15, "1.5", day = 15),
+                    release(14, "1.4", day = 14),
+                    release(13, "1.3", day = 13),
+                    release(12, "1.2", day = 12),
+                )
+            val prepared =
+                prepareHistoryChangelogs(historyEntry(), detail(stable = stable)) { html ->
+                    workerThreads += Thread.currentThread()
+                    html?.replace(Regex("<[^>]*>"), "")?.trim()
+                }
+            assertEquals(listOf("15-1.5", "14-1.4", "13-1.3"), prepared.map { it.release.tagName })
+            assertEquals(listOf("Changes in 1.5", "Changes in 1.4", "Changes in 1.3"), prepared.map { it.plainNotes })
+            assertEquals(3, workerThreads.size)
+            workerThreads.forEach { assertNotSame(caller, it) }
+        }
 }

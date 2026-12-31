@@ -158,4 +158,39 @@ class ReleaseChannelTest {
         assertEquals(tags(detail.releasesFor(ReleaseChannel.STABLE)), tags(detail.releasesFor(ReleaseChannel.ALL)))
         assertNull(detail.module.latestSnapshotRelease)
     }
+
+    @Test
+    fun channelReleasesReusesSingleSortForLatestAndManualSelection() {
+        val stable = release("60-3.5.0", "2026-01-01T00:00:00Z")
+        val beta = release("61-3.6.0-beta", "2026-01-02T00:00:00Z", isPrerelease = true)
+        val snapshot = release("62-3.7.0-snapshot", "2026-01-03T00:00:00Z", isPrerelease = true)
+        val detail =
+            detail(
+                latestStable = stable.version,
+                latestBeta = beta.version,
+                latestSnapshot = snapshot.version,
+                stable = listOf(stable),
+                beta = listOf(beta),
+                snapshot = listOf(snapshot),
+            )
+
+        var releasesForCalls = 0
+        val channelReleases =
+            detail.channelReleases(
+                channel = ReleaseChannel.ALL,
+                releases = detail.releasesFor(ReleaseChannel.ALL).also { releasesForCalls++ },
+            )
+        assertEquals(1, releasesForCalls)
+        assertEquals(detail.releasesFor(ReleaseChannel.ALL), channelReleases.releases)
+        assertEquals(detail.latestReleaseFor(ReleaseChannel.ALL), channelReleases.latestRelease)
+
+        repeat(5) {
+            assertEquals(snapshot, channelReleases.selectedRelease(null))
+            assertEquals(snapshot, channelReleases.selectedRelease(""))
+            assertEquals(beta, channelReleases.selectedRelease("61-3.6.0-beta"))
+            assertEquals(stable, channelReleases.selectedRelease("60-3.5.0"))
+            assertNull(channelReleases.selectedRelease("missing-tag"))
+        }
+        assertEquals(1, releasesForCalls)
+    }
 }

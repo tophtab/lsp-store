@@ -48,11 +48,9 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
-import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.ui.appViewModel
 import io.github.tophtab.lspstore.ui.components.PackageAvatar
 import io.github.tophtab.lspstore.ui.components.formatRelativeTime
-import io.github.tophtab.lspstore.ui.components.htmlToPlainText
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
@@ -481,13 +479,13 @@ private fun HistoryExpandedDetails(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        changelog.releases.forEachIndexed { index, release ->
+                        changelog.releases.forEachIndexed { index, item ->
                             if (index > 0) {
                                 HorizontalDivider(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                                 )
                             }
-                            ReleaseChangelogSection(release)
+                            ReleaseChangelogSection(item)
                         }
                     }
                 }
@@ -497,8 +495,9 @@ private fun HistoryExpandedDetails(
 }
 
 @Composable
-private fun ReleaseChangelogSection(release: Release) {
-    val notesText = remember(release.descriptionHtml) { htmlToPlainText(release.descriptionHtml) }
+private fun ReleaseChangelogSection(item: HistoryChangelogRelease) {
+    val release = item.release
+    val notesText = item.plainNotes
     val publishedText =
         remember(release.publishedAt) {
             formatRelativeTime(release.publishedAt)

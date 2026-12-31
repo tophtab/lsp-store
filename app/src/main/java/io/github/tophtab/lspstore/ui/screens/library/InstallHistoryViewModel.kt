@@ -5,27 +5,50 @@ import androidx.lifecycle.viewModelScope
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.usecase.resolveHistoryChangelogs
+import io.github.tophtab.lspstore.ui.components.htmlToPlainText
 import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class HistoryChangelogRelease(
+    val release: Release,
+    val plainNotes: String?,
+)
 
 sealed interface HistoryChangelogState {
     data object Loading : HistoryChangelogState
 
     data class Loaded(
-        val releases: List<Release>,
+        val releases: List<HistoryChangelogRelease>,
     ) : HistoryChangelogState
 
     data class Error(
         val message: String,
     ) : HistoryChangelogState
 }
+
+internal suspend fun prepareHistoryChangelogs(
+    entry: InstallHistoryEntry,
+    detail: ModuleDetail,
+    parseHtml: (String?) -> String? = ::htmlToPlainText,
+): List<HistoryChangelogRelease> =
+    withContext(Dispatchers.Default) {
+        resolveHistoryChangelogs(entry, detail).map { release ->
+            HistoryChangelogRelease(
+                release = release,
+                plainNotes = parseHtml(release.descriptionHtml),
+            )
+        }
+    }
 
 data class InstallHistoryUiState(
     val isLoading: Boolean = true,
@@ -127,7 +150,7 @@ class InstallHistoryViewModel(
                     val state =
                         runCatchingCancellable {
                             val detail = moduleRepository.getDetail(entry.repoPackageName)
-                            HistoryChangelogState.Loaded(resolveHistoryChangelogs(entry, detail))
+                            HistoryChangelogState.Loaded(prepareHistoryChangelogs(entry, detail))
                         }.getOrElse { error ->
                             HistoryChangelogState.Error(error.toUserMessage(container.appContext, R.string.detail_load_failed))
                         }
