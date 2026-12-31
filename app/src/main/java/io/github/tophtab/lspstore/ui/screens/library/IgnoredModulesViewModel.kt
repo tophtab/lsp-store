@@ -6,12 +6,17 @@ import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.searchTerms
 import io.github.tophtab.lspstore.ui.SingleLoadRunner
 import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One row in the "Ignored repository modules" screen. */
 data class IgnoredModuleItem(
@@ -38,8 +43,61 @@ data class IgnoredModulesUiState(
     val keywordMatchCount: Int? = null,
 )
 
+internal data class IgnoredModulesSnapshot(
+    val items: List<IgnoredModuleItem>,
+    val keywords: List<IgnoredKeywordItem>,
+    val keywordMatchCount: Int?,
+)
+
+internal fun countKeywordMatches(
+    modules: List<Module>,
+    query: String,
+): Int {
+    val terms = searchTerms(query)
+    if (terms.isEmpty()) return 0
+    return modules.count { it.matchesTerms(terms) }
+}
+
+internal fun buildIgnoredModulesSnapshot(
+    modules: List<Module>?,
+    byPackage: Map<String, Module>,
+    ignored: Set<String>,
+    keywords: List<String>,
+    draft: String,
+): IgnoredModulesSnapshot {
+    // The index supplies the display title; a module that left the
+    // repository still has an entry, so the row falls back to its package
+    // name and stays restorable.
+    val items =
+        ignored.map { name ->
+            IgnoredModuleItem(
+                packageName = name,
+                title = byPackage[name]?.title ?: name,
+            )
+        }
+    val keywordItems =
+        keywords.map { keyword ->
+            IgnoredKeywordItem(
+                keyword = keyword,
+                matchCount = modules?.let { countKeywordMatches(it, keyword) },
+            )
+        }
+    val draftCount =
+        if (modules == null || draft.trim().isEmpty()) {
+            null
+        } else {
+            countKeywordMatches(modules, draft)
+        }
+    return IgnoredModulesSnapshot(
+        items = items,
+        keywords = keywordItems,
+        keywordMatchCount = draftCount,
+    )
+}
+
 class IgnoredModulesViewModel(
     private val container: AppContainer,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val libraryRepository = container.libraryRepository
@@ -49,8 +107,11 @@ class IgnoredModulesViewModel(
 
     /** Null until the index loads; keyword editing must not depend on it. */
     private var index: List<Module>? = null
+    private var byPackage: Map<String, Module> = emptyMap()
     private var ignored: Set<String> = emptySet()
     private var keywords: List<String> = emptyList()
+    private var rebuildJob: Job? = null
+    private var draftMatchJob: Job? = null
     private val loader = SingleLoadRunner(viewModelScope)
 
     init {
@@ -69,6 +130,7 @@ class IgnoredModulesViewModel(
     }
 
     fun openAddKeyword() {
+        draftMatchJob?.cancel()
         _state.update {
             it.copy(
                 isAddingKeyword = true,
@@ -80,17 +142,35 @@ class IgnoredModulesViewModel(
     }
 
     fun dismissAddKeyword() {
+        draftMatchJob?.cancel()
         _state.update { it.copy(isAddingKeyword = false, keywordError = null) }
     }
 
     fun onKeywordDraftChange(draft: String) {
+        draftMatchJob?.cancel()
+        val modules = index
+        if (modules == null || draft.trim().isEmpty()) {
+            _state.update {
+                it.copy(
+                    keywordDraft = draft,
+                    keywordError = null,
+                    keywordMatchCount = null,
+                )
+            }
+            return
+        }
         _state.update {
             it.copy(
                 keywordDraft = draft,
                 keywordError = null,
-                keywordMatchCount = draftMatchCount(draft),
             )
         }
+        draftMatchJob =
+            viewModelScope.launch {
+                val count = withContext(computeDispatcher) { countKeywordMatches(modules, draft) }
+                if (index !== modules || _state.value.keywordDraft != draft) return@launch
+                _state.update { it.copy(keywordMatchCount = count) }
+            }
     }
 
     fun addKeyword() {
@@ -102,6 +182,7 @@ class IgnoredModulesViewModel(
         }
         viewModelScope.launch {
             libraryRepository.addIgnoredKeyword(draft)
+            draftMatchJob?.cancel()
             _state.update {
                 it.copy(
                     isAddingKeyword = false,
@@ -152,22 +233,17 @@ class IgnoredModulesViewModel(
         }
     }
 
-    private fun matchCount(draft: String): Int? {
-        val modules = index ?: return null
-        val trimmed = draft.trim()
-        if (trimmed.isEmpty()) return 0
-        return modules.count { it.matchesText(trimmed) }
-    }
-
-    /** Preview count for the keyword being typed; null while it is blank or the index has not loaded. */
-    private fun draftMatchCount(draft: String): Int? = draft.trim().takeIf(String::isNotEmpty)?.let(::matchCount)
-
     private fun load() {
         loader.launch(
             onStart = { _state.update { it.copy(isLoading = index == null, error = null) } },
-            load = { moduleRepository.getIndex(force = false) },
-            onSuccess = { modules ->
+            load = {
+                val modules = moduleRepository.getIndex(force = false)
+                val mapped = withContext(computeDispatcher) { modules.associateBy { it.packageName } }
+                modules to mapped
+            },
+            onSuccess = { (modules, mapped) ->
                 index = modules
+                byPackage = mapped
                 _state.update { it.copy(isLoading = false) }
                 rebuild()
             },
@@ -183,27 +259,44 @@ class IgnoredModulesViewModel(
     }
 
     private fun rebuild() {
-        // The index supplies the display title; a module that left the
-        // repository still has an entry, so the row falls back to its package
-        // name and stays restorable.
-        val byPackage = index?.associateBy { it.packageName }.orEmpty()
-        val items =
-            ignored.map { name ->
-                IgnoredModuleItem(
-                    packageName = name,
-                    title = byPackage[name]?.title ?: name,
-                )
+        val currentIndex = index
+        val currentByPackage = byPackage
+        val currentIgnored = ignored
+        val currentKeywords = keywords
+        val currentDraft = _state.value.keywordDraft
+        rebuildJob?.cancel()
+        rebuildJob =
+            viewModelScope.launch {
+                val snapshot =
+                    withContext(computeDispatcher) {
+                        buildIgnoredModulesSnapshot(
+                            modules = currentIndex,
+                            byPackage = currentByPackage,
+                            ignored = currentIgnored,
+                            keywords = currentKeywords,
+                            draft = currentDraft,
+                        )
+                    }
+                if (
+                    index !== currentIndex ||
+                    byPackage !== currentByPackage ||
+                    ignored != currentIgnored ||
+                    keywords != currentKeywords
+                ) {
+                    return@launch
+                }
+                _state.update { current ->
+                    current.copy(
+                        items = snapshot.items,
+                        keywords = snapshot.keywords,
+                        keywordMatchCount =
+                            if (current.keywordDraft == currentDraft) {
+                                snapshot.keywordMatchCount
+                            } else {
+                                current.keywordMatchCount
+                            },
+                    )
+                }
             }
-        val keywordItems =
-            keywords.map { keyword ->
-                IgnoredKeywordItem(keyword = keyword, matchCount = matchCount(keyword))
-            }
-        _state.update {
-            it.copy(
-                items = items,
-                keywords = keywordItems,
-                keywordMatchCount = draftMatchCount(it.keywordDraft),
-            )
-        }
     }
 }

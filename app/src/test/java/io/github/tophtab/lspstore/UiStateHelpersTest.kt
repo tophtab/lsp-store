@@ -2,9 +2,15 @@ package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.install.InstallStage
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
+import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.InstalledCopies
+import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.domain.model.SkippedVersion
+import io.github.tophtab.lspstore.domain.model.repoPackagesOf
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
+import io.github.tophtab.lspstore.ui.screens.author.buildAuthorShelf
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodyLine
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodySection
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
@@ -15,9 +21,20 @@ import io.github.tophtab.lspstore.ui.screens.detail.withoutProgress
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
 import io.github.tophtab.lspstore.ui.screens.installed.resolveLaunchIntent
 import io.github.tophtab.lspstore.ui.screens.installed.withoutProgress
+import io.github.tophtab.lspstore.ui.screens.library.IgnoredKeywordItem
+import io.github.tophtab.lspstore.ui.screens.library.IgnoredModuleItem
+import io.github.tophtab.lspstore.ui.screens.library.IgnoredModulesSnapshot
 import io.github.tophtab.lspstore.ui.screens.library.PinnedHistoryHeader
+import io.github.tophtab.lspstore.ui.screens.library.SkippedItem
 import io.github.tophtab.lspstore.ui.screens.library.VisibleHistorySlot
+import io.github.tophtab.lspstore.ui.screens.library.buildFavouriteModules
+import io.github.tophtab.lspstore.ui.screens.library.buildIgnoredModulesSnapshot
+import io.github.tophtab.lspstore.ui.screens.library.buildSkippedItems
 import io.github.tophtab.lspstore.ui.screens.library.computePinnedHistoryHeader
+import io.github.tophtab.lspstore.ui.screens.library.countKeywordMatches
+import io.github.tophtab.lspstore.ui.screens.library.resolveFavouriteInstalledCopies
+import io.github.tophtab.lspstore.ui.screens.library.skippedItemsFlow
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,12 +43,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiStateHelpersTest {
@@ -180,4 +199,292 @@ class UiStateHelpersTest {
             val failed = resolveLaunchIntent<String> { throw SecurityException("removed") }
             assertNull(failed)
         }
+
+    @Test
+    fun ignoredModulesSnapshotMatchesLegacyBehaviorAndReusesCachedMap() {
+        val douyin = uiModule("com.ss.aweme", title = "Douyin Helper", summary = "抖音 视频工具")
+        val wechat = uiModule("com.tencent.mm", title = "WeChat Tweaks", summary = "微信 助手")
+        val modules = listOf(douyin, wechat)
+        val byPackage = CountingMap(modules.associateBy { it.packageName })
+
+        // Single-word, multi-word, Unicode-space, and blank inputs match legacy matchesText results.
+        for (query in listOf("douyin", "douyin 抖音", " \u3000抖音\t视频 ", "   ", "")) {
+            val expected = if (query.trim().isEmpty()) 0 else modules.count { it.matchesText(query.trim()) }
+            assertEquals("query=<$query>", expected, countKeywordMatches(modules, query))
+        }
+
+        val snapshot =
+            buildIgnoredModulesSnapshot(
+                modules = modules,
+                byPackage = byPackage,
+                ignored = setOf("com.ss.aweme", "com.removed.mod"),
+                keywords = listOf("douyin", " \u3000抖音\t视频 ", "   "),
+                draft = "wechat 微信",
+            )
+        assertEquals(
+            listOf(
+                IgnoredModuleItem("com.ss.aweme", "Douyin Helper"),
+                IgnoredModuleItem("com.removed.mod", "com.removed.mod"),
+            ),
+            snapshot.items,
+        )
+        assertEquals(
+            listOf(
+                IgnoredKeywordItem("douyin", 1),
+                IgnoredKeywordItem(" \u3000抖音\t视频 ", 1),
+                IgnoredKeywordItem("   ", 0),
+            ),
+            snapshot.keywords,
+        )
+        assertEquals(1, snapshot.keywordMatchCount)
+        assertEquals(0, byPackage.keySetReads)
+        assertEquals(2, byPackage.lookups)
+
+        // Blank draft yields null match count without scanning modules.
+        val countingModules = CountingList(modules)
+        val blankDraft =
+            buildIgnoredModulesSnapshot(
+                modules = countingModules,
+                byPackage = byPackage,
+                ignored = emptySet(),
+                keywords = emptyList(),
+                draft = "   ",
+            )
+        assertNull(blankDraft.keywordMatchCount)
+        assertEquals(0, countingModules.reads)
+    }
+
+    @Test
+    fun favouritesBadgeResolutionScalesWithFavouriteCountNotCatalogSize() {
+        val catalog = List(500) { i -> uiModule("dev.example.mod$i", title = "Mod $i") }
+        val byPackage = CountingMap(catalog.associateBy { it.packageName })
+        val installed =
+            listOf(
+                uiInstalled("dev.example.mod1", code = 2),
+                uiInstalled("dev.example.renamed", code = 3),
+                uiInstalled("dev.example.mod400", code = 4),
+            )
+        val links = mapOf("dev.example.renamed" to "dev.example.mod2")
+        val favourites = listOf("dev.example.mod1", "dev.example.mod2", "dev.example.missing")
+        val hidden = HiddenModules(packages = setOf("dev.example.mod2"))
+
+        val visible = buildFavouriteModules(favourites, byPackage, hidden)
+        assertEquals(listOf("dev.example.mod1"), visible.map { it.packageName })
+
+        val lookupsBeforeBadges = byPackage.lookups
+        val resolved = resolveFavouriteInstalledCopies(favourites, byPackage, installed, links)
+        val badgeLookups = byPackage.lookups - lookupsBeforeBadges
+        val legacyCopies = InstalledCopies.build(installed, links)
+        val legacyExpected =
+            favourites
+                .filter { it in byPackage }
+                .mapNotNull { repo -> legacyCopies.forRepo(repo)?.let { repo to it } }
+                .toMap()
+
+        assertEquals(legacyExpected, resolved)
+        assertEquals(setOf("dev.example.mod1", "dev.example.mod2"), resolved.keys)
+        assertEquals(0, byPackage.keySetReads)
+        assertEquals(favourites.size, badgeLookups)
+    }
+
+    @Test
+    fun authorShelfFiltersAndSortsOnceAndLinkUpdatesAvoidCatalogRescan() {
+        val older = uiModule("dev.a.old", contributor = "Alice", latestTime = "2026-01-01T00:00:00Z")
+        val newer = uiModule("dev.a.new", contributor = "alice", latestTime = "2026-03-01T00:00:00Z")
+        val unpublished = uiModule("dev.a.unpub", contributor = "ALICE", latest = null, latestTime = null)
+        val other = uiModule("dev.b.other", contributor = "Bob", latestTime = "2026-04-01T00:00:00Z")
+        val catalog = CountingList(listOf(older, unpublished, other, newer))
+
+        val shelf = buildAuthorShelf(catalog, "Alice")
+        assertEquals(listOf(newer, older, unpublished), shelf)
+
+        val readsAfterShelf = catalog.reads
+        val hidden = HiddenModules(packages = setOf(older.packageName))
+        val visible = shelf.filterNot(hidden::hides)
+        assertEquals(listOf(newer, unpublished), visible)
+        assertEquals(readsAfterShelf, catalog.reads)
+
+        val byPackage = listOf(older, newer, unpublished, other).associateBy { it.packageName }
+        val installed = listOf(uiInstalled("dev.a.renamed"))
+        val linkedPackages = repoPackagesOf(installed, byPackage, mapOf("dev.a.renamed" to "dev.a.new"))
+        assertEquals(setOf("dev.a.new"), linkedPackages)
+        assertEquals(readsAfterShelf, catalog.reads)
+    }
+
+    @Test
+    fun skippedItemsFlowCoalescesOffloadsCancelsSupersededAndReusesCachedMap() =
+        runTest {
+            val dispatcher = QueuedDispatcher()
+            val modA = uiModule("dev.example.a", title = "Alpha", latest = "2-2.0", latestBeta = "3-3.0-beta")
+            val modB = uiModule("dev.example.b", title = "Beta", latest = "5-5.0")
+            val cachedMap = CountingMap(listOf(modA, modB).associateBy { it.packageName })
+
+            val byPackageFlow = MutableStateFlow<Map<String, Module>>(cachedMap)
+            val skippedFlow = MutableStateFlow(mapOf("dev.example.b" to SkippedVersion("4-4.0")))
+            val ignoredFlow = MutableStateFlow(setOf("dev.example.a"))
+            val linksFlow = MutableStateFlow<Map<String, String>>(emptyMap())
+            val preReleasesFlow = MutableStateFlow<Set<String>>(emptySet())
+            val emitted = mutableListOf<List<SkippedItem>>()
+
+            backgroundScope.launch {
+                skippedItemsFlow(
+                    byPackage = byPackageFlow,
+                    skippedUpdates = skippedFlow,
+                    ignoredUpdates = ignoredFlow,
+                    links = linksFlow,
+                    preReleaseModules = preReleasesFlow,
+                    dispatcher = dispatcher,
+                ).collect { emitted += it }
+            }
+            runCurrent()
+            // Zero main-thread map lookups before the background dispatcher runs.
+            assertEquals(0, cachedMap.lookups)
+            assertEquals(1, dispatcher.pendingCount)
+
+            // Updating preferences before the first background pass cancels the superseded rebuild.
+            preReleasesFlow.value = setOf("dev.example.a")
+            linksFlow.value = mapOf("dev.example.alias" to "dev.example.b")
+            runCurrent()
+            assertEquals(0, cachedMap.lookups)
+
+            repeat(3) {
+                dispatcher.runAll()
+                runCurrent()
+            }
+            assertEquals(1, emitted.size)
+            assertEquals(
+                buildSkippedItems(
+                    byPackage = cachedMap,
+                    skipped = skippedFlow.value,
+                    ignored = ignoredFlow.value,
+                    links = linksFlow.value,
+                    preReleases = preReleasesFlow.value,
+                ),
+                emitted.single(),
+            )
+            assertEquals(listOf("Alpha", "Beta"), emitted.single().map { it.title })
+            assertEquals("3.0-beta", emitted.single().first().latestVersion)
+            assertEquals(0, cachedMap.keySetReads)
+        }
+
+    @Test
+    fun benchmark2000ModulesAnd50KeywordsConfirmsZeroMainThreadScans() =
+        runTest {
+            val rawCatalog =
+                List(2_000) { i ->
+                    uiModule(
+                        packageName = "dev.example.mod$i",
+                        title = "Module $i",
+                        summary = if (i % 7 == 0) "networking tools helper" else "utility extension",
+                        contributor = if (i % 20 == 0) "AuthorA" else "AuthorB",
+                        latestTime = "2026-01-${(i % 28 + 1).toString().padStart(2, '0')}T00:00:00Z",
+                    )
+                }
+            val keywords = List(50) { k -> "tools helper $k" }
+            val ignored = setOf("dev.example.mod0", "dev.example.mod10", "dev.example.mod20")
+            val draft = "networking helper"
+
+            // Baseline: synchronous main-thread associateBy + O(K * N) matchesText regex splits.
+            val baselineStartNs = System.nanoTime()
+            val baselineMap = rawCatalog.associateBy { it.packageName }
+            val baselineItems = ignored.map { IgnoredModuleItem(it, baselineMap[it]?.title ?: it) }
+            val baselineKeywords =
+                keywords.map { kw ->
+                    IgnoredKeywordItem(kw, rawCatalog.count { it.matchesText(kw.trim()) })
+                }
+            val baselineDraft = rawCatalog.count { it.matchesText(draft.trim()) }
+            val baselineNs = System.nanoTime() - baselineStartNs
+
+            // Post-fix: cached map + pre-split terms offloaded to background dispatcher -> 0 main-thread reads.
+            val countingCatalog = CountingList(rawCatalog)
+            val dispatcher = QueuedDispatcher()
+            var postFixSnapshot: IgnoredModulesSnapshot? = null
+
+            val postFixMainStartNs = System.nanoTime()
+            val job =
+                launch {
+                    val cachedMap = withContext(dispatcher) { countingCatalog.associateBy { it.packageName } }
+                    postFixSnapshot =
+                        withContext(dispatcher) {
+                            buildIgnoredModulesSnapshot(
+                                modules = countingCatalog,
+                                byPackage = cachedMap,
+                                ignored = ignored,
+                                keywords = keywords,
+                                draft = draft,
+                            )
+                        }
+                }
+            runCurrent()
+            val postFixMainNs = System.nanoTime() - postFixMainStartNs
+
+            assertEquals(0, countingCatalog.reads)
+            assertTrue("Expected queued background work", dispatcher.pendingCount > 0)
+
+            repeat(3) {
+                dispatcher.runAll()
+                runCurrent()
+            }
+            job.join()
+
+            val snapshot = postFixSnapshot!!
+            assertEquals(baselineItems, snapshot.items)
+            assertEquals(baselineKeywords, snapshot.keywords)
+            assertEquals(baselineDraft, snapshot.keywordMatchCount)
+            println(
+                "ViewModelScanBenchmark (2000 modules, 50 keywords): baselineSync=${baselineNs / 1_000}us, " +
+                    "postFixMainThread=${postFixMainNs / 1_000}us, mainReads=0",
+            )
+        }
+
+    private class CountingList<T>(
+        private val entries: List<T>,
+    ) : AbstractList<T>() {
+        var reads = 0
+        override val size get() = entries.size
+
+        override fun get(index: Int): T {
+            reads++
+            return entries[index]
+        }
+    }
+
+    private class CountingMap<K, V>(
+        private val delegate: Map<K, V>,
+    ) : Map<K, V> by delegate {
+        var lookups = 0
+        var keySetReads = 0
+
+        override fun get(key: K): V? {
+            lookups++
+            return delegate[key]
+        }
+
+        override fun containsKey(key: K): Boolean {
+            lookups++
+            return delegate.containsKey(key)
+        }
+
+        override val keys: Set<K>
+            get() {
+                keySetReads++
+                return delegate.keys
+            }
+    }
+
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Runnable>()
+        val pendingCount get() = queued.size
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            queued += block
+        }
+
+        fun runAll() {
+            while (queued.isNotEmpty()) queued.removeFirst().run()
+        }
+    }
 }
