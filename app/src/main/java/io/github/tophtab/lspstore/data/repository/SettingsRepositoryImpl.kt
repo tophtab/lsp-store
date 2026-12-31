@@ -24,6 +24,7 @@ import io.github.tophtab.lspstore.data.webdav.encryptSecret
 import io.github.tophtab.lspstore.data.webdav.isLegacyPlaintextSecret
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.ThemeSettings
@@ -45,6 +46,7 @@ import kotlinx.coroutines.withContext
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
 interface SettingsRepository {
+    val installMode: Flow<InstallMode>
     val rootInstall: Flow<Boolean>
     val themeMode: Flow<ThemeMode>
     val themePalette: Flow<ThemePalette>
@@ -105,6 +107,8 @@ interface SettingsRepository {
 
     /** Encrypted app password; blank until the user saved one. */
     val webDavEncryptedPassword: Flow<String>
+
+    suspend fun setInstallMode(mode: InstallMode)
 
     suspend fun setRootInstall(enabled: Boolean)
 
@@ -215,6 +219,7 @@ class SettingsRepositoryImpl internal constructor(
     )
 
     private object Keys {
+        val INSTALL_MODE = stringPreferencesKey("install_mode")
         val ROOT_INSTALL = booleanPreferencesKey("root_install")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
@@ -275,7 +280,8 @@ class SettingsRepositoryImpl internal constructor(
         dataStore.edit { it[key] = value }
     }
 
-    override val rootInstall: Flow<Boolean> = pref(Keys.ROOT_INSTALL, false)
+    override val installMode: Flow<InstallMode> = pref(::readInstallMode)
+    override val rootInstall: Flow<Boolean> = pref { readInstallMode(it) == InstallMode.ROOT }
     override val themeMode: Flow<ThemeMode> = pref(::readThemeMode)
     override val themePalette: Flow<ThemePalette> = pref(::readThemePalette).flowOn(Dispatchers.IO)
     override val amoled: Flow<Boolean> = pref(Keys.AMOLED, true)
@@ -346,7 +352,14 @@ class SettingsRepositoryImpl internal constructor(
             .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
-    override suspend fun setRootInstall(enabled: Boolean) = write(Keys.ROOT_INSTALL, enabled)
+    override suspend fun setInstallMode(mode: InstallMode) {
+        dataStore.edit {
+            it[Keys.INSTALL_MODE] = mode.name
+            it[Keys.ROOT_INSTALL] = mode == InstallMode.ROOT
+        }
+    }
+
+    override suspend fun setRootInstall(enabled: Boolean) = setInstallMode(if (enabled) InstallMode.ROOT else InstallMode.SYSTEM)
 
     override suspend fun setThemeMode(mode: ThemeMode) = write(Keys.THEME_MODE, mode.name)
 
@@ -535,9 +548,17 @@ class SettingsRepositoryImpl internal constructor(
         return if (legacyStarry) ThemePalette.STARRY else ThemePalette.TEAL
     }
 
+    private fun readInstallMode(prefs: Preferences): InstallMode {
+        val raw = prefs[Keys.INSTALL_MODE]
+        if (raw != null) {
+            return InstallMode.entries.firstOrNull { it.name == raw } ?: InstallMode.SYSTEM
+        }
+        return if (prefs[Keys.ROOT_INSTALL] == true) InstallMode.ROOT else InstallMode.SYSTEM
+    }
+
     private fun readUpdateMode(prefs: Preferences): UpdateMode =
         UpdateMode.fromStored(
-            rootInstall = prefs[Keys.ROOT_INSTALL] ?: false,
+            installMode = readInstallMode(prefs),
             backgroundCheck = prefs[Keys.BACKGROUND_CHECK] ?: false,
             autoUpdateRoot = prefs[Keys.AUTO_UPDATE_ROOT] ?: false,
         )
@@ -625,10 +646,12 @@ class SettingsRepositoryImpl internal constructor(
      * on a download describe the same state.
      */
     private fun readSettingsBackup(prefs: Preferences): SettingsBackup {
+        val mode = readInstallMode(prefs)
         val updateMode = readUpdateMode(prefs)
         return SettingsBackup(
             onboardingComplete = prefs[Keys.ONBOARDING_DONE] ?: false,
-            rootInstall = prefs[Keys.ROOT_INSTALL] ?: false,
+            rootInstall = mode == InstallMode.ROOT,
+            installMode = mode,
             themeMode = readThemeMode(prefs),
             themePalette = readThemePalette(prefs),
             amoled = prefs[Keys.AMOLED] ?: true,
@@ -659,7 +682,9 @@ class SettingsRepositoryImpl internal constructor(
         backup: SettingsBackup,
     ) {
         prefs[Keys.ONBOARDING_DONE] = backup.onboardingComplete
-        prefs[Keys.ROOT_INSTALL] = backup.rootInstall
+        val mode = backup.effectiveInstallMode
+        prefs[Keys.INSTALL_MODE] = mode.name
+        prefs[Keys.ROOT_INSTALL] = mode == InstallMode.ROOT
         prefs[Keys.THEME_MODE] = backup.themeMode.name
         prefs[Keys.THEME_PALETTE] = backup.themePalette.name
         prefs.remove(Keys.STARRY_THEME)

@@ -144,7 +144,6 @@
     <string name="settings_hide_icon_confirm_message">LSPosed Manager > মডিউল > LSP Store-এ গিয়ে আবার খুলুন।</string>
     <string name="settings_hide_icon_confirm_action">লুকান</string>
     <string name="settings_hide_icon_hidden">লঞ্চার আইকন লুকানো হয়েছে</string>
-    <string name="settings_root">নীরব ইনস্টল</string>
     <string name="settings_root_detected">su সনাক্ত করা হয়েছে, APK গুলি নিঃশব্দে ইনস্টল হয়৷</string>
     <string name="settings_root_unavailable">su এই ডিভাইসে উপলব্ধ নয়</string>
     <string name="settings_root_desc">root দিয়ে APK ইনস্টল ও আপডেট করুন।</string>
@@ -493,4 +492,13 @@
     <string name="a11y_readme_badge">ব্যাজ</string>
     <string name="a11y_readme_screenshot">স্ক্রিনশট</string>
     <string name="a11y_mirror_probe_done">মিরর পরীক্ষা সম্পন্ন হয়েছে</string>
+    <string name="settings_install_mode">ইনস্টল পদ্ধতি</string>
+    <string name="settings_install_mode_system">সিস্টেম</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">APK ফাইল সিস্টেম ইনস্টলারে পাঠান।</string>
+    <string name="settings_install_mode_shizuku_desc">Shizuku এর মাধ্যমে নীরবে ইনস্টল ও আপডেট করুন।</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku চলছে না</string>
+    <string name="settings_shizuku_denied_msg">Shizuku অনুমতি প্রত্যাখ্যান করা হয়েছে</string>
+    <string name="installer_shizuku_failed">নীরব ইনস্টল ব্যর্থ (Shizuku)</string>
 </resources>

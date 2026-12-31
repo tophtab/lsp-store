@@ -38,6 +38,22 @@ class UpdateSchedulerTest {
         for ((flags, expected) in table) {
             assertEquals("$flags", expected, UpdateMode.fromStored(flags.first, flags.second, flags.third))
         }
+        assertEquals(
+            UpdateMode.AUTO_ROOT,
+            UpdateMode.fromStored(
+                installMode = io.github.tophtab.lspstore.domain.model.InstallMode.SHIZUKU,
+                backgroundCheck = false,
+                autoUpdateRoot = true,
+            ),
+        )
+        assertEquals(
+            UpdateMode.NOTIFY,
+            UpdateMode.fromStored(
+                installMode = io.github.tophtab.lspstore.domain.model.InstallMode.SYSTEM,
+                backgroundCheck = true,
+                autoUpdateRoot = true,
+            ),
+        )
     }
 
     @Test

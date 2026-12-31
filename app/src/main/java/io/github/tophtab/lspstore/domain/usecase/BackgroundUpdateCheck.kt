@@ -2,12 +2,14 @@ package io.github.tophtab.lspstore.domain.usecase
 
 import io.github.tophtab.lspstore.data.install.ApkInstaller
 import io.github.tophtab.lspstore.data.install.ModuleInstallCoordinator
+import io.github.tophtab.lspstore.data.install.ShizukuStatus
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.data.update.UpdateNotifier
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
@@ -123,9 +125,16 @@ class BackgroundUpdateCheck(
             return BackgroundUpdateOutcome.Done
         }
         if (mode == UpdateMode.AUTO_ROOT) {
-            // No silent path without root: fail this attempt instead of
-            // falling back to a plain notification or an interactive install.
-            if (!installer.isRootAvailable()) return BackgroundUpdateOutcome.RootUnavailable
+            val installMode = settingsRepository.installMode.first()
+            val available =
+                when (installMode) {
+                    InstallMode.ROOT -> installer.isRootAvailable()
+                    InstallMode.SHIZUKU -> installer.shizukuStatus() == ShizukuStatus.AVAILABLE
+                    InstallMode.SYSTEM -> false
+                }
+            // No silent path without an available privileged backend: fail this
+            // attempt instead of falling back to a plain notification or UI.
+            if (!available) return BackgroundUpdateOutcome.RootUnavailable
             return autoUpdate(updates, pendingKeys, preReleases, variantStates)
         }
         return notify(updates)

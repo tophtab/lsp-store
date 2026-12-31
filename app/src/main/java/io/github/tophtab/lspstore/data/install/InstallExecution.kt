@@ -6,6 +6,7 @@ import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.InstallSource
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
@@ -71,7 +72,7 @@ class InstallExecution(
                     serializer,
                     file,
                     actual,
-                    settings.rootInstall.first(),
+                    settings.installMode.first(),
                     allowUi,
                     taskId = taskId,
                     beforeInstall = {
@@ -227,20 +228,20 @@ private fun readBounded(
     }
 }
 
-/** Release a failed root attempt before waiting to launch its interactive fallback. */
+/** Release a failed privileged attempt before waiting to launch its interactive fallback. */
 suspend fun installWithSlot(
     installer: ApkInstallDriver,
     serializer: SystemInstallSerializer,
     file: File,
     packageName: String,
-    useRoot: Boolean,
+    installMode: InstallMode,
     allowUi: Boolean,
     taskId: String? = null,
     beforeInstall: suspend () -> Unit = {},
     onRootFallback: suspend () -> Unit = {},
 ): InstallOutcome {
     suspend fun attempt(
-        root: Boolean,
+        mode: InstallMode,
         ui: Boolean,
     ): InstallOutcome {
         while (true) {
@@ -253,7 +254,7 @@ suspend fun installWithSlot(
             var delegated = false
             try {
                 beforeInstall()
-                val outcome = installer.install(file, root, ui)
+                val outcome = installer.install(file, mode, ui)
                 delegated = outcome == InstallOutcome.DelegatedToSystem
                 return outcome
             } finally {
@@ -261,10 +262,10 @@ suspend fun installWithSlot(
             }
         }
     }
-    if (useRoot) {
-        val rootOutcome = attempt(root = true, ui = false)
-        if (rootOutcome !is InstallOutcome.Failure || !allowUi) return rootOutcome
+    if (installMode.isPrivileged) {
+        val privilegedOutcome = attempt(mode = installMode, ui = false)
+        if (privilegedOutcome !is InstallOutcome.Failure || !allowUi) return privilegedOutcome
         onRootFallback()
     }
-    return attempt(root = false, ui = allowUi)
+    return attempt(mode = InstallMode.SYSTEM, ui = allowUi)
 }

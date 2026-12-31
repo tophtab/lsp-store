@@ -147,7 +147,6 @@
     <string name="settings_hide_icon_confirm_message">Rouvrez l\'application via LSPosed Manager > Modules > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Masquer</string>
     <string name="settings_hide_icon_hidden">Icône du lanceur masquée</string>
-    <string name="settings_root">Installation silencieuse</string>
     <string name="settings_root_detected">su détecté, les APK s\'installent silencieusement</string>
     <string name="settings_root_unavailable">su n\'est pas disponible sur cet appareil</string>
     <string name="settings_root_desc">Installez et mettez à jour les APK avec root.</string>
@@ -512,4 +511,13 @@
     <string name="a11y_readme_badge">Badge</string>
     <string name="a11y_readme_screenshot">Capture d\'écran</string>
     <string name="a11y_mirror_probe_done">Test des miroirs terminé</string>
+    <string name="settings_install_mode">Méthode d\'installation</string>
+    <string name="settings_install_mode_system">Système</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">Confier les APK au programme d\'installation système.</string>
+    <string name="settings_install_mode_shizuku_desc">Installer et mettre à jour silencieusement via Shizuku.</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku n\'est pas en cours d\'exécution</string>
+    <string name="settings_shizuku_denied_msg">Permission Shizuku refusée</string>
+    <string name="installer_shizuku_failed">Échec de l\'installation silencieuse (Shizuku)</string>
 </resources>

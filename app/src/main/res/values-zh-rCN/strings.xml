@@ -150,7 +150,6 @@
     <string name="settings_hide_icon_confirm_message">前往 LSPosed 管理器 > 模块 > LSP Store 重新打开。</string>
     <string name="settings_hide_icon_confirm_action">隐藏</string>
     <string name="settings_hide_icon_hidden">已隐藏桌面图标</string>
-    <string name="settings_root">静默安装</string>
     <string name="settings_root_detected">检测到 su，APK 将静默安装</string>
     <string name="settings_root_unavailable">此设备没有 su</string>
     <string name="settings_root_desc">通过 Root 安装和更新 APK。</string>
@@ -367,7 +366,7 @@
     <string name="settings_update_mode_off">关闭</string>
     <string name="settings_update_mode_notify">仅通知</string>
     <string name="settings_update_mode_auto">自动安装</string>
-    <string name="settings_update_mode_desc">仅通知或通过 Root 自动更新。</string>
+    <string name="settings_update_mode_desc">仅通知或通过 Shizuku / Root 自动更新。</string>
     <string name="settings_update_mode_needs_autostart">请手动开启自启动</string>
     <string name="settings_check_interval">检查间隔</string>
     <string name="settings_interval_days">%1$d 天</string>
@@ -379,7 +378,7 @@
     <string name="settings_check_interval_hours_label">小时</string>
     <string name="settings_wifi_only">仅 Wi-Fi</string>
     <string name="settings_wifi_only_desc">仅在非计费网络下检查更新。</string>
-    <string name="settings_auto_update_needs_root">请先开启“静默安装”。</string>
+    <string name="settings_auto_update_needs_root">请先选择 Shizuku 或 Root 安装方式。</string>
     <string name="settings_notifications_needed">通知权限未授予</string>
     <string name="installed_batch_processed">批量更新请求已处理</string>
     <string name="detail_downgrade">降级安装 %1$s</string>
@@ -511,4 +510,13 @@
     <string name="a11y_readme_badge">徽章</string>
     <string name="a11y_readme_screenshot">截图</string>
     <string name="a11y_mirror_probe_done">镜像测速完成</string>
+    <string name="settings_install_mode">安装方式</string>
+    <string name="settings_install_mode_system">系统</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">交给系统或第三方安装器处理。</string>
+    <string name="settings_install_mode_shizuku_desc">通过 Shizuku 静默安装和更新。</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku 未运行</string>
+    <string name="settings_shizuku_denied_msg">Shizuku 权限被拒绝</string>
+    <string name="installer_shizuku_failed">静默安装失败（Shizuku）</string>
 </resources>

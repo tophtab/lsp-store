@@ -4,3 +4,5 @@
 -keep class io.github.tophtab.lspstore.LspStoreModule {
     <init>();
 }
+# Shizuku binds this UserService via reflection in a privileged remote process.
+-keep class io.github.tophtab.lspstore.data.install.ShizukuInstallerService { *; }

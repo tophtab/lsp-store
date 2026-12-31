@@ -124,6 +124,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     packaging {
@@ -166,6 +167,8 @@ dependencies {
     // "installed modules" scan included - recognises a modern module, so without
     // it the store cannot see (and therefore cannot update) itself.
     implementation(libs.libxposed.service)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

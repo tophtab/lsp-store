@@ -144,7 +144,6 @@
     <string name="settings_hide_icon_confirm_message">LSPosed Manager > मॉड्यूल > LSP Store से फिर से खोलें।</string>
     <string name="settings_hide_icon_confirm_action">छिपाएं</string>
     <string name="settings_hide_icon_hidden">लॉन्चर आइकन छिपा दिया गया</string>
-    <string name="settings_root">साइलेंट इंस्टाल</string>
     <string name="settings_root_detected">सु का पता चला, APK चुपचाप इंस्टॉल हो जाते हैं</string>
     <string name="settings_root_unavailable">su इस डिवाइस पर उपलब्ध नहीं है</string>
     <string name="settings_root_desc">root से APK इंस्टॉल और अपडेट करें।</string>
@@ -493,4 +492,13 @@
     <string name="a11y_readme_badge">बैज</string>
     <string name="a11y_readme_screenshot">स्क्रीनशॉट</string>
     <string name="a11y_mirror_probe_done">मिरर परीक्षण पूरा हुआ</string>
+    <string name="settings_install_mode">इंस्टॉल तरीका</string>
+    <string name="settings_install_mode_system">सिस्टम</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">APK को सिस्टम इंस्टॉलर को सौंपें।</string>
+    <string name="settings_install_mode_shizuku_desc">Shizuku से साइलेंटली इंस्टॉल और अपडेट करें।</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku चल नहीं रहा है</string>
+    <string name="settings_shizuku_denied_msg">Shizuku अनुमति अस्वीकृत</string>
+    <string name="installer_shizuku_failed">साइलेंट इंस्टॉल विफल (Shizuku)</string>
 </resources>

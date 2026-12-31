@@ -114,8 +114,8 @@ class ModuleDetailViewModel(
             }
         }
         viewModelScope.launch {
-            settingsRepository.rootInstall.collect { enabled ->
-                _state.update { it.copy(rootInstall = enabled) }
+            settingsRepository.installMode.collect { mode ->
+                _state.update { it.copy(rootInstall = mode.isPrivileged) }
             }
         }
         viewModelScope.launch {

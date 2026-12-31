@@ -111,6 +111,14 @@ class WebDavBackupTest {
             UpdateMode.OFF,
             SettingsBackup(rootInstall = false, backgroundCheck = false, autoUpdateRoot = true).updateMode,
         )
+        assertEquals(
+            UpdateMode.AUTO_ROOT,
+            SettingsBackup(
+                installMode = io.github.tophtab.lspstore.domain.model.InstallMode.SHIZUKU,
+                backgroundCheck = false,
+                autoUpdateRoot = true,
+            ).updateMode,
+        )
     }
 
     @Test
