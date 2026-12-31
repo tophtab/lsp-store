@@ -56,7 +56,7 @@ class DownloadService : Service() {
             (application as LspStoreApp).container.installTaskRegistry.cancelAll()
             manager.cancelAllActive()
             if (!observing || activeTasks().isEmpty()) {
-                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelfResult(startId)
             }
             return START_NOT_STICKY
@@ -71,7 +71,7 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
         if (initial.isEmpty()) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelfResult(startId)
             return START_NOT_STICKY
         }
@@ -84,7 +84,7 @@ class DownloadService : Service() {
                     val active = tasks.values.filter { !it.status.isTerminal }
                     if (active.isEmpty()) {
                         Log.d(TAG, "all downloads finished, stopping")
-                        ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelfResult(lastStartId)
                         return@collect
                     }
@@ -106,7 +106,7 @@ class DownloadService : Service() {
         fgsType: Int,
     ) {
         Log.w(TAG, "foreground service timeout fgsType=$fgsType")
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelfResult(startId)
     }
 
@@ -169,7 +169,6 @@ class DownloadService : Service() {
             .setProgress(progressMax, progressCurrent, total <= 0L)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(0, getString(R.string.action_cancel_all), cancelAll)
             .build()
     }
