@@ -3,11 +3,13 @@ package io.github.tophtab.lspstore
 import io.github.tophtab.lspstore.data.cache.readJsonCache
 import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.cache.writeJsonCache
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.MirrorState
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.repository.ModuleRepositoryImpl
+import io.github.tophtab.lspstore.domain.model.Module
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -32,6 +34,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 class IndexRefreshTest {
@@ -40,25 +43,39 @@ class IndexRefreshTest {
     private class Fixture(
         file: File,
         pageHandler: ((Int) -> Pair<String, Map<String, String>>)? = null,
+        fullIndexHandler: (() -> Pair<String, Map<String, String>>)? = null,
+        support304: Boolean = true,
         clock: () -> Long = { 1_000_000L },
         writeDisk: suspend (suspend () -> Unit) -> Unit = { it() },
     ) : AutoCloseable {
         private val json = createJson()
+        val responseStatuses = CopyOnWriteArrayList<Int>()
+        val responseBodyBytes = AtomicLong()
         private val server =
             LoopbackHttpServer { exchange ->
                 val path = exchange.requestURI.path
-                if (path == "/modules.json") {
-                    exchange.respondText(200, "[{\"name\":\"backup\"}]")
-                } else {
-                    val page = path.substringAfterLast('/').substringBefore('.').toInt()
-                    val (body, headers) =
+                val (body, headers) =
+                    if (path == "/modules.json") {
+                        fullIndexHandler?.invoke() ?: ("""[{"name":"backup"}]""" to emptyMap())
+                    } else {
+                        val page = path.substringAfterLast('/').substringBefore('.').toInt()
                         pageHandler?.invoke(page) ?: (
                             "{\"page\":$page,\"pageCount\":3,\"total\":3,\"modules\":[{\"name\":\"page-$page\"}]}" to emptyMap()
                         )
+                    }
+                val etag = headers.entries.firstOrNull { it.key.equals("ETag", ignoreCase = true) }?.value
+                val ifNoneMatch = exchange.requestHeaders.getFirst("If-None-Match")?.trim()
+                if (support304 && etag != null && ifNoneMatch != null && ifNoneMatch == etag.trim()) {
+                    responseStatuses += 304
+                    exchange.respond(304, headers = mapOf("ETag" to etag))
+                } else {
+                    responseStatuses += 200
+                    responseBodyBytes.addAndGet(body.toByteArray(Charsets.UTF_8).size.toLong())
                     exchange.respondText(200, body, headers = headers)
                 }
             }
         val requests = CopyOnWriteArrayList<String>()
+        val ifNoneMatchHeaders = CopyOnWriteArrayList<Pair<String, String?>>()
 
         @Volatile var beforeRequest: suspend (String) -> Unit = {}
         val mirror = MirrorState()
@@ -69,6 +86,7 @@ class IndexRefreshTest {
                     val original = chain.request()
                     val path = original.url.encodedPath
                     requests += path
+                    ifNoneMatchHeaders += path to original.header("If-None-Match")
                     try {
                         runBlocking { beforeRequest(path) }
                     } catch (e: InterruptedException) {
@@ -76,7 +94,8 @@ class IndexRefreshTest {
                     }
                     chain.proceed(original.newBuilder().url(server.url(path)).build())
                 }.build()
-        val repository = ModuleRepositoryImpl(file, LsposedRepoApi(client, mirror, json), json, clock, writeDisk)
+        val api = LsposedRepoApi(client, mirror, json)
+        val repository = ModuleRepositoryImpl(file, api, json, clock, writeDisk)
 
         override fun close() {
             client.dispatcher.executorService.shutdown()
@@ -771,6 +790,203 @@ class IndexRefreshTest {
                 assertFalse(file.exists())
                 assertEquals(0L, fixture.repository.cacheSizeBytes())
                 assertNull(fixture.repository.getCachedIndex())
+            }
+        }
+
+    @Test
+    fun `conditional 304 revalidation reads zero body bytes for paginated and backup indexes and supports 200 etag fallback`() =
+        runBlocking {
+            val paginatedFile = directory.newFile()
+            var now = 10_000_000L
+            val pageHandler: (Int) -> Pair<String, Map<String, String>> = { page ->
+                val ts = "2026-12-1${9 - page}T10:00:00Z"
+                val body = """{"page":$page,"pageCount":3,"total":3,"modules":[{"name":"mod-$page","latestReleaseTime":"$ts"}]}"""
+                body to if (page == 1) mapOf("ETag" to """W/"page1-v1"""") else emptyMap()
+            }
+            Fixture(paginatedFile, pageHandler = pageHandler, clock = { now }).use { seed ->
+                assertEquals(3, seed.repository.revalidateIndex().size)
+                assertTrue(seed.responseBodyBytes.get() > 0L)
+            }
+
+            // Paginated 304: sends If-None-Match, receives 304 with 0 body bytes, skips disk rewrite.
+            now += 60 * 60 * 1000L
+            val paginatedMtime = paginatedFile.lastModified()
+            Fixture(paginatedFile, pageHandler = pageHandler, clock = { now }).use { revalidated ->
+                val modules = revalidated.repository.revalidateIndex()
+                assertEquals(listOf("mod-1", "mod-2", "mod-3"), modules.map { it.packageName })
+                assertEquals(listOf("/module-list/1.json" to """W/"page1-v1""""), revalidated.ifNoneMatchHeaders)
+                assertEquals(listOf(304), revalidated.responseStatuses)
+                assertEquals(0L, revalidated.responseBodyBytes.get())
+                assertEquals(paginatedMtime, paginatedFile.lastModified())
+
+                // Forced refresh must not send If-None-Match.
+                revalidated.ifNoneMatchHeaders.clear()
+                revalidated.repository.getIndex(force = true)
+                assertTrue(revalidated.ifNoneMatchHeaders.all { it.second == null })
+            }
+
+            // HTTP 200 ETag fallback when server ignores If-None-Match.
+            now += 60 * 60 * 1000L
+            val fallbackMtime = paginatedFile.lastModified()
+            Fixture(paginatedFile, pageHandler = pageHandler, support304 = false, clock = { now }).use { fallback ->
+                val cached = fallback.repository.getCachedIndex()!!
+                val modules = fallback.repository.revalidateIndex()
+                assertSame(cached, modules)
+                assertEquals(listOf("/module-list/1.json" to """W/"page1-v1""""), fallback.ifNoneMatchHeaders)
+                assertEquals(listOf(200), fallback.responseStatuses)
+                assertEquals(fallbackMtime, paginatedFile.lastModified())
+            }
+
+            // Pinned backup modules.json: 304 within 72h, forced refresh and post-72h calibration omit If-None-Match.
+            val backupFile = directory.newFile()
+            val fullIndexHandler: () -> Pair<String, Map<String, String>> = {
+                """[{"name":"backup-a"},{"name":"backup-b"}]""" to mapOf("ETag" to """"backup-etag-v1"""")
+            }
+            Fixture(backupFile, fullIndexHandler = fullIndexHandler, clock = { now }).use { seed ->
+                seed.mirror.preferred = "https://backup.modules.lsposed.org/"
+                assertEquals(listOf("backup-a", "backup-b"), seed.repository.revalidateIndex().map { it.packageName })
+                assertEquals(listOf("/modules.json" to null), seed.ifNoneMatchHeaders)
+                assertTrue(seed.responseBodyBytes.get() > 0L)
+            }
+
+            now += 60 * 60 * 1000L
+            val backupMtime = backupFile.lastModified()
+            Fixture(backupFile, fullIndexHandler = fullIndexHandler, clock = { now }).use { revalidated ->
+                revalidated.mirror.preferred = "https://backup.modules.lsposed.org/"
+                val cached = revalidated.repository.getCachedIndex()!!
+                val modules = revalidated.repository.revalidateIndex()
+                assertSame(cached, modules)
+                assertEquals(listOf("/modules.json" to """"backup-etag-v1""""), revalidated.ifNoneMatchHeaders)
+                assertEquals(listOf(304), revalidated.responseStatuses)
+                assertEquals(0L, revalidated.responseBodyBytes.get())
+                assertEquals(backupMtime, backupFile.lastModified())
+
+                // Forced refresh on backup mirror omits If-None-Match.
+                revalidated.ifNoneMatchHeaders.clear()
+                revalidated.repository.getIndex(force = true)
+                assertEquals(listOf("/modules.json" to null), revalidated.ifNoneMatchHeaders)
+            }
+
+            // Past 72h calibration window on backup mirror omits If-None-Match and downloads full payload.
+            now += 73 * 60 * 60 * 1000L
+            Fixture(backupFile, fullIndexHandler = fullIndexHandler, clock = { now }).use { calibrated ->
+                calibrated.mirror.preferred = "https://backup.modules.lsposed.org/"
+                assertEquals(2, calibrated.repository.revalidateIndex().size)
+                assertEquals(listOf("/modules.json" to null), calibrated.ifNoneMatchHeaders)
+                assertEquals(listOf(200), calibrated.responseStatuses)
+                assertTrue(calibrated.responseBodyBytes.get() > 0L)
+            }
+        }
+
+    @Test
+    fun `mirror fallback never sends stale etags and unexpected 304 without ifNoneMatch throws`() =
+        runBlocking {
+            val file = directory.newFile()
+            var now = 10_000_000L
+            val pageHandler: (Int) -> Pair<String, Map<String, String>> = { page ->
+                """{"page":$page,"pageCount":2,"total":2,"modules":[{"name":"mod-$page","latestReleaseTime":"2026-12-1${9 - page}T10:00:00Z"}]}""" to
+                    if (page == 1) mapOf("ETag" to """W/"official-etag"""") else emptyMap()
+            }
+            val fullIndexHandler: () -> Pair<String, Map<String, String>> = {
+                """[{"name":"backup-1"}]""" to mapOf("ETag" to """"backup-etag"""")
+            }
+
+            // Seed official cache, then fail official -> fallback to backup must send no If-None-Match.
+            Fixture(file, pageHandler = pageHandler, fullIndexHandler = fullIndexHandler, clock = { now }).use { seed ->
+                assertEquals(2, seed.repository.revalidateIndex().size)
+            }
+            now += 60 * 60 * 1000L
+            Fixture(file, pageHandler = pageHandler, fullIndexHandler = fullIndexHandler, clock = { now }).use { degraded ->
+                degraded.beforeRequest = { path -> if (path.startsWith("/module-list/")) throw IOException("official down") }
+                assertEquals(listOf("backup-1"), degraded.repository.revalidateIndex().map { it.packageName })
+                assertEquals(
+                    listOf("/module-list/1.json" to """W/"official-etag"""", "/modules.json" to null),
+                    degraded.ifNoneMatchHeaders,
+                )
+            }
+
+            // Seed backup cache, then fail backup -> fallback to official must send no If-None-Match.
+            val backupFile = directory.newFile()
+            Fixture(backupFile, pageHandler = pageHandler, fullIndexHandler = fullIndexHandler, clock = { now }).use { seed ->
+                seed.mirror.preferred = "https://backup.modules.lsposed.org/"
+                assertEquals(listOf("backup-1"), seed.repository.revalidateIndex().map { it.packageName })
+            }
+            now += 60 * 60 * 1000L
+            Fixture(backupFile, pageHandler = pageHandler, fullIndexHandler = fullIndexHandler, clock = { now }).use { degraded ->
+                degraded.mirror.preferred = "https://backup.modules.lsposed.org/"
+                degraded.beforeRequest = { path -> if (path == "/modules.json") throw IOException("backup down") }
+                assertEquals(listOf("mod-1", "mod-2"), degraded.repository.revalidateIndex().map { it.packageName })
+                assertEquals(
+                    listOf("/modules.json" to """"backup-etag"""", "/module-list/1.json" to null, "/module-list/2.json" to null),
+                    degraded.ifNoneMatchHeaders,
+                )
+            }
+
+            // Server returning 304 when ifNoneMatch is null must throw HttpStatusException(304).
+            LoopbackHttpServer { exchange -> exchange.respond(304) }.use { server ->
+                val client =
+                    createHttpClient()
+                        .newBuilder()
+                        .addInterceptor { chain ->
+                            val original = chain.request()
+                            chain.proceed(original.newBuilder().url(server.url(original.url.encodedPath)).build())
+                        }.build()
+                try {
+                    val api = LsposedRepoApi(client, MirrorState(), createJson())
+                    val pageError = runCatching { api.moduleListPage(1, ifNoneMatch = null) }.exceptionOrNull()
+                    assertTrue(pageError is HttpStatusException && pageError.statusCode == 304)
+                    val indexError = runCatching { api.fullModuleIndex(ifNoneMatch = null) }.exceptionOrNull()
+                    assertTrue(indexError is HttpStatusException && indexError.statusCode == 304)
+                } finally {
+                    client.dispatcher.executorService.shutdown()
+                    client.connectionPool.evictAll()
+                }
+            }
+        }
+
+    @Test
+    fun `multi-page onPartial refresh reuses PartialPageEmitter mapped instances and matches deduplication order`() =
+        runBlocking {
+            val file = directory.newFile()
+            val handler: (Int) -> Pair<String, Map<String, String>> = { page ->
+                when (page) {
+                    1 -> {
+                        """{"page":1,"pageCount":3,"total":4,"modules":[{"name":" "},{"name":"mod-a","description":"From Page 1"},{"name":"mod-dup","description":"Dup Page 1"}]}""" to
+                            emptyMap()
+                    }
+
+                    2 -> {
+                        """{"page":2,"pageCount":3,"total":4,"modules":[{"name":"mod-dup","description":"Dup Page 2"},{"name":"mod-b","description":"From Page 2"}]}""" to
+                            emptyMap()
+                    }
+
+                    else -> {
+                        """{"page":3,"pageCount":3,"total":4,"modules":[{"name":"mod-c","description":"From Page 3"},{"name":"mod-a","description":"Dup Page 3"}]}""" to
+                            emptyMap()
+                    }
+                }
+            }
+            Fixture(file, pageHandler = handler).use { fixture ->
+                val emittedByPkg = LinkedHashMap<String, Module>()
+                val finalModules =
+                    fixture.repository.refreshIndexIfNeeded(force = false) { partial ->
+                        synchronized(emittedByPkg) {
+                            for (module in partial) {
+                                emittedByPkg.putIfAbsent(module.packageName, module)
+                            }
+                        }
+                    }
+
+                assertEquals(listOf("mod-a", "mod-dup", "mod-b", "mod-c"), finalModules.map { it.packageName })
+                assertEquals("Dup Page 1", finalModules.first { it.packageName == "mod-dup" }.title)
+                assertEquals("From Page 1", finalModules.first { it.packageName == "mod-a" }.title)
+                // Every module emitted during onPartial must be reused by identity (single toModule() pass).
+                for (module in finalModules) {
+                    emittedByPkg[module.packageName]?.let { emitted ->
+                        assertSame("Expected ${module.packageName} to reuse PartialPageEmitter instance", emitted, module)
+                    }
+                }
+                assertTrue("Expected at least page 1 modules to be emitted via onPartial", emittedByPkg.containsKey("mod-a"))
             }
         }
 }

@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore.data.repository
 import android.content.Context
 import io.github.tophtab.lspstore.data.cache.readJsonCache
 import io.github.tophtab.lspstore.data.cache.writeJsonCache
+import io.github.tophtab.lspstore.data.remote.ConditionalResponse
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListItemDto
 import io.github.tophtab.lspstore.data.remote.toDetail
@@ -101,6 +102,7 @@ class ModuleRepositoryImpl internal constructor(
         val savedAt: Long = 0,
         val fullSyncedAt: Long = 0,
         val page1Etag: String? = null,
+        val fullIndexEtag: String? = null,
         val pageCount: Int = 0,
         val diskSource: Boolean? = null,
         val epoch: Long = 0,
@@ -121,20 +123,25 @@ class ModuleRepositoryImpl internal constructor(
     private sealed interface FetchOutcome {
         data class Unchanged(
             val page1Etag: String?,
+            val fullIndexEtag: String?,
             val pageCount: Int,
+            val fromPaginated: Boolean,
         ) : FetchOutcome
 
         data class Incremental(
             val freshDtos: List<ModuleListItemDto>,
             val page1Etag: String?,
             val pageCount: Int,
+            val preMappedModules: List<Module>? = null,
         ) : FetchOutcome
 
         data class Full(
             val dtos: List<ModuleListItemDto>,
             val page1Etag: String?,
+            val fullIndexEtag: String? = null,
             val pageCount: Int,
             val fromPaginated: Boolean,
+            val preMappedModules: List<Module>? = null,
         ) : FetchOutcome
     }
 
@@ -158,6 +165,7 @@ class ModuleRepositoryImpl internal constructor(
                         savedAt = cache.savedAt,
                         fullSyncedAt = cache.fullSyncedAt,
                         page1Etag = cache.page1Etag,
+                        fullIndexEtag = cache.fullIndexEtag,
                         pageCount = cache.pageCount,
                         diskSource = cache.source,
                     )
@@ -367,6 +375,16 @@ class ModuleRepositoryImpl internal constructor(
         )
     }
 
+    private fun fullIndexRevalidationEtag(
+        state: CacheState,
+        now: Long,
+    ): String? {
+        if (state.dtos.isNullOrEmpty() || state.modules.isNullOrEmpty()) return null
+        if (state.diskSource != true) return null
+        if (state.fullSyncedAt <= 0L || now - state.fullSyncedAt !in 0 until FULL_SYNC_INTERVAL_MILLIS) return null
+        return state.fullIndexEtag
+    }
+
     /** Caller must hold [refreshMutex]. */
     private suspend fun fetchAndCache(
         source: Boolean,
@@ -376,42 +394,66 @@ class ModuleRepositoryImpl internal constructor(
         onPartial: (suspend (List<Module>) -> Unit)? = null,
     ): Pair<List<Module>, Job?> {
         val now = clock()
-        val existingModules = cacheState.modules
-        val base = if (allowIncremental && !source) incrementalBase(cacheState, now) else null
-        val outcome = fetchAll(source, base, existingModules, onPartial, forceNetwork = forceNetwork)
+        val currentState = cacheState
+        val existingModules = currentState.modules
+        val base = if (allowIncremental && !source) incrementalBase(currentState, now) else null
+        val fullIndexEtag = if (allowIncremental && source) fullIndexRevalidationEtag(currentState, now) else null
+        val outcome =
+            fetchAll(
+                prefersFullIndex = source,
+                base = base,
+                fullIndexEtag = fullIndexEtag,
+                existingModules = existingModules,
+                onPartial = onPartial,
+                forceNetwork = forceNetwork,
+            )
         val dtos: List<ModuleListItemDto>
         val modules: List<Module>
         val fullSyncedAt: Long
         val page1Etag: String?
+        val cachedFullIndexEtag: String?
         val pageCount: Int
         val actualSource: Boolean
         when (outcome) {
             is FetchOutcome.Unchanged -> {
-                dtos = base!!.dtos
-                modules = base.modules
-                fullSyncedAt = base.fullSyncedAt
-                page1Etag = outcome.page1Etag
-                pageCount = outcome.pageCount
-                actualSource = false
+                if (outcome.fromPaginated) {
+                    dtos = base!!.dtos
+                    modules = base.modules
+                    fullSyncedAt = base.fullSyncedAt
+                    page1Etag = outcome.page1Etag
+                    cachedFullIndexEtag = null
+                    pageCount = outcome.pageCount
+                    actualSource = false
+                } else {
+                    dtos = currentState.dtos!!
+                    modules = currentState.modules!!
+                    fullSyncedAt = currentState.fullSyncedAt
+                    page1Etag = null
+                    cachedFullIndexEtag = outcome.fullIndexEtag
+                    pageCount = 0
+                    actualSource = true
+                }
             }
 
             is FetchOutcome.Incremental -> {
                 val freshNames = outcome.freshDtos.mapTo(HashSet(outcome.freshDtos.size)) { it.name }
                 dtos = outcome.freshDtos + base!!.dtos.filterNot { it.name in freshNames }
-                val freshModules = mapModules(outcome.freshDtos)
+                val freshModules = outcome.preMappedModules ?: mapModules(outcome.freshDtos)
                 modules = freshModules + base.modules.filterNot { it.packageName in freshNames }
                 fullSyncedAt = base.fullSyncedAt
                 page1Etag = outcome.page1Etag
+                cachedFullIndexEtag = null
                 pageCount = outcome.pageCount
                 actualSource = false
             }
 
             is FetchOutcome.Full -> {
                 dtos = outcome.dtos
-                modules = mapModules(dtos)
+                modules = outcome.preMappedModules ?: mapModules(dtos)
                 actualSource = !outcome.fromPaginated
                 fullSyncedAt = if (actualSource == source) now else 0L
                 page1Etag = outcome.page1Etag
+                cachedFullIndexEtag = outcome.fullIndexEtag
                 pageCount = outcome.pageCount
             }
         }
@@ -429,6 +471,7 @@ class ModuleRepositoryImpl internal constructor(
                     savedAt = if (valid) now else current.savedAt,
                     fullSyncedAt = if (valid) fullSyncedAt else current.fullSyncedAt,
                     page1Etag = if (valid) page1Etag else current.page1Etag,
+                    fullIndexEtag = if (valid) cachedFullIndexEtag else current.fullIndexEtag,
                     pageCount = if (valid) pageCount else current.pageCount,
                     diskSource = if (valid) actualSource else current.diskSource,
                     refreshedSource = if (valid) actualSource else current.refreshedSource,
@@ -447,6 +490,7 @@ class ModuleRepositoryImpl internal constructor(
                         modules = dtos,
                         fullSyncedAt = fullSyncedAt,
                         page1Etag = page1Etag,
+                        fullIndexEtag = cachedFullIndexEtag,
                         pageCount = pageCount,
                         source = actualSource,
                     )
@@ -502,13 +546,14 @@ class ModuleRepositoryImpl internal constructor(
     private suspend fun fetchAll(
         prefersFullIndex: Boolean,
         base: IncrementalBase?,
+        fullIndexEtag: String?,
         existingModules: List<Module>?,
         onPartial: (suspend (List<Module>) -> Unit)?,
         forceNetwork: Boolean,
     ): FetchOutcome {
         val primary: suspend () -> FetchOutcome =
             if (prefersFullIndex) {
-                { fetchFullIndex(forceNetwork) }
+                { fetchFullIndex(forceNetwork, fullIndexEtag) }
             } else {
                 { fetchPaginated(base, existingModules, onPartial, forceNetwork) }
             }
@@ -516,7 +561,7 @@ class ModuleRepositoryImpl internal constructor(
             if (prefersFullIndex) {
                 { fetchPaginated(base = null, existingModules = existingModules, onPartial = onPartial, forceNetwork = forceNetwork) }
             } else {
-                { fetchFullIndex(forceNetwork) }
+                { fetchFullIndex(forceNetwork, ifNoneMatch = null) }
             }
         return try {
             primary()
@@ -534,15 +579,44 @@ class ModuleRepositoryImpl internal constructor(
         }
     }
 
-    private suspend fun fetchFullIndex(forceNetwork: Boolean): FetchOutcome.Full {
-        val dtos =
-            api
-                .fullModuleIndex(forceNetwork)
-                .filter { it.name.isNotBlank() }
-                .map { it.toModuleListItem() }
-                .distinctBy { it.name }
-        return FetchOutcome.Full(dtos = dtos, page1Etag = null, pageCount = 0, fromPaginated = false)
-    }
+    private suspend fun fetchFullIndex(
+        forceNetwork: Boolean,
+        ifNoneMatch: String? = null,
+    ): FetchOutcome =
+        when (val result = api.fullModuleIndex(forceNetwork, ifNoneMatch)) {
+            is ConditionalResponse.NotModified -> {
+                FetchOutcome.Unchanged(
+                    page1Etag = null,
+                    fullIndexEtag = result.etag ?: ifNoneMatch,
+                    pageCount = 0,
+                    fromPaginated = false,
+                )
+            }
+
+            is ConditionalResponse.Modified -> {
+                if (ifNoneMatch != null && result.etag != null && result.etag == ifNoneMatch) {
+                    FetchOutcome.Unchanged(
+                        page1Etag = null,
+                        fullIndexEtag = result.etag,
+                        pageCount = 0,
+                        fromPaginated = false,
+                    )
+                } else {
+                    val dtos =
+                        result.value
+                            .filter { it.name.isNotBlank() }
+                            .map { it.toModuleListItem() }
+                            .distinctBy { it.name }
+                    FetchOutcome.Full(
+                        dtos = dtos,
+                        page1Etag = null,
+                        fullIndexEtag = result.etag,
+                        pageCount = 0,
+                        fromPaginated = false,
+                    )
+                }
+            }
+        }
 
     /**
      * The official `module-list/{page}.json` pages are sorted strictly by
@@ -557,22 +631,41 @@ class ModuleRepositoryImpl internal constructor(
         onPartial: (suspend (List<Module>) -> Unit)?,
         forceNetwork: Boolean,
     ): FetchOutcome {
-        val first = api.moduleListPage(1, forceNetwork)
-        val pageCount = first.response.pageCount.coerceAtLeast(1)
+        val first =
+            when (val result = api.moduleListPage(1, forceNetwork, ifNoneMatch = base?.page1Etag)) {
+                is ConditionalResponse.NotModified -> {
+                    return FetchOutcome.Unchanged(
+                        page1Etag = result.etag ?: base?.page1Etag,
+                        fullIndexEtag = null,
+                        pageCount = base!!.pageCount,
+                        fromPaginated = true,
+                    )
+                }
+
+                is ConditionalResponse.Modified -> {
+                    result
+                }
+            }
+        val pageCount = first.value.pageCount.coerceAtLeast(1)
 
         if (base != null && first.etag != null && first.etag == base.page1Etag && pageCount == base.pageCount) {
-            return FetchOutcome.Unchanged(page1Etag = first.etag, pageCount = pageCount)
+            return FetchOutcome.Unchanged(
+                page1Etag = first.etag,
+                fullIndexEtag = null,
+                pageCount = pageCount,
+                fromPaginated = true,
+            )
         }
 
-        val items = mutableListOf<ModuleListItemDto>().apply { addAll(first.response.modules) }
+        val items = mutableListOf<ModuleListItemDto>().apply { addAll(first.value.modules) }
         if (pageCount <= 1) {
-            return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+            return FetchOutcome.Full(cleanDtos(items), first.etag, pageCount = pageCount, fromPaginated = true)
         }
 
         val watermark = base?.watermark
         val firstTail =
-            if (watermark != null && first.response.modules.isNotEmpty()) {
-                tailSortKey(first.response.modules.last())
+            if (watermark != null && first.value.modules.isNotEmpty()) {
+                tailSortKey(first.value.modules.last())
             } else {
                 null
             }
@@ -580,8 +673,8 @@ class ModuleRepositoryImpl internal constructor(
             return FetchOutcome.Incremental(cleanDtos(items), first.etag, pageCount)
         }
 
-        return streamRemainingPages(pageCount, first.response.modules, existingModules, onPartial) { onPage ->
-            if (watermark != null && first.response.modules.isNotEmpty()) {
+        return streamRemainingPages(pageCount, first.value.modules, existingModules, onPartial) { onPage ->
+            if (watermark != null && first.value.modules.isNotEmpty()) {
                 var lastPage = 1
                 var lastTail = firstTail
                 val maxProbePage = minOf(pageCount, MAX_INCREMENTAL_PAGES)
@@ -598,7 +691,7 @@ class ModuleRepositoryImpl internal constructor(
                     lastPage = batchEnd
                     if (passedWatermark) {
                         return@streamRemainingPages if (lastPage >= pageCount) {
-                            FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+                            FetchOutcome.Full(cleanDtos(items), first.etag, pageCount = pageCount, fromPaginated = true)
                         } else {
                             FetchOutcome.Incremental(cleanDtos(items), first.etag, pageCount)
                         }
@@ -607,10 +700,10 @@ class ModuleRepositoryImpl internal constructor(
                 if (lastPage < pageCount) {
                     fetchPageRange(lastPage + 1, pageCount, forceNetwork, onPage).forEach { items.addAll(it) }
                 }
-                FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+                FetchOutcome.Full(cleanDtos(items), first.etag, pageCount = pageCount, fromPaginated = true)
             } else {
                 fetchPageRange(2, pageCount, forceNetwork, onPage).forEach { items.addAll(it) }
-                FetchOutcome.Full(cleanDtos(items), first.etag, pageCount, fromPaginated = true)
+                FetchOutcome.Full(cleanDtos(items), first.etag, pageCount = pageCount, fromPaginated = true)
             }
         }
     }
@@ -642,7 +735,12 @@ class ModuleRepositoryImpl internal constructor(
                 }
             page1Done.join()
             streamJob.cancelAndJoin()
-            outcome
+            val mapped = emitter.collectMapped()
+            when (outcome) {
+                is FetchOutcome.Full -> outcome.copy(preMappedModules = mapped)
+                is FetchOutcome.Incremental -> outcome.copy(preMappedModules = mapped)
+                is FetchOutcome.Unchanged -> outcome
+            }
         }
     }
 
@@ -737,6 +835,20 @@ class ModuleRepositoryImpl internal constructor(
                 emitIfChanged()
             }
         }
+
+        fun collectMapped(): List<Module> {
+            val received = synchronized(lock) { pages.filterNotNull() }
+            if (received.isEmpty()) return emptyList()
+            val total = received.sumOf { it.size }
+            val seen = HashSet<String>(total)
+            val result = ArrayList<Module>(total)
+            for (page in received) {
+                for (module in page) {
+                    if (seen.add(module.packageName)) result += module
+                }
+            }
+            return result
+        }
     }
 
     private fun cleanDtos(items: List<ModuleListItemDto>): List<ModuleListItemDto> = items.filter { it.name.isNotBlank() }.distinctBy { it.name }
@@ -792,6 +904,7 @@ private data class IndexCache(
     val modules: List<ModuleListItemDto> = emptyList(),
     val fullSyncedAt: Long = 0,
     val page1Etag: String? = null,
+    val fullIndexEtag: String? = null,
     val pageCount: Int = 0,
     val source: Boolean? = null,
 )

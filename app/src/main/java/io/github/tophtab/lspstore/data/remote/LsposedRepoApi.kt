@@ -17,10 +17,18 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
-data class ModuleListPage(
-    val response: ModuleListResponseDto,
-    val etag: String? = null,
-)
+sealed interface ConditionalResponse<out T> {
+    val etag: String?
+
+    data class Modified<out T>(
+        val value: T,
+        override val etag: String? = null,
+    ) : ConditionalResponse<T>
+
+    data class NotModified(
+        override val etag: String? = null,
+    ) : ConditionalResponse<Nothing>
+}
 
 /**
  * Talks to the LSPosed module repository. Hosts are resolved per endpoint: no host
@@ -68,6 +76,7 @@ class LsposedRepoApi(
     private fun buildGetRequest(
         url: String,
         forceNetwork: Boolean,
+        ifNoneMatch: String? = null,
     ): Request =
         Request
             .Builder()
@@ -75,7 +84,30 @@ class LsposedRepoApi(
             .get()
             .apply {
                 if (forceNetwork) cacheControl(CacheControl.FORCE_NETWORK)
+                ifNoneMatch?.trim()?.takeIf { it.isNotEmpty() }?.let { header("If-None-Match", it) }
             }.build()
+
+    private suspend fun <T> getConditionalJson(
+        httpClient: OkHttpClient,
+        url: String,
+        serializer: KSerializer<T>,
+        forceNetwork: Boolean = false,
+        ifNoneMatch: String? = null,
+    ): ConditionalResponse<T> {
+        val conditionalEtag = ifNoneMatch?.trim()?.takeIf { it.isNotEmpty() }
+        return httpClient.executeCancellable(buildGetRequest(url, forceNetwork, conditionalEtag)) { response ->
+            val etag = response.header("ETag")?.trim()?.takeIf { it.isNotEmpty() }
+            if (response.code == 304 && conditionalEtag != null) {
+                return@executeCancellable ConditionalResponse.NotModified(etag ?: conditionalEtag)
+            }
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
+            val body = response.body ?: throw IOException("Empty response body")
+            ConditionalResponse.Modified(
+                value = json.decodeFromStream(serializer, body.byteStream()),
+                etag = etag,
+            )
+        }
+    }
 
     private suspend fun <T> getJson(
         httpClient: OkHttpClient,
@@ -92,30 +124,37 @@ class LsposedRepoApi(
     suspend fun moduleListPage(
         page: Int,
         forceNetwork: Boolean = false,
-    ): ModuleListPage =
+        ifNoneMatch: String? = null,
+    ): ConditionalResponse<ModuleListResponseDto> =
         fetch(RepoEndpoint.LIST, "module-list/$page.json") { url ->
-            client.executeCancellable(buildGetRequest(url, forceNetwork)) { response ->
-                if (!response.isSuccessful) throw HttpStatusException(response.code)
-                val body = response.body ?: throw IOException("Empty response body")
-                ModuleListPage(
-                    response = json.decodeFromStream(ModuleListResponseDto.serializer(), body.byteStream()),
-                    etag = response.header("ETag")?.trim()?.takeIf { it.isNotEmpty() },
-                )
-            }
+            getConditionalJson(client, url, ModuleListResponseDto.serializer(), forceNetwork, ifNoneMatch)
         }
 
     suspend fun moduleList(
         page: Int,
         forceNetwork: Boolean = false,
-    ): ModuleListResponseDto = moduleListPage(page, forceNetwork).response
+    ): ModuleListResponseDto =
+        when (val result = moduleListPage(page, forceNetwork)) {
+            is ConditionalResponse.Modified -> result.value
+            is ConditionalResponse.NotModified -> throw HttpStatusException(304)
+        }
 
     /**
      * Single-request full index. Only the backup host serves it; the official host
      * rejects the path with 403, so there is nothing to rotate over.
      */
-    suspend fun fullModuleIndex(forceNetwork: Boolean = false): List<FullModuleIndexDto> =
+    suspend fun fullModuleIndex(
+        forceNetwork: Boolean = false,
+        ifNoneMatch: String? = null,
+    ): ConditionalResponse<List<FullModuleIndexDto>> =
         fetch(RepoEndpoint.INDEX, "modules.json", maxAttempts = 1) { url ->
-            getJson(fullIndexClient, url, ListSerializer(FullModuleIndexDto.serializer()), forceNetwork)
+            getConditionalJson(
+                fullIndexClient,
+                url,
+                ListSerializer(FullModuleIndexDto.serializer()),
+                forceNetwork,
+                ifNoneMatch,
+            )
         }
 
     suspend fun moduleDetail(
