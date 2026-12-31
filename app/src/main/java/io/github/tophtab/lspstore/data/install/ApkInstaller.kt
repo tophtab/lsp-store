@@ -80,9 +80,9 @@ interface ApkInstallDriver {
 class ApkInstaller(
     context: Context,
     private val downloadManager: DownloadManager,
+    val foregroundState: InstallForegroundState = InstallForegroundState(),
 ) : ApkInstallDriver {
     private val context: Context = context.applicationContext
-    val foregroundState = InstallForegroundState()
     override val canLaunchUi: Boolean get() = foregroundState.isResumed
 
     val installedPackages = MutableSharedFlow<String>(extraBufferCapacity = 8)

@@ -1,5 +1,8 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.install.ApkExportStore
+import io.github.tophtab.lspstore.data.install.ApkInstaller
+import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.InstallForegroundState
 import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.install.SystemInstallSerializer
@@ -12,8 +15,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -151,4 +156,33 @@ class SystemInstallSerializerTest {
             assertEquals(InstallOutcome.DelegatedToSystem, q.await())
             assertTrue(handedOff)
         }
+
+    @Test
+    fun injectedForegroundStateIsSharedWithApkInstallerWithoutEagerDownloadSetup() {
+        val foreground = InstallForegroundState()
+        foreground.setResumed(true)
+        assertTrue(foreground.isResumed)
+
+        val context = allocateRecordingContext()
+        var okHttpProviderCalls = 0
+        val exporter = ApkExportStore(context, location = { "" }, retentionWeeks = { -1 })
+        val downloadManager =
+            DownloadManager(
+                context = context,
+                exporter = exporter,
+                baseOkHttpClient = {
+                    okHttpProviderCalls++
+                    OkHttpClient()
+                },
+            )
+        val installer = ApkInstaller(context, downloadManager, foreground)
+
+        assertSame(foreground, installer.foregroundState)
+        assertTrue(installer.canLaunchUi)
+        foreground.setResumed(false)
+        assertFalse(installer.canLaunchUi)
+        assertFalse(installer.foregroundState.isResumed)
+        assertEquals(0, okHttpProviderCalls)
+        assertEquals(0, context.cacheDirCalls)
+    }
 }

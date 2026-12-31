@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore
 
+import android.content.Context
+import android.content.ContextWrapper
 import io.github.tophtab.lspstore.data.install.ApkInstallDriver
 import io.github.tophtab.lspstore.data.install.InstallConfirmation
 import io.github.tophtab.lspstore.data.install.InstallExecution
@@ -199,4 +201,26 @@ internal class InstallPipelineHarness(
             history,
             clock,
         )
+}
+
+internal class RecordingContext : ContextWrapper(null) {
+    var applicationContextCalls = 0
+    var cacheDirCalls = 0
+
+    override fun getApplicationContext(): Context {
+        applicationContextCalls++
+        return this
+    }
+
+    override fun getCacheDir(): File {
+        cacheDirCalls++
+        return File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+    }
+}
+
+internal fun allocateRecordingContext(): RecordingContext {
+    val field = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe")
+    field.isAccessible = true
+    val unsafe = field.get(null) as sun.misc.Unsafe
+    return unsafe.allocateInstance(RecordingContext::class.java) as RecordingContext
 }
