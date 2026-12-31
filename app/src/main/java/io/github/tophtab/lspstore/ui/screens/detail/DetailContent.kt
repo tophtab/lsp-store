@@ -33,9 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,16 +44,13 @@ import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.expectedPackage
-import io.github.tophtab.lspstore.domain.model.selectedRelease
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.domain.variant.selectInstallAsset
 import io.github.tophtab.lspstore.ui.LocalAppContainer
-import io.github.tophtab.lspstore.ui.components.htmlToPlainText
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
-import io.github.tophtab.lspstore.ui.theme.LocalIsDarkTheme
 import io.github.tophtab.lspstore.ui.theme.LocalKomiType
 import io.github.tophtab.lspstore.ui.variant.variantReasonText
 import kotlinx.coroutines.flow.Flow
@@ -79,6 +73,7 @@ private fun LazyListScope.detailItem(
 @Composable
 internal fun DetailContent(
     readmeDocument: ReadmeDocument,
+    releaseNotesDocument: ReleaseNotesDocument,
     state: ModuleDetailUiState,
     installProgress: Flow<ModuleInstallRun?>,
     detail: ModuleDetail,
@@ -94,8 +89,9 @@ internal fun DetailContent(
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
 ) {
-    val releases = detail.releasesFor(state.channel)
-    val latestRelease = detail.latestReleaseFor(state.channel)
+    val channelReleases = remember(detail, state.channel) { detail.channelReleases(state.channel) }
+    val releases = channelReleases.releases
+    val latestRelease = channelReleases.latestRelease
     val totalReleaseCount =
         remember(detail) {
             (detail.releases + detail.betaReleases + detail.snapshotReleases)
@@ -109,7 +105,10 @@ internal fun DetailContent(
     var selectedReleaseTag by rememberSaveable(state.channel) {
         mutableStateOf("")
     }
-    val selectedRelease = detail.selectedRelease(state.channel, selectedReleaseTag)
+    val selectedRelease =
+        remember(channelReleases, selectedReleaseTag) {
+            channelReleases.selectedRelease(selectedReleaseTag)
+        }
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val device by container.deviceProfileFlow.collectAsStateWithLifecycle()
@@ -176,24 +175,13 @@ internal fun DetailContent(
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
     val currentRelease = selectedRelease
     var whatsNewExpanded by rememberSaveable(currentRelease?.tagName) { mutableStateOf(false) }
-    val notesText = remember(currentRelease?.descriptionHtml) { htmlToPlainText(currentRelease?.descriptionHtml) }
-    val dark = LocalIsDarkTheme.current
-    val accent = MaterialTheme.colorScheme.primary
-    val inlineCode = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
-    val notesRichBlocks =
-        remember(currentRelease?.descriptionHtml, detail.module.url, dark, accent, inlineCode) {
-            val html = currentRelease?.descriptionHtml?.takeIf { it.isNotBlank() } ?: return@remember null
-            val links =
-                ReadmeLinks(
-                    styles = TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)),
-                    listener = null,
-                    inlineCodeBackground = inlineCode,
-                )
-            parseReadme(scanReadmeStructure(html), detail.module.url, links, dark).takeIf { it.isNotEmpty() }
-        }
+    val parsedNotes = rememberReleaseNotes(currentRelease?.descriptionHtml, detail.module.url, releaseNotesDocument)
+    val notesText = parsedNotes?.plainText
+    val notesRichBlocks = parsedNotes?.richBlocks
     val readme = if (state.showTranslation) state.translatedReadmeHtml ?: detail.readmeHtml else detail.readmeHtml
-    val readmeBlocks = rememberReadmeBlocks(readme, detail.module.url, readmeDocument)
-    val documentId = remember(readme, detail.module.url) { readmeDocumentId(readme, detail.module.url) }
+    val parsedReadme = rememberReadmeDocument(readme, detail.module.url, readmeDocument)
+    val readmeBlocks = parsedReadme?.blocks
+    val documentId = parsedReadme?.documentId.orEmpty()
     var expandedPaths by rememberSaveable(documentId, stateSaver = ReadmeExpandedPathsSaver) { mutableStateOf(emptySet<String>()) }
     val readmeItems =
         remember(readmeBlocks, documentId, expandedPaths) {

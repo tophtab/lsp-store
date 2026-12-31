@@ -256,8 +256,22 @@ data class ModuleDetail(
     fun releaseForUpdate(
         version: ModuleVersion,
         channel: ReleaseChannel,
+    ): Release? = releaseForUpdate(version, releasesFor(channel))
+
+    internal fun latestReleaseFrom(
+        channel: ReleaseChannel,
+        candidates: List<Release>,
+    ): Release? = module.latestFor(channel)?.let { releaseForUpdate(it, candidates) }
+
+    internal fun channelReleases(
+        channel: ReleaseChannel,
+        releases: List<Release> = releasesFor(channel),
+    ): ChannelReleases = ChannelReleases(releases, latestReleaseFrom(channel, releases))
+
+    internal fun releaseForUpdate(
+        version: ModuleVersion,
+        candidates: List<Release>,
     ): Release? {
-        val candidates = releasesFor(channel)
         val requested = candidates.firstOrNull { it.matchesVersion(version) }
         return requested?.takeIf { it.apkAssets.isNotEmpty() }
             ?: candidates
@@ -270,6 +284,18 @@ data class ModuleDetail(
                 )
             ?: requested
     }
+}
+
+internal data class ChannelReleases(
+    val releases: List<Release>,
+    val latestRelease: Release?,
+) {
+    fun selectedRelease(manualTag: String?): Release? =
+        if (manualTag.isNullOrBlank()) {
+            latestRelease
+        } else {
+            releases.firstOrNull { it.tagName == manualTag }
+        }
 }
 
 /** Null/blank means automatic; a missing manual selection stays unavailable. */

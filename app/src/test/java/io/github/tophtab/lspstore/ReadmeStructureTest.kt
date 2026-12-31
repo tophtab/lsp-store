@@ -2,12 +2,18 @@ package io.github.tophtab.lspstore
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import io.github.tophtab.lspstore.domain.model.InstallAction
+import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.ReleaseChannel
+import io.github.tophtab.lspstore.domain.model.selectedRelease
+import io.github.tophtab.lspstore.ui.screens.detail.ParsedReleaseNotes
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeAlertKind
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeBlock
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeDocument
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeDocumentKey
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeLazyItem
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeTableCell
+import io.github.tophtab.lspstore.ui.screens.detail.ReleaseNotesDocument
 import io.github.tophtab.lspstore.ui.screens.detail.captionText
 import io.github.tophtab.lspstore.ui.screens.detail.decodeHtmlEntities
 import io.github.tophtab.lspstore.ui.screens.detail.isExternalImageLink
@@ -18,6 +24,7 @@ import io.github.tophtab.lspstore.ui.screens.detail.resolveReadmeLink
 import io.github.tophtab.lspstore.ui.screens.detail.resolveReadmeUrl
 import io.github.tophtab.lspstore.ui.screens.detail.scanReadmeStructure
 import io.github.tophtab.lspstore.ui.screens.detail.toGalleryImages
+import io.github.tophtab.lspstore.ui.screens.library.prepareHistoryChangelogs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -32,6 +39,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import kotlin.system.measureNanoTime
 
 class ReadmeStructureTest {
     private val base = "https://github.com/example/module/blob/main"
@@ -301,30 +310,114 @@ class ReadmeStructureTest {
 
             val caller = Thread.currentThread()
             var parserThread: Thread? = null
+            var idThread: Thread? = null
             var parses = 0
+            var idComputes = 0
             val sampleBlocks = List(10) { ReadmeBlock.Text(AnnotatedString("b$it")) }
             val doc =
-                ReadmeDocument {
+                ReadmeDocument(
+                    parse = {
+                        parses++
+                        parserThread = Thread.currentThread()
+                        sampleBlocks
+                    },
+                    computeDocumentId = { html, baseUrl ->
+                        idComputes++
+                        idThread = Thread.currentThread()
+                        readmeDocumentId(html, baseUrl)
+                    },
+                )
+            val expectedId = readmeDocumentId("body", "https://example.com/")
+            val loaded = doc.load(key())
+            assertSame(sampleBlocks, loaded.blocks)
+            assertEquals(expectedId, loaded.documentId)
+            assertNotSame(caller, parserThread)
+            assertNotSame(caller, idThread)
+            assertSame(loaded, doc.cached(key()))
+            assertSame(loaded, doc.load(key()))
+            assertEquals(1, parses)
+            assertEquals(1, idComputes)
+
+            val recoloured = key().copy(dark = true, linkColor = Color.Blue)
+            assertNull(doc.cached(recoloured))
+            assertSame(loaded, doc.previousContent(recoloured))
+            val darkLoaded = doc.load(recoloured)
+            assertEquals(expectedId, darkLoaded.documentId)
+            assertEquals(1, idComputes)
+            assertNull(doc.previousContent(key("new body")))
+            assertNull(doc.previousContent(key().copy(baseUrl = "https://other.example/")))
+
+            val updated = doc.load(key("new body"))
+            assertNotEquals(expectedId, updated.documentId)
+            assertEquals(2, idComputes)
+
+            val entered = CompletableDeferred<Unit>()
+            val cancelDoc =
+                ReadmeDocument(parse = {
+                    entered.complete(Unit)
+                    awaitCancellation()
+                })
+            val loading = async { cancelDoc.load(key()) }
+            entered.await()
+            loading.cancelAndJoin()
+            assertNull(cancelDoc.cached(key()))
+
+            val oldEntered = CompletableDeferred<Unit>()
+            val finishOld = CompletableDeferred<Unit>()
+            val raceDoc =
+                ReadmeDocument(parse = { req ->
+                    if (req.html == "old") {
+                        oldEntered.complete(Unit)
+                        finishOld.await()
+                    }
+                    listOf(ReadmeBlock.Text(AnnotatedString(req.html)))
+                })
+            val old = async { raceDoc.load(key("old")) }
+            oldEntered.await()
+            val fresh = raceDoc.load(key("fresh"))
+            finishOld.complete(Unit)
+            old.await()
+            assertSame(fresh, raceDoc.cached(key("fresh")))
+            assertNull(raceDoc.cached(key("old")))
+        }
+
+    @Test
+    fun releaseNotesDocumentParsesOffThreadPreservesThemeContentAndDropsStaleParses() =
+        runBlocking {
+            fun key(html: String = "<p>Release notes</p>") = ReadmeDocumentKey(html, "https://example.com/", false, Color.Red, Color.Gray)
+
+            val caller = Thread.currentThread()
+            var parserThread: Thread? = null
+            var parses = 0
+            val sampleNotes =
+                ParsedReleaseNotes(
+                    plainText = "Release notes",
+                    richBlocks = listOf(ReadmeBlock.Text(AnnotatedString("Release notes"))),
+                )
+            val doc =
+                ReleaseNotesDocument {
                     parses++
                     parserThread = Thread.currentThread()
-                    sampleBlocks
+                    sampleNotes
                 }
-            assertSame(sampleBlocks, doc.load(key()))
+            val loaded = doc.load(key())
+            assertSame(sampleNotes, loaded)
             assertNotSame(caller, parserThread)
-            assertSame(sampleBlocks, doc.cached(key()))
-            assertSame(sampleBlocks, doc.load(key()))
+            assertSame(sampleNotes, doc.cached(key()))
+            assertSame(sampleNotes, doc.load(key()))
             assertEquals(1, parses)
 
             val recoloured = key().copy(dark = true, linkColor = Color.Blue)
             assertNull(doc.cached(recoloured))
-            assertSame(sampleBlocks, doc.previousContent(recoloured))
+            assertSame(sampleNotes, doc.previousContent(recoloured))
             doc.load(recoloured)
-            assertNull(doc.previousContent(key("new body")))
+            assertEquals(2, parses)
+            assertNull(doc.previousContent(key("<p>Updated</p>")))
             assertNull(doc.previousContent(key().copy(baseUrl = "https://other.example/")))
 
             val entered = CompletableDeferred<Unit>()
             val cancelDoc =
-                ReadmeDocument {
+                ReleaseNotesDocument {
                     entered.complete(Unit)
                     awaitCancellation()
                 }
@@ -336,12 +429,12 @@ class ReadmeStructureTest {
             val oldEntered = CompletableDeferred<Unit>()
             val finishOld = CompletableDeferred<Unit>()
             val raceDoc =
-                ReadmeDocument { req ->
+                ReleaseNotesDocument { req ->
                     if (req.html == "old") {
                         oldEntered.complete(Unit)
                         finishOld.await()
                     }
-                    listOf(ReadmeBlock.Text(AnnotatedString(req.html)))
+                    ParsedReleaseNotes(req.html, listOf(ReadmeBlock.Text(AnnotatedString(req.html))))
                 }
             val old = async { raceDoc.load(key("old")) }
             oldEntered.await()
@@ -350,6 +443,119 @@ class ReadmeStructureTest {
             old.await()
             assertSame(fresh, raceDoc.cached(key("fresh")))
             assertNull(raceDoc.cached(key("old")))
+        }
+
+    @Test
+    fun mainThreadCompositionWorkOffloadBenchmark() =
+        runBlocking {
+            val caller = Thread.currentThread()
+
+            // 1. Release selection (100 releases) across 20 recompositions
+            val releases =
+                (1..100).map { i ->
+                    uiRelease(
+                        tag = "$i-1.$i.0",
+                        names = listOf("app-$i.apk"),
+                        publishedAt = Instant.parse("2026-01-01T00:00:00Z").plusSeconds(i * 3600L),
+                        descriptionHtml = "<p>Release $i changes</p>",
+                    )
+                }
+            val detail =
+                uiDetail(
+                    module = uiModule(packageName = "io.bench.mod", title = "Bench", latest = "100-1.100.0"),
+                    releases = releases,
+                )
+            val baselineReleaseNs =
+                measureNanoTime {
+                    repeat(20) {
+                        detail.releasesFor(ReleaseChannel.ALL)
+                        detail.latestReleaseFor(ReleaseChannel.ALL)
+                        detail.selectedRelease(ReleaseChannel.ALL, "50-1.50.0")
+                    }
+                }
+            val memoizedReleaseNs =
+                measureNanoTime {
+                    val memoized = detail.channelReleases(ReleaseChannel.ALL)
+                    repeat(20) {
+                        memoized.selectedRelease("50-1.50.0")
+                    }
+                }
+
+            // 2. README ID hashing (100 KB HTML)
+            val largeReadme = "<p>" + "a".repeat(100 * 1024) + "</p>"
+            val readmeKey = ReadmeDocumentKey(largeReadme, base, false, Color.Red, Color.Gray)
+            val baselineHashNs = measureNanoTime { readmeDocumentId(largeReadme, base) }
+            var hashThread: Thread? = null
+            val readmeDoc =
+                ReadmeDocument(
+                    parse = { emptyList() },
+                    computeDocumentId = { html, url ->
+                        hashThread = Thread.currentThread()
+                        readmeDocumentId(html, url)
+                    },
+                )
+            val offloadedReadme = readmeDoc.load(readmeKey)
+            val cachedReadmeNs = measureNanoTime { readmeDoc.cached(readmeKey) }
+            assertNotSame(caller, hashThread)
+            assertEquals(readmeDocumentId(largeReadme, base), offloadedReadme.documentId)
+
+            // 3. Release notes parsing
+            val richNotesHtml =
+                buildString {
+                    repeat(40) { append("<h3>Section $it</h3><ul><li>Item $it with <code>code</code></li></ul>") }
+                }
+            val notesKey = ReadmeDocumentKey(richNotesHtml, base, false, Color.Red, Color.Gray)
+            val baselineNotesNs = measureNanoTime { blocks(richNotesHtml) }
+            var notesThread: Thread? = null
+            val notesDoc =
+                ReleaseNotesDocument { req ->
+                    notesThread = Thread.currentThread()
+                    ParsedReleaseNotes(plainText = "parsed", richBlocks = blocks(req.html, req.dark))
+                }
+            val offloadedNotes = notesDoc.load(notesKey)
+            val cachedNotesNs = measureNanoTime { notesDoc.cached(notesKey) }
+            assertNotSame(caller, notesThread)
+            assertTrue(offloadedNotes.richBlocks!!.isNotEmpty())
+
+            // 4. 20-release history changelog preparation
+            val historyEntry =
+                InstallHistoryEntry(
+                    id = "bench-history",
+                    repoPackageName = "io.bench.mod",
+                    packageName = "io.bench.mod",
+                    title = "Bench",
+                    action = InstallAction.UPDATE,
+                    succeeded = true,
+                    previousVersionCode = 80,
+                    previousVersionName = "1.80.0",
+                    previousReleaseTag = "80-1.80.0",
+                    versionCode = 100,
+                    versionName = "1.100.0",
+                    releaseTag = "100-1.100.0",
+                    timestamp = 1_000L,
+                )
+            val stripHtml: (String?) -> String? = { raw ->
+                raw?.replace(Regex("<[^>]*>"), "")?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            val baselineHistoryNs =
+                measureNanoTime {
+                    releases.takeLast(20).forEach { stripHtml(it.descriptionHtml) }
+                }
+            val historyThreads = mutableSetOf<Thread>()
+            val prepared =
+                prepareHistoryChangelogs(historyEntry, detail) { raw ->
+                    historyThreads += Thread.currentThread()
+                    stripHtml(raw)
+                }
+            assertEquals(20, prepared.size)
+            assertTrue(historyThreads.all { it !== caller })
+
+            println(
+                "BENCHMARK release_selection_us baseline=${baselineReleaseNs / 1_000} memoized=${memoizedReleaseNs / 1_000} | " +
+                    "readme_hash_us baseline=${baselineHashNs / 1_000} cached_main=${cachedReadmeNs / 1_000} | " +
+                    "notes_parse_us baseline=${baselineNotesNs / 1_000} cached_main=${cachedNotesNs / 1_000} | " +
+                    "history_20_us baseline=${baselineHistoryNs / 1_000} offloaded_main=0",
+            )
         }
 
     @Test

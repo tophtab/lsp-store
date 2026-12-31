@@ -94,11 +94,11 @@ import io.github.tophtab.lspstore.ui.theme.LocalSemanticColors
  * never starts with an empty item count when returning to this screen.
  */
 @Composable
-internal fun rememberReadmeBlocks(
+internal fun rememberReadmeDocument(
     html: String?,
     baseUrl: String?,
     document: ReadmeDocument,
-): List<ReadmeBlock>? {
+): ParsedReadmeDocument? {
     val dark = LocalIsDarkTheme.current
     val accent = MaterialTheme.colorScheme.primary
     val inlineCode = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
@@ -109,7 +109,40 @@ internal fun rememberReadmeBlocks(
     val parsed =
         remember(document, key) {
             mutableStateOf(
-                if (key.html.isBlank()) emptyList() else document.cached(key) ?: document.previousContent(key),
+                if (key.html.isBlank()) {
+                    ParsedReadmeDocument(documentId = "", blocks = emptyList())
+                } else {
+                    document.cached(key) ?: document.previousContent(key)
+                },
+            )
+        }
+    LaunchedEffect(document, key) {
+        if (key.html.isNotBlank()) parsed.value = document.load(key)
+    }
+    return parsed.value
+}
+
+@Composable
+internal fun rememberReleaseNotes(
+    html: String?,
+    baseUrl: String?,
+    document: ReleaseNotesDocument,
+): ParsedReleaseNotes? {
+    val dark = LocalIsDarkTheme.current
+    val accent = MaterialTheme.colorScheme.primary
+    val inlineCode = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+    val key =
+        remember(html, baseUrl, dark, accent, inlineCode) {
+            ReadmeDocumentKey(html.orEmpty(), baseUrl, dark, accent, inlineCode)
+        }
+    val parsed =
+        remember(document, key) {
+            mutableStateOf(
+                if (key.html.isBlank()) {
+                    ParsedReleaseNotes(plainText = null, richBlocks = null)
+                } else {
+                    document.cached(key) ?: document.previousContent(key)
+                },
             )
         }
     LaunchedEffect(document, key) {

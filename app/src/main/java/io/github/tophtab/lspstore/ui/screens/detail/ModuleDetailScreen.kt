@@ -210,6 +210,7 @@ fun ModuleDetailScreen(
                 ) {
                     DetailContent(
                         readmeDocument = viewModel.readmeDocument,
+                        releaseNotesDocument = viewModel.releaseNotesDocument,
                         state = state,
                         installProgress = viewModel.installProgress,
                         detail = detail,
