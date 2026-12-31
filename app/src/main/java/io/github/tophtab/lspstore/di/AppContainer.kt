@@ -490,7 +490,7 @@ class AppContainer(
      * the installed list and the module page share this decision so the two
      * uninstall buttons cannot drift apart.
      */
-    suspend fun uninstallModule(packageName: String): InstallOutcome = installer.uninstall(packageName, settingsRepository.rootInstall.first())
+    suspend fun uninstallModule(packageName: String): InstallOutcome = installer.uninstall(packageName, settingsRepository.installMode.first())
 
     /**
      * Handles one package broadcast. Only a pending package is interesting:

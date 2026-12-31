@@ -177,6 +177,11 @@ class PreferenceFlowsTest {
             val modes = mutableListOf<ThemeMode>()
             val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repo.themeMode.collect { modes += it } }
             repo.setRootInstall(true)
+            assertEquals(io.github.tophtab.lspstore.domain.model.InstallMode.ROOT, repo.installMode.first())
+            repo.setInstallMode(io.github.tophtab.lspstore.domain.model.InstallMode.SHIZUKU)
+            assertEquals(io.github.tophtab.lspstore.domain.model.InstallMode.SHIZUKU, repo.installMode.first())
+            assertFalse(repo.rootInstall.first())
+            repo.setRootInstall(true)
             repo.setMaxConcurrentDownloads(4)
             assertEquals(listOf(ThemeMode.SYSTEM), modes)
             repo.setThemeMode(ThemeMode.DARK)

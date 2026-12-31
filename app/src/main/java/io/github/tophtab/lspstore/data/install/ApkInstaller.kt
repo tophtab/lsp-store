@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.runProcess
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -68,7 +69,7 @@ interface ApkInstallDriver {
 
     suspend fun install(
         file: File,
-        useRoot: Boolean,
+        installMode: InstallMode,
         allowUi: Boolean = true,
     ): InstallOutcome
 
@@ -83,12 +84,17 @@ class ApkInstaller(
     val foregroundState: InstallForegroundState = InstallForegroundState(),
 ) : ApkInstallDriver {
     private val context: Context = context.applicationContext
+    private val shizukuInstaller = ShizukuInstaller(this.context)
     override val canLaunchUi: Boolean get() = foregroundState.isResumed
 
     val installedPackages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val packageChanges = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean = runProcess(listOf("su", "-c", "id"), timeoutMs)?.output?.contains("uid=0") == true
+
+    fun shizukuStatus(): ShizukuStatus = shizukuInstaller.status()
+
+    suspend fun requestShizukuPermission(): Boolean = shizukuInstaller.requestPermission()
 
     /**
      * Hands [file] to the privileged path or the device's installer app.
@@ -103,16 +109,26 @@ class ApkInstaller(
      */
     override suspend fun install(
         file: File,
-        useRoot: Boolean,
+        installMode: InstallMode,
         allowUi: Boolean,
     ): InstallOutcome {
-        // Privileged path (komi's InstallerType.ROOT): su installs the APK without
-        // any system confirmation UI.
-        if (useRoot && installSilently(file)) {
+        val privilegedSucceeded =
+            when (installMode) {
+                InstallMode.ROOT -> installSilently(file)
+                InstallMode.SHIZUKU -> shizukuInstaller.install(file, currentUserId())
+                InstallMode.SYSTEM -> false
+            }
+        if (privilegedSucceeded) {
             return InstallOutcome.Completed
         }
         if (!allowUi) {
-            return InstallOutcome.Failure(context.getString(R.string.installer_silent_failed))
+            val errorRes =
+                if (installMode == InstallMode.SHIZUKU) {
+                    R.string.installer_shizuku_failed
+                } else {
+                    R.string.installer_silent_failed
+                }
+            return InstallOutcome.Failure(context.getString(errorRes))
         }
 
         // Default path (komi's InstallerType.DEFAULT): hand the APK to the user's
@@ -138,9 +154,15 @@ class ApkInstaller(
      */
     suspend fun uninstall(
         packageName: String,
-        useRoot: Boolean,
+        installMode: InstallMode,
     ): InstallOutcome {
-        if (useRoot && uninstallSilently(packageName)) {
+        val privilegedSucceeded =
+            when (installMode) {
+                InstallMode.ROOT -> uninstallSilently(packageName)
+                InstallMode.SHIZUKU -> shizukuInstaller.uninstall(packageName, currentUserId())
+                InstallMode.SYSTEM -> false
+            }
+        if (privilegedSucceeded) {
             return InstallOutcome.Completed
         }
         return runCatching {

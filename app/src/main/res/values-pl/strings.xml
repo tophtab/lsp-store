@@ -150,7 +150,6 @@
     <string name="settings_hide_icon_confirm_message">Otwórz ponownie przez LSPosed Manager > Moduły > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Ukryj</string>
     <string name="settings_hide_icon_hidden">Ikona w launcherze ukryta</string>
-    <string name="settings_root">Cicha instalacja</string>
     <string name="settings_root_detected">su, pliki APK instalują się w trybie cichym</string>
     <string name="settings_root_unavailable">su nie jest dostępne na tym urządzeniu</string>
     <string name="settings_root_desc">Instaluj i aktualizuj APK z root.</string>
@@ -531,4 +530,13 @@
     <string name="a11y_readme_badge">Odznaka</string>
     <string name="a11y_readme_screenshot">Zrzut ekranu</string>
     <string name="a11y_mirror_probe_done">Zakończono test serwerów lustrzanych</string>
+    <string name="settings_install_mode">Metoda instalacji</string>
+    <string name="settings_install_mode_system">System</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">Przekaż pliki APK instalatorowi systemowemu.</string>
+    <string name="settings_install_mode_shizuku_desc">Instaluj i aktualizuj po cichu przez Shizuku.</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku nie działa</string>
+    <string name="settings_shizuku_denied_msg">Odmowa uprawnień Shizuku</string>
+    <string name="installer_shizuku_failed">Cicha instalacja nie powiodła się (Shizuku)</string>
 </resources>

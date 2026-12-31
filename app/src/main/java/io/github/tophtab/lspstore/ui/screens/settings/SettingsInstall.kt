@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.install.ShizukuStatus
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRRORS
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_AUTO
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_CUSTOM
@@ -14,6 +15,7 @@ import io.github.tophtab.lspstore.data.remote.customMirrorHostLabel
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
@@ -34,7 +36,7 @@ internal fun DownloadsAndInstallSettingsGroup(
     onResetLocation: () -> Unit,
     onMaxDownloadsChange: (Int) -> Unit,
     onRetentionChange: (Int) -> Unit,
-    onRootInstallChange: (Boolean) -> Unit,
+    onInstallModeChange: (InstallMode) -> Unit,
 ) {
     KomiSettingsSectionHead(stringResource(R.string.settings_install_downloads))
     KomiSettingsGroup {
@@ -103,16 +105,42 @@ internal fun DownloadsAndInstallSettingsGroup(
                 )
             },
         )
-        KomiSettingsSwitchRow(
-            title = stringResource(R.string.settings_root),
+        KomiSettingsRow(
+            title = stringResource(R.string.settings_install_mode),
             subtitle =
-                when (state.rootAvailable) {
-                    true -> stringResource(R.string.settings_root_detected)
-                    false -> stringResource(R.string.settings_root_unavailable)
-                    null -> stringResource(R.string.settings_root_desc)
+                when (state.installMode) {
+                    InstallMode.SYSTEM -> {
+                        stringResource(R.string.settings_install_mode_system_desc)
+                    }
+
+                    InstallMode.SHIZUKU -> {
+                        when (state.shizukuStatus) {
+                            ShizukuStatus.NOT_RUNNING -> stringResource(R.string.settings_shizuku_not_running_msg)
+                            ShizukuStatus.PERMISSION_REQUIRED -> stringResource(R.string.settings_shizuku_denied_msg)
+                            ShizukuStatus.AVAILABLE, null -> stringResource(R.string.settings_install_mode_shizuku_desc)
+                        }
+                    }
+
+                    InstallMode.ROOT -> {
+                        when (state.rootAvailable) {
+                            true -> stringResource(R.string.settings_root_detected)
+                            false -> stringResource(R.string.settings_root_unavailable)
+                            null -> stringResource(R.string.settings_root_desc)
+                        }
+                    }
                 },
-            checked = state.rootInstall,
-            onCheckedChange = onRootInstallChange,
+            trailing = {
+                KomiCompactSegmented(
+                    segments =
+                        InstallMode.entries.map { mode ->
+                            KomiSegment(stringResource(mode.labelRes()))
+                        },
+                    selectedIndex = InstallMode.entries.indexOf(state.installMode),
+                    onSelect = { index ->
+                        InstallMode.entries.getOrNull(index)?.let(onInstallModeChange)
+                    },
+                )
+            },
             last = true,
         )
     }
@@ -287,6 +315,13 @@ private fun downloadMirrorLabel(
             DOWNLOAD_MIRRORS.firstOrNull { it.id == selectedId }?.name
                 ?: stringResource(R.string.download_mirror_default)
         }
+    }
+
+private fun InstallMode.labelRes(): Int =
+    when (this) {
+        InstallMode.SYSTEM -> R.string.settings_install_mode_system
+        InstallMode.SHIZUKU -> R.string.settings_install_mode_shizuku
+        InstallMode.ROOT -> R.string.settings_install_mode_root
     }
 
 private fun UpdateMode.labelRes(): Int =

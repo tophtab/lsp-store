@@ -63,7 +63,7 @@ private data class DiagnosticsSnapshot(
     val indexCacheSize: Long = 0,
     val downloadsSize: Long = 0,
     val theme: String = "",
-    val rootInstall: Boolean = false,
+    val installMode: String = "",
     val translationProvider: String = "",
 ) {
     fun asText(): String =
@@ -77,7 +77,7 @@ private data class DiagnosticsSnapshot(
             appendLine("index cache: $indexCacheSize bytes")
             appendLine("downloads: $downloadsSize bytes")
             appendLine("theme: $theme")
-            appendLine("root install: $rootInstall")
+            appendLine("install mode: $installMode")
             appendLine("translation: $translationProvider")
         }
 }
@@ -97,7 +97,7 @@ fun AboutScreen(
     val state by produceState(initialValue = DiagnosticsSnapshot(), key1 = container) {
         val settings = container.settingsRepository
         val theme = settings.themeMode.first()
-        val root = settings.rootInstall.first()
+        val installMode = settings.installMode.first()
         val translation = settings.translationSettings.first()
         val installed =
             runCatchingCancellable { container.installedRepository.getInstalledModules() }
@@ -116,7 +116,7 @@ fun AboutScreen(
                 indexCacheSize = container.moduleRepository.cacheSizeBytes(),
                 downloadsSize = downloadsSize,
                 theme = theme.name,
-                rootInstall = root,
+                installMode = installMode.name,
                 translationProvider = translation.provider.name,
             )
     }
@@ -246,7 +246,7 @@ private fun AboutDiagnostics(
         KomiSettingsSectionHead(stringResource(R.string.diagnostics_settings))
         KomiSettingsGroup {
             InfoRow(stringResource(R.string.settings_appearance), state.theme)
-            InfoRow(stringResource(R.string.settings_root), state.rootInstall.toString())
+            InfoRow(stringResource(R.string.settings_install_mode), state.installMode)
             InfoRow(
                 stringResource(R.string.settings_translation_provider),
                 state.translationProvider,

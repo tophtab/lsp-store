@@ -89,9 +89,9 @@ class SystemInstallSerializerTest {
             val foreground = InstallForegroundState()
             val serializer = SystemInstallSerializer()
             val driver =
-                FakeApkDriver(onInstall = { _, useRoot, _ ->
-                    events += if (useRoot) "root" else "ui"
-                    if (useRoot) InstallOutcome.Failure("su failed") else InstallOutcome.DelegatedToSystem
+                FakeApkDriver(onInstall = { _, mode, _ ->
+                    events += if (mode.isPrivileged) "root" else "ui"
+                    if (mode.isPrivileged) InstallOutcome.Failure("su failed") else InstallOutcome.DelegatedToSystem
                 }).apply {
                     onAwaitForeground = {
                         events += "awaitForeground"
@@ -105,7 +105,7 @@ class SystemInstallSerializerTest {
                         serializer,
                         File("unused.apk"),
                         "com.example.mod",
-                        useRoot = true,
+                        installMode = io.github.tophtab.lspstore.domain.model.InstallMode.ROOT,
                         allowUi = true,
                         taskId = "task-1",
                         beforeInstall = { events += "beforeInstall" },
@@ -131,7 +131,7 @@ class SystemInstallSerializerTest {
 
                     override suspend fun install(
                         file: File,
-                        useRoot: Boolean,
+                        installMode: io.github.tophtab.lspstore.domain.model.InstallMode,
                         allowUi: Boolean,
                     ): InstallOutcome {
                         handedOff = true
@@ -144,7 +144,17 @@ class SystemInstallSerializerTest {
                         fg2.awaitResumed()
                     }
                 }
-            val q = async { installWithSlot(d2, ser2, File("unused.apk"), "com.example.next", useRoot = false, allowUi = true) }
+            val q =
+                async {
+                    installWithSlot(
+                        d2,
+                        ser2,
+                        File("unused.apk"),
+                        "com.example.next",
+                        installMode = io.github.tophtab.lspstore.domain.model.InstallMode.SYSTEM,
+                        allowUi = true,
+                    )
+                }
             yield()
             fg2.setResumed(false)
             ser2.markCompleted("previous.package")

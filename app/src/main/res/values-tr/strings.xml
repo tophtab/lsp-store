@@ -144,7 +144,6 @@
     <string name="settings_hide_icon_confirm_message">LSPosed Manager > Modüller > LSP Store bölümünden yeniden açın.</string>
     <string name="settings_hide_icon_confirm_action">Gizle</string>
     <string name="settings_hide_icon_hidden">Başlatıcı simgesi gizlendi</string>
-    <string name="settings_root">Sessiz kurulum</string>
     <string name="settings_root_detected">su algılandı, APK\'lar sessizce yükleniyor</string>
     <string name="settings_root_unavailable">su bu cihazda mevcut değil</string>
     <string name="settings_root_desc">APK\'ları root ile yükleyin ve güncelleyin.</string>
@@ -493,4 +492,13 @@
     <string name="a11y_readme_badge">Rozet</string>
     <string name="a11y_readme_screenshot">Ekran görüntüsü</string>
     <string name="a11y_mirror_probe_done">Yansı testi tamamlandı</string>
+    <string name="settings_install_mode">Yükleme yöntemi</string>
+    <string name="settings_install_mode_system">Sistem</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">APK dosyalarını sistem yükleyicisine devret.</string>
+    <string name="settings_install_mode_shizuku_desc">Shizuku üzerinden sessizce yükle ve güncelle.</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku çalışmıyor</string>
+    <string name="settings_shizuku_denied_msg">Shizuku izni reddedildi</string>
+    <string name="installer_shizuku_failed">Sessiz yükleme başarısız (Shizuku)</string>
 </resources>

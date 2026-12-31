@@ -14,10 +14,12 @@ import io.github.tophtab.lspstore.data.device.LauncherIcon
 import io.github.tophtab.lspstore.data.install.DownloadCleanupScheduler
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.install.ShizukuStatus
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
@@ -35,7 +37,8 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 data class SettingsUiState(
-    val rootInstall: Boolean = false,
+    val installMode: InstallMode = InstallMode.SYSTEM,
+    val shizukuStatus: ShizukuStatus? = null,
     val rootAvailable: Boolean? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePalette: ThemePalette = ThemePalette.TEAL,
@@ -107,15 +110,15 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             combine(
-                settingsRepository.rootInstall,
+                settingsRepository.installMode,
                 settingsRepository.maxConcurrentDownloads,
                 settingsRepository.downloadRetentionWeeks,
                 settingsRepository.updateMode,
                 settingsRepository.checkIntervalHours,
-            ) { root, maxDl, retention, mode, interval ->
+            ) { installMode, maxDl, retention, mode, interval ->
                 { s: SettingsUiState ->
                     s.copy(
-                        rootInstall = root,
+                        installMode = installMode,
                         maxConcurrentDownloads = maxDl,
                         downloadRetentionWeeks = retention,
                         updateMode = mode,
@@ -246,19 +249,43 @@ class SettingsViewModel(
         }
     }
 
-    fun setRootInstall(enabled: Boolean) {
-        settingsWriter.save(settingsRepository.rootInstall, enabled, lockKey = ROOT_AND_UPDATE_MODE_LOCK) {
-            if (enabled) {
-                val available = installer.isRootAvailable()
-                _state.update { it.copy(rootAvailable = available) }
-                if (!available) {
-                    showMessage(R.string.settings_root_unavailable_msg)
-                    return@save
+    fun setInstallMode(mode: InstallMode) {
+        settingsWriter.save(settingsRepository.installMode, mode, lockKey = ROOT_AND_UPDATE_MODE_LOCK) {
+            when (mode) {
+                InstallMode.ROOT -> {
+                    val available = installer.isRootAvailable()
+                    _state.update { it.copy(rootAvailable = available) }
+                    if (!available) {
+                        showMessage(R.string.settings_root_unavailable_msg)
+                        return@save
+                    }
                 }
+
+                InstallMode.SHIZUKU -> {
+                    val status = installer.shizukuStatus()
+                    if (status == ShizukuStatus.NOT_RUNNING) {
+                        _state.update { it.copy(shizukuStatus = status) }
+                        showMessage(R.string.settings_shizuku_not_running_msg)
+                        return@save
+                    }
+                    if (status == ShizukuStatus.PERMISSION_REQUIRED) {
+                        val granted = installer.requestShizukuPermission()
+                        val updated = if (granted) ShizukuStatus.AVAILABLE else ShizukuStatus.PERMISSION_REQUIRED
+                        _state.update { it.copy(shizukuStatus = updated) }
+                        if (!granted) {
+                            showMessage(R.string.settings_shizuku_denied_msg)
+                            return@save
+                        }
+                    } else {
+                        _state.update { it.copy(shizukuStatus = status) }
+                    }
+                }
+
+                InstallMode.SYSTEM -> {}
             }
-            val previousMode = if (enabled) null else settingsRepository.updateMode.first()
-            settingsRepository.setRootInstall(enabled)
-            if (previousMode == UpdateMode.AUTO_ROOT) {
+            val previousUpdateMode = if (mode.isPrivileged) null else settingsRepository.updateMode.first()
+            settingsRepository.setInstallMode(mode)
+            if (previousUpdateMode == UpdateMode.AUTO_ROOT) {
                 settingsRepository.setUpdateMode(UpdateMode.NOTIFY)
             }
         }
@@ -267,7 +294,7 @@ class SettingsViewModel(
     fun setUpdateMode(mode: UpdateMode) {
         settingsWriter.save(settingsRepository.updateMode, mode, lockKey = ROOT_AND_UPDATE_MODE_LOCK) {
             val previous = settingsRepository.updateMode.first()
-            if (mode == UpdateMode.AUTO_ROOT && !settingsRepository.rootInstall.first()) {
+            if (mode == UpdateMode.AUTO_ROOT && !settingsRepository.installMode.first().isPrivileged) {
                 showMessage(R.string.settings_auto_update_needs_root)
                 return@save
             }

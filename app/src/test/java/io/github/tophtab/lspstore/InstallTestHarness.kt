@@ -14,6 +14,7 @@ import io.github.tophtab.lspstore.data.repository.PendingInstallRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.ConfirmedInstallRecord
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
@@ -48,7 +49,7 @@ internal fun installerOf(block: suspend (PreparedInstall.Ready) -> InstallOutcom
 
 internal class FakeApkDriver(
     var outcome: InstallOutcome = InstallOutcome.Completed,
-    var onInstall: suspend (File, Boolean, Boolean) -> InstallOutcome = { _, _, _ -> outcome },
+    var onInstall: suspend (File, InstallMode, Boolean) -> InstallOutcome = { _, _, _ -> outcome },
 ) : ApkInstallDriver {
     val files = mutableListOf<File>()
     val invalidated = mutableListOf<ReleaseAsset>()
@@ -58,12 +59,12 @@ internal class FakeApkDriver(
 
     override suspend fun install(
         file: File,
-        useRoot: Boolean,
+        installMode: InstallMode,
         allowUi: Boolean,
     ): InstallOutcome {
         files += file
-        attempts += useRoot to allowUi
-        return onInstall(file, useRoot, allowUi)
+        attempts += installMode.isPrivileged to allowUi
+        return onInstall(file, installMode, allowUi)
     }
 
     override suspend fun invalidateDownload(asset: ReleaseAsset) {
@@ -109,8 +110,11 @@ internal class InstallPipelineHarness(
 
     val settings: SettingsRepository =
         strictProxy(SettingsRepository::class.java) { name, _ ->
-            check(name == "getRootInstall") { "Unexpected settings call $name" }
-            flowOf(rootInstall)
+            when (name) {
+                "getInstallMode" -> flowOf(if (rootInstall) InstallMode.ROOT else InstallMode.SYSTEM)
+                "getRootInstall" -> flowOf(rootInstall)
+                else -> error("Unexpected settings call $name")
+            }
         }
     val library: LibraryRepository =
         strictProxy(LibraryRepository::class.java) { name, args ->

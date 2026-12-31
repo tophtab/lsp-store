@@ -170,7 +170,6 @@
     <string name="settings_hide_icon_confirm_message">Reopen via LSPosed Manager > Modules > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Hide</string>
     <string name="settings_hide_icon_hidden">Launcher icon hidden</string>
-    <string name="settings_root">Silent install</string>
     <string name="settings_root_detected">su detected, APKs install silently</string>
     <string name="settings_root_unavailable">su not available on this device</string>
     <string name="settings_root_desc">Install and update APKs with root.</string>
@@ -423,7 +422,7 @@
     <string name="settings_update_mode_off">Off</string>
     <string name="settings_update_mode_notify">Notify only</string>
     <string name="settings_update_mode_auto">Auto install</string>
-    <string name="settings_update_mode_desc">Notify or auto-install updates with root.</string>
+    <string name="settings_update_mode_desc">Notify or auto-install updates with Shizuku/Root.</string>
     <string name="settings_update_mode_needs_autostart">Enable autostart manually</string>
     <string name="settings_check_interval">Check interval</string>
     <string name="settings_interval_days">%1$d d</string>
@@ -435,7 +434,7 @@
     <string name="settings_check_interval_hours_label">Hours</string>
     <string name="settings_wifi_only">Wi-Fi only</string>
     <string name="settings_wifi_only_desc">Check only on unmetered networks.</string>
-    <string name="settings_auto_update_needs_root">Turn on Silent install first.</string>
+    <string name="settings_auto_update_needs_root">Select Shizuku or Root install method first.</string>
     <string name="settings_notifications_needed">Notification permission denied</string>
     <string name="installed_batch_processed">Batch update requests processed</string>
     <string name="detail_downgrade">Downgrade to %1$s</string>
@@ -537,4 +536,13 @@
     <string name="a11y_readme_badge">Badge</string>
     <string name="a11y_readme_screenshot">Screenshot</string>
     <string name="a11y_mirror_probe_done">Mirror test finished</string>
+    <string name="settings_install_mode">Install method</string>
+    <string name="settings_install_mode_system">System</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">Hand APKs to the system installer.</string>
+    <string name="settings_install_mode_shizuku_desc">Install and update silently through Shizuku.</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku is not running</string>
+    <string name="settings_shizuku_denied_msg">Shizuku permission denied</string>
+    <string name="installer_shizuku_failed">Silent install failed (Shizuku)</string>
 </resources>

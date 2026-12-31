@@ -132,7 +132,7 @@ fun SettingsScreen(
                 onResetLocation = viewModel::resetDownloadLocation,
                 onMaxDownloadsChange = viewModel::setMaxConcurrentDownloads,
                 onRetentionChange = viewModel::setDownloadRetentionWeeks,
-                onRootInstallChange = viewModel::setRootInstall,
+                onInstallModeChange = viewModel::setInstallMode,
             )
             UpdateSettingsGroup(
                 state = state,

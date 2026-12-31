@@ -150,7 +150,6 @@
     <string name="settings_hide_icon_confirm_message">Повторно открыть: LSPosed Manager > Модули > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Скрыть</string>
     <string name="settings_hide_icon_hidden">Значок в лаунчере скрыт</string>
-    <string name="settings_root">Тихая установка</string>
     <string name="settings_root_detected">su обнаружен, APK устанавливаются автоматически</string>
     <string name="settings_root_unavailable">su недоступен на этом устройстве</string>
     <string name="settings_root_desc">Установка и обновление APK через root.</string>
@@ -531,4 +530,13 @@
     <string name="a11y_readme_badge">Значок</string>
     <string name="a11y_readme_screenshot">Скриншот</string>
     <string name="a11y_mirror_probe_done">Проверка зеркал завершена</string>
+    <string name="settings_install_mode">Способ установки</string>
+    <string name="settings_install_mode_system">Система</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">Передавать APK системному установщику.</string>
+    <string name="settings_install_mode_shizuku_desc">Тихая установка и обновление через Shizuku.</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku не запущен</string>
+    <string name="settings_shizuku_denied_msg">Доступ Shizuku отклонён</string>
+    <string name="installer_shizuku_failed">Тихая установка не удалась (Shizuku)</string>
 </resources>

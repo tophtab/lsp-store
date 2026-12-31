@@ -5,6 +5,7 @@ import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
@@ -87,6 +88,7 @@ data class WebDavBackup(
 data class SettingsBackup(
     val onboardingComplete: Boolean = false,
     val rootInstall: Boolean = false,
+    val installMode: InstallMode? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePalette: ThemePalette = ThemePalette.TEAL,
     val amoled: Boolean = true,
@@ -105,17 +107,24 @@ data class SettingsBackup(
     val exploreMode: ExploreMode = ExploreMode.OFF,
     val exploreCooldownDays: Int = ExploreCooldown.DEFAULT_DAYS,
 ) {
+    /** Effective install method, falling back to the legacy [rootInstall] boolean. */
+    val effectiveInstallMode: InstallMode
+        get() = installMode ?: if (rootInstall) InstallMode.ROOT else InstallMode.SYSTEM
+
     /**
-     * The document keeps the two legacy booleans so older builds still read it;
-     * this is the only interpretation of the pair. Not serialized.
+     * The document keeps the legacy booleans so older builds still read it;
+     * this is the only interpretation of the flags. Not serialized.
      */
     val updateMode: UpdateMode
-        get() = UpdateMode.fromStored(rootInstall, backgroundCheck, autoUpdateRoot)
+        get() = UpdateMode.fromStored(effectiveInstallMode, backgroundCheck, autoUpdateRoot)
 
     /** Matches the normalization performed when persisting to DataStore. */
     fun normalized(): SettingsBackup {
+        val resolvedInstallMode = effectiveInstallMode
         val mode = updateMode
         return copy(
+            rootInstall = resolvedInstallMode == InstallMode.ROOT,
+            installMode = resolvedInstallMode,
             downloadMirror = downloadMirror.trim(),
             customDownloadMirror = customDownloadMirror.trim(),
             translation =

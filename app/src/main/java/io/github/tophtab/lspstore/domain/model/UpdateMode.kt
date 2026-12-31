@@ -19,24 +19,37 @@ enum class UpdateMode {
     /** The periodic worker runs for every mode except [OFF]. */
     val backgroundCheck: Boolean get() = this != OFF
 
-    /** Only [AUTO_ROOT] hands updates to the root installer. */
+    /** Only [AUTO_ROOT] hands updates to a silent (Shizuku/Root) installer. */
     val autoUpdateRoot: Boolean get() = this == AUTO_ROOT
 
     companion object {
         /**
-         * Maps the persisted pair onto the three states. [AUTO_ROOT] wins over
+         * Maps the persisted flags onto the three states. [AUTO_ROOT] wins over
          * a stale background flag so an old "auto install on, check off" pair
-         * keeps working; without root the pair can only mean [NOTIFY] or [OFF].
+         * keeps working; without a privileged install method the pair can only
+         * mean [NOTIFY] or [OFF].
          */
+        fun fromStored(
+            installMode: InstallMode,
+            backgroundCheck: Boolean,
+            autoUpdateRoot: Boolean,
+        ): UpdateMode =
+            when {
+                installMode.isPrivileged && autoUpdateRoot -> AUTO_ROOT
+                backgroundCheck -> NOTIFY
+                else -> OFF
+            }
+
+        /** Compatibility overload for the legacy boolean root flag. */
         fun fromStored(
             rootInstall: Boolean,
             backgroundCheck: Boolean,
             autoUpdateRoot: Boolean,
         ): UpdateMode =
-            when {
-                rootInstall && autoUpdateRoot -> AUTO_ROOT
-                backgroundCheck -> NOTIFY
-                else -> OFF
-            }
+            fromStored(
+                installMode = if (rootInstall) InstallMode.ROOT else InstallMode.SYSTEM,
+                backgroundCheck = backgroundCheck,
+                autoUpdateRoot = autoUpdateRoot,
+            )
     }
 }

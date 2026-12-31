@@ -141,7 +141,6 @@
     <string name="settings_hide_icon_confirm_message">LSPosed Manager > モジュール > LSP Store から再度開けます。</string>
     <string name="settings_hide_icon_confirm_action">隠す</string>
     <string name="settings_hide_icon_hidden">ランチャーアイコンを隠しました</string>
-    <string name="settings_root">サイレントインストール</string>
     <string name="settings_root_detected">su が検出され、APK がサイレントにインストールされます</string>
     <string name="settings_root_unavailable">このデバイスでは su を利用できません</string>
     <string name="settings_root_desc">root で APK をインストール・更新します。</string>
@@ -474,4 +473,13 @@
     <string name="a11y_readme_badge">バッジ</string>
     <string name="a11y_readme_screenshot">スクリーンショット</string>
     <string name="a11y_mirror_probe_done">ミラーテストが完了しました</string>
+    <string name="settings_install_mode">インストール方法</string>
+    <string name="settings_install_mode_system">システム</string>
+    <string name="settings_install_mode_shizuku">Shizuku</string>
+    <string name="settings_install_mode_root">Root</string>
+    <string name="settings_install_mode_system_desc">APK をシステムインストーラーに渡します。</string>
+    <string name="settings_install_mode_shizuku_desc">Shizuku 経由でサイレントにインストール・更新します。</string>
+    <string name="settings_shizuku_not_running_msg">Shizuku が実行されていません</string>
+    <string name="settings_shizuku_denied_msg">Shizuku の権限が拒否されました</string>
+    <string name="installer_shizuku_failed">サイレントインストールに失敗しました（Shizuku）</string>
 </resources>
