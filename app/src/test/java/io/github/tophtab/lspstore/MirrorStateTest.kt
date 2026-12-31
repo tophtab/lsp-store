@@ -20,6 +20,7 @@ import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 import io.github.tophtab.lspstore.data.remote.isThirdPartyDownloadMirror
 import io.github.tophtab.lspstore.data.remote.normalizeCustomMirrorTemplate
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.ui.screens.mirrors.MirrorProbeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -323,4 +324,68 @@ class MirrorStateTest {
                 assertTrue(tester.testOfficialCdn().isFailure)
             }
         }
+
+    @Test
+    fun mirrorProbeStatePartitionsResultsAndRunsHooks() =
+        runBlocking {
+            val state = MirrorProbeState()
+            val events = mutableListOf<String>()
+            var persisted: Map<String, Long>? = null
+
+            state.runProbe(
+                onBeforeProbe = {
+                    events += "before"
+                    assertTrue(state.testing)
+                    assertFalse(state.probeCompleted)
+                    state.retest()
+                    assertEquals(0, state.testTick)
+                },
+                onProbeSuccess = { measured ->
+                    events += "success"
+                    persisted = measured
+                },
+            ) {
+                listOf(
+                    "slow" to suspend { Result.success(180L) },
+                    "fast" to suspend { Result.success(42L) },
+                    "down" to suspend { Result.failure<Long>(IOException("unreachable")) },
+                )
+            }
+
+            assertEquals(listOf("before", "success"), events)
+            assertEquals(mapOf("slow" to 180L, "fast" to 42L), state.latencies)
+            assertEquals(mapOf("slow" to 180L, "fast" to 42L), persisted)
+            assertEquals(setOf("down"), state.failures)
+            assertEquals("fast", state.fastestId)
+            assertTrue(state.probeCompleted)
+            assertFalse(state.testing)
+
+            state.retest()
+            assertEquals(1, state.testTick)
+        }
+
+    @Test
+    fun mirrorProbeStateRecordResultUpdatesSingleEntryAndFastest() {
+        val state = MirrorProbeState()
+        state.applyResults(
+            listOf(
+                "default" to Result.success(120L),
+                "custom" to Result.failure(IOException("timeout")),
+            ),
+        )
+        assertEquals("default", state.fastestId)
+        assertEquals(setOf("custom"), state.failures)
+
+        val afterSuccess = state.recordResult("custom", Result.success(35L))
+        assertEquals(mapOf("default" to 120L, "custom" to 35L), afterSuccess)
+        assertEquals(afterSuccess, state.latencies)
+        assertTrue(state.failures.isEmpty())
+        assertEquals("custom", state.fastestId)
+
+        val afterFailure = state.recordResult("custom", Result.failure(IOException("reset")))
+        assertEquals(mapOf("default" to 120L), afterFailure)
+        assertEquals(afterFailure, state.latencies)
+        assertEquals(setOf("custom"), state.failures)
+        assertEquals("default", state.fastestId)
+    }
 }
