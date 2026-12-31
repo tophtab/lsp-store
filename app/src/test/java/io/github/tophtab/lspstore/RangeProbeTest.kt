@@ -6,12 +6,18 @@ import io.github.tophtab.lspstore.data.probe.KeyedMutex
 import io.github.tophtab.lspstore.data.probe.ProbeFailureCache
 import io.github.tophtab.lspstore.data.probe.RangeProbe
 import io.github.tophtab.lspstore.data.probe.ZipDirectory
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRRORS
+import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_AUTO
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorSettings
+import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
@@ -26,7 +32,9 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -575,6 +583,191 @@ class RangeProbeTest {
             } finally {
                 dir.deleteRecursively()
             }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun deadMirrorsAreEvictedAndQueuedProbesSkipThem() =
+        runTest {
+            val dir = Files.createTempDirectory("mirror-eviction-bench").toFile()
+            try {
+                val apk = apkBytes(ManifestFixture().bytes())
+                val mirrorState =
+                    DownloadMirrorState(clock = { testScheduler.currentTime }).apply {
+                        update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_AUTO))
+                    }
+                val deadPrefix0 = DOWNLOAD_MIRRORS[0].template.substringBefore("{url}")
+                val deadPrefix1 = DOWNLOAD_MIRRORS[1].template.substringBefore("{url}")
+                val requestedUrls = CopyOnWriteArrayList<String>()
+                val source =
+                    ByteRangeSource { url, start, end ->
+                        requestedUrls += url
+                        if (url.startsWith(deadPrefix0) || url.startsWith(deadPrefix1)) {
+                            awaitCancellation()
+                        }
+                        delay(50)
+                        apk.copyOfRange(start.toInt(), end.toInt() + 1)
+                    }
+                val rangeProbe =
+                    RangeProbe(
+                        source = source,
+                        cacheFile = File(dir, "cache.json"),
+                        json = json,
+                        clock = { testScheduler.currentTime },
+                        mirrorState = mirrorState,
+                    )
+                val assets =
+                    (1..5).map { i ->
+                        ReleaseAsset(
+                            name = "module-$i.apk",
+                            downloadUrl = "https://assets.lsposed.org/repo/module-$i.apk",
+                            fallbackUrl = "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/module-$i.apk",
+                            size = apk.size.toLong(),
+                            downloadCount = 0,
+                            contentType = null,
+                        )
+                    }
+
+                // Warm up the disk cache load so all 5 probes contend on the semaphore deterministically.
+                assertNull(rangeProbe.cached(assets.first()))
+                val startTime = testScheduler.currentTime
+                val results = assets.map { item -> async { rangeProbe.fetch(item) } }.map { it.await() }
+                val elapsed = testScheduler.currentTime - startTime
+
+                assertTrue(results.all { it?.packageName == "com.example.module" })
+                val remainingUrls = mirrorState.resolveAssetUrls(assets.first())
+                assertFalse(remainingUrls.any { it.startsWith(deadPrefix0) })
+                assertFalse(remainingUrls.any { it.startsWith(deadPrefix1) })
+                // Only the initial MAX_CONCURRENCY=3 batch touches the 2 hanging mirrors; queued APKs 4 & 5 skip them.
+                assertEquals(3, requestedUrls.count { it.startsWith(deadPrefix0) })
+                assertEquals(3, requestedUrls.count { it.startsWith(deadPrefix1) })
+                assertTrue("expected bounded latency, got ${elapsed}ms", elapsed < 10_000L)
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun failedMirrorsAreEvictedAndOfficialUrlsRunWhenAllMirrorsHang() =
+        runTest {
+            val dir = Files.createTempDirectory("mirror-fallback-official").toFile()
+            try {
+                val apk = apkBytes(ManifestFixture().bytes())
+                val releaseAsset =
+                    ReleaseAsset(
+                        name = "module.apk",
+                        downloadUrl = "https://assets.lsposed.org/repo/module.apk",
+                        fallbackUrl = "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/module.apk",
+                        size = apk.size.toLong(),
+                        downloadCount = 0,
+                        contentType = null,
+                    )
+
+                // Part 1: null return and non-cancellation exception both evict mirrors.
+                val state1 =
+                    DownloadMirrorState(clock = { testScheduler.currentTime }).apply {
+                        update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_AUTO))
+                    }
+                val prefix0 = DOWNLOAD_MIRRORS[0].template.substringBefore("{url}")
+                val prefix1 = DOWNLOAD_MIRRORS[1].template.substringBefore("{url}")
+                val source1 =
+                    ByteRangeSource { url, start, end ->
+                        when {
+                            url.startsWith(prefix0) -> null
+                            url.startsWith(prefix1) -> throw IOException("connection reset")
+                            else -> apk.copyOfRange(start.toInt(), end.toInt() + 1)
+                        }
+                    }
+                val probe1 = RangeProbe(source1, File(dir, "cache1.json"), json, { testScheduler.currentTime }, state1)
+                assertNotNull(probe1.fetch(releaseAsset))
+                val resolvedAfter = state1.resolveAssetUrls(releaseAsset)
+                assertFalse(resolvedAfter.any { it.startsWith(prefix0) })
+                assertFalse(resolvedAfter.any { it.startsWith(prefix1) })
+
+                // Part 2: when all mirrors hang, reserved budget still lets official URLs succeed.
+                val state2 =
+                    DownloadMirrorState(clock = { testScheduler.currentTime }).apply {
+                        update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_AUTO))
+                    }
+                val requested = CopyOnWriteArrayList<String>()
+                val source2 =
+                    ByteRangeSource { url, start, end ->
+                        requested += url
+                        if (state2.isMirrorUrl(url)) awaitCancellation()
+                        delay(100)
+                        apk.copyOfRange(start.toInt(), end.toInt() + 1)
+                    }
+                val probe2 = RangeProbe(source2, File(dir, "cache2.json"), json, { testScheduler.currentTime }, state2)
+                val startTime = testScheduler.currentTime
+                val meta = probe2.fetch(releaseAsset)
+                val elapsed = testScheduler.currentTime - startTime
+
+                assertNotNull(meta)
+                assertEquals("com.example.module", meta!!.packageName)
+                assertTrue(requested.any { it == releaseAsset.downloadUrl })
+                assertTrue("expected official URL to finish within TIMEOUT_MS, got ${elapsed}ms", elapsed < 20_000L)
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun callerCancellationDoesNotEvictMirrorOrRecordNegativeCache() =
+        runTest {
+            val dir = Files.createTempDirectory("mirror-cancel").toFile()
+            try {
+                val apk = apkBytes(ManifestFixture().bytes())
+                val releaseAsset =
+                    ReleaseAsset(
+                        name = "module.apk",
+                        downloadUrl = "https://assets.lsposed.org/repo/module.apk",
+                        fallbackUrl = "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/module.apk",
+                        size = apk.size.toLong(),
+                        downloadCount = 0,
+                        contentType = null,
+                    )
+                val mirrorState =
+                    DownloadMirrorState(clock = { testScheduler.currentTime }).apply {
+                        update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_AUTO))
+                    }
+                val firstMirrorPrefix = DOWNLOAD_MIRRORS[0].template.substringBefore("{url}")
+                val entered = CompletableDeferred<Unit>()
+                var stall = true
+                val source =
+                    ByteRangeSource { url, start, end ->
+                        if (stall && url.startsWith(firstMirrorPrefix)) {
+                            entered.complete(Unit)
+                            awaitCancellation()
+                        }
+                        apk.copyOfRange(start.toInt(), end.toInt() + 1)
+                    }
+                val rangeProbe =
+                    RangeProbe(source, File(dir, "cache.json"), json, { testScheduler.currentTime }, mirrorState)
+                val job = async { rangeProbe.fetch(releaseAsset) }
+                entered.await()
+                job.cancelAndJoin()
+
+                assertTrue(mirrorState.resolveAssetUrls(releaseAsset).first().startsWith(firstMirrorPrefix))
+                stall = false
+                assertNotNull(rangeProbe.fetch(releaseAsset))
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun smallApkTailReadFailureSkipsDuplicateFullProbe() =
+        runTest {
+            var reads = 0
+            val source =
+                ByteRangeSource { _, _, _ ->
+                    reads++
+                    null
+                }
+            assertNull(probe(source).fetch(asset(ByteArray(1024))))
+            assertEquals(1, reads)
         }
 
     /** Minimal AXML encoder for a manifest with the attributes the probe reads. */

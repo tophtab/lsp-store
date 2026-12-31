@@ -169,20 +169,10 @@ class RangeProbe(
         cacheGet(key)?.let { return it }
         if (failedRecently(key)) return null
         mirrorState.awaitLoaded()
-        val urls = mirrorState.resolveAssetUrls(asset)
         val meta =
             semaphore.withPermit {
-                withTimeoutOrNull(TIMEOUT_MS) {
-                    urls.firstNotNullOfOrNull { url ->
-                        try {
-                            probe(url, asset.size)
-                        } catch (cancellation: CancellationException) {
-                            throw cancellation
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                }
+                val urls = mirrorState.resolveAssetUrls(asset)
+                probeUrls(urls, asset.size)
             }
         if (meta == null) {
             mutex.withLock { failures.record(key) }
@@ -192,13 +182,48 @@ class RangeProbe(
         return meta
     }
 
+    private suspend fun probeUrls(
+        urls: List<String>,
+        size: Long,
+    ): ApkMeta? {
+        if (size <= 0L || urls.isEmpty()) return null
+        val (mirrors, officials) = urls.partition(mirrorState::isMirrorUrl)
+        return withTimeoutOrNull(TIMEOUT_MS) {
+            if (mirrors.isNotEmpty()) {
+                val mirrorBudget = if (officials.isNotEmpty()) TIMEOUT_MS - OFFICIAL_RESERVE_MS else TIMEOUT_MS
+                val fromMirror =
+                    withTimeoutOrNull(mirrorBudget) {
+                        mirrors.firstNotNullOfOrNull { url ->
+                            val result = withTimeoutOrNull(MIRROR_TIMEOUT_MS) { probeSafe(url, size) }
+                            if (result == null) mirrorState.markUrlFailed(url)
+                            result
+                        }
+                    }
+                if (fromMirror != null) return@withTimeoutOrNull fromMirror
+            }
+            officials.firstNotNullOfOrNull { url -> probeSafe(url, size) }
+        }
+    }
+
+    private suspend fun probeSafe(
+        url: String,
+        size: Long,
+    ): ApkMeta? =
+        try {
+            probe(url, size)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+
     private suspend fun probe(
         url: String,
         size: Long,
     ): ApkMeta? {
         if (size <= 0L) return null
         val tailStart = maxOf(0L, size - TAIL_BYTES)
-        val tail = source.read(url, tailStart, size - 1) ?: return fullProbe(url, size)
+        val tail = source.read(url, tailStart, size - 1) ?: return if (tailStart > 0L) fullProbe(url, size) else null
         if (tail.size > MAX_TRAFFIC) return null
         // TAIL_BYTES exceeds max standard EOCD (65,557 B); if parsing a valid tail fails, fullProbe would fail identically.
         val end = ZipDirectory.findEndRecord(tail) ?: return null
@@ -577,6 +602,8 @@ class RangeProbe(
         const val MAX_CACHE_ENTRIES = 500
         const val MAX_CONCURRENCY = 3
         const val TIMEOUT_MS = 20_000L
+        const val MIRROR_TIMEOUT_MS = 4_000L
+        const val OFFICIAL_RESERVE_MS = 6_000L
     }
 }
 

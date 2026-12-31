@@ -207,6 +207,10 @@ class MirrorStateTest {
             assertEquals("https://my-proxy.example/$gh", autoUrls[0])
             assertEquals(second.template.replace("{url}", gh), autoUrls[1])
             assertEquals(listOf(cdn, gh), autoUrls.takeLast(2))
+            assertTrue(state.isMirrorUrl(autoUrls[0]))
+            assertTrue(state.isMirrorUrl(autoUrls[1]))
+            assertFalse(state.isMirrorUrl(cdn))
+            assertFalse(state.isMirrorUrl(gh))
 
             state.markUrlFailed("https://my-proxy.example/$gh")
             val afterFail = state.resolveAssetUrls(asset)
