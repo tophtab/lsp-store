@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,14 +37,7 @@ fun ExploreScreen(
     val searching = state.searchQuery.isNotBlank()
     val activeGridState = if (resolvedTab == 1) starredGridState else recentGridState
     val activeFeed = if (resolvedTab == 1) state.mostStarred else state.recentlyUpdated
-    val searchResults =
-        remember(resolvedTab, state.searchResults) {
-            if (resolvedTab == 1) {
-                state.searchResults.sortedByDescending { it.stars }
-            } else {
-                state.searchResults
-            }
-        }
+    val searchResults = if (resolvedTab == 1) state.searchMostStarred else state.searchResults
 
     val feedExit = rememberModuleListExitState(activeFeed, key = "explore-$resolvedTab")
     val searchExit =

@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -87,16 +86,7 @@ fun HomeScreen(
         }
     }
 
-    val searchResults =
-        remember(resolvedTab, state.searchResults) {
-            if (resolvedTab == 1) {
-                // The "Most starred" tab also controls search ordering.
-                state.searchResults.sortedByDescending { it.stars }
-            } else {
-                // HomeViewModel already sorts by last update.
-                state.searchResults
-            }
-        }
+    val searchResults = if (resolvedTab == 1) state.searchMostStarred else state.searchResults
     val feedExit = rememberModuleListExitState(activeFeed, key = resolvedTab)
     val searchExit =
         rememberModuleListExitState(

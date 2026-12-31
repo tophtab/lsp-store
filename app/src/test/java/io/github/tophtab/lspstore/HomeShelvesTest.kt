@@ -1,12 +1,23 @@
 package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.Module
+import io.github.tophtab.lspstore.ui.screens.home.CatalogSearchResult
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
+import io.github.tophtab.lspstore.ui.screens.home.catalogSearchResults
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeShelvesTest {
     private fun module(
         name: String,
@@ -28,23 +39,32 @@ class HomeShelvesTest {
     }
 
     @Test
-    fun `search filters publication order requires all terms and honours hidden rules`() {
+    fun `search filters both pre-sorted shelves requires all terms and honours hidden rules`() {
         val old = module("Alpha", 100, "2026-01-01T00:00:00Z", "TOOLS")
+        val tiedHigh = module("Charlie", 100, "2026-01-15T00:00:00Z", "tools")
         val fresh = module("Beta", 0, "2026-02-01T00:00:00Z", "tools")
         val hidden = module("Hidden", 1000, "2026-03-01T00:00:00Z", "tools")
-        val shelves = HomeShelves.build(listOf(old, hidden, fresh), HiddenModules(packages = setOf(hidden.packageName)))
-        assertEquals(listOf(fresh, old), shelves.search("  Tools  "))
-        assertEquals(listOf(fresh), shelves.search("DEV.BETA"))
-        assertEquals(listOf(old), shelves.search("alpha"))
-        assertTrue(shelves.search(" ").isEmpty())
-        assertTrue(shelves.search("hidden").isEmpty())
+        val shelves =
+            HomeShelves.build(
+                listOf(old, tiedHigh, hidden, fresh),
+                HiddenModules(packages = setOf(hidden.packageName)),
+            )
+        val toolsMatch = shelves.search("  Tools  ")
+        assertEquals(listOf(fresh, tiedHigh, old), toolsMatch.recentlyUpdated)
+        assertEquals(listOf(old, tiedHigh, fresh), toolsMatch.mostStarred)
+        assertEquals(listOf(fresh), shelves.search("DEV.BETA").recentlyUpdated)
+        assertEquals(listOf(fresh), shelves.search("DEV.BETA").mostStarred)
+        assertEquals(listOf(old), shelves.search("alpha").recentlyUpdated)
+        assertEquals(HomeShelves(), shelves.search(" "))
+        assertEquals(HomeShelves(), shelves.search("hidden"))
 
         val douyin = module("Douyin Helper", 10, "2026-01-01T00:00:00Z", "抖音 视频工具")
         val wechat = module("WeChat", 5, "2026-01-02T00:00:00Z", "微信")
         val multi = HomeShelves.build(listOf(douyin, wechat), HiddenModules())
-        assertEquals(listOf(douyin), multi.search("douyin 抖音"))
-        assertEquals(listOf(douyin), multi.search(" \u3000抖音\tdev.douyin "))
-        assertTrue(multi.search("抖音 微信").isEmpty())
+        assertEquals(listOf(douyin), multi.search("douyin 抖音").recentlyUpdated)
+        assertEquals(listOf(douyin), multi.search("douyin 抖音").mostStarred)
+        assertEquals(listOf(douyin), multi.search(" \u3000抖音\tdev.douyin ").recentlyUpdated)
+        assertEquals(HomeShelves(), multi.search("抖音 微信"))
     }
 
     @Test
@@ -65,7 +85,157 @@ class HomeShelvesTest {
         val hidden = HiddenModules(packages = setOf(newer.packageName), keywords = listOf(" ALPHA "))
         val filtered = HomeShelves.build(index, hidden)
         assertEquals(listOf(fresh), filtered.recentlyUpdated)
-        assertEquals(listOf(fresh), filtered.search("tools"))
-        assertEquals(listOf(fresh, old), HomeShelves.build(index, hidden.copy(keywords = emptyList())).search("TOOLS"))
+        assertEquals(listOf(fresh), filtered.search("tools").recentlyUpdated)
+        assertEquals(listOf(fresh), filtered.search("tools").mostStarred)
+        val withoutKeyword = HomeShelves.build(index, hidden.copy(keywords = emptyList())).search("TOOLS")
+        assertEquals(listOf(fresh, old), withoutKeyword.recentlyUpdated)
+        assertEquals(listOf(old, fresh), withoutKeyword.mostStarred)
+    }
+
+    @Test
+    fun `catalogSearchResults offloads filtering cancels superseded queries and clears blank immediately`() =
+        runTest {
+            val dispatcher = QueuedDispatcher()
+            val alpha = module("Alpha", 100, "2026-01-01T00:00:00Z", "tools")
+            val beta = module("Beta", 200, "2026-02-01T00:00:00Z", "tools")
+            val countingRecent = CountingList(listOf(beta, alpha))
+            val countingStarred = CountingList(listOf(beta, alpha))
+            val shelvesFlow = MutableStateFlow(HomeShelves(countingRecent, countingStarred))
+            val queryFlow = MutableStateFlow("")
+            val emitted = mutableListOf<CatalogSearchResult>()
+
+            backgroundScope.launch {
+                catalogSearchResults(shelvesFlow, queryFlow, dispatcher).collect { emitted += it }
+            }
+            runCurrent()
+            // Blank query emits empty immediately without dispatching background work.
+            assertEquals(listOf(CatalogSearchResult("")), emitted)
+            assertEquals(0, dispatcher.pendingCount)
+            assertEquals(0, countingRecent.reads)
+
+            // Typing rapidly supersedes the first query before the background dispatcher runs.
+            queryFlow.value = "tools"
+            runCurrent()
+            assertEquals(0, countingRecent.reads)
+            queryFlow.value = "alpha"
+            runCurrent()
+            assertEquals(0, countingRecent.reads)
+
+            repeat(3) {
+                dispatcher.runAll()
+                runCurrent()
+            }
+            assertEquals(2, emitted.size)
+            assertEquals("alpha", emitted.last().query)
+            assertEquals(listOf(alpha), emitted.last().shelves.recentlyUpdated)
+            assertEquals(listOf(alpha), emitted.last().shelves.mostStarred)
+
+            // Updating shelves (e.g. hiding alpha) recomputes active search on the background dispatcher.
+            shelvesFlow.value = HomeShelves.build(listOf(alpha, beta), HiddenModules(packages = setOf(alpha.packageName)))
+            runCurrent()
+            assertEquals(2, emitted.size)
+            repeat(3) {
+                dispatcher.runAll()
+                runCurrent()
+            }
+            assertEquals(3, emitted.size)
+            assertEquals(HomeShelves(), emitted.last().shelves)
+
+            // Clearing to blank emits empty immediately without background dispatch.
+            val pendingBeforeBlank = dispatcher.pendingCount
+            queryFlow.value = "   "
+            runCurrent()
+            assertEquals(pendingBeforeBlank, dispatcher.pendingCount)
+            assertEquals(CatalogSearchResult("   "), emitted.last())
+        }
+
+    @Test
+    fun `synthetic 5000 module catalog benchmark confirms zero main-thread scanning`() =
+        runTest {
+            val catalog =
+                List(5_000) { i ->
+                    module(
+                        name = "Module $i",
+                        stars = (i * 37) % 10_000,
+                        date = "2026-01-${(i % 28 + 1).toString().padStart(2, '0')}T00:00:00Z",
+                        summary = if (i % 10 == 0) "networking tools helper" else "utility extension",
+                        pkg = "dev.example.mod$i",
+                    )
+                }
+            val built = HomeShelves.build(catalog, HiddenModules())
+            val countingRecent = CountingList(built.recentlyUpdated)
+            val countingStarred = CountingList(built.mostStarred)
+            val countingShelves = HomeShelves(countingRecent, countingStarred)
+            val query = "tools helper"
+
+            // Baseline: synchronous main-thread filter + composition-time sort.
+            val baselineStartNs = System.nanoTime()
+            val baselineRecent = built.recentlyUpdated.filter { it.matchesText(query) }
+            val baselineStarred = baselineRecent.sortedByDescending { it.stars }
+            val baselineNs = System.nanoTime() - baselineStartNs
+            assertEquals(500, baselineRecent.size)
+            assertEquals(500, baselineStarred.size)
+
+            // Post-fix: main-thread handler only updates MutableStateFlow; zero catalog reads occur on main.
+            val dispatcher = QueuedDispatcher()
+            val shelvesFlow = MutableStateFlow(countingShelves)
+            val queryFlow = MutableStateFlow("")
+            var latest = CatalogSearchResult("")
+            backgroundScope.launch {
+                catalogSearchResults(shelvesFlow, queryFlow, dispatcher).collect { latest = it }
+            }
+            runCurrent()
+
+            val postFixMainStartNs = System.nanoTime()
+            queryFlow.value = query
+            runCurrent()
+            val postFixMainNs = System.nanoTime() - postFixMainStartNs
+
+            assertEquals(0, countingRecent.reads)
+            assertEquals(0, countingStarred.reads)
+            assertTrue("Expected queued background search", dispatcher.pendingCount > 0)
+
+            dispatcher.runAll()
+            runCurrent()
+            assertEquals(500, latest.shelves.recentlyUpdated.size)
+            assertEquals(500, latest.shelves.mostStarred.size)
+            assertEquals(
+                latest.shelves.mostStarred.map { it.stars },
+                latest.shelves.mostStarred
+                    .map { it.stars }
+                    .sortedDescending(),
+            )
+            println(
+                "CatalogSearchBenchmark (5000 modules): baselineSync=${baselineNs / 1_000}us, " +
+                    "postFixMainThread=${postFixMainNs / 1_000}us, mainReads=0",
+            )
+        }
+
+    private class CountingList<T>(
+        private val entries: List<T>,
+    ) : AbstractList<T>() {
+        var reads = 0
+        override val size get() = entries.size
+
+        override fun get(index: Int): T {
+            reads++
+            return entries[index]
+        }
+    }
+
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Runnable>()
+        val pendingCount get() = queued.size
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            queued += block
+        }
+
+        fun runAll() {
+            while (queued.isNotEmpty()) queued.removeFirst().run()
+        }
     }
 }
