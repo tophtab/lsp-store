@@ -1,12 +1,19 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.install.AndroidNetworkMonitor
+import io.github.tophtab.lspstore.data.install.ApkExportStore
+import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.DownloadRetry
 import io.github.tophtab.lspstore.data.install.NetworkMonitor
 import io.github.tophtab.lspstore.data.install.isTransientDownloadError
 import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -113,4 +120,45 @@ class DownloadRetryTest {
 
             assertFalse(retry.awaitNextAttempt(nextAttempt = 2))
         }
+
+    @Test
+    fun androidNetworkMonitorDefersConnectivityManagerLookupUntilFirstCheck() {
+        val context = allocateRecordingContext()
+        val monitor = AndroidNetworkMonitor(context)
+
+        assertEquals(0, context.applicationContextCalls)
+        assertThrows(RuntimeException::class.java) { monitor.isAvailable() }
+        assertEquals(1, context.applicationContextCalls)
+    }
+
+    @Test
+    fun downloadManagerDefersClientAndNetworkSetupUntilClientIsAccessed() {
+        val context = allocateRecordingContext()
+        var okHttpProviderCalls = 0
+        val exporter = ApkExportStore(context, location = { "" }, retentionWeeks = { -1 })
+        val manager =
+            DownloadManager(
+                context = context,
+                exporter = exporter,
+                baseOkHttpClient = {
+                    okHttpProviderCalls++
+                    OkHttpClient()
+                },
+            )
+
+        assertTrue(manager.tasks.value.isEmpty())
+        assertEquals(0L, manager.storageRevision.value)
+        assertEquals(0, okHttpProviderCalls)
+        assertEquals(0, context.applicationContextCalls)
+        assertEquals(0, context.cacheDirCalls)
+
+        val firstClient = manager.client
+        val secondClient = manager.client
+        assertSame(firstClient, secondClient)
+        assertEquals(1, okHttpProviderCalls)
+        assertNull(firstClient.cache)
+        assertFalse(firstClient.followSslRedirects)
+        assertEquals(0, context.applicationContextCalls)
+        assertEquals(0, context.cacheDirCalls)
+    }
 }

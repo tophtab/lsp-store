@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val container = (application as LspStoreApp).container
         val returningTasks = container.installTaskRegistry.pendingIds()
-        container.installer.foregroundState.setResumed(true)
+        container.installForegroundState.setResumed(true)
         // A delegated install hands the screen to another app. Returning here
         // means that installer closed: release its slot (a cancelled dialog
         // sends no broadcast) and settle what actually landed.
@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         (application as LspStoreApp)
-            .container.installer.foregroundState
+            .container.installForegroundState
             .setResumed(false)
         super.onPause()
     }

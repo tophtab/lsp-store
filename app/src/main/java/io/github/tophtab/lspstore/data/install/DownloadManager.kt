@@ -60,21 +60,22 @@ data class DownloadTask(
 class DownloadManager(
     private val context: Context,
     private val exporter: ApkExportStore,
-    baseOkHttpClient: OkHttpClient? = null,
+    baseOkHttpClient: () -> OkHttpClient? = { null },
     private val mirrorState: DownloadMirrorState = DownloadMirrorState(),
 ) {
-    internal val client =
-        (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
+    internal val client: OkHttpClient by lazy {
+        (baseOkHttpClient()?.newBuilder() ?: OkHttpClient.Builder())
             .cache(null)
             .followSslRedirects(false)
             .requireHttps()
             .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
             .build()
+    }
 
-    private val networkMonitor = AndroidNetworkMonitor(context)
-    private val retry = DownloadRetry(network = networkMonitor)
-    private val fallbackRetry = DownloadRetry(maxAttempts = 2, network = networkMonitor)
+    private val networkMonitor: NetworkMonitor by lazy { AndroidNetworkMonitor(context) }
+    private val retry: DownloadRetry by lazy { DownloadRetry(network = networkMonitor) }
+    private val fallbackRetry: DownloadRetry by lazy { DownloadRetry(maxAttempts = 2, network = networkMonitor) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()

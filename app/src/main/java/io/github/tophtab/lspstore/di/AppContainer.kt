@@ -18,6 +18,7 @@ import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
 import io.github.tophtab.lspstore.data.install.InstallConfirmation
 import io.github.tophtab.lspstore.data.install.InstallExecution
+import io.github.tophtab.lspstore.data.install.InstallForegroundState
 import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.install.InstallTaskRegistry
 import io.github.tophtab.lspstore.data.install.ModuleInstallCoordinator
@@ -197,10 +198,11 @@ class AppContainer(
         cleanupExpiredDownloads()
     }
 
+    val installForegroundState: InstallForegroundState = InstallForegroundState()
     val downloadManager: DownloadManager by lazy {
-        DownloadManager(appContext, apkExportStore, sharedOkHttpClient, downloadMirrorState)
+        DownloadManager(appContext, apkExportStore, { sharedOkHttpClient }, downloadMirrorState)
     }
-    val installer: ApkInstaller by lazy { ApkInstaller(appContext, downloadManager) }
+    val installer: ApkInstaller by lazy { ApkInstaller(appContext, downloadManager, installForegroundState) }
     private val systemInstallSerializer: SystemInstallSerializer = SystemInstallSerializer()
 
     /**
@@ -519,7 +521,7 @@ class AppContainer(
             completePendingInstall(packageName, pending)
         } else {
             if (
-                installer.foregroundState.isResumed &&
+                installForegroundState.isResumed &&
                 pending.createdAt > 0L &&
                 System.currentTimeMillis() - pending.createdAt > ABANDONED_PENDING_MS
             ) {
@@ -630,7 +632,7 @@ class AppContainer(
                     installedRepository::getInstalledModule,
                     System.currentTimeMillis(),
                     abandonAfterMs,
-                    installer.foregroundState.isResumed,
+                    installForegroundState.isResumed,
                 )
             unreadable = checks.filterNot { it.readable }.map { it.pending.packageName }.toSet()
             checks.forEach { check ->
@@ -641,7 +643,7 @@ class AppContainer(
                     }
 
                     PendingSettlement.ABANDONED -> {
-                        if (installer.foregroundState.isResumed) {
+                        if (installForegroundState.isResumed) {
                             cancelPendingInstall(pending.packageName, pending)
                         }
                     }
@@ -667,7 +669,7 @@ class AppContainer(
             val expired =
                 abandonUnresolved ||
                     (pending.createdAt > 0L && now - pending.createdAt > abandonAfterMs)
-            if (expired && installer.foregroundState.isResumed) {
+            if (expired && installForegroundState.isResumed) {
                 cancelPendingInstall(pending.packageName, pending)
             }
         }
@@ -679,14 +681,14 @@ class AppContainer(
      * this is where its slot and pending entry are released.
      */
     suspend fun reconcileAfterInstallerReturn(returningTasks: Set<String>) {
-        if (!installer.foregroundState.isResumed) return
+        if (!installForegroundState.isResumed) return
         val entries =
             pendingInstallRepository.pending
                 .first()
                 .values
                 .filter { InstallTaskRegistry.idOf(it) in returningTasks }
         entries.forEach {
-            if (!installer.foregroundState.isResumed) return
+            if (!installForegroundState.isResumed) return
             systemInstallSerializer.markCompleted(it.packageName, InstallTaskRegistry.idOf(it))
         }
         reconcilePendingInstalls(

@@ -41,8 +41,9 @@ interface NetworkMonitor {
 class AndroidNetworkMonitor(
     context: Context,
 ) : NetworkMonitor {
-    private val connectivity: ConnectivityManager? =
+    private val connectivity: ConnectivityManager? by lazy {
         context.applicationContext.getSystemService(ConnectivityManager::class.java)
+    }
 
     override fun isAvailable(): Boolean {
         val manager = connectivity ?: return true
