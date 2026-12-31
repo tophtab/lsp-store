@@ -67,6 +67,7 @@ class ModuleRepositoryImpl internal constructor(
     private val api: LsposedRepoApi,
     private val json: Json,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val writeDisk: suspend (suspend () -> Unit) -> Unit = { it() },
 ) : ModuleRepository {
     constructor(context: Context, api: LsposedRepoApi, json: Json) : this(
         File(context.cacheDir, "module_index.json"),
@@ -77,8 +78,11 @@ class ModuleRepositoryImpl internal constructor(
     /** Serializes network refreshes; never held while the cache is read for first paint. */
     private val refreshMutex = Mutex()
 
-    /** Serializes the on-disk cache read/write. */
+    /** Serializes in-memory cache state updates and cold-start reads. */
     private val cacheMutex = Mutex()
+
+    /** Serializes disk writes and deletes of module_index.json off [cacheMutex]. */
+    private val persistMutex = Mutex()
 
     /** Persists index snapshots off the UI return path; writes re-check (epoch, revision) under [cacheMutex]. */
     private val cacheWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -166,38 +170,44 @@ class ModuleRepositoryImpl internal constructor(
     override suspend fun getIndex(force: Boolean): List<Module> {
         val ticket = cacheState
         val source = api.awaitPrefersFullIndex()
-        return refreshMutex.withLock {
-            completedSince(ticket, source)?.let { return@withLock it }
-            val now = clock()
-            val current = cacheState
-            val sourceMatches =
-                (current.refreshedSource == null && (current.diskSource == null || current.diskSource == source)) ||
-                    current.refreshedSource == source
-            current.modules?.let {
-                if (!force && sourceMatches && now - current.savedAt in 0 until TTL_MILLIS) return@withLock it
-            }
+        var writeJob: Job? = null
+        val modules =
+            refreshMutex.withLock {
+                completedSince(ticket, source)?.let { return@withLock it }
+                val now = clock()
+                val current = cacheState
+                val sourceMatches =
+                    (current.refreshedSource == null && (current.diskSource == null || current.diskSource == source)) ||
+                        current.refreshedSource == source
+                current.modules?.let {
+                    if (!force && sourceMatches && now - current.savedAt in 0 until TTL_MILLIS) return@withLock it
+                }
 
-            var stale: List<Module>? = if (!force) current.modules else null
-            if (!force && current.modules == null) {
-                getCachedIndex()?.let { modules ->
-                    val loaded = cacheState
-                    val loadedSourceMatches = loaded.diskSource == null || loaded.diskSource == source
-                    if (loadedSourceMatches && now - loaded.savedAt in 0 until TTL_MILLIS) return@withLock modules
-                    stale = modules
+                var stale: List<Module>? = if (!force) current.modules else null
+                if (!force && current.modules == null) {
+                    getCachedIndex()?.let { modules ->
+                        val loaded = cacheState
+                        val loadedSourceMatches = loaded.diskSource == null || loaded.diskSource == source
+                        if (loadedSourceMatches && now - loaded.savedAt in 0 until TTL_MILLIS) return@withLock modules
+                        stale = modules
+                    }
+                }
+
+                try {
+                    val (fetched, job) = fetchAndCache(source, ticket.epoch, allowIncremental = !force)
+                    writeJob = job
+                    fetched
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Throwable) {
+                    // An ordinary read keeps stale content; forced refreshes report
+                    // failures so the worker can retry. A stale fallback is never
+                    // counted as a successful refresh for waiting callers.
+                    stale ?: throw error
                 }
             }
-
-            try {
-                fetchAndCache(source, ticket.epoch, allowIncremental = !force, awaitPersist = true)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Throwable) {
-                // An ordinary read keeps stale content; forced refreshes report
-                // failures so the worker can retry. A stale fallback is never
-                // counted as a successful refresh for waiting callers.
-                stale ?: throw error
-            }
-        }
+        writeJob?.join()
+        return modules
     }
 
     /**
@@ -209,17 +219,23 @@ class ModuleRepositoryImpl internal constructor(
     override suspend fun revalidateIndex(): List<Module> {
         val ticket = cacheState
         val source = api.awaitPrefersFullIndex()
-        return refreshMutex.withLock {
-            completedSince(ticket, source)?.let { return@withLock it }
-            if (cacheState.modules == null) getCachedIndex()
-            fetchAndCache(
-                source = source,
-                epoch = ticket.epoch,
-                allowIncremental = true,
-                awaitPersist = true,
-                forceNetwork = true,
-            )
-        }
+        var writeJob: Job? = null
+        val modules =
+            refreshMutex.withLock {
+                completedSince(ticket, source)?.let { return@withLock it }
+                if (cacheState.modules == null) getCachedIndex()
+                val (fetched, job) =
+                    fetchAndCache(
+                        source = source,
+                        epoch = ticket.epoch,
+                        allowIncremental = true,
+                        forceNetwork = true,
+                    )
+                writeJob = job
+                fetched
+            }
+        writeJob?.join()
+        return modules
     }
 
     /**
@@ -248,9 +264,8 @@ class ModuleRepositoryImpl internal constructor(
                 source = source,
                 epoch = ticket.epoch,
                 allowIncremental = !force,
-                awaitPersist = false,
                 onPartial = onPartial,
-            )
+            ).first
         }
     }
 
@@ -291,19 +306,31 @@ class ModuleRepositoryImpl internal constructor(
         return fetched
     }
 
-    override suspend fun clearCache() =
+    override suspend fun clearCache() {
+        val clearedEpoch: Long
+        val writeToCancel: Job?
         cacheMutex.withLock {
             val current = cacheState
-            cacheState = CacheState(epoch = current.epoch + 1, revision = current.revision)
-            pendingWriteJob?.cancel()
+            clearedEpoch = current.epoch + 1
+            cacheState = CacheState(epoch = clearedEpoch, revision = current.revision)
+            writeToCancel = pendingWriteJob
             pendingWriteJob = null
             synchronized(detailCache) { detailCache.clear() }
-            withContext(Dispatchers.IO) {
-                api.clearHttpCache()
-                runCatchingCancellable { cacheFile.delete() }
-            }
-            Unit
         }
+        writeToCancel?.cancel()
+        withContext(Dispatchers.IO) {
+            api.clearHttpCache()
+            persistMutex.withLock {
+                val shouldDelete =
+                    cacheMutex.withLock {
+                        cacheState.epoch == clearedEpoch && cacheState.modules == null
+                    }
+                if (shouldDelete) {
+                    runCatchingCancellable { cacheFile.delete() }
+                }
+            }
+        }
+    }
 
     internal suspend fun awaitPendingWrite() {
         pendingWriteJob?.join()
@@ -345,10 +372,9 @@ class ModuleRepositoryImpl internal constructor(
         source: Boolean,
         epoch: Long,
         allowIncremental: Boolean,
-        awaitPersist: Boolean,
         forceNetwork: Boolean = !allowIncremental,
         onPartial: (suspend (List<Module>) -> Unit)? = null,
-    ): List<Module> {
+    ): Pair<List<Module>, Job?> {
         val now = clock()
         val existingModules = cacheState.modules
         val base = if (allowIncremental && !source) incrementalBase(cacheState, now) else null
@@ -426,8 +452,12 @@ class ModuleRepositoryImpl internal constructor(
                     )
                 writeJob =
                     cacheWriteScope.launch {
-                        cacheMutex.withLock {
-                            if (cacheState.epoch == epoch && cacheState.revision == revision) {
+                        persistMutex.withLock {
+                            val stillCurrent =
+                                cacheMutex.withLock {
+                                    cacheState.epoch == epoch && cacheState.revision == revision
+                                }
+                            if (stillCurrent) {
                                 writeCache(payload)
                             }
                         }
@@ -435,8 +465,7 @@ class ModuleRepositoryImpl internal constructor(
                 pendingWriteJob = writeJob
             }
         }
-        if (awaitPersist) writeJob?.join()
-        return modules
+        return modules to writeJob
     }
 
     /** Only callers that started before this source completed can share that result. */
@@ -714,7 +743,10 @@ class ModuleRepositoryImpl internal constructor(
 
     private suspend fun readCache(): IndexCache? = readJsonCache(cacheFile, json, IndexCache.serializer())
 
-    private suspend fun writeCache(cache: IndexCache) = writeJsonCache(cacheFile, json, IndexCache.serializer(), cache)
+    private suspend fun writeCache(cache: IndexCache) =
+        writeDisk {
+            writeJsonCache(cacheFile, json, IndexCache.serializer(), cache)
+        }
 
     private data class ReleaseSortKey(
         val releaseTime: String,

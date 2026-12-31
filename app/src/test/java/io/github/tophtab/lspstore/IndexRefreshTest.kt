@@ -11,6 +11,7 @@ import io.github.tophtab.lspstore.data.repository.ModuleRepositoryImpl
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -40,6 +41,7 @@ class IndexRefreshTest {
         file: File,
         pageHandler: ((Int) -> Pair<String, Map<String, String>>)? = null,
         clock: () -> Long = { 1_000_000L },
+        writeDisk: suspend (suspend () -> Unit) -> Unit = { it() },
     ) : AutoCloseable {
         private val json = createJson()
         private val server =
@@ -74,7 +76,7 @@ class IndexRefreshTest {
                     }
                     chain.proceed(original.newBuilder().url(server.url(path)).build())
                 }.build()
-        val repository = ModuleRepositoryImpl(file, LsposedRepoApi(client, mirror, json), json, clock)
+        val repository = ModuleRepositoryImpl(file, LsposedRepoApi(client, mirror, json), json, clock, writeDisk)
 
         override fun close() {
             client.dispatcher.executorService.shutdown()
@@ -733,6 +735,42 @@ class IndexRefreshTest {
                 offline.beforeRequest = { throw IOException("offline") }
                 val result = runCatching { offline.repository.revalidateIndex() }
                 assertTrue(result.isFailure)
+            }
+        }
+
+    @Test
+    fun `concurrent getIndex and clearCache do not block behind an in-flight disk write and leave no stale file`() =
+        runBlocking {
+            val file = directory.newFile()
+            val writeEntered = CompletableDeferred<Unit>()
+            val releaseWrite = CompletableDeferred<Unit>()
+            val writeDisk: suspend (suspend () -> Unit) -> Unit = { write ->
+                withContext(NonCancellable) {
+                    writeEntered.complete(Unit)
+                    releaseWrite.await()
+                    write()
+                }
+            }
+            Fixture(file, writeDisk = writeDisk).use { fixture ->
+                val refresh = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getIndex(force = true) }
+                writeEntered.await()
+
+                // getIndex(force = false) returns immediately from memory without waiting for disk persistence.
+                val cached = fixture.repository.getIndex(force = false)
+                assertEquals(listOf("page-1", "page-2", "page-3"), cached.map { it.packageName })
+                assertEquals(3, fixture.requests.size)
+
+                // clearCache() resets in-memory state immediately, then deletes the file after the active write finishes.
+                val clear = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.clearCache() }
+                assertFalse(fixture.repository.hasFetchedIndexThisSession())
+
+                releaseWrite.complete(Unit)
+                assertEquals(3, refresh.await().size)
+                clear.await()
+
+                assertFalse(file.exists())
+                assertEquals(0L, fixture.repository.cacheSizeBytes())
+                assertNull(fixture.repository.getCachedIndex())
             }
         }
 }
