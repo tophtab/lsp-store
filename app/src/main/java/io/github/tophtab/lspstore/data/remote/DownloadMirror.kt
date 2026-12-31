@@ -157,16 +157,17 @@ class DownloadMirrorState(
         }
     }
 
+    fun isMirrorUrl(url: String): Boolean = matchMirror(url) != null
+
     fun markUrlFailed(url: String) {
-        val current = settings
-        val candidates = allConfiguredMirrors(current)
-        val matched =
-            candidates.firstOrNull { mirror ->
-                val prefix = mirror.template.substringBefore("{url}")
-                prefix.isNotEmpty() && url.startsWith(prefix)
-            }
-        if (matched != null) markFailed(matched.id)
+        matchMirror(url)?.let { markFailed(it.id) }
     }
+
+    private fun matchMirror(url: String): DownloadMirror? =
+        allConfiguredMirrors(settings).firstOrNull { mirror ->
+            val prefix = mirror.template.substringBefore("{url}")
+            prefix.isNotEmpty() && url.startsWith(prefix)
+        }
 
     fun clearFailures() {
         synchronized(failedMirrors) { failedMirrors.clear() }

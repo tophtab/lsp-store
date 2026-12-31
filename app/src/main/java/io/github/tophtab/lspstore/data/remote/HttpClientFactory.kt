@@ -110,7 +110,7 @@ fun createTranslationHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpC
 
 /** Ranged APK probing: short timeouts, no disk cache, wildcard Accept. */
 fun createProbeHttpClient(baseOkHttpClient: OkHttpClient? = null): OkHttpClient =
-    derivedClient(baseOkHttpClient, connectMs = 8_000L, readMs = 15_000L) {
+    derivedClient(baseOkHttpClient, connectMs = 4_000L, readMs = 8_000L) {
         requireHttps()
         defaultHeaders("*/*")
     }

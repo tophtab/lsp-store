@@ -148,6 +148,9 @@ class HttpRangeSourceTest {
             }.use { httpServer ->
                 val probeClient = createProbeHttpClient()
                 assertFalse(probeClient.followSslRedirects)
+                assertEquals(4_000, probeClient.connectTimeoutMillis)
+                assertEquals(8_000, probeClient.readTimeoutMillis)
+                assertEquals(8_000, probeClient.callTimeoutMillis)
                 assertNull(HttpRangeSource(probeClient).read(httpServer.url("/app.apk"), 10, 13))
                 assertEquals(0, httpHits.get())
 
