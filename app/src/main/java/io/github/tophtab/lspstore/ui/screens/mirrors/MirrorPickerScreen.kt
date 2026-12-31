@@ -1,34 +1,20 @@
 package io.github.tophtab.lspstore.ui.screens.mirrors
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.remote.MIRRORS
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
-import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiRadioRow
 import io.github.tophtab.lspstore.ui.design.KomiScrollableSubScreen
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @Composable
@@ -36,31 +22,13 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
     val preferred by container.settingsRepository.preferredMirror.collectAsStateWithLifecycle(initialValue = "")
-    var latencies by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var failures by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var testing by remember { mutableStateOf(false) }
-    var probeCompleted by remember { mutableStateOf(false) }
-    var testTick by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     val savedMessage = stringResource(R.string.mirror_saved)
 
-    LaunchedEffect(testTick) {
-        testing = true
-        probeCompleted = false
-        latencies = emptyMap()
-        failures = emptySet()
-        try {
-            val results =
-                coroutineScope {
-                    MIRRORS.map { mirror -> async { mirror.host to container.mirrorTester.test(mirror) } }.awaitAll()
-                }
-            latencies = results.mapNotNull { (host, result) -> result.getOrNull()?.let { host to it } }.toMap()
-            failures = results.filter { it.second.isFailure }.mapTo(mutableSetOf()) { it.first }
-            probeCompleted = true
-        } finally {
-            testing = false
+    val probeState =
+        rememberMirrorProbeState {
+            MIRRORS.map { mirror -> mirror.host to suspend { container.mirrorTester.test(mirror) } }
         }
-    }
 
     fun select(host: String) {
         scope.launch {
@@ -88,50 +56,12 @@ fun MirrorPickerScreen(onBack: () -> Unit) {
                     title = mirror.name,
                     subtitle = mirror.host + "\n" + mirror.endpoints.joinToString(" · ") { it.path },
                     selected = preferred == mirror.host,
-                    status =
-                        when {
-                            mirror.host in failures -> {
-                                stringResource(R.string.mirror_unreachable)
-                            }
-
-                            latencies[mirror.host] != null -> {
-                                stringResource(
-                                    R.string.mirror_latency,
-                                    latencies.getValue(mirror.host).toInt(),
-                                )
-                            }
-
-                            testing -> {
-                                stringResource(R.string.mirror_testing)
-                            }
-
-                            else -> {
-                                null
-                            }
-                        },
+                    status = mirrorProbeStatusLabel(id = mirror.host, state = probeState),
                     onSelect = { select(mirror.host) },
                     last = index == MIRRORS.lastIndex,
                 )
             }
         }
-        KomiButton(
-            onClick = { if (!testing) testTick++ },
-            label = stringResource(if (testing) R.string.mirror_testing else R.string.mirror_test_all),
-            enabled = !testing,
-            loading = testing,
-            fullWidth = true,
-        )
-        if (!testing && probeCompleted) {
-            val doneText = stringResource(R.string.a11y_mirror_probe_done)
-            Box(
-                modifier =
-                    Modifier
-                        .size(0.dp)
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = doneText
-                        },
-            )
-        }
+        MirrorProbeFooter(probeState)
     }
 }
