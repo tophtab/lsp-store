@@ -15,16 +15,22 @@ internal class AndroidInstalledPackageSource(
 
     // Enumerate without metadata/providers: one large Binder reply with those
     // flags can fail the entire list. Expensive fields stay in per-package reads.
-    override fun allPackages(): List<InstalledPackageCandidate> = context.packageManager.getInstalledPackagesCompat().map(::candidate)
+    override fun allPackages(trackedPackages: Set<String>): List<InstalledPackageCandidate> =
+        context.packageManager.getInstalledPackagesCompat().map { pkg ->
+            candidate(pkg, requireLabel = pkg.packageName in trackedPackages)
+        }
 
     override fun packageNamed(packageName: String): InstalledPackageCandidate? =
         try {
-            candidate(context.packageManager.getPackageInfoCompat(packageName))
+            candidate(context.packageManager.getPackageInfoCompat(packageName), requireLabel = true)
         } catch (_: PackageManager.NameNotFoundException) {
             null
         }
 
-    private fun candidate(pkg: PackageInfo): InstalledPackageCandidate {
+    private fun candidate(
+        pkg: PackageInfo,
+        requireLabel: Boolean,
+    ): InstalledPackageCandidate {
         val app = pkg.applicationInfo
         val fallback =
             InstalledModule(
@@ -54,11 +60,12 @@ internal class AndroidInstalledPackageSource(
                     nativeLibraryDir = app?.nativeLibraryDir,
                 ),
             fallback = fallback,
+            requireLabel = requireLabel,
             read = {
                 if (app == null) {
-                    InstalledPackageRead(fallback, reusable = false)
+                    InstalledPackageRead(fallback, reusable = false, labelLoaded = false)
                 } else {
-                    read(pkg, app)
+                    read(pkg, app, requireLabel)
                 }
             },
         )
@@ -67,6 +74,7 @@ internal class AndroidInstalledPackageSource(
     private fun read(
         pkg: PackageInfo,
         app: ApplicationInfo,
+        requireLabel: Boolean,
     ): InstalledPackageRead {
         val pm = context.packageManager
         val extras =
@@ -83,32 +91,26 @@ internal class AndroidInstalledPackageSource(
             extras?.providers?.any {
                 it.name == ModuleMarker.XPOSED_PROVIDER
             } == true
-        val marker = if (provider) ModuleMarker.ArchiveMarker.NONE else ModuleMarker.readArchiveMarker(app.sourceDir, app.splitSourceDirs)
-        val label = runCatching { pm.getApplicationLabel(app).toString() }
-        val description = runCatching { meta?.getString(ModuleMarker.META_XPOSED_DESCRIPTION) }
-        val module =
-            ScannedPackage(
-                packageName = pkg.packageName,
-                label = label.getOrDefault(pkg.packageName),
-                versionCode = pkg.longVersionCode,
-                versionName = pkg.versionName,
-                hasLegacyXposedMeta = legacy || marker == ModuleMarker.ArchiveMarker.LEGACY,
-                hasLibXposedProvider = provider,
-                hasModernMarker = marker == ModuleMarker.ArchiveMarker.MODERN,
-                description = description.getOrNull(),
-                minSdk = app.minSdkVersion,
-                targetSdk = app.targetSdkVersion,
-                reflectedPrimaryCpuAbi =
-                    runCatching {
-                        primaryCpuAbiField?.get(app) as? String
-                    }.getOrNull(),
-                nativeLibraryDir = app.nativeLibraryDir,
-                debuggable = app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
-                lastUpdateTime = pkg.lastUpdateTime,
-            ).toInstalledModule()
-        return InstalledPackageRead(
-            module,
-            reusable = extras?.applicationInfo != null && marker != null && label.isSuccess && description.isSuccess,
+        return resolvePackageRead(
+            packageName = pkg.packageName,
+            versionCode = pkg.longVersionCode,
+            versionName = pkg.versionName,
+            lastUpdateTime = pkg.lastUpdateTime,
+            minSdk = app.minSdkVersion,
+            targetSdk = app.targetSdkVersion,
+            reflectedPrimaryCpuAbi =
+                runCatching {
+                    primaryCpuAbiField?.get(app) as? String
+                }.getOrNull(),
+            nativeLibraryDir = app.nativeLibraryDir,
+            debuggable = app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            hasExtras = extras?.applicationInfo != null,
+            hasLegacyMeta = legacy,
+            hasLibXposedProvider = provider,
+            descriptionResult = runCatching { meta?.getString(ModuleMarker.META_XPOSED_DESCRIPTION) },
+            readArchiveMarker = { ModuleMarker.readArchiveMarker(app.sourceDir, app.splitSourceDirs) },
+            requireLabel = requireLabel,
+            loadLabel = { runCatching { pm.getApplicationLabel(app).toString() } },
         )
     }
 
@@ -117,4 +119,52 @@ internal class AndroidInstalledPackageSource(
             runCatching { ApplicationInfo::class.java.getField("primaryCpuAbi") }.getOrNull()
         }
     }
+}
+
+internal fun resolvePackageRead(
+    packageName: String,
+    versionCode: Long,
+    versionName: String?,
+    lastUpdateTime: Long,
+    minSdk: Int,
+    targetSdk: Int,
+    reflectedPrimaryCpuAbi: String?,
+    nativeLibraryDir: String?,
+    debuggable: Boolean,
+    hasExtras: Boolean,
+    hasLegacyMeta: Boolean,
+    hasLibXposedProvider: Boolean,
+    descriptionResult: Result<String?>,
+    readArchiveMarker: () -> ModuleMarker.ArchiveMarker?,
+    requireLabel: Boolean,
+    loadLabel: () -> Result<String>,
+): InstalledPackageRead {
+    val marker = if (hasLibXposedProvider) ModuleMarker.ArchiveMarker.NONE else readArchiveMarker()
+    val hasLegacy = hasLegacyMeta || marker == ModuleMarker.ArchiveMarker.LEGACY
+    val hasModern = marker == ModuleMarker.ArchiveMarker.MODERN
+    val isXposedModule = hasLegacy || hasLibXposedProvider || hasModern
+    val shouldLoadLabel = requireLabel || isXposedModule
+    val label = if (shouldLoadLabel) loadLabel() else Result.success(packageName)
+    val module =
+        ScannedPackage(
+            packageName = packageName,
+            label = label.getOrDefault(packageName),
+            versionCode = versionCode,
+            versionName = versionName,
+            hasLegacyXposedMeta = hasLegacy,
+            hasLibXposedProvider = hasLibXposedProvider,
+            hasModernMarker = hasModern,
+            description = descriptionResult.getOrNull(),
+            minSdk = minSdk,
+            targetSdk = targetSdk,
+            reflectedPrimaryCpuAbi = reflectedPrimaryCpuAbi,
+            nativeLibraryDir = nativeLibraryDir,
+            debuggable = debuggable,
+            lastUpdateTime = lastUpdateTime,
+        ).toInstalledModule()
+    return InstalledPackageRead(
+        module = module,
+        reusable = hasExtras && marker != null && label.isSuccess && descriptionResult.isSuccess,
+        labelLoaded = shouldLoadLabel && label.isSuccess,
+    )
 }

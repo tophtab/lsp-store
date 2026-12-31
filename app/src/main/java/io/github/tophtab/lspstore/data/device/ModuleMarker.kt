@@ -29,22 +29,45 @@ object ModuleMarker {
             MODULE_PROP,
         )
 
+    private val DENSITY_QUALIFIERS =
+        setOf("ldpi", "mdpi", "tvdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+
+    private val LOCALE_QUALIFIER =
+        Regex("^[a-z]{2,3}(?:[_-](?:[a-z]{4}|r?[a-z]{2}|[0-9]{3}))*$")
+
     internal enum class ArchiveMarker { NONE, LEGACY, MODERN }
+
+    internal fun isResourceConfigSplit(apkPath: String): Boolean {
+        val name = apkPath.substringAfterLast('/').substringAfterLast('\\').lowercase()
+        if (!name.endsWith(".apk")) return false
+        val stem = name.removeSuffix(".apk")
+        val qualifier =
+            when {
+                stem.startsWith("split_config.") -> stem.removePrefix("split_config.")
+                stem.startsWith("split_") && ".config." in stem -> stem.substringAfterLast(".config.")
+                else -> return false
+            }
+        if (qualifier in DENSITY_QUALIFIERS) return true
+        return qualifier != "arm" && LOCALE_QUALIFIER.matches(qualifier)
+    }
 
     internal fun readArchiveMarker(
         sourceDir: String?,
         splitSourceDirs: Array<String>?,
+        onOpenArchive: ((String) -> Unit)? = null,
     ): ArchiveMarker? {
         val apks =
             buildList {
                 if (!sourceDir.isNullOrBlank()) add(sourceDir)
-                splitSourceDirs?.forEach { if (it.isNotBlank()) add(it) }
+                splitSourceDirs?.forEach { split ->
+                    if (split.isNotBlank() && !isResourceConfigSplit(split)) add(split)
+                }
             }
         if (apks.isEmpty()) return null
         var hasLegacy = false
         var unreadable = false
         for (path in apks) {
-            when (readMarker(path)) {
+            when (readMarker(path, onOpenArchive)) {
                 ArchiveMarker.MODERN -> return ArchiveMarker.MODERN
                 ArchiveMarker.LEGACY -> hasLegacy = true
                 null -> unreadable = true
@@ -58,9 +81,13 @@ object ModuleMarker {
         }
     }
 
-    private fun readMarker(apkPath: String): ArchiveMarker? {
+    private fun readMarker(
+        apkPath: String,
+        onOpenArchive: ((String) -> Unit)?,
+    ): ArchiveMarker? {
         if (!File(apkPath).isFile) return null
         return runCatching {
+            onOpenArchive?.invoke(apkPath)
             ZipFile(apkPath).use { zip ->
                 when {
                     MODERN_MARKERS.any { zip.getEntry(it) != null } -> ArchiveMarker.MODERN

@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.device.ModuleMarker
 import io.github.tophtab.lspstore.data.device.ScannedPackage
+import io.github.tophtab.lspstore.data.device.resolvePackageRead
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import org.junit.Assert.assertEquals
@@ -19,8 +20,11 @@ class PackageScanTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun tempApk(entry: String): File =
-        tempFolder.newFile("mod-${System.nanoTime()}.apk").also { file ->
+    private fun tempApk(
+        entry: String,
+        fileName: String = "mod-${System.nanoTime()}.apk",
+    ): File =
+        tempFolder.newFile(fileName).also { file ->
             ZipOutputStream(file.outputStream()).use { zip ->
                 zip.putNextEntry(ZipEntry(entry))
                 zip.write("minApiVersion=101\n".toByteArray())
@@ -123,5 +127,148 @@ class PackageScanTest {
             ModuleMarker.ArchiveMarker.LEGACY,
             ModuleMarker.readArchiveMarker(tempApk(ModuleMarker.LEGACY_INIT).absolutePath, null),
         )
+    }
+
+    @Test
+    fun resourceConfigSplitsAreSkippedWhileBaseFeatureAndAbiSplitsAreScanned() {
+        val base = tempApk("META-INF/plain.txt", "base.apk")
+        val densitySplit = tempApk("META-INF/xposed/java_init.list", "split_config.xhdpi.apk")
+        val localeSplit = tempApk("META-INF/xposed/java_init.list", "split_config.en.apk")
+        val regionLocaleSplit = tempApk("META-INF/xposed/java_init.list", "split_config.zh_cn.apk")
+        val numericLocaleSplit = tempApk("META-INF/xposed/java_init.list", "split_config.es_419.apk")
+        val featureLocaleSplit = tempApk("META-INF/xposed/java_init.list", "split_feature_ui.config.fr.apk")
+        val featureDensitySplit = tempApk("META-INF/xposed/java_init.list", "split_feature_ui.config.xxhdpi.apk")
+
+        val opened = mutableListOf<String>()
+        assertEquals(
+            ModuleMarker.ArchiveMarker.NONE,
+            ModuleMarker.readArchiveMarker(
+                base.absolutePath,
+                arrayOf(
+                    densitySplit.absolutePath,
+                    localeSplit.absolutePath,
+                    regionLocaleSplit.absolutePath,
+                    numericLocaleSplit.absolutePath,
+                    featureLocaleSplit.absolutePath,
+                    featureDensitySplit.absolutePath,
+                ),
+                onOpenArchive = { opened += File(it).name },
+            ),
+        )
+        assertEquals(listOf("base.apk"), opened)
+
+        // Feature splits, ABI splits, and unrecognized split names must still be scanned.
+        val abiModernSplit = tempApk("META-INF/xposed/native_init.list", "split_config.arm64_v8a.apk")
+        val x86LegacySplit = tempApk(ModuleMarker.LEGACY_INIT, "split_config.x86.apk")
+        val featureModernSplit = tempApk("META-INF/xposed/java_init.list", "split_feature_xposed.apk")
+        val customLegacySplit = tempApk(ModuleMarker.LEGACY_INIT, "custom_split.apk")
+
+        val abiOpened = mutableListOf<String>()
+        assertEquals(
+            ModuleMarker.ArchiveMarker.MODERN,
+            ModuleMarker.readArchiveMarker(
+                base.absolutePath,
+                arrayOf(densitySplit.absolutePath, abiModernSplit.absolutePath),
+                onOpenArchive = { abiOpened += File(it).name },
+            ),
+        )
+        assertEquals(listOf("base.apk", "split_config.arm64_v8a.apk"), abiOpened)
+
+        assertEquals(
+            ModuleMarker.ArchiveMarker.LEGACY,
+            ModuleMarker.readArchiveMarker(base.absolutePath, arrayOf(localeSplit.absolutePath, x86LegacySplit.absolutePath)),
+        )
+        assertEquals(
+            ModuleMarker.ArchiveMarker.MODERN,
+            ModuleMarker.readArchiveMarker(base.absolutePath, arrayOf(featureModernSplit.absolutePath)),
+        )
+        assertEquals(
+            ModuleMarker.ArchiveMarker.LEGACY,
+            ModuleMarker.readArchiveMarker(base.absolutePath, arrayOf(customLegacySplit.absolutePath)),
+        )
+        assertFalse(ModuleMarker.isResourceConfigSplit("/data/app/split_config.armeabi_v7a.apk"))
+        assertFalse(ModuleMarker.isResourceConfigSplit("/data/app/split_config.x86_64.apk"))
+        assertFalse(ModuleMarker.isResourceConfigSplit("/data/app/split_config.riscv64.apk"))
+        assertFalse(ModuleMarker.isResourceConfigSplit("/data/app/split_config.arm.apk"))
+        assertFalse(ModuleMarker.isResourceConfigSplit("/data/app/base.apk"))
+    }
+
+    @Test
+    fun resolvePackageReadGatesLabelLoadsAndEvaluatesMarkersFirst() {
+        fun runRead(
+            hasExtras: Boolean = true,
+            hasLegacyMeta: Boolean = false,
+            hasProvider: Boolean = false,
+            marker: ModuleMarker.ArchiveMarker? = ModuleMarker.ArchiveMarker.NONE,
+            requireLabel: Boolean = false,
+            labelResult: Result<String> = Result.success("Localized App"),
+            descriptionResult: Result<String?> = Result.success(null),
+            events: MutableList<String> = mutableListOf(),
+        ) = resolvePackageRead(
+            packageName = "com.example.app",
+            versionCode = 1L,
+            versionName = "1.0",
+            lastUpdateTime = 100L,
+            minSdk = 29,
+            targetSdk = 36,
+            reflectedPrimaryCpuAbi = null,
+            nativeLibraryDir = null,
+            debuggable = false,
+            hasExtras = hasExtras,
+            hasLegacyMeta = hasLegacyMeta,
+            hasLibXposedProvider = hasProvider,
+            descriptionResult = descriptionResult,
+            readArchiveMarker = {
+                events += "marker"
+                marker
+            },
+            requireLabel = requireLabel,
+            loadLabel = {
+                events += "label"
+                labelResult
+            },
+        )
+
+        // Unlinked non-Xposed package during bulk scan skips label loading.
+        val nonXposedEvents = mutableListOf<String>()
+        val nonXposed = runRead(events = nonXposedEvents)
+        assertEquals(listOf("marker"), nonXposedEvents)
+        assertEquals("com.example.app", nonXposed.module.label)
+        assertFalse(nonXposed.module.isXposedModule)
+        assertTrue(nonXposed.reusable)
+        assertFalse(nonXposed.labelLoaded)
+
+        // Modern archive Xposed module evaluates marker before loading label.
+        val modernEvents = mutableListOf<String>()
+        val modern = runRead(marker = ModuleMarker.ArchiveMarker.MODERN, events = modernEvents)
+        assertEquals(listOf("marker", "label"), modernEvents)
+        assertEquals("Localized App", modern.module.label)
+        assertTrue(modern.module.isXposedModule)
+        assertTrue(modern.reusable)
+        assertTrue(modern.labelLoaded)
+
+        // Tracked or single-package lookup loads label even for non-Xposed packages.
+        val trackedEvents = mutableListOf<String>()
+        val tracked = runRead(requireLabel = true, events = trackedEvents)
+        assertEquals(listOf("marker", "label"), trackedEvents)
+        assertEquals("Localized App", tracked.module.label)
+        assertFalse(tracked.module.isXposedModule)
+        assertTrue(tracked.reusable)
+        assertTrue(tracked.labelLoaded)
+
+        // Provider-backed module skips archive scan and loads label.
+        val providerEvents = mutableListOf<String>()
+        val provider = runRead(hasProvider = true, events = providerEvents)
+        assertEquals(listOf("label"), providerEvents)
+        assertEquals("Localized App", provider.module.label)
+        assertTrue(provider.module.isXposedModule)
+        assertTrue(provider.reusable)
+        assertTrue(provider.labelLoaded)
+
+        // Failed reads remain non-reusable so subsequent scans retry.
+        assertFalse(runRead(hasExtras = false).reusable)
+        assertFalse(runRead(marker = null).reusable)
+        assertFalse(runRead(requireLabel = true, labelResult = Result.failure(RuntimeException("boom"))).reusable)
+        assertFalse(runRead(descriptionResult = Result.failure(RuntimeException("boom"))).reusable)
     }
 }
