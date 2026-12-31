@@ -11,10 +11,14 @@ import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.SingleLoadRunner
 import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class FavouritesUiState(
     val isLoading: Boolean = true,
@@ -23,8 +27,35 @@ data class FavouritesUiState(
     val installedCopies: Map<String, InstalledModule> = emptyMap(),
 )
 
+internal fun buildFavouriteModules(
+    favouriteNames: List<String>,
+    byPackage: Map<String, Module>,
+    hidden: HiddenModules,
+): List<Module> =
+    favouriteNames
+        .mapNotNull { name -> byPackage[name] }
+        .filterNot(hidden::hides)
+
+internal fun resolveFavouriteInstalledCopies(
+    favouriteNames: List<String>,
+    byPackage: Map<String, Module>,
+    installed: List<InstalledModule>,
+    links: Map<String, String>,
+): Map<String, InstalledModule> {
+    if (favouriteNames.isEmpty() || byPackage.isEmpty() || installed.isEmpty()) return emptyMap()
+    val copies = InstalledCopies.build(installed, links)
+    return buildMap(favouriteNames.size) {
+        favouriteNames.forEach { repo ->
+            if (repo in byPackage) {
+                copies.forRepo(repo)?.let { put(repo, it) }
+            }
+        }
+    }
+}
+
 class FavouritesViewModel(
     private val container: AppContainer,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
@@ -40,6 +71,8 @@ class FavouritesViewModel(
     private var installedRaw: List<InstalledModule> = emptyList()
     private var links: Map<String, String> = emptyMap()
     private var hidden: HiddenModules = HiddenModules()
+    private var rebuildJob: Job? = null
+    private var badgesJob: Job? = null
     private val loader = SingleLoadRunner(viewModelScope)
 
     init {
@@ -47,6 +80,7 @@ class FavouritesViewModel(
             libraryRepository.favourites.collect {
                 names = it
                 rebuild()
+                refreshInstalledBadges()
             }
         }
         viewModelScope.launch {
@@ -89,15 +123,18 @@ class FavouritesViewModel(
             onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
             load = {
                 val modules = moduleRepository.getIndex(force = false)
-                val installed =
-                    installedRepository
-                        .getInstalledModules()
-                        .filter { it.isXposedModule }
-                modules to installed
+                val rawInstalled = installedRepository.getInstalledModules()
+                withContext(computeDispatcher) {
+                    Triple(
+                        modules,
+                        modules.associateBy { it.packageName },
+                        rawInstalled.filter { it.isXposedModule },
+                    )
+                }
             },
-            onSuccess = { (modules, installed) ->
+            onSuccess = { (modules, mapped, installed) ->
                 index = modules
-                byPackage = modules.associateBy { it.packageName }
+                byPackage = mapped
                 installedRaw = installed
                 _state.update { it.copy(isLoading = false) }
                 refreshInstalledBadges()
@@ -115,19 +152,42 @@ class FavouritesViewModel(
     }
 
     private fun rebuild() {
-        _state.update {
-            it.copy(
-                modules =
-                    names
-                        .mapNotNull { name -> byPackage[name] }
-                        .filterNot(hidden::hides),
-            )
-        }
+        val currentNames = names
+        val currentByPackage = byPackage
+        val currentHidden = hidden
+        rebuildJob?.cancel()
+        rebuildJob =
+            viewModelScope.launch {
+                val visible =
+                    withContext(computeDispatcher) {
+                        buildFavouriteModules(currentNames, currentByPackage, currentHidden)
+                    }
+                if (names != currentNames || byPackage !== currentByPackage || hidden != currentHidden) return@launch
+                _state.update { it.copy(modules = visible) }
+            }
     }
 
     private fun refreshInstalledBadges() {
-        val copies = InstalledCopies.build(installedRaw, links)
-        val resolved = byPackage.keys.mapNotNull { repo -> copies.forRepo(repo)?.let { repo to it } }.toMap()
-        _state.update { it.copy(installedCopies = resolved) }
+        val currentNames = names
+        val currentByPackage = byPackage
+        val currentInstalled = installedRaw
+        val currentLinks = links
+        badgesJob?.cancel()
+        badgesJob =
+            viewModelScope.launch {
+                val resolved =
+                    withContext(computeDispatcher) {
+                        resolveFavouriteInstalledCopies(currentNames, currentByPackage, currentInstalled, currentLinks)
+                    }
+                if (
+                    names != currentNames ||
+                    byPackage !== currentByPackage ||
+                    installedRaw !== currentInstalled ||
+                    links != currentLinks
+                ) {
+                    return@launch
+                }
+                _state.update { it.copy(installedCopies = resolved) }
+            }
     }
 }

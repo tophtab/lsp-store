@@ -10,10 +10,14 @@ import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.repoPackagesOf
 import io.github.tophtab.lspstore.ui.SingleLoadRunner
 import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 data class AuthorUiState(
@@ -24,9 +28,18 @@ data class AuthorUiState(
     val installedPackages: Set<String> = emptySet(),
 )
 
+internal fun buildAuthorShelf(
+    modules: List<Module>,
+    author: String,
+): List<Module> =
+    modules
+        .filter { it.contributor.equals(author, ignoreCase = true) }
+        .sortedByDescending { it.lastPublishedAt ?: Instant.EPOCH }
+
 class AuthorViewModel(
     private val container: AppContainer,
     private val author: String,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val moduleRepository = container.moduleRepository
     private val installedRepository = container.installedRepository
@@ -37,22 +50,25 @@ class AuthorViewModel(
 
     private var index: List<Module> = emptyList()
     private var byPackage: Map<String, Module> = emptyMap()
+    private var authorShelf: List<Module> = emptyList()
     private var installedRaw: List<InstalledModule> = emptyList()
     private var links: Map<String, String> = emptyMap()
     private var hidden: HiddenModules = HiddenModules()
+    private var shelfJob: Job? = null
+    private var installedJob: Job? = null
     private val loader = SingleLoadRunner(viewModelScope)
 
     init {
         viewModelScope.launch {
             libraryRepository.hiddenModules.collect { value ->
                 hidden = value
-                applyIndex()
+                applyHidden()
             }
         }
         viewModelScope.launch {
             libraryRepository.links.collect { value ->
                 links = value
-                applyIndex()
+                refreshInstalledPackages()
             }
         }
         load()
@@ -62,25 +78,43 @@ class AuthorViewModel(
 
     /**
      * Hides [packageName] from this author's shelf. The ignored-modules stream
-     * collected in `init` re-applies the index, so the card disappears as soon
-     * as the preference write lands.
+     * collected in `init` re-applies the cached shelf, so the card disappears as
+     * soon as the preference write lands.
      */
     fun ignoreModule(packageName: String) {
         viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = true) }
     }
 
+    private data class LoadedAuthorCatalog(
+        val modules: List<Module>,
+        val byPackage: Map<String, Module>,
+        val authorShelf: List<Module>,
+        val installed: List<InstalledModule>,
+    )
+
     private fun load() {
         loader.launch(
             onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
             load = {
-                moduleRepository.getIndex(force = false) to installedRepository.getInstalledModules()
+                val modules = moduleRepository.getIndex(force = false)
+                val installed = installedRepository.getInstalledModules()
+                withContext(computeDispatcher) {
+                    LoadedAuthorCatalog(
+                        modules = modules,
+                        byPackage = modules.associateBy { it.packageName },
+                        authorShelf = buildAuthorShelf(modules, author),
+                        installed = installed,
+                    )
+                }
             },
-            onSuccess = { (modules, installed) ->
-                index = modules
-                byPackage = modules.associateBy { it.packageName }
-                installedRaw = installed
+            onSuccess = { loaded ->
+                index = loaded.modules
+                byPackage = loaded.byPackage
+                authorShelf = loaded.authorShelf
+                installedRaw = loaded.installed
                 _state.update { it.copy(isLoading = false) }
-                applyIndex()
+                applyHidden()
+                refreshInstalledPackages()
             },
             onFailure = { error ->
                 _state.update {
@@ -93,16 +127,38 @@ class AuthorViewModel(
         )
     }
 
-    /** The author's shelf, minus modules the user chose to ignore. */
-    private fun applyIndex() {
-        val mine =
-            index
-                .filter { it.contributor.equals(author, ignoreCase = true) }
-                .filterNot(hidden::hides)
-                .sortedByDescending { it.lastPublishedAt ?: Instant.EPOCH }
-        val installedPackages = repoPackagesOf(installedRaw, byPackage, links)
-        _state.update {
-            it.copy(modules = mine, installedPackages = installedPackages)
-        }
+    /** The author's cached shelf, minus modules the user chose to ignore. */
+    private fun applyHidden() {
+        val currentShelf = authorShelf
+        val currentHidden = hidden
+        shelfJob?.cancel()
+        shelfJob =
+            viewModelScope.launch {
+                val visible = withContext(computeDispatcher) { currentShelf.filterNot(currentHidden::hides) }
+                if (authorShelf !== currentShelf || hidden != currentHidden) return@launch
+                _state.update { it.copy(modules = visible) }
+            }
+    }
+
+    private fun refreshInstalledPackages() {
+        val currentInstalled = installedRaw
+        val currentByPackage = byPackage
+        val currentLinks = links
+        installedJob?.cancel()
+        installedJob =
+            viewModelScope.launch {
+                val installedPackages =
+                    withContext(computeDispatcher) {
+                        repoPackagesOf(currentInstalled, currentByPackage, currentLinks)
+                    }
+                if (
+                    installedRaw !== currentInstalled ||
+                    byPackage !== currentByPackage ||
+                    links != currentLinks
+                ) {
+                    return@launch
+                }
+                _state.update { it.copy(installedPackages = installedPackages) }
+            }
     }
 }
