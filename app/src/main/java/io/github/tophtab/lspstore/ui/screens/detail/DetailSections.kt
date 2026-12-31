@@ -166,39 +166,12 @@ private fun WhatsNewBlocks(
     bodyStyle: TextStyle,
     onImageClick: ((String) -> Unit)?,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { block ->
-            when (block) {
-                is ReadmeBlock.Details -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        block.blocks.forEach { ReadmeBlockView(it, bodyStyle, onImageClick) }
-                    }
-                }
-
-                is ReadmeBlock.Table -> {
-                    val rows = listOfNotNull(block.header) + block.rows
-                    Column {
-                        rows.forEachIndexed { index, row ->
-                            ReadmeTableRowPanel(
-                                ReadmeLazyItem.TableRow(
-                                    row = row,
-                                    first = index == 0,
-                                    last = index == rows.lastIndex,
-                                    key = "",
-                                    depth = 0,
-                                ),
-                                onImageClick = onImageClick,
-                            )
-                        }
-                    }
-                }
-
-                else -> {
-                    ReadmeBlockView(block, bodyStyle, onImageClick)
-                }
-            }
-        }
-    }
+    ReadmeInlineBlocks(
+        blocks = blocks,
+        bodyStyle = bodyStyle,
+        onImageClick = onImageClick,
+        verticalSpacing = 8.dp,
+    )
 }
 
 /**

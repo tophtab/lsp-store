@@ -70,6 +70,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -308,6 +309,108 @@ private fun Modifier.drawCardSliceBorder(
         }
     }
 
+private const val MAX_INLINE_DETAILS_DEPTH = 16
+
+@Composable
+internal fun ReadmeInlineBlocks(
+    blocks: List<ReadmeBlock>,
+    bodyStyle: TextStyle,
+    onImageClick: ((String) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    verticalSpacing: Dp = 8.dp,
+    textColor: Color? = null,
+) {
+    GuardedReadmeLinks {
+        ReadmeInlineBlocksContent(
+            blocks = blocks,
+            bodyStyle = bodyStyle,
+            onImageClick = onImageClick,
+            modifier = modifier,
+            verticalSpacing = verticalSpacing,
+            textColor = textColor,
+            depth = 0,
+        )
+    }
+}
+
+@Composable
+private fun ReadmeInlineBlocksContent(
+    blocks: List<ReadmeBlock>,
+    bodyStyle: TextStyle,
+    onImageClick: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+    verticalSpacing: Dp,
+    textColor: Color?,
+    depth: Int,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+    ) {
+        blocks.forEach { block ->
+            when (block) {
+                is ReadmeBlock.Text -> {
+                    if (textColor != null) {
+                        Text(
+                            text = block.annotated,
+                            style = bodyStyle,
+                            color = textColor,
+                            textAlign = if (block.centered) TextAlign.Center else TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        ReadmeBlockBody(block, bodyStyle, onImageClick)
+                    }
+                }
+
+                is ReadmeBlock.Table -> {
+                    val gallery = block.toGalleryImages()
+                    if (gallery != null) {
+                        ReadmeGalleryView(gallery, onImageClick)
+                    } else {
+                        val rows = listOfNotNull(block.header) + block.rows
+                        if (rows.isNotEmpty()) {
+                            val scrollState = rememberScrollState()
+                            Column {
+                                rows.forEachIndexed { index, row ->
+                                    ReadmeTableRowPanel(
+                                        ReadmeLazyItem.TableRow(
+                                            row = row,
+                                            first = index == 0,
+                                            last = index == rows.lastIndex,
+                                            key = "",
+                                            depth = 0,
+                                        ),
+                                        tableScrollState = scrollState,
+                                        onImageClick = onImageClick,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                is ReadmeBlock.Details -> {
+                    if (block.blocks.isNotEmpty() && depth < MAX_INLINE_DETAILS_DEPTH) {
+                        ReadmeInlineBlocksContent(
+                            blocks = block.blocks,
+                            bodyStyle = bodyStyle,
+                            onImageClick = onImageClick,
+                            verticalSpacing = verticalSpacing,
+                            textColor = textColor,
+                            depth = depth + 1,
+                        )
+                    }
+                }
+
+                else -> {
+                    ReadmeBlockBody(block, bodyStyle, onImageClick)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ReadmeBlockView(
     block: ReadmeBlock,
@@ -466,62 +569,19 @@ private fun ReadmeBlockBody(
 
         is ReadmeBlock.Quote -> {
             val barColor = MaterialTheme.colorScheme.primary
-            Column(
+            ReadmeInlineBlocks(
+                blocks = block.blocks,
+                bodyStyle = bodyStyle,
+                onImageClick = onImageClick,
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .drawBehind {
                             drawRect(color = barColor, size = Size(3.dp.toPx(), size.height))
                         }.padding(start = 13.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                block.blocks.forEach { child ->
-                    when (child) {
-                        is ReadmeBlock.Text -> {
-                            Text(
-                                text = child.annotated,
-                                style = bodyStyle,
-                                color = muted,
-                            )
-                        }
-
-                        is ReadmeBlock.Table -> {
-                            val gallery = child.toGalleryImages()
-                            if (gallery != null) {
-                                ReadmeGalleryView(gallery, onImageClick)
-                            } else {
-                                val rows = listOfNotNull(child.header) + child.rows
-                                val scrollState = rememberScrollState()
-                                Column {
-                                    rows.forEachIndexed { index, row ->
-                                        ReadmeTableRowPanel(
-                                            ReadmeLazyItem.TableRow(
-                                                row = row,
-                                                first = index == 0,
-                                                last = index == rows.lastIndex,
-                                                key = "",
-                                                depth = 0,
-                                            ),
-                                            tableScrollState = scrollState,
-                                            onImageClick = onImageClick,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        is ReadmeBlock.Details -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                child.blocks.forEach { ReadmeBlockBody(it, bodyStyle, onImageClick) }
-                            }
-                        }
-
-                        else -> {
-                            ReadmeBlockBody(child, bodyStyle, onImageClick)
-                        }
-                    }
-                }
-            }
+                verticalSpacing = 8.dp,
+                textColor = muted,
+            )
         }
 
         is ReadmeBlock.Image -> {
@@ -614,8 +674,13 @@ private fun ReadmeAlertCard(
                 fontWeight = FontWeight.Bold,
                 color = role.onContainer,
             )
-            alert.blocks.forEach { child ->
-                ReadmeBlockBody(child, bodyStyle, onImageClick)
+            if (alert.blocks.isNotEmpty()) {
+                ReadmeInlineBlocks(
+                    blocks = alert.blocks,
+                    bodyStyle = bodyStyle,
+                    onImageClick = onImageClick,
+                    verticalSpacing = 6.dp,
+                )
             }
         }
     }
