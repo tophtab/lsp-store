@@ -626,9 +626,7 @@ private fun ReadmeBlockBody(
         }
 
         // Container blocks become headers and rows in the page's lazy list.
-        is ReadmeBlock.Table, is ReadmeBlock.Details -> {
-            Unit
-        }
+        is ReadmeBlock.Table, is ReadmeBlock.Details -> {}
 
         is ReadmeBlock.Divider -> {
             KomiDivider(

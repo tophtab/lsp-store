@@ -15,9 +15,7 @@ internal suspend fun reportUninstallOutcome(
             onMessage(completedMessage)
         }
 
-        InstallOutcome.DelegatedToSystem -> {
-            Unit
-        }
+        InstallOutcome.DelegatedToSystem -> {}
 
         is InstallOutcome.Failure -> {
             onMessage(outcome.message)
