@@ -15,6 +15,7 @@ import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
+import io.github.tophtab.lspstore.ui.screens.home.catalogSearchResults
 import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +38,7 @@ data class ExploreUiState(
     val sessionSeenPackages: Set<String> = emptySet(),
     val searchQuery: String = "",
     val searchResults: List<Module> = emptyList(),
+    val searchMostStarred: List<Module> = emptyList(),
     val searchTick: Int = 0,
     val selectedTabIndex: Int = 0,
     val cooldownDays: Int = ExploreCooldown.DEFAULT_DAYS,
@@ -64,7 +66,8 @@ class ExploreViewModel(
 
     private var index: List<Module> = emptyList()
     private var byPackage: Map<String, Module> = emptyMap()
-    private var fullShelves = HomeShelves()
+    private val fullShelves = MutableStateFlow(HomeShelves())
+    private val searchQuery = MutableStateFlow("")
     private var installedRaw: List<InstalledModule> = emptyList()
     private var installedPackages: Set<String> = emptySet()
     private var links: Map<String, String> = emptyMap()
@@ -90,6 +93,20 @@ class ExploreViewModel(
 
     init {
         loadInitial()
+        viewModelScope.launch {
+            catalogSearchResults(fullShelves, searchQuery).collect { result ->
+                _state.update { current ->
+                    if (current.searchQuery != result.query) {
+                        current
+                    } else {
+                        current.copy(
+                            searchResults = result.shelves.recentlyUpdated,
+                            searchMostStarred = result.shelves.mostStarred,
+                        )
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             libraryRepository.hiddenModules.collect { value ->
                 hidden = value
@@ -179,11 +196,13 @@ class ExploreViewModel(
 
     fun onSearchQueryChange(query: String) {
         if (query == _state.value.searchQuery) return
+        searchQuery.value = query
         _state.update {
             it.copy(
                 searchQuery = query,
                 searchTick = if (query.isNotBlank()) it.searchTick + 1 else it.searchTick,
-                searchResults = fullShelves.search(query),
+                searchResults = if (query.isBlank()) emptyList() else it.searchResults,
+                searchMostStarred = if (query.isBlank()) emptyList() else it.searchMostStarred,
             )
         }
     }
@@ -549,10 +568,7 @@ class ExploreViewModel(
         val currentHidden = hidden
         val built = withContext(Dispatchers.Default) { HomeShelves.build(currentIndex, currentHidden) }
         if (index !== currentIndex || hidden != currentHidden) return
-        fullShelves = built
-        _state.update { current ->
-            current.copy(searchResults = built.search(current.searchQuery))
-        }
+        fullShelves.value = built
     }
 
     private fun rebuildInstalledBadges() {

@@ -1,12 +1,25 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.ui.screens.installed.LINK_PICKER_LIMIT
+import io.github.tophtab.lspstore.ui.screens.installed.LinkPickerSearchResult
+import io.github.tophtab.lspstore.ui.screens.installed.linkPickerResults
+import io.github.tophtab.lspstore.ui.screens.installed.linkPickerSearchResults
 import io.github.tophtab.lspstore.ui.screens.installed.matching
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class InstalledSearchTest {
     private fun installed(
         label: String,
@@ -110,5 +123,100 @@ class InstalledSearchTest {
             listOf(wechat),
             rows.matching("", completed = setOf(douyin.module.packageName)),
         )
+    }
+
+    @Test
+    fun `linkPickerResults matches title and package and enforces LINK_PICKER_LIMIT`() {
+        val catalog = List(80) { i -> repo("Helper $i", packageName = "dev.example.mod$i") }
+        assertEquals(LINK_PICKER_LIMIT, linkPickerResults("", catalog).size)
+        assertEquals(LINK_PICKER_LIMIT, linkPickerResults("   ", catalog).size)
+        assertEquals(LINK_PICKER_LIMIT, linkPickerResults("helper", catalog).size)
+        assertEquals(listOf(catalog[79]), linkPickerResults("DEV.EXAMPLE.MOD79", catalog))
+        assertTrue(linkPickerResults("nonexistent", catalog).isEmpty())
+    }
+
+    @Test
+    fun `linkPickerSearchResults offloads filtering cancels superseded queries and reacts to index updates`() =
+        runTest {
+            val dispatcher = QueuedDispatcher()
+            val alpha = repo("Alpha Tool", packageName = "dev.alpha")
+            val beta = repo("Beta Tool", packageName = "dev.beta")
+            val countingCatalog = CountingList(listOf(alpha, beta))
+            val modulesFlow = MutableStateFlow<List<Module>>(countingCatalog)
+            val queryFlow = MutableStateFlow<String?>(null)
+            val emitted = mutableListOf<LinkPickerSearchResult>()
+
+            backgroundScope.launch {
+                linkPickerSearchResults(modulesFlow, queryFlow, dispatcher).collect { emitted += it }
+            }
+            runCurrent()
+            assertTrue(emitted.isEmpty())
+            assertEquals(0, countingCatalog.reads)
+
+            // Rapidly typing supersedes earlier queries before background execution.
+            queryFlow.value = "tool"
+            runCurrent()
+            assertEquals(0, countingCatalog.reads)
+            queryFlow.value = "beta"
+            runCurrent()
+            assertEquals(0, countingCatalog.reads)
+
+            repeat(3) {
+                dispatcher.runAll()
+                runCurrent()
+            }
+            assertEquals(1, emitted.size)
+            assertEquals("beta", emitted.single().query)
+            assertEquals(listOf(beta), emitted.single().results)
+
+            // Index refresh recomputes results off the main thread while picker is open.
+            val gamma = repo("Beta Extra", packageName = "dev.beta.extra")
+            modulesFlow.value = listOf(alpha, beta, gamma)
+            runCurrent()
+            assertEquals(1, emitted.size)
+            repeat(3) {
+                dispatcher.runAll()
+                runCurrent()
+            }
+            assertEquals(2, emitted.size)
+            assertEquals(listOf(beta, gamma), emitted.last().results)
+
+            // Closing the picker cancels in-flight work and emits nothing.
+            queryFlow.value = "alpha"
+            runCurrent()
+            queryFlow.value = null
+            runCurrent()
+            repeat(3) {
+                dispatcher.runAll()
+                runCurrent()
+            }
+            assertEquals(2, emitted.size)
+        }
+
+    private class CountingList<T>(
+        private val entries: List<T>,
+    ) : AbstractList<T>() {
+        var reads = 0
+        override val size get() = entries.size
+
+        override fun get(index: Int): T {
+            reads++
+            return entries[index]
+        }
+    }
+
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            queued += block
+        }
+
+        fun runAll() {
+            while (queued.isNotEmpty()) queued.removeFirst().run()
+        }
     }
 }

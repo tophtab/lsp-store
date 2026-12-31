@@ -30,6 +30,7 @@ data class HomeUiState(
     val favouritePackages: Set<String> = emptySet(),
     val searchQuery: String = "",
     val searchResults: List<Module> = emptyList(),
+    val searchMostStarred: List<Module> = emptyList(),
     /**
      * Bumped whenever the search text changes, so a new result list starts at
      * the top instead of inheriting the offset of the previous one.
@@ -63,7 +64,8 @@ class HomeViewModel(
 
     private var index: List<Module> = emptyList()
     private var byPackage: Map<String, Module> = emptyMap()
-    private var shelves = HomeShelves()
+    private val shelves = MutableStateFlow(HomeShelves())
+    private val searchQuery = MutableStateFlow("")
     private var installed: List<InstalledModule> = emptyList()
     private var links: Map<String, String> = emptyMap()
     private var hidden: HiddenModules = HiddenModules()
@@ -72,6 +74,20 @@ class HomeViewModel(
     private val searchScrollGate = RefreshScrollGate()
 
     init {
+        viewModelScope.launch {
+            catalogSearchResults(shelves, searchQuery).collect { result ->
+                _state.update { current ->
+                    if (current.searchQuery != result.query) {
+                        current
+                    } else {
+                        current.copy(
+                            searchResults = result.shelves.recentlyUpdated,
+                            searchMostStarred = result.shelves.mostStarred,
+                        )
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             libraryRepository.links.collect {
                 links = it
@@ -129,14 +145,15 @@ class HomeViewModel(
 
     fun onSearchQueryChange(query: String) {
         if (query == _state.value.searchQuery) return
-        val results = shelves.search(query)
+        searchQuery.value = query
         _state.update {
             it.copy(
                 searchQuery = query,
                 // Clearing the field reveals the ordinary shelves again; only a
                 // new search owes the result list a reset.
                 searchTick = if (query.isNotBlank()) it.searchTick + 1 else it.searchTick,
-                searchResults = results,
+                searchResults = if (query.isBlank()) emptyList() else it.searchResults,
+                searchMostStarred = if (query.isBlank()) emptyList() else it.searchMostStarred,
             )
         }
     }
@@ -231,12 +248,11 @@ class HomeViewModel(
         val currentHidden = hidden
         val built = withContext(Dispatchers.Default) { HomeShelves.build(currentIndex, currentHidden) }
         if (index !== currentIndex || hidden != currentHidden) return
-        shelves = built
+        shelves.value = built
         _state.update {
             it.copy(
                 recentlyUpdated = built.recentlyUpdated,
                 mostStarred = built.mostStarred,
-                searchResults = built.search(it.searchQuery),
             )
         }
     }

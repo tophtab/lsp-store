@@ -20,17 +20,20 @@ import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import io.github.tophtab.lspstore.ui.reportUninstallOutcome
 import io.github.tophtab.lspstore.ui.toUserMessage
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -42,7 +45,45 @@ import kotlinx.coroutines.withContext
 private const val PENDING_RECONCILE_MS = 30_000L
 
 /** The link picker is a quick search, not a browse screen. */
-private const val LINK_PICKER_LIMIT = 50
+internal const val LINK_PICKER_LIMIT = 50
+
+internal data class LinkPickerSearchResult(
+    val query: String,
+    val results: List<Module>,
+)
+
+internal fun linkPickerResults(
+    query: String,
+    modules: List<Module>,
+): List<Module> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return modules.take(LINK_PICKER_LIMIT)
+    return modules
+        .asSequence()
+        .filter {
+            it.title.contains(trimmed, ignoreCase = true) ||
+                it.packageName.contains(trimmed, ignoreCase = true)
+        }.take(LINK_PICKER_LIMIT)
+        .toList()
+}
+
+/** Cancels superseded link-picker searches before they can publish stale results. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun linkPickerSearchResults(
+    modules: Flow<List<Module>>,
+    query: Flow<String?>,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+): Flow<LinkPickerSearchResult> =
+    combine(modules, query) { currentModules, currentQuery ->
+        currentModules to currentQuery
+    }.mapLatest { (currentModules, currentQuery) ->
+        if (currentQuery == null) {
+            null
+        } else {
+            val matched = withContext(dispatcher) { linkPickerResults(currentQuery, currentModules) }
+            LinkPickerSearchResult(currentQuery, matched)
+        }
+    }.filterNotNull()
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InstalledViewModel(
@@ -73,6 +114,7 @@ class InstalledViewModel(
             }.distinctUntilChanged()
 
     private val indexModules = MutableStateFlow<List<Module>>(emptyList())
+    private val linkQuery = MutableStateFlow<String?>(null)
     private val installedInput = MutableStateFlow<List<InstalledModule>>(emptyList())
     private val repositoryIndex = MutableStateFlow(RepositoryIndex.build(emptyList()))
     private val installedCopies =
@@ -168,11 +210,12 @@ class InstalledViewModel(
         }
         viewModelScope.launch {
             // The picker can open before the cached index arrives; keep its
-            // results current instead of leaving an empty search list.
-            indexModules.collect { modules ->
+            // results current off the main thread as the user types or the index updates.
+            linkPickerSearchResults(indexModules, linkQuery).collect { result ->
                 _state.update { current ->
                     val picker = current.linkPicker ?: return@update current
-                    current.copy(linkPicker = picker.copy(results = linkPickerResults(picker.query, modules)))
+                    if (picker.query != result.query) return@update current
+                    current.copy(linkPicker = picker.copy(results = result.results))
                 }
             }
         }
@@ -292,25 +335,36 @@ class InstalledViewModel(
 
     /** Opens the repository module search for an installed copy missing from the index. */
     fun openLinkPicker(installedPackage: String) {
+        linkQuery.value = ""
         _state.update {
             it.copy(
                 linkPicker =
                     InstalledLinkPicker(
                         installedPackage = installedPackage,
-                        results = linkPickerResults(""),
+                        results = indexModules.value.take(LINK_PICKER_LIMIT),
                     ),
             )
         }
     }
 
     fun closeLinkPicker() {
+        linkQuery.value = null
         _state.update { it.copy(linkPicker = null) }
     }
 
     fun onLinkQueryChange(query: String) {
+        val currentPicker = _state.value.linkPicker ?: return
+        if (query == currentPicker.query) return
+        linkQuery.value = query
         _state.update { current ->
             val picker = current.linkPicker ?: return@update current
-            current.copy(linkPicker = picker.copy(query = query, results = linkPickerResults(query)))
+            current.copy(
+                linkPicker =
+                    picker.copy(
+                        query = query,
+                        results = if (query.isBlank()) indexModules.value.take(LINK_PICKER_LIMIT) else picker.results,
+                    ),
+            )
         }
     }
 
@@ -320,6 +374,7 @@ class InstalledViewModel(
             // Linking moves the row into the repository list through the same
             // links flow the rest of the page observes.
             libraryRepository.linkModule(installedPackage, repoPackageName)
+            linkQuery.value = null
             _state.update {
                 it.copy(
                     linkPicker = null,
@@ -334,21 +389,6 @@ class InstalledViewModel(
             libraryRepository.unlinkModule(installedPackage)
             _state.update { it.copy(message = container.appContext.getString(R.string.import_unlinked)) }
         }
-    }
-
-    private fun linkPickerResults(
-        query: String,
-        modules: List<Module> = indexModules.value,
-    ): List<Module> {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return modules.take(LINK_PICKER_LIMIT)
-        return modules
-            .asSequence()
-            .filter {
-                it.title.contains(trimmed, ignoreCase = true) ||
-                    it.packageName.contains(trimmed, ignoreCase = true)
-            }.take(LINK_PICKER_LIMIT)
-            .toList()
     }
 
     /**
