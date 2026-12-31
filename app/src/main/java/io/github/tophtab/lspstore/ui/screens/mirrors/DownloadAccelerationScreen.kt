@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,7 +24,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,16 +40,13 @@ import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonSize
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
-import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiRadioRow
 import io.github.tophtab.lspstore.ui.design.KomiScaffold
 import io.github.tophtab.lspstore.ui.design.KomiSettingsGroup
 import io.github.tophtab.lspstore.ui.design.KomiSettingsSectionHead
-import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.design.KomiTextField
 import io.github.tophtab.lspstore.ui.design.KomiTopBar
+import io.github.tophtab.lspstore.ui.design.KomiValidatedInputDialog
 import io.github.tophtab.lspstore.ui.design.splitBottomInset
-import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -309,10 +302,16 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
     }
 
     if (customDialogOpen) {
-        CustomDownloadMirrorDialog(
-            initialTemplate = customTemplate,
+        KomiValidatedInputDialog(
+            title = stringResource(R.string.download_mirror_custom),
+            initialValue = customTemplate,
+            parse = ::normalizeCustomMirrorTemplate,
+            invalidMessage = stringResource(R.string.download_mirror_custom_invalid),
             onConfirm = ::saveCustom,
             onDismiss = { customDialogOpen = false },
+            description = stringResource(R.string.download_mirror_custom_dialog_desc),
+            placeholder = "https://mirror.example/{url}",
+            keyboardType = KeyboardType.Uri,
         )
     }
 }
@@ -347,61 +346,3 @@ private fun statusLabel(
             null
         }
     }
-
-@Composable
-private fun CustomDownloadMirrorDialog(
-    initialTemplate: String,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var input by rememberSaveable(initialTemplate) { mutableStateOf(initialTemplate) }
-    var invalid by rememberSaveable { mutableStateOf(false) }
-
-    fun submit() {
-        val normalized = normalizeCustomMirrorTemplate(input)
-        if (normalized == null) {
-            invalid = true
-        } else {
-            onConfirm(normalized)
-        }
-    }
-
-    KomiDialog(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.download_mirror_custom),
-        confirmLabel = stringResource(R.string.action_save),
-        onConfirm = ::submit,
-        dismissLabel = stringResource(R.string.action_cancel),
-        onDismiss = onDismiss,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            KomiText(
-                text = stringResource(R.string.download_mirror_custom_dialog_desc),
-                role = KomiTextRole.BodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            KomiTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    invalid = false
-                },
-                placeholder = "https://mirror.example/{url}",
-                keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done,
-                    ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-            )
-            if (invalid) {
-                KomiText(
-                    text = stringResource(R.string.download_mirror_custom_invalid),
-                    role = KomiTextRole.BodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-        }
-    }
-}
