@@ -2,17 +2,10 @@ package io.github.tophtab.lspstore.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,7 +16,7 @@ import io.github.tophtab.lspstore.ui.design.KomiButton
 import io.github.tophtab.lspstore.ui.design.KomiButtonVariant
 import io.github.tophtab.lspstore.ui.design.KomiDialog
 import io.github.tophtab.lspstore.ui.design.KomiText
-import io.github.tophtab.lspstore.ui.design.KomiTextField
+import io.github.tophtab.lspstore.ui.design.KomiValidatedInputDialog
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 
 @Composable
@@ -38,58 +31,18 @@ internal fun CustomIntervalDialog(
     invalidMessage: String = stringResource(R.string.settings_check_interval_custom_invalid),
     maxDigits: Int = 3,
 ) {
-    var input by rememberSaveable(initialHours) { mutableStateOf(initialHours.toString()) }
-    var invalid by rememberSaveable { mutableStateOf(false) }
-
-    fun submit() {
-        val hours = parseHours(input)
-        if (hours == null) {
-            invalid = true
-        } else {
-            onConfirm(hours)
-        }
-    }
-    KomiDialog(
-        onDismissRequest = onDismiss,
+    KomiValidatedInputDialog(
         title = title,
-        confirmLabel = stringResource(R.string.action_save),
-        onConfirm = ::submit,
-        dismissLabel = stringResource(R.string.action_cancel),
+        initialValue = initialHours.toString(),
+        parse = parseHours,
+        invalidMessage = invalidMessage,
+        onConfirm = onConfirm,
         onDismiss = onDismiss,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            description?.let {
-                KomiText(
-                    text = it,
-                    role = KomiTextRole.Body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                )
-            }
-            KomiTextField(
-                value = input,
-                onValueChange = { value ->
-                    input = value.filter(Char::isDigit).take(maxDigits)
-                    invalid = false
-                },
-                label = hourLabel,
-                keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-            )
-            if (invalid) {
-                KomiText(
-                    text = invalidMessage,
-                    role = KomiTextRole.Body,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-    }
+        description = description,
+        label = hourLabel,
+        keyboardType = KeyboardType.Number,
+        transformInput = { it.filter(Char::isDigit).take(maxDigits) },
+    )
 }
 
 @Composable
