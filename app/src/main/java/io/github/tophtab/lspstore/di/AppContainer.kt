@@ -596,9 +596,7 @@ class AppContainer(
                     cancelPendingInstall(entry.packageName, entry)
                 }
 
-                PendingSettlement.PENDING -> {
-                    Unit
-                }
+                PendingSettlement.PENDING -> {}
             }
         }
         // Drop invalid local source records as soon as a scan observes a replacement.

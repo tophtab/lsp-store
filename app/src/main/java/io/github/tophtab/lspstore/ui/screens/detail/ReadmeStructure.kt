@@ -207,9 +207,7 @@ internal fun scanReadmeStructure(html: String): ReadmeStructure {
             val node = OpenNode(tag.name, tag.attributes, start, tag.end)
             stack.last().children += node
             when {
-                tag.selfClosing || tag.name in VOID_TAGS -> {
-                    Unit
-                }
+                tag.selfClosing || tag.name in VOID_TAGS -> {}
 
                 tag.name in OPAQUE_TAGS -> {
                     var search = tag.end

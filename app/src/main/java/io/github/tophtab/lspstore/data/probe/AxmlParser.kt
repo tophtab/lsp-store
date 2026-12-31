@@ -115,13 +115,9 @@ internal object AxmlParser {
                     }
                 }
 
-                RESOURCE_MAP -> {
-                    Unit
-                }
+                RESOURCE_MAP -> {}
 
-                else -> {
-                    Unit
-                }
+                else -> {}
             }
             position += chunkSize
         }
