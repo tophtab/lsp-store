@@ -1,7 +1,7 @@
 package io.github.tophtab.lspstore.data.repository
 
 import android.content.Context
-import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
+import io.github.tophtab.lspstore.data.cache.writeJsonCache
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +40,7 @@ class InstallHistoryRepositoryImpl internal constructor(
     private val file: File,
     private val json: Json,
     private val maxEntries: Int = MAX_ENTRIES,
+    private val writeDisk: suspend (suspend () -> Unit) -> Unit = { it() },
 ) : InstallHistoryRepository {
     constructor(context: Context, json: Json) : this(
         File(context.filesDir, "install_history.json"),
@@ -47,9 +48,12 @@ class InstallHistoryRepositoryImpl internal constructor(
     )
 
     private val mutex = Mutex()
+    private val persistMutex = Mutex()
 
     @Volatile
     private var loaded = false
+    private var mutationSeq = 0L
+    private var persistedSeq = 0L
     private val _entries = MutableStateFlow<List<InstallHistoryEntry>>(emptyList())
 
     override val entries: Flow<List<InstallHistoryEntry>> =
@@ -59,22 +63,24 @@ class InstallHistoryRepositoryImpl internal constructor(
         }
 
     override suspend fun record(entry: InstallHistoryEntry) {
-        mutex.withLock {
-            loadLocked()
-            val updated = (listOf(entry) + _entries.value).take(maxEntries)
-            _entries.value = updated
-            if (loaded) {
-                writeLocked(updated)
+        val targetSeq =
+            mutex.withLock {
+                loadLocked()
+                val updated = (listOf(entry) + _entries.value).take(maxEntries)
+                _entries.value = updated
+                if (loaded) ++mutationSeq else null
             }
-        }
+        if (targetSeq != null) persistUpTo(targetSeq)
     }
 
     override suspend fun clear() {
-        mutex.withLock {
-            loaded = true
-            _entries.value = emptyList()
-            withContext(Dispatchers.IO) { runCatchingCancellable { file.delete() } }
-        }
+        val targetSeq =
+            mutex.withLock {
+                loaded = true
+                _entries.value = emptyList()
+                ++mutationSeq
+            }
+        persistUpTo(targetSeq)
     }
 
     private suspend fun ensureLoaded() {
@@ -118,17 +124,33 @@ class InstallHistoryRepositoryImpl internal constructor(
         loaded = true
     }
 
-    /** Caller must hold [mutex]. */
-    private suspend fun writeLocked(entries: List<InstallHistoryEntry>) {
-        withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                val payload =
-                    json.encodeToString(
-                        InstallHistoryStore.serializer(),
-                        InstallHistoryStore(entries = entries),
-                    )
-                writeCacheAtomically(file, payload)
+    private suspend fun persistUpTo(targetSeq: Long) {
+        persistMutex.withLock {
+            val snapshot =
+                mutex.withLock {
+                    if (persistedSeq >= targetSeq || !loaded) return@withLock null
+                    mutationSeq to _entries.value
+                } ?: return
+            val (seq, entries) = snapshot
+            if (entries.isEmpty()) {
+                withContext(Dispatchers.IO) { runCatchingCancellable { file.delete() } }
+            } else {
+                writeEntries(entries)
             }
+            mutex.withLock {
+                if (seq > persistedSeq) persistedSeq = seq
+            }
+        }
+    }
+
+    private suspend fun writeEntries(entries: List<InstallHistoryEntry>) {
+        writeDisk {
+            writeJsonCache(
+                file,
+                json,
+                InstallHistoryStore.serializer(),
+                InstallHistoryStore(entries = entries),
+            )
         }
     }
 

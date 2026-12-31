@@ -5,8 +5,15 @@ import io.github.tophtab.lspstore.data.repository.InstallHistoryRepositoryImpl
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.InstallSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 class InstallHistoryRepositoryTest {
     @get:Rule
@@ -101,5 +109,67 @@ class InstallHistoryRepositoryTest {
             repo.record(entry(1))
             assertEquals(listOf("id-1"), repo.entries.first().map { it.id })
             assertTrue(dirInsteadOfFile.isDirectory)
+        }
+
+    @Test
+    fun concurrentRecordsCoalesceDiskWritesWithoutBlockingReaders() =
+        runBlocking {
+            val file = File(tempFolder.root, "install_history.json")
+            val writeCount = AtomicInteger(0)
+            val firstWriteEntered = CompletableDeferred<Unit>()
+            val releaseFirstWrite = CompletableDeferred<Unit>()
+            val repo =
+                InstallHistoryRepositoryImpl(file, json) { write ->
+                    if (writeCount.incrementAndGet() == 1) {
+                        firstWriteEntered.complete(Unit)
+                        releaseFirstWrite.await()
+                    }
+                    write()
+                }
+
+            val first = async(start = CoroutineStart.UNDISPATCHED) { repo.record(entry(1)) }
+            firstWriteEntered.await()
+
+            val rest = (2..5).map { idx -> async(start = CoroutineStart.UNDISPATCHED) { repo.record(entry(idx)) } }
+
+            // Readers observe all in-memory updates immediately without waiting for the in-flight disk write.
+            assertEquals(listOf("id-5", "id-4", "id-3", "id-2", "id-1"), repo.entries.first().map { it.id })
+
+            releaseFirstWrite.complete(Unit)
+            first.await()
+            rest.awaitAll()
+
+            assertEquals(2, writeCount.get())
+            val reloaded = InstallHistoryRepositoryImpl(file, json)
+            assertEquals(listOf("id-5", "id-4", "id-3", "id-2", "id-1"), reloaded.entries.first().map { it.id })
+        }
+
+    @Test
+    fun clearDuringInFlightRecordDeletesFileCleanly() =
+        runBlocking {
+            val file = File(tempFolder.root, "install_history.json")
+            val writeEntered = CompletableDeferred<Unit>()
+            val releaseWrite = CompletableDeferred<Unit>()
+            val repo =
+                InstallHistoryRepositoryImpl(file, json) { write ->
+                    withContext(NonCancellable) {
+                        writeEntered.complete(Unit)
+                        releaseWrite.await()
+                        write()
+                    }
+                }
+
+            val recordJob = async(start = CoroutineStart.UNDISPATCHED) { repo.record(entry(1)) }
+            writeEntered.await()
+
+            val clearJob = async(start = CoroutineStart.UNDISPATCHED) { repo.clear() }
+            assertTrue(repo.entries.first().isEmpty())
+
+            releaseWrite.complete(Unit)
+            recordJob.await()
+            clearJob.await()
+
+            assertFalse(file.exists())
+            assertTrue(InstallHistoryRepositoryImpl(file, json).entries.first().isEmpty())
         }
 }
