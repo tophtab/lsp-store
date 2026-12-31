@@ -1,22 +1,49 @@
 package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.install.DownloadRetention
+import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.install.EXPORT_COPY_BUFFER_BYTES
+import io.github.tophtab.lspstore.data.install.ExportOperationGate
 import io.github.tophtab.lspstore.data.install.assetCacheKey
+import io.github.tophtab.lspstore.data.install.copyStreamCancellable
+import io.github.tophtab.lspstore.data.install.exportedApkKey
 import io.github.tophtab.lspstore.data.install.exportedApkName
 import io.github.tophtab.lspstore.data.install.forEachExpiredWorkingFile
 import io.github.tophtab.lspstore.data.install.groupWorkingFiles
 import io.github.tophtab.lspstore.data.install.invalidateCachedDownload
 import io.github.tophtab.lspstore.data.install.shouldDeleteExportedApk
 import io.github.tophtab.lspstore.data.install.workingApkKey
+import io.github.tophtab.lspstore.data.probe.KeyedMutex
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.system.measureTimeMillis
 
 class DownloadStorageTest {
     @get:Rule
@@ -180,4 +207,320 @@ class DownloadStorageTest {
         assertFalse(orphan.exists() || subdir.exists())
         assertEquals(1, rawDir.listFiles()!!.size)
     }
+
+    @Test
+    fun exportedApkKeyExtractsHashAndFallsBackToDisplayName() {
+        assertEquals(key, exportedApkKey("Wren-$key.apk"))
+        assertEquals(key, exportedApkKey("Wren-$key.APK"))
+        assertEquals("module.apk", exportedApkKey("module.apk"))
+        assertEquals("Module-0123456789abcde.apk", exportedApkKey("Module-0123456789abcde.apk"))
+        assertEquals("Module-$key.apk.bak", exportedApkKey("Module-$key.apk.bak"))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun exportOperationGateParallelizesDistinctKeysSerializesSameKeyAndGuardsBulkCleanup() =
+        runTest {
+            val gate = ExportOperationGate(permits = ExportOperationGate.MAX_CONCURRENT_SHARED_OPS)
+            val keyLocks = KeyedMutex<String>()
+
+            // Distinct keys run in parallel under shared permits.
+            val enteredA1 = CompletableDeferred<Unit>()
+            val releaseA1 = CompletableDeferred<Unit>()
+            val enteredB = CompletableDeferred<Unit>()
+            val releaseB = CompletableDeferred<Unit>()
+            val enteredA2 = CompletableDeferred<Unit>()
+
+            val opA1 =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withShared {
+                        keyLocks.withLock("key-a") {
+                            enteredA1.complete(Unit)
+                            releaseA1.await()
+                        }
+                    }
+                }
+            val opB =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withShared {
+                        keyLocks.withLock("key-b") {
+                            enteredB.complete(Unit)
+                            releaseB.await()
+                        }
+                    }
+                }
+            enteredA1.await()
+            enteredB.await()
+
+            // Same key serializes while distinct keys stay concurrent.
+            val opA2 =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withShared {
+                        keyLocks.withLock("key-a") {
+                            enteredA2.complete(Unit)
+                        }
+                    }
+                }
+            assertFalse(enteredA2.isCompleted)
+            releaseA1.complete(Unit)
+            opA1.join()
+            enteredA2.await()
+            opA2.join()
+
+            // Exclusive bulk cleanup waits for active shared operations and blocks new ones.
+            val enteredExclusive = CompletableDeferred<Unit>()
+            val releaseExclusive = CompletableDeferred<Unit>()
+            val exclusive =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withExclusive {
+                        enteredExclusive.complete(Unit)
+                        releaseExclusive.await()
+                    }
+                }
+            assertFalse(enteredExclusive.isCompleted)
+            releaseB.complete(Unit)
+            opB.join()
+            enteredExclusive.await()
+
+            val enteredAfterExclusive = CompletableDeferred<Unit>()
+            val blockedShared =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withShared { enteredAfterExclusive.complete(Unit) }
+                }
+            assertFalse(enteredAfterExclusive.isCompleted)
+            releaseExclusive.complete(Unit)
+            exclusive.join()
+            enteredAfterExclusive.await()
+            blockedShared.join()
+
+            // Cancelling an exclusive waiter mid-acquisition releases all acquired permits.
+            val holderEntered = CompletableDeferred<Unit>()
+            val holderRelease = CompletableDeferred<Unit>()
+            val holder =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withShared {
+                        holderEntered.complete(Unit)
+                        holderRelease.await()
+                    }
+                }
+            holderEntered.await()
+            val cancelledExclusive =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withExclusive { fail("cancelled exclusive should not run") }
+                }
+            cancelledExclusive.cancelAndJoin()
+            holderRelease.complete(Unit)
+            holder.join()
+
+            // All permits must be available again after cancellation.
+            val allAcquired = CompletableDeferred<Unit>()
+            val releaseAll = CompletableDeferred<Unit>()
+            val activeCount = AtomicInteger(0)
+            val sharedJobs =
+                List(ExportOperationGate.MAX_CONCURRENT_SHARED_OPS) {
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        gate.withShared {
+                            if (activeCount.incrementAndGet() == ExportOperationGate.MAX_CONCURRENT_SHARED_OPS) {
+                                allAcquired.complete(Unit)
+                            }
+                            releaseAll.await()
+                        }
+                    }
+                }
+            allAcquired.await()
+            releaseAll.complete(Unit)
+            sharedJobs.forEach { it.join() }
+            assertEquals(0, keyLocks.size)
+        }
+
+    @Test
+    fun copyStreamCancellableCopiesInChunksAndAbortsPromptlyOnCancel() =
+        runBlocking {
+            val payload = ByteArray(EXPORT_COPY_BUFFER_BYTES * 3 + 1234) { (it * 31).toByte() }
+            val fullOut = ByteArrayOutputStream()
+            val copied = copyStreamCancellable(ByteArrayInputStream(payload), fullOut)
+            assertEquals(payload.size.toLong(), copied)
+            assertArrayEquals(payload, fullOut.toByteArray())
+
+            val largePayload = ByteArray(EXPORT_COPY_BUFFER_BYTES * 16) { it.toByte() }
+            val partialOut = ByteArrayOutputStream()
+            var chunksWritten = 0
+            var copyJob: kotlinx.coroutines.Job? = null
+            val cancellingOut =
+                object : FilterOutputStream(partialOut) {
+                    override fun write(
+                        b: ByteArray,
+                        off: Int,
+                        len: Int,
+                    ) {
+                        out.write(b, off, len)
+                        chunksWritten++
+                        if (chunksWritten == 2) {
+                            copyJob?.cancel()
+                        }
+                    }
+                }
+            var caughtCancel = false
+            copyJob =
+                launch(start = CoroutineStart.LAZY) {
+                    try {
+                        copyStreamCancellable(ByteArrayInputStream(largePayload), cancellingOut)
+                        fail("expected CancellationException")
+                    } catch (_: CancellationException) {
+                        caughtCancel = true
+                    }
+                }
+            copyJob.start()
+            copyJob.join()
+            assertTrue(caughtCancel)
+            assertEquals(2, chunksWritten)
+            assertEquals(EXPORT_COPY_BUFFER_BYTES * 2, partialOut.size())
+        }
+
+    @Test
+    fun concurrentBatchExportsDoNotStallReadsOrUnrelatedDeletes() =
+        runBlocking(Dispatchers.IO) {
+            val exportCount = DownloadSlots.MAX_LIMIT
+            val payloadSize = 2 * 1024 * 1024
+            val chunkDelayMs = 2L
+            val sources =
+                List(exportCount) { index ->
+                    File(tempFolder.root, "source-$index.apk").apply {
+                        writeBytes(ByteArray(payloadSize) { (it + index).toByte() })
+                    }
+                }
+            val destDir = tempFolder.newFolder("exported")
+
+            suspend fun copySimulatedApk(
+                source: File,
+                dest: File,
+                onFirstChunk: (() -> Unit)? = null,
+            ) {
+                var notified = false
+                dest.outputStream().use { rawOut ->
+                    val pacedOut =
+                        object : FilterOutputStream(rawOut) {
+                            override fun write(
+                                b: ByteArray,
+                                off: Int,
+                                len: Int,
+                            ) {
+                                out.write(b, off, len)
+                                if (!notified) {
+                                    notified = true
+                                    onFirstChunk?.invoke()
+                                }
+                                Thread.sleep(chunkDelayMs)
+                            }
+                        }
+                    source.inputStream().use { input ->
+                        copyStreamCancellable(input, pacedOut)
+                    }
+                }
+            }
+
+            // Before: single global mutex serializes exports, reads, and unrelated deletes.
+            val globalMutex = Mutex()
+            val serializedFirstChunk = CompletableDeferred<Unit>()
+            var serializedReadMs = -1L
+            var serializedDeleteMs = -1L
+            val serializedWallMs =
+                measureTimeMillis {
+                    val exports =
+                        sources.mapIndexed { i, src ->
+                            async {
+                                globalMutex.withLock {
+                                    copySimulatedApk(src, File(destDir, "ser-$i.apk")) {
+                                        serializedFirstChunk.complete(Unit)
+                                    }
+                                }
+                            }
+                        }
+                    serializedFirstChunk.await()
+                    val read =
+                        async {
+                            serializedReadMs =
+                                measureTimeMillis {
+                                    globalMutex.withLock {
+                                        destDir.listFiles()?.sumOf { it.length() } ?: 0L
+                                    }
+                                }
+                        }
+                    val delete =
+                        async {
+                            serializedDeleteMs =
+                                measureTimeMillis {
+                                    globalMutex.withLock {}
+                                }
+                        }
+                    exports.awaitAll()
+                    read.await()
+                    delete.await()
+                }
+
+            // After: shared-exclusive gate + per-key mutex + lock-free read.
+            val gate = ExportOperationGate()
+            val keyLocks = KeyedMutex<String>()
+            val allExportsStarted = CompletableDeferred<Unit>()
+            val startedExports = AtomicInteger(0)
+            val anyExportFinished = AtomicBoolean(false)
+            var concurrentReadMs = -1L
+            var concurrentDeleteMs = -1L
+            var readFinishedWhileExporting = false
+            var deleteFinishedWhileExporting = false
+            val concurrentWallMs =
+                measureTimeMillis {
+                    val exports =
+                        sources.mapIndexed { i, src ->
+                            val key = "%016x".format(i)
+                            async {
+                                gate.withShared {
+                                    keyLocks.withLock(key) {
+                                        copySimulatedApk(src, File(destDir, "par-$i.apk")) {
+                                            if (startedExports.incrementAndGet() == exportCount) {
+                                                allExportsStarted.complete(Unit)
+                                            }
+                                        }
+                                        anyExportFinished.set(true)
+                                    }
+                                }
+                            }
+                        }
+                    allExportsStarted.await()
+                    val readJob =
+                        async {
+                            concurrentReadMs =
+                                measureTimeMillis {
+                                    readFinishedWhileExporting = !anyExportFinished.get()
+                                    destDir.listFiles()?.sumOf { it.length() } ?: 0L
+                                }
+                        }
+                    val deleteJob =
+                        async {
+                            val unrelatedKey = "ffffffffffffffff"
+                            concurrentDeleteMs =
+                                measureTimeMillis {
+                                    gate.withShared {
+                                        keyLocks.withLock(unrelatedKey) {
+                                            deleteFinishedWhileExporting = !anyExportFinished.get()
+                                        }
+                                    }
+                                }
+                        }
+                    readJob.await()
+                    deleteJob.await()
+                    exports.awaitAll()
+                }
+
+            assertTrue("lock-free exportedBytes should finish while exports are in flight", readFinishedWhileExporting)
+            assertTrue("unrelated delete(key) should finish while exports are in flight", deleteFinishedWhileExporting)
+            assertTrue(
+                "parallel batch ($concurrentWallMs ms) should be faster than serialized ($serializedWallMs ms)",
+                concurrentWallMs < serializedWallMs,
+            )
+            assertTrue(
+                "read ($concurrentReadMs ms vs $serializedReadMs ms) and unrelated delete ($concurrentDeleteMs ms vs $serializedDeleteMs ms) should not wait on batch ($concurrentWallMs ms)",
+                concurrentReadMs < serializedReadMs && concurrentDeleteMs < serializedDeleteMs,
+            )
+        }
 }

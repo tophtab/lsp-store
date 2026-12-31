@@ -8,12 +8,19 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.net.toUri
+import io.github.tophtab.lspstore.data.probe.KeyedMutex
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * Publishes finished downloads in `Download/LSP_Store` by default, or in the
@@ -38,8 +45,14 @@ class ApkExportStore(
 ) {
     private val resolver get() = context.contentResolver
 
-    /** A cleanup must wait for exports to finish publishing their documents. */
-    private val mutationMutex = Mutex()
+    /**
+     * Allows concurrent exports and per-key deletes while keeping bulk cleanups
+     * exclusive until active exports finish publishing their documents.
+     */
+    private val operationGate = ExportOperationGate()
+
+    /** Serializes export and delete operations targeting the same asset key. */
+    private val keyLocks = KeyedMutex<String>()
 
     /** Copies [source] into the download folder unless that name already exists. */
     suspend fun export(
@@ -47,67 +60,74 @@ class ApkExportStore(
         displayName: String,
     ): Boolean =
         withContext(Dispatchers.IO) {
-            mutationMutex.withLock {
-                // The installer reads the private working copy, so zero retention
-                // can skip exporting entirely without interrupting an installation.
-                if (DownloadRetention.normalize(retentionWeeks()) == 0) return@withLock true
-                val tree = treeUri()
-                runCatching {
-                    if (tree != null) {
-                        exportToTree(tree, source, displayName)
-                    } else {
-                        exportToMediaStore(source, displayName)
-                    }
-                }.onFailure {
-                    Log.w(TAG, "Could not export ${source.name}: ${it.message}")
-                }.getOrDefault(false)
+            // The installer reads the private working copy, so zero retention
+            // can skip exporting entirely without interrupting an installation.
+            if (DownloadRetention.normalize(retentionWeeks()) == 0) return@withContext true
+            val lockKey = exportedApkKey(displayName)
+            operationGate.withShared {
+                keyLocks.withLock(lockKey) {
+                    if (DownloadRetention.normalize(retentionWeeks()) == 0) return@withLock true
+                    val tree = treeUri()
+                    runCatchingCancellable {
+                        if (tree != null) {
+                            exportToTree(tree, source, displayName)
+                        } else {
+                            exportToMediaStore(source, displayName)
+                        }
+                    }.onFailure {
+                        Log.w(TAG, "Could not export ${source.name}: ${it.message}")
+                    }.getOrDefault(false)
+                }
             }
         }
 
     /** Bytes occupied by the APKs this app exported and that still exist. */
     suspend fun exportedBytes(): Long =
         withContext(Dispatchers.IO) {
-            mutationMutex.withLock {
-                runCatching {
-                    entriesFor(treeUri())
-                        .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
-                        .sumOf { it.size }
-                }.getOrDefault(0L)
-            }
+            runCatchingCancellable {
+                entriesFor(treeUri())
+                    .filter { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
+                    .sumOf { it.size }
+            }.getOrDefault(0L)
         }
 
     /** Deletes every APK this app exported; other files in the folder stay. */
-    suspend fun deleteAll() {
-        deleteMatching { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
-    }
+    suspend fun deleteAll() =
+        withContext(Dispatchers.IO) {
+            operationGate.withExclusive {
+                deleteMatchingLocked { OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) }
+            }
+        }
 
     suspend fun delete(key: String) {
         if (!isAssetCacheKey(key)) return
-        deleteMatching {
-            OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) && it.name.substringBeforeLast('.').endsWith("-$key")
+        withContext(Dispatchers.IO) {
+            operationGate.withShared {
+                keyLocks.withLock(key) {
+                    deleteMatchingLocked {
+                        OWN_EXPORTED_APK_NAME.containsMatchIn(it.name) && it.name.substringBeforeLast('.').endsWith("-$key")
+                    }
+                }
+            }
         }
     }
 
     /** Applies the current policy to existing exports, including older app versions. */
     suspend fun deleteExpired(nowMillis: Long = System.currentTimeMillis()) =
         withContext(Dispatchers.IO) {
-            mutationMutex.withLock {
+            if (DownloadRetention.normalize(retentionWeeks()) == DownloadRetention.FOREVER) return@withContext
+            operationGate.withExclusive {
                 val weeks = DownloadRetention.normalize(retentionWeeks())
-                if (weeks == DownloadRetention.FOREVER) return@withLock
+                if (weeks == DownloadRetention.FOREVER) return@withExclusive
                 deleteMatchingLocked { shouldDeleteExportedApk(it.name, it.storedAtMillis, weeks, nowMillis) }
             }
         }
 
-    private suspend fun deleteMatching(matches: (StoredEntry) -> Boolean) =
-        withContext(Dispatchers.IO) {
-            mutationMutex.withLock { deleteMatchingLocked(matches) }
-        }
-
     private suspend fun deleteMatchingLocked(matches: (StoredEntry) -> Boolean) {
         val tree = treeUri()
-        runCatching {
+        runCatchingCancellable {
             entriesFor(tree).filter(matches).forEach { entry ->
-                runCatching { deleteEntry(tree, entry) }
+                runCatchingCancellable { deleteEntry(tree, entry) }
             }
         }
     }
@@ -150,7 +170,7 @@ class ApkExportStore(
 
     private suspend fun treeUri(): Uri? = location().takeIf { it.isNotBlank() }?.toUri()
 
-    private fun exportToMediaStore(
+    private suspend fun exportToMediaStore(
         source: File,
         displayName: String,
     ): Boolean {
@@ -176,7 +196,7 @@ class ApkExportStore(
         }
     }
 
-    private fun exportToTree(
+    private suspend fun exportToTree(
         tree: Uri,
         source: File,
         displayName: String,
@@ -198,7 +218,7 @@ class ApkExportStore(
         }
     }
 
-    private fun copyToUri(
+    private suspend fun copyToUri(
         uri: Uri,
         source: File,
         displayName: String,
@@ -206,7 +226,11 @@ class ApkExportStore(
         val output =
             resolver.openOutputStream(uri)
                 ?: throw IllegalStateException("no output stream for $displayName")
-        output.use { out -> source.inputStream().use { input -> input.copyTo(out) } }
+        output.use { out ->
+            source.inputStream().use { input ->
+                copyStreamCancellable(input, out)
+            }
+        }
     }
 
     private fun existsInMediaStore(displayName: String): Boolean =
@@ -338,8 +362,74 @@ class ApkExportStore(
     }
 }
 
+/**
+ * Shared-exclusive gate for export store operations. Up to [permits] shared
+ * operations (exports and per-key deletes) run concurrently, while exclusive
+ * bulk cleanups drain all permits in FIFO order and release every acquired
+ * permit if cancelled mid-wait.
+ */
+internal class ExportOperationGate(
+    private val permits: Int = MAX_CONCURRENT_SHARED_OPS,
+) {
+    private val exclusiveMutex = Mutex()
+    private val semaphore = Semaphore(permits)
+
+    suspend fun <T> withShared(block: suspend () -> T): T {
+        semaphore.acquire()
+        try {
+            return block()
+        } finally {
+            semaphore.release()
+        }
+    }
+
+    suspend fun <T> withExclusive(block: suspend () -> T): T =
+        exclusiveMutex.withLock {
+            var acquired = 0
+            try {
+                repeat(permits) {
+                    semaphore.acquire()
+                    acquired++
+                }
+                block()
+            } finally {
+                repeat(acquired) {
+                    semaphore.release()
+                }
+            }
+        }
+
+    companion object {
+        /** Covers [DownloadSlots.MAX_LIMIT] concurrent exports plus headroom for deletes. */
+        const val MAX_CONCURRENT_SHARED_OPS = 8
+    }
+}
+
+internal const val EXPORT_COPY_BUFFER_BYTES = 64 * 1024
+
+internal suspend fun copyStreamCancellable(
+    input: InputStream,
+    output: OutputStream,
+    bufferSize: Int = EXPORT_COPY_BUFFER_BYTES,
+): Long {
+    val buffer = ByteArray(bufferSize)
+    var total = 0L
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val read = input.read(buffer)
+        if (read < 0) break
+        currentCoroutineContext().ensureActive()
+        output.write(buffer, 0, read)
+        total += read
+    }
+    return total
+}
+
 /** Matches the identity suffix appended to downloads exported by this store. */
-internal val OWN_EXPORTED_APK_NAME = Regex("-[0-9a-f]{16}\\.[A-Za-z0-9]+$")
+internal val OWN_EXPORTED_APK_NAME = Regex("-([0-9a-f]{16})\\.[A-Za-z0-9]+$")
+
+/** Extracts the 16-hex asset key from an exported APK name, falling back to [displayName]. */
+internal fun exportedApkKey(displayName: String): String = OWN_EXPORTED_APK_NAME.find(displayName)?.groupValues?.get(1) ?: displayName
 
 internal fun shouldDeleteExportedApk(
     name: String,
