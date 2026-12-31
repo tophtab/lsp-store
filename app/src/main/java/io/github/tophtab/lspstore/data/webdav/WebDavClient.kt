@@ -73,6 +73,11 @@ sealed interface WebDavRead {
         /** Missing when the server cannot guard replacements; such a file is never overwritten. */
         val etag: String?,
     ) : WebDavRead
+
+    /** Server confirmed the remote file still matches the supplied ETag (HTTP 304). */
+    data class NotModified(
+        val etag: String? = null,
+    ) : WebDavRead
 }
 
 /**
@@ -82,14 +87,14 @@ sealed interface WebDavRead {
  * app-owned child collection.
  */
 interface WebDavClient {
-    suspend fun read(): WebDavRead
+    suspend fun read(ifNoneMatch: String? = null): WebDavRead
 
-    suspend fun create(body: String)
+    suspend fun create(body: String): String?
 
     suspend fun replace(
         body: String,
         etag: String,
-    )
+    ): String?
 }
 
 /** Stable failure classes; UI and retry decisions key on these, never on text. */
@@ -157,13 +162,16 @@ class OkHttpWebDavClient(
             Charsets.UTF_8,
         )
 
-    override suspend fun read(): WebDavRead {
+    override suspend fun read(ifNoneMatch: String?): WebDavRead {
+        val conditionalEtag = ifNoneMatch?.trim()?.takeIf { it.isNotEmpty() }
         val request =
             Request
                 .Builder()
                 .url(fileUrl)
                 .header("Authorization", authorization)
-                .get()
+                .apply {
+                    if (conditionalEtag != null) header("If-None-Match", conditionalEtag)
+                }.get()
                 .build()
         return execute(request) { response ->
             when (response.code) {
@@ -187,8 +195,13 @@ class OkHttpWebDavClient(
                         }
                     WebDavRead.Found(
                         backup = backup,
-                        etag = response.header("ETag")?.trim()?.takeIf { it.isNotEmpty() },
+                        etag = response.etag(),
                     )
+                }
+
+                304 -> {
+                    if (conditionalEtag == null) throw WebDavException(WebDavProblem.SERVER)
+                    WebDavRead.NotModified(etag = response.etag())
                 }
 
                 404 -> {
@@ -202,24 +215,24 @@ class OkHttpWebDavClient(
         }
     }
 
-    override suspend fun create(body: String) {
+    override suspend fun create(body: String): String? {
         createCollection()
-        put(body, "If-None-Match", "*")
+        return put(body, "If-None-Match", "*")
     }
 
     override suspend fun replace(
         body: String,
         etag: String,
-    ) {
+    ): String? {
         if (etag.isBlank()) throw WebDavException(WebDavProblem.SERVER)
-        put(body, "If-Match", etag)
+        return put(body, "If-Match", etag)
     }
 
     private suspend fun put(
         body: String,
         preconditionHeader: String,
         preconditionValue: String,
-    ) {
+    ): String? {
         val request =
             Request
                 .Builder()
@@ -228,9 +241,9 @@ class OkHttpWebDavClient(
                 .header(preconditionHeader, preconditionValue)
                 .put(body.toRequestBody(JSON_MEDIA_TYPE))
                 .build()
-        execute(request) { response ->
+        return execute(request) { response ->
             when (response.code) {
-                200, 201, 204 -> Unit
+                200, 201, 204 -> response.etag()
                 412 -> throw WebDavException(WebDavProblem.CONFLICT)
                 else -> throw statusProblem(response.code)
             }
@@ -282,6 +295,8 @@ class OkHttpWebDavClient(
                 else -> WebDavProblem.SERVER
             },
         )
+
+    private fun Response.etag(): String? = header("ETag")?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun Response.readBodyCapped(): String {
         val declared = header("Content-Length")?.toLongOrNull()

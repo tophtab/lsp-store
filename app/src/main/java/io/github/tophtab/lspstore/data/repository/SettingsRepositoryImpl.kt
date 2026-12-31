@@ -255,6 +255,7 @@ class SettingsRepositoryImpl internal constructor(
         val WEBDAV_CONFIG_FINGERPRINT = stringPreferencesKey("webdav_config_fingerprint")
         val WEBDAV_CONFIG_LOCAL_HASH = stringPreferencesKey("webdav_config_local_hash")
         val WEBDAV_BASELINE_HASH = stringPreferencesKey("webdav_baseline_hash")
+        val WEBDAV_BASELINE_ETAG = stringPreferencesKey("webdav_baseline_etag")
         val WEBDAV_LAST_SUCCESS_AT = longPreferencesKey("webdav_last_success_at")
         val WEBDAV_LAST_ERROR = stringPreferencesKey("webdav_last_error")
         val WEBDAV_CONFLICT_PENDING = booleanPreferencesKey("webdav_conflict_pending")
@@ -451,6 +452,7 @@ class SettingsRepositoryImpl internal constructor(
             if (previous != configFingerprint) {
                 prefs[Keys.WEBDAV_CONFIG_LOCAL_HASH] = configLocalHash
                 prefs[Keys.WEBDAV_BASELINE_HASH] = ""
+                prefs[Keys.WEBDAV_BASELINE_ETAG] = ""
                 prefs[Keys.WEBDAV_CONFLICT_PENDING] = false
                 prefs[Keys.WEBDAV_LAST_ERROR] = ""
                 prefs[Keys.WEBDAV_LAST_SUCCESS_AT] = 0L
@@ -469,6 +471,7 @@ class SettingsRepositoryImpl internal constructor(
     override suspend fun setWebDavSyncState(state: WebDavSyncState) {
         dataStore.edit { prefs ->
             prefs[Keys.WEBDAV_BASELINE_HASH] = state.baselineHash
+            prefs[Keys.WEBDAV_BASELINE_ETAG] = state.baselineEtag
             prefs[Keys.WEBDAV_LAST_SUCCESS_AT] = state.lastSuccessAt
             prefs[Keys.WEBDAV_LAST_ERROR] = state.lastError
             prefs[Keys.WEBDAV_CONFLICT_PENDING] = state.conflictPending
@@ -556,6 +559,7 @@ class SettingsRepositoryImpl internal constructor(
             configFingerprint = prefs[Keys.WEBDAV_CONFIG_FINGERPRINT].orEmpty(),
             configLocalHash = prefs[Keys.WEBDAV_CONFIG_LOCAL_HASH].orEmpty(),
             baselineHash = prefs[Keys.WEBDAV_BASELINE_HASH].orEmpty(),
+            baselineEtag = prefs[Keys.WEBDAV_BASELINE_ETAG].orEmpty(),
             lastSuccessAt = prefs[Keys.WEBDAV_LAST_SUCCESS_AT] ?: 0L,
             lastError = prefs[Keys.WEBDAV_LAST_ERROR].orEmpty(),
             conflictPending = prefs[Keys.WEBDAV_CONFLICT_PENDING] ?: false,

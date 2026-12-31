@@ -290,6 +290,54 @@ class WebDavClientTest {
     }
 
     @Test
+    fun `conditional read sends if-none-match and handles 304 without reading a body`() =
+        runBlocking {
+            handler = { exchange, _ ->
+                exchange.respond(status = 304, headers = mapOf("ETag" to " \"v2\" "))
+            }
+            assertEquals(WebDavRead.NotModified("\"v2\""), client().read("\"v1\""))
+            assertEquals("\"v1\"", requests.single().ifNoneMatch)
+
+            requests.clear()
+            handler = { exchange, _ -> exchange.respond(status = 304) }
+            assertEquals(WebDavRead.NotModified(null), client().read(" \"v2\" "))
+            assertEquals("\"v2\"", requests.single().ifNoneMatch)
+
+            // Unexpected 304 on unconditional GET (null or blank ifNoneMatch) is a server error.
+            for (tag in listOf(null, "   ")) {
+                requests.clear()
+                handler = { exchange, _ -> exchange.respond(status = 304) }
+                val error =
+                    assertThrows(WebDavException::class.java) {
+                        runBlocking { client().read(tag) }
+                    }
+                assertEquals(WebDavProblem.SERVER, error.problem)
+                assertNull(requests.single().ifNoneMatch)
+            }
+        }
+
+    @Test
+    fun `create and replace return trimmed etag or null when omitted`() =
+        runBlocking {
+            handler = { exchange, _ ->
+                when (exchange.requestMethod) {
+                    "MKCOL" -> exchange.respond(201)
+                    "PUT" -> exchange.respond(201, headers = mapOf("ETag" to " \"created-1\" "))
+                    else -> exchange.respond(405)
+                }
+            }
+            assertEquals("\"created-1\"", client().create(WebDavBackup.encode(backup())))
+
+            handler = { exchange, _ ->
+                exchange.respond(204, headers = mapOf("ETag" to "\"replaced-2\""))
+            }
+            assertEquals("\"replaced-2\"", client().replace(WebDavBackup.encode(backup()), "\"created-1\""))
+
+            handler = { exchange, _ -> exchange.respond(200) }
+            assertNull(client().replace(WebDavBackup.encode(backup()), "\"replaced-2\""))
+        }
+
+    @Test
     fun `shared-pool client blocks redirects`() =
         runBlocking {
             val targetHit = AtomicBoolean(false)

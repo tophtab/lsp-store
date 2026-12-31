@@ -4,8 +4,10 @@ import androidx.work.NetworkType
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
+import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
+import io.github.tophtab.lspstore.data.webdav.OkHttpWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavConflictChoice
 import io.github.tophtab.lspstore.data.webdav.WebDavCredentialStore
@@ -31,6 +33,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 class WebDavSyncTest {
@@ -146,38 +149,51 @@ class WebDavSyncTest {
         var etag: String? = "etag-1"
         var readProblem: WebDavProblem? = null
         var writeProblem: WebDavProblem? = null
+        var honorIfNoneMatch = true
+        var notModifiedEtag: String? = null
+        var returnEtagOnWrite = true
         var onRead: () -> Unit = {}
         var onWrite: () -> Unit = {}
         var reads = 0
         var creates = 0
         var replacements = 0
+        var lastIfNoneMatch: String? = null
+        var lastIfMatch: String? = null
 
-        override suspend fun read(): WebDavRead {
+        override suspend fun read(ifNoneMatch: String?): WebDavRead {
             reads++
+            lastIfNoneMatch = ifNoneMatch
             onRead()
             readProblem?.let { throw WebDavException(it) }
-            return backup?.let { WebDavRead.Found(it, etag) } ?: WebDavRead.Missing
+            val current = backup ?: return WebDavRead.Missing
+            if (honorIfNoneMatch && !ifNoneMatch.isNullOrBlank() && ifNoneMatch == etag) {
+                return WebDavRead.NotModified(notModifiedEtag)
+            }
+            return WebDavRead.Found(current, etag)
         }
 
-        override suspend fun create(body: String) {
+        override suspend fun create(body: String): String? {
             creates++
             writeProblem?.let { throw WebDavException(it) }
             backup = WebDavBackup.decode(body)
-            etag = "etag-created-$creates"
+            etag = if (returnEtagOnWrite) "etag-created-$creates" else null
             onWrite()
+            return etag
         }
 
         override suspend fun replace(
             body: String,
             etag: String,
-        ) {
+        ): String? {
             replacements++
+            lastIfMatch = etag
             if (etag.isBlank()) throw WebDavException(WebDavProblem.SERVER)
             writeProblem?.let { throw WebDavException(it) }
             if (this.etag != null && etag != this.etag) throw WebDavException(WebDavProblem.CONFLICT)
             backup = WebDavBackup.decode(body)
-            this.etag = "etag-replaced-$replacements"
+            this.etag = if (returnEtagOnWrite) "etag-replaced-$replacements" else null
             onWrite()
+            return this.etag
         }
     }
 
@@ -445,6 +461,181 @@ class WebDavSyncTest {
             assertEquals(WebDavSyncResult.Error(WebDavProblem.CREDENTIALS), hCred.coordinator.sync())
             assertEquals(0, hCred.remote.reads)
             assertEquals("CREDENTIALS", hCred.settings.state.lastError)
+        }
+
+    @Test
+    fun `conditional get handles 304 unchanged, local upload, missing put etag, and 200 fallback`() =
+        runBlocking {
+            // 304 unchanged sync preserves or refreshes baselineEtag without writes or restores
+            val h1 =
+                Harness().apply {
+                    commonBaseline()
+                    settings.state = settings.state.copy(baselineEtag = "etag-1")
+                    remote.notModifiedEtag = "etag-1-refreshed"
+                }
+            assertEquals(WebDavSyncResult.Unchanged, h1.coordinator.sync())
+            assertEquals("etag-1", h1.remote.lastIfNoneMatch)
+            assertEquals("etag-1-refreshed", h1.settings.state.baselineEtag)
+            assertEquals(0, h1.remote.creates + h1.remote.replacements + h1.settings.restores)
+
+            // 304 with local-only edit uploads using effective ETag and stores new PUT ETag
+            val h2 =
+                Harness().apply {
+                    commonBaseline()
+                    settings.state = settings.state.copy(baselineEtag = "etag-1")
+                    library.current = LibraryBackup(favourites = listOf("com.example.local"))
+                }
+            assertEquals(WebDavSyncResult.Uploaded, h2.coordinator.sync())
+            assertEquals("etag-1", h2.remote.lastIfNoneMatch)
+            assertEquals("etag-1", h2.remote.lastIfMatch)
+            assertEquals("etag-replaced-1", h2.settings.state.baselineEtag)
+
+            // PUT without ETag clears baselineEtag so next sync runs unconditional GET to refresh it
+            val h3 =
+                Harness().apply {
+                    commonBaseline()
+                    settings.state = settings.state.copy(baselineEtag = "etag-1")
+                    remote.returnEtagOnWrite = false
+                    library.current = LibraryBackup(favourites = listOf("com.example.no-etag"))
+                }
+            assertEquals(WebDavSyncResult.Uploaded, h3.coordinator.sync())
+            assertEquals("", h3.settings.state.baselineEtag)
+            h3.remote.etag = "etag-after-refresh"
+            assertEquals(WebDavSyncResult.Unchanged, h3.coordinator.sync())
+            assertNull(h3.remote.lastIfNoneMatch)
+            assertEquals("etag-after-refresh", h3.settings.state.baselineEtag)
+
+            // Server ignoring If-None-Match and returning 200 falls back to Found
+            val h4 =
+                Harness().apply {
+                    commonBaseline()
+                    settings.state = settings.state.copy(baselineEtag = "etag-1")
+                    remote.honorIfNoneMatch = false
+                }
+            assertEquals(WebDavSyncResult.Unchanged, h4.coordinator.sync())
+            assertEquals("etag-1", h4.remote.lastIfNoneMatch)
+            assertEquals("etag-1", h4.settings.state.baselineEtag)
+
+            // Found(etag = null) still refuses upload with SERVER instead of calling create()
+            val h5 =
+                Harness().apply {
+                    commonBaseline()
+                    remote.etag = null
+                    library.current = LibraryBackup(favourites = listOf("com.example.edited"))
+                }
+            assertEquals(WebDavSyncResult.Error(WebDavProblem.SERVER), h5.coordinator.sync())
+            assertEquals(0, h5.remote.creates)
+
+            // Password-only edit keeps baselineEtag; endpoint change clears it
+            val h6 =
+                Harness().apply {
+                    commonBaseline()
+                    settings.state = settings.state.copy(baselineEtag = "etag-keep")
+                }
+            assertNull(h6.coordinator.configure("https://dav.example.com/dav/", "user", "new-pass"))
+            assertEquals("etag-keep", h6.settings.state.baselineEtag)
+            assertNull(h6.coordinator.configure("https://other.example.com/dav/", "user", "new-pass"))
+            assertEquals("", h6.settings.state.baselineEtag)
+
+            // Conflict resolution always performs unconditional GET
+            val h7 =
+                Harness().apply {
+                    commonBaseline()
+                    settings.state = settings.state.copy(baselineEtag = "etag-1", conflictPending = true)
+                    remote.etag = "etag-1"
+                }
+            assertEquals(WebDavSyncResult.Downloaded, h7.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD))
+            assertNull(h7.remote.lastIfNoneMatch)
+            assertEquals("etag-1", h7.settings.state.baselineEtag)
+        }
+
+    @Test
+    fun `conditional sync transfers zero response body bytes on unchanged multi-megabyte backup`() =
+        runBlocking {
+            val largeLibrary =
+                LibraryBackup(
+                    favourites = List(40_000) { index -> "io.github.example.module.package.entry.$index" },
+                )
+            val bodyBytesSent = AtomicLong(0L)
+            var storedBody: ByteArray? = null
+            var storedEtag: String? = null
+
+            LoopbackHttpServer { exchange ->
+                when (exchange.requestMethod) {
+                    "MKCOL" -> {
+                        exchange.respond(201)
+                    }
+
+                    "PUT" -> {
+                        storedBody = exchange.requestBody.use { it.readBytes() }
+                        val etag = "\"v1\""
+                        storedEtag = etag
+                        exchange.respond(201, headers = mapOf("ETag" to etag))
+                    }
+
+                    "GET" -> {
+                        val payload = storedBody
+                        val etag = storedEtag
+                        if (payload == null) {
+                            exchange.respond(404)
+                        } else if (etag != null && exchange.requestHeaders.getFirst("If-None-Match") == etag) {
+                            exchange.respond(304, headers = mapOf("ETag" to etag))
+                        } else {
+                            bodyBytesSent.addAndGet(payload.size.toLong())
+                            exchange.respond(
+                                status = 200,
+                                body = payload,
+                                contentType = "application/json",
+                                headers = if (etag != null) mapOf("ETag" to etag) else emptyMap(),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        exchange.respond(405)
+                    }
+                }
+            }.use { server ->
+                val http = createWebDavHttpClient()
+                try {
+                    val settings = FakeSettings()
+                    settings.config = settings.config.copy(serverUrl = server.url("/dav/"))
+                    val library = FakeLibrary().apply { current = largeLibrary }
+                    val coordinator =
+                        WebDavSyncCoordinator(
+                            settings = settings.repository,
+                            library = library.repository,
+                            credentials = FakeCredentials(),
+                            clientFactory = { endpoint -> OkHttpWebDavClient(endpoint, http, allowHttp = true) },
+                            clock = { 1_000L },
+                        )
+
+                    // Initial sync uploads the multi-megabyte backup and persists the ETag.
+                    assertEquals(WebDavSyncResult.Uploaded, coordinator.sync())
+                    val payloadSize = storedBody!!.size
+                    assertTrue("Expected multi-megabyte payload, got $payloadSize", payloadSize > 1_500_000)
+                    assertEquals("\"v1\"", settings.state.baselineEtag)
+                    assertEquals(0L, bodyBytesSent.get())
+
+                    // Unchanged conditional sync gets 304 and transfers zero response body bytes.
+                    assertEquals(WebDavSyncResult.Unchanged, coordinator.sync())
+                    assertEquals(0L, bodyBytesSent.get())
+
+                    // Without baselineEtag, an unconditional sync downloads the full multi-megabyte body.
+                    settings.state = settings.state.copy(baselineEtag = "")
+                    assertEquals(WebDavSyncResult.Unchanged, coordinator.sync())
+                    assertEquals(payloadSize.toLong(), bodyBytesSent.get())
+                    assertEquals("\"v1\"", settings.state.baselineEtag)
+
+                    // Subsequent conditional sync is back to zero response body bytes.
+                    bodyBytesSent.set(0L)
+                    assertEquals(WebDavSyncResult.Unchanged, coordinator.sync())
+                    assertEquals(0L, bodyBytesSent.get())
+                } finally {
+                    http.dispatcher.executorService.shutdown()
+                    http.connectionPool.evictAll()
+                }
+            }
         }
 
     @Test

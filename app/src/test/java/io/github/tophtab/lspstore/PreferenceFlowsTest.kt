@@ -13,6 +13,7 @@ import io.github.tophtab.lspstore.data.repository.decodedField
 import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
 import io.github.tophtab.lspstore.data.webdav.CredentialStore
 import io.github.tophtab.lspstore.data.webdav.ENCRYPTED_SECRET_PREFIX
+import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
@@ -527,5 +528,52 @@ class PreferenceFlowsTest {
                 mainDispatcher.close()
                 ioDispatcher.close()
             }
+        }
+
+    @Test
+    fun `webdav baselineEtag persists across password edits and clears on endpoint change`() =
+        runTest {
+            val repo = SettingsRepositoryImpl(inMemoryDataStore(), readLegacyStarry = { false }, writeLegacyStarry = {})
+            repo.saveWebDavConfig(
+                serverUrl = "https://dav.example.com/dav/",
+                username = "user",
+                encryptedPassword = "enc-1",
+                configFingerprint = "fp-1",
+                configLocalHash = "local-1",
+            )
+            repo.setWebDavSyncState(
+                WebDavSyncState(
+                    configFingerprint = "fp-1",
+                    configLocalHash = "local-1",
+                    baselineHash = "hash-1",
+                    baselineEtag = "\"etag-1\"",
+                    lastSuccessAt = 1_000L,
+                ),
+            )
+            assertEquals("\"etag-1\"", repo.webDavSyncState.first().baselineEtag)
+
+            // Password-only edit keeps fingerprint and baselineEtag.
+            repo.saveWebDavConfig(
+                serverUrl = "https://dav.example.com/dav/",
+                username = "user",
+                encryptedPassword = "enc-2",
+                configFingerprint = "fp-1",
+                configLocalHash = "local-2",
+            )
+            val afterPasswordEdit = repo.webDavSyncState.first()
+            assertEquals("hash-1", afterPasswordEdit.baselineHash)
+            assertEquals("\"etag-1\"", afterPasswordEdit.baselineEtag)
+
+            // Endpoint change clears baselineHash and baselineEtag.
+            repo.saveWebDavConfig(
+                serverUrl = "https://other.example.com/dav/",
+                username = "user",
+                encryptedPassword = "enc-3",
+                configFingerprint = "fp-2",
+                configLocalHash = "local-3",
+            )
+            val afterEndpointChange = repo.webDavSyncState.first()
+            assertEquals("", afterEndpointChange.baselineHash)
+            assertEquals("", afterEndpointChange.baselineEtag)
         }
 }

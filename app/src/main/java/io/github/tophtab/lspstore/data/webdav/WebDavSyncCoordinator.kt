@@ -18,6 +18,7 @@ data class WebDavSyncState(
     val configFingerprint: String = "",
     val configLocalHash: String = "",
     val baselineHash: String = "",
+    val baselineEtag: String = "",
     val lastSuccessAt: Long = 0L,
     /** Stable [WebDavProblem] name of the last failure; blank means no error. */
     val lastError: String = "",
@@ -140,10 +141,12 @@ class WebDavSyncCoordinator(
             }
         val local = captureBackup()
         val localHash = local.contentHash()
-        return withRemoteRead(client, state, keepConflict = false) { remote ->
+        val ifNoneMatch = state.baselineEtag.takeIf { state.baselineHash.isNotBlank() && it.isNotBlank() }
+        return withRemoteRead(client, state, keepConflict = false, ifNoneMatch = ifNoneMatch) { remote ->
             when (remote) {
                 WebDavRead.Missing -> syncMissing(client, local, localHash, state)
                 is WebDavRead.Found -> syncFound(client, local, localHash, state, remote)
+                is WebDavRead.NotModified -> syncNotModified(client, local, localHash, state, remote)
             }
         }
     }
@@ -157,7 +160,21 @@ class WebDavSyncCoordinator(
         // A file that disappeared after a baseline existed was deleted by
         // someone else: recreate it only after the user resolves the conflict.
         if (state.baselineHash.isNotBlank()) return conflict(state)
-        return upload(client, local, localHash, state, remote = null)
+        return upload(client, local, localHash, state, WebDavRead.Missing)
+    }
+
+    private suspend fun syncNotModified(
+        client: WebDavClient,
+        local: WebDavBackup,
+        localHash: String,
+        state: WebDavSyncState,
+        remote: WebDavRead.NotModified,
+    ): WebDavSyncResult {
+        val effectiveEtag = remote.etag?.takeIf { it.isNotBlank() } ?: state.baselineEtag
+        if (localHash == state.baselineHash) {
+            return succeed(state, state.baselineHash, effectiveEtag, WebDavSyncResult.Unchanged)
+        }
+        return upload(client, local, localHash, state, WebDavRead.NotModified(effectiveEtag))
     }
 
     private suspend fun syncFound(
@@ -168,9 +185,10 @@ class WebDavSyncCoordinator(
         remote: WebDavRead.Found,
     ): WebDavSyncResult {
         val remoteHash = remote.backup.contentHash()
+        val remoteEtag = remote.etag.orEmpty()
         if (state.baselineHash.isBlank()) {
             return when {
-                localHash == remoteHash -> succeed(state, localHash, WebDavSyncResult.Unchanged)
+                localHash == remoteHash -> succeed(state, localHash, remoteEtag, WebDavSyncResult.Unchanged)
 
                 localHash == state.configLocalHash -> download(local, state, remote, remoteHash)
 
@@ -182,10 +200,10 @@ class WebDavSyncCoordinator(
         val localChanged = localHash != state.baselineHash
         val remoteChanged = remoteHash != state.baselineHash
         return when {
-            !localChanged && !remoteChanged -> succeed(state, state.baselineHash, WebDavSyncResult.Unchanged)
+            !localChanged && !remoteChanged -> succeed(state, state.baselineHash, remoteEtag, WebDavSyncResult.Unchanged)
             localChanged && !remoteChanged -> upload(client, local, localHash, state, remote)
             !localChanged && remoteChanged -> download(local, state, remote, remoteHash)
-            localHash == remoteHash -> succeed(state, localHash, WebDavSyncResult.Unchanged)
+            localHash == remoteHash -> succeed(state, localHash, remoteEtag, WebDavSyncResult.Unchanged)
             else -> conflict(state)
         }
     }
@@ -195,15 +213,20 @@ class WebDavSyncCoordinator(
         local: WebDavBackup,
         localHash: String,
         state: WebDavSyncState,
-        remote: WebDavRead.Found?,
+        remote: WebDavRead,
     ): WebDavSyncResult {
         val body = WebDavBackup.encode(local)
         return try {
-            if (remote == null) client.create(body) else client.replace(body, remote.etag.orEmpty())
+            val newEtag =
+                when (remote) {
+                    WebDavRead.Missing -> client.create(body)
+                    is WebDavRead.Found -> client.replace(body, remote.etag.orEmpty())
+                    is WebDavRead.NotModified -> client.replace(body, remote.etag?.takeIf { it.isNotBlank() } ?: state.baselineEtag)
+                }
             // The baseline is the snapshot that was uploaded, not whatever the
             // device holds now: edits made during the PUT stay pending and
             // upload on the next run.
-            succeed(state, localHash, WebDavSyncResult.Uploaded)
+            succeed(state, localHash, newEtag.orEmpty(), WebDavSyncResult.Uploaded)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: WebDavException) {
@@ -247,7 +270,7 @@ class WebDavSyncCoordinator(
             return conflict(state)
         }
         runCatchingCancellable { applyRestoredSettings(local.settings, restoredSettings) }
-        return succeed(state, remoteHash, WebDavSyncResult.Downloaded)
+        return succeed(state, remoteHash, remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
     }
 
     private suspend fun resolveLocked(choice: WebDavConflictChoice): WebDavSyncResult {
@@ -275,7 +298,7 @@ class WebDavSyncCoordinator(
         val local = captureBackup()
         val localHash = local.contentHash()
         return withRemoteRead(client, state, keepConflict = true) { remote ->
-            upload(client, local, localHash, state, remote as? WebDavRead.Found)
+            upload(client, local, localHash, state, remote)
         }
     }
 
@@ -290,18 +313,19 @@ class WebDavSyncCoordinator(
             settings.restoreBackup(restoredSettings)
             library.restore(remote.backup.library, LibraryRestoreMode.REPLACE)
             runCatchingCancellable { applyRestoredSettings(previousSettings, restoredSettings) }
-            succeed(state, remote.backup.contentHash(), WebDavSyncResult.Downloaded)
+            succeed(state, remote.backup.contentHash(), remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
         }
 
     private suspend inline fun withRemoteRead(
         client: WebDavClient,
         state: WebDavSyncState,
         keepConflict: Boolean,
+        ifNoneMatch: String? = null,
         block: (WebDavRead) -> WebDavSyncResult,
     ): WebDavSyncResult {
         val remote =
             try {
-                client.read()
+                client.read(ifNoneMatch)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: WebDavException) {
@@ -329,11 +353,13 @@ class WebDavSyncCoordinator(
     private suspend fun succeed(
         state: WebDavSyncState,
         baselineHash: String,
+        baselineEtag: String,
         result: WebDavSyncResult,
     ): WebDavSyncResult {
         settings.setWebDavSyncState(
             state.copy(
                 baselineHash = baselineHash,
+                baselineEtag = baselineEtag,
                 lastSuccessAt = clock(),
                 lastError = "",
                 conflictPending = false,
