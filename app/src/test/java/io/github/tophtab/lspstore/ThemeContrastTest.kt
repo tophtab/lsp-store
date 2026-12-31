@@ -8,7 +8,6 @@ import io.github.tophtab.lspstore.ui.theme.paletteColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.pow
 
 class ThemeContrastTest {
     private val opaqueSchemes: List<Pair<String, ColorScheme>> =
@@ -106,38 +105,5 @@ class ThemeContrastTest {
                 failures += "$name UI $pair = ${"%.2f".format(ratio)} (< 3.00)"
             }
         }
-    }
-
-    private fun contrastRatio(
-        fg: Color,
-        bg: Color,
-        base: Color?,
-    ): Double {
-        val resolvedBg = if (base != null) compositeOver(bg, base) else bg
-        val resolvedFg = compositeOver(fg, resolvedBg)
-        val l1 = relativeLuminance(resolvedFg)
-        val l2 = relativeLuminance(resolvedBg)
-        val lighter = maxOf(l1, l2)
-        val darker = minOf(l1, l2)
-        return (lighter + 0.05) / (darker + 0.05)
-    }
-
-    private fun compositeOver(
-        fg: Color,
-        bg: Color,
-    ): Color {
-        val outA = fg.alpha + bg.alpha * (1f - fg.alpha)
-        if (outA <= 0f) return Color.Transparent
-        return Color(
-            red = (fg.red * fg.alpha + bg.red * bg.alpha * (1f - fg.alpha)) / outA,
-            green = (fg.green * fg.alpha + bg.green * bg.alpha * (1f - fg.alpha)) / outA,
-            blue = (fg.blue * fg.alpha + bg.blue * bg.alpha * (1f - fg.alpha)) / outA,
-            alpha = outA,
-        )
-    }
-
-    private fun relativeLuminance(c: Color): Double {
-        fun linear(v: Float): Double = if (v <= 0.03928f) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
-        return 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue)
     }
 }

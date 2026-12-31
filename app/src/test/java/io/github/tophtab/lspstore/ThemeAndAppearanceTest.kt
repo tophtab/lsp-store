@@ -2,7 +2,6 @@ package io.github.tophtab.lspstore
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
@@ -23,7 +22,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.pow
 
 class ThemeAndAppearanceTest {
     @Test
@@ -147,8 +145,7 @@ class ThemeAndAppearanceTest {
                     "important" to semantic.important,
                 )
             roles.forEach { (roleName, role) ->
-                val effectiveBg = role.container.compositeOver(scheme.background)
-                val ratio = contrastRatio(role.onContainer, effectiveBg)
+                val ratio = contrastRatio(role.onContainer, role.container, base = scheme.background)
                 assertTrue(
                     "$name $roleName contrast was $ratio (< 4.5)",
                     ratio >= 4.5,
@@ -222,24 +219,5 @@ class ThemeAndAppearanceTest {
                     minOf(container.red, container.green, container.blue)
             assertTrue("Dynamic AMOLED container should retain chroma (was $chroma)", chroma > 0.005f)
         }
-    }
-
-    private fun relativeLuminance(color: Color): Double {
-        fun linear(c: Float): Double {
-            val d = c.toDouble()
-            return if (d <= 0.03928) d / 12.92 else ((d + 0.055) / 1.055).pow(2.4)
-        }
-        return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
-    }
-
-    private fun contrastRatio(
-        fg: Color,
-        bg: Color,
-    ): Double {
-        val l1 = relativeLuminance(fg)
-        val l2 = relativeLuminance(bg)
-        val lighter = maxOf(l1, l2)
-        val darker = minOf(l1, l2)
-        return (lighter + 0.05) / (darker + 0.05)
     }
 }
