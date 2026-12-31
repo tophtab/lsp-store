@@ -32,6 +32,7 @@ import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -193,6 +194,7 @@ class SettingsRepositoryImpl internal constructor(
     private val readLegacyStarry: () -> Boolean,
     private val writeLegacyStarry: (Boolean) -> Unit,
     private val credentials: CredentialStore = AndroidWebDavCredentialStore(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : SettingsRepository {
     constructor(
         context: Context,
@@ -336,9 +338,12 @@ class SettingsRepositoryImpl internal constructor(
     override val webDavEncryptedPassword: Flow<String> = pref(Keys.WEBDAV_ENCRYPTED_PASSWORD, "")
     override val translationSettings: Flow<TranslationSettings> =
         dataStore.data
+            .map(::readRawTranslation)
+            .distinctUntilChanged()
             .onEach(::migrateLegacyTranslationKeysIfNeeded)
             .map(::readTranslation)
             .distinctUntilChanged()
+            .flowOn(ioDispatcher)
 
     override suspend fun setRootInstall(enabled: Boolean) = write(Keys.ROOT_INSTALL, enabled)
 
@@ -359,14 +364,16 @@ class SettingsRepositoryImpl internal constructor(
     override suspend fun setOnboardingComplete(complete: Boolean) = write(Keys.ONBOARDING_DONE, complete)
 
     override suspend fun setTranslationSettings(settings: TranslationSettings) {
-        dataStore.edit {
-            it[Keys.TRANSLATION_PROVIDER] = settings.provider.name
-            it[Keys.TRANSLATION_AUTO] = settings.autoTranslate
-            it[Keys.DEEPL_KEY] = credentials.encryptSecret(settings.deeplKey)
-            it[Keys.LIBRE_URL] = settings.libreUrl.trim()
-            it[Keys.LIBRE_KEY] = credentials.encryptSecret(settings.libreKey)
-            it[Keys.MICROSOFT_KEY] = credentials.encryptSecret(settings.microsoftKey)
-            it[Keys.MICROSOFT_REGION] = settings.microsoftRegion.trim()
+        withContext(ioDispatcher) {
+            dataStore.edit {
+                it[Keys.TRANSLATION_PROVIDER] = settings.provider.name
+                it[Keys.TRANSLATION_AUTO] = settings.autoTranslate
+                it[Keys.DEEPL_KEY] = credentials.encryptSecret(settings.deeplKey)
+                it[Keys.LIBRE_URL] = settings.libreUrl.trim()
+                it[Keys.LIBRE_KEY] = credentials.encryptSecret(settings.libreKey)
+                it[Keys.MICROSOFT_KEY] = credentials.encryptSecret(settings.microsoftKey)
+                it[Keys.MICROSOFT_REGION] = settings.microsoftRegion.trim()
+            }
         }
     }
 
@@ -469,34 +476,37 @@ class SettingsRepositoryImpl internal constructor(
     }
 
     override suspend fun backupSnapshot(): SettingsBackup =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val prefs = dataStore.data.first()
-            migrateLegacyTranslationKeysIfNeeded(prefs)
+            migrateLegacyTranslationKeysIfNeeded(readRawTranslation(prefs))
             readSettingsBackup(prefs)
         }
 
     override suspend fun restoreBackup(backup: SettingsBackup) {
-        val normalized = backup.normalized()
-        dataStore.edit { writeSettingsBackup(it, normalized) }
-        syncLegacyStarryPref(normalized.themePalette)
+        withContext(ioDispatcher) {
+            val normalized = backup.normalized()
+            dataStore.edit { writeSettingsBackup(it, normalized) }
+            syncLegacyStarryPref(normalized.themePalette)
+        }
     }
 
     override suspend fun restoreBackupIfUnchanged(
         backup: SettingsBackup,
         expectedHash: String,
-    ): Boolean {
-        val normalized = backup.normalized()
-        var applied = false
-        dataStore.edit { prefs ->
-            if (WebDavBackup.settingsHash(readSettingsBackup(prefs)) != expectedHash) {
-                return@edit
+    ): Boolean =
+        withContext(ioDispatcher) {
+            val normalized = backup.normalized()
+            var applied = false
+            dataStore.edit { prefs ->
+                if (WebDavBackup.settingsHash(readSettingsBackup(prefs)) != expectedHash) {
+                    return@edit
+                }
+                writeSettingsBackup(prefs, normalized)
+                applied = true
             }
-            writeSettingsBackup(prefs, normalized)
-            applied = true
+            if (applied) syncLegacyStarryPref(normalized.themePalette)
+            applied
         }
-        if (applied) syncLegacyStarryPref(normalized.themePalette)
-        return applied
-    }
 
     @Volatile
     private var legacyStarryCache: Boolean? = null
@@ -506,7 +516,7 @@ class SettingsRepositoryImpl internal constructor(
     private suspend fun syncLegacyStarryPref(palette: ThemePalette) {
         val starry = palette == ThemePalette.STARRY
         legacyStarryCache = starry
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             writeLegacyStarry(starry)
         }
     }
@@ -551,32 +561,58 @@ class SettingsRepositoryImpl internal constructor(
             conflictPending = prefs[Keys.WEBDAV_CONFLICT_PENDING] ?: false,
         )
 
-    private suspend fun migrateLegacyTranslationKeysIfNeeded(prefs: Preferences) {
-        if (TRANSLATION_SECRET_KEYS.none { isLegacyPlaintextSecret(prefs[it]) }) return
+    private data class RawTranslationPrefs(
+        val provider: String?,
+        val autoTranslate: Boolean?,
+        val deeplKey: String?,
+        val libreUrl: String?,
+        val libreKey: String?,
+        val microsoftKey: String?,
+        val microsoftRegion: String?,
+    )
+
+    private fun readRawTranslation(prefs: Preferences): RawTranslationPrefs =
+        RawTranslationPrefs(
+            provider = prefs[Keys.TRANSLATION_PROVIDER],
+            autoTranslate = prefs[Keys.TRANSLATION_AUTO],
+            deeplKey = prefs[Keys.DEEPL_KEY],
+            libreUrl = prefs[Keys.LIBRE_URL],
+            libreKey = prefs[Keys.LIBRE_KEY],
+            microsoftKey = prefs[Keys.MICROSOFT_KEY],
+            microsoftRegion = prefs[Keys.MICROSOFT_REGION],
+        )
+
+    private suspend fun migrateLegacyTranslationKeysIfNeeded(raw: RawTranslationPrefs) {
+        if (!isLegacyPlaintextSecret(raw.deeplKey) &&
+            !isLegacyPlaintextSecret(raw.libreKey) &&
+            !isLegacyPlaintextSecret(raw.microsoftKey)
+        ) {
+            return
+        }
         runCatchingCancellable {
             dataStore.edit { mutable ->
                 for (key in TRANSLATION_SECRET_KEYS) {
-                    val raw = mutable[key]
-                    if (isLegacyPlaintextSecret(raw)) {
-                        mutable[key] = credentials.encryptSecret(raw!!)
+                    val stored = mutable[key]
+                    if (isLegacyPlaintextSecret(stored)) {
+                        mutable[key] = credentials.encryptSecret(stored!!)
                     }
                 }
             }
         }
     }
 
-    private fun readTranslation(prefs: Preferences): TranslationSettings =
+    private fun readTranslation(raw: RawTranslationPrefs): TranslationSettings =
         TranslationSettings(
             provider =
                 TranslationProvider.entries
-                    .firstOrNull { it.name == prefs[Keys.TRANSLATION_PROVIDER] }
+                    .firstOrNull { it.name == raw.provider }
                     ?: TranslationProvider.GOOGLE,
-            autoTranslate = prefs[Keys.TRANSLATION_AUTO] ?: false,
-            deeplKey = credentials.decryptSecret(prefs[Keys.DEEPL_KEY]),
-            libreUrl = prefs[Keys.LIBRE_URL] ?: "",
-            libreKey = credentials.decryptSecret(prefs[Keys.LIBRE_KEY]),
-            microsoftKey = credentials.decryptSecret(prefs[Keys.MICROSOFT_KEY]),
-            microsoftRegion = prefs[Keys.MICROSOFT_REGION] ?: "",
+            autoTranslate = raw.autoTranslate ?: false,
+            deeplKey = credentials.decryptSecret(raw.deeplKey),
+            libreUrl = raw.libreUrl ?: "",
+            libreKey = credentials.decryptSecret(raw.libreKey),
+            microsoftKey = credentials.decryptSecret(raw.microsoftKey),
+            microsoftRegion = raw.microsoftRegion ?: "",
         )
 
     /**
@@ -596,7 +632,7 @@ class SettingsRepositoryImpl internal constructor(
             preferredMirror = prefs[Keys.PREFERRED_MIRROR].orEmpty(),
             downloadMirror = prefs[Keys.DOWNLOAD_MIRROR].orEmpty(),
             customDownloadMirror = prefs[Keys.CUSTOM_DOWNLOAD_MIRROR].orEmpty(),
-            translation = readTranslation(prefs),
+            translation = readTranslation(readRawTranslation(prefs)),
             maxConcurrentDownloads = prefs[Keys.MAX_CONCURRENT_DOWNLOADS] ?: DownloadSlots.DEFAULT_LIMIT,
             downloadRetentionWeeks = prefs[Keys.DOWNLOAD_RETENTION_WEEKS] ?: DownloadRetention.DEFAULT_WEEKS,
             backgroundCheck = updateMode.backgroundCheck,

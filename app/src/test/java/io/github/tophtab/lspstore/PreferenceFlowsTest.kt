@@ -7,18 +7,22 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
+import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.data.repository.SettingsRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.decodedField
+import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
 import io.github.tophtab.lspstore.data.webdav.CredentialStore
 import io.github.tophtab.lspstore.data.webdav.ENCRYPTED_SECRET_PREFIX
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,34 +34,100 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
+import java.security.InvalidKeyException
 import java.util.Base64
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PreferenceFlowsTest {
     @get:Rule val tempFolder = TemporaryFolder()
 
-    private class FakeCredentialStore : CredentialStore {
+    private class FakeCredentialStore(
+        private val latencyMs: Long = 0L,
+        private val mainThreadName: String? = null,
+    ) : CredentialStore {
         var invalidated = false
+        val encryptCalls = AtomicInteger(0)
+        val decryptCalls = AtomicInteger(0)
+        val encryptThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val decryptThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val mainThreadCryptoNanos = AtomicLong(0L)
 
-        override fun encrypt(plaintext: String): String = Base64.getEncoder().encodeToString("cipher:${plaintext.reversed()}".toByteArray(Charsets.UTF_8))
+        override fun encrypt(plaintext: String): String {
+            encryptCalls.incrementAndGet()
+            return measureCrypto(encryptThreads) {
+                Base64.getEncoder().encodeToString("cipher:${plaintext.reversed()}".toByteArray(Charsets.UTF_8))
+            }
+        }
 
         override fun decrypt(stored: String): String? {
-            if (invalidated) return null
-            val decoded =
-                runCatching {
-                    String(Base64.getDecoder().decode(stored), Charsets.UTF_8)
-                }.getOrNull() ?: return null
-            return decoded.takeIf { it.startsWith("cipher:") }?.removePrefix("cipher:")?.reversed()
+            decryptCalls.incrementAndGet()
+            return measureCrypto(decryptThreads) {
+                if (invalidated) return@measureCrypto null
+                val decoded =
+                    runCatching {
+                        String(Base64.getDecoder().decode(stored), Charsets.UTF_8)
+                    }.getOrNull() ?: return@measureCrypto null
+                decoded.takeIf { it.startsWith("cipher:") }?.removePrefix("cipher:")?.reversed()
+            }
+        }
+
+        private inline fun <T> measureCrypto(
+            threads: MutableList<String>,
+            block: () -> T,
+        ): T {
+            val threadName = Thread.currentThread().name
+            threads += threadName
+            val start = System.nanoTime()
+            if (latencyMs > 0L) Thread.sleep(latencyMs)
+            return try {
+                block()
+            } finally {
+                if (mainThreadName != null && threadName.startsWith(mainThreadName)) {
+                    mainThreadCryptoNanos.addAndGet(System.nanoTime() - start)
+                }
+            }
         }
     }
+
+    private fun inMemoryDataStore(initial: Preferences = emptyPreferences()): DataStore<Preferences> {
+        val mutex = Mutex()
+        val state = MutableStateFlow(initial)
+        return object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = state
+
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = mutex.withLock { transform(state.value.toMutablePreferences()).also { state.value = it } }
+        }
+    }
+
+    private fun newSingleThreadDispatcher(name: String) =
+        Executors
+            .newSingleThreadExecutor { runnable ->
+                Thread(runnable, name).apply { isDaemon = true }
+            }.asCoroutineDispatcher()
+
+    private fun newAesKey(): SecretKey =
+        KeyGenerator
+            .getInstance("AES")
+            .apply { init(256) }
+            .generateKey()
 
     @Test
     fun `unrelated preference writes neither decode nor notify a field`() =
@@ -234,6 +304,228 @@ class PreferenceFlowsTest {
                 assertEquals("TEST_MS_KEY_MARKER", readBack.microsoftKey)
             } finally {
                 scope.cancel()
+            }
+        }
+
+    @Test
+    fun `unrelated preference writes do not re-decrypt or re-emit translationSettings`() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val credentials = FakeCredentialStore()
+            val repo =
+                SettingsRepositoryImpl(
+                    dataStore = inMemoryDataStore(),
+                    readLegacyStarry = { false },
+                    writeLegacyStarry = {},
+                    credentials = credentials,
+                    ioDispatcher = dispatcher,
+                )
+            val initial =
+                TranslationSettings(
+                    provider = TranslationProvider.DEEPL,
+                    deeplKey = "deepl-secret",
+                )
+            repo.setTranslationSettings(initial)
+            credentials.decryptCalls.set(0)
+
+            val received = mutableListOf<TranslationSettings>()
+            val job = backgroundScope.launch(dispatcher) { repo.translationSettings.collect { received += it } }
+            assertEquals(listOf(initial), received)
+            assertEquals(1, credentials.decryptCalls.get())
+
+            repo.setRootInstall(true)
+            repo.setThemeMode(ThemeMode.DARK)
+            repo.setWifiOnly(true)
+            repo.setMaxConcurrentDownloads(4)
+
+            assertEquals(1, received.size)
+            assertEquals(1, credentials.decryptCalls.get())
+
+            val updated = initial.copy(autoTranslate = true)
+            repo.setTranslationSettings(updated)
+            assertEquals(listOf(initial, updated), received)
+            job.cancel()
+        }
+
+    @Test
+    fun `translation read write and backup restore run crypto on IO dispatcher`() =
+        runBlocking {
+            val mainDispatcher = newSingleThreadDispatcher("test-main")
+            val ioDispatcher = newSingleThreadDispatcher("test-io")
+            try {
+                val credentials = FakeCredentialStore(mainThreadName = "test-main")
+                val repo =
+                    SettingsRepositoryImpl(
+                        dataStore = inMemoryDataStore(),
+                        readLegacyStarry = { false },
+                        writeLegacyStarry = {},
+                        credentials = credentials,
+                        ioDispatcher = ioDispatcher,
+                    )
+                val settings =
+                    TranslationSettings(
+                        provider = TranslationProvider.DEEPL,
+                        autoTranslate = true,
+                        deeplKey = "deepl-secret",
+                        libreKey = "libre-secret",
+                        microsoftKey = "ms-secret",
+                    )
+
+                withContext(mainDispatcher) {
+                    repo.setTranslationSettings(settings)
+                    assertEquals(settings, repo.translationSettings.first())
+                    val snapshot = repo.backupSnapshot()
+                    repo.restoreBackup(snapshot)
+                    val hash = WebDavBackup.settingsHash(snapshot)
+                    assertTrue(repo.restoreBackupIfUnchanged(snapshot, hash))
+                }
+
+                assertTrue(credentials.encryptThreads.isNotEmpty())
+                assertTrue(credentials.decryptThreads.isNotEmpty())
+                assertTrue(credentials.encryptThreads.all { it.startsWith("test-io") })
+                assertTrue(credentials.decryptThreads.all { it.startsWith("test-io") })
+                assertEquals(0L, credentials.mainThreadCryptoNanos.get())
+            } finally {
+                mainDispatcher.close()
+                ioDispatcher.close()
+            }
+        }
+
+    @Test
+    fun `AndroidWebDavCredentialStore caches SecretKey and clears cache on cipher failure`() {
+        val key1 = newAesKey()
+        val key2 = newAesKey()
+        var activeKey: SecretKey = key1
+        var loadCount = 0
+        val store =
+            AndroidWebDavCredentialStore(
+                loadSecretKey = {
+                    loadCount++
+                    activeKey
+                },
+            )
+
+        val encryptedA = store.encrypt("secret-a")
+        val encryptedB = store.encrypt("secret-b")
+        assertEquals("secret-a", store.decrypt(encryptedA))
+        assertEquals("secret-b", store.decrypt(encryptedB))
+        assertEquals(1, loadCount)
+
+        // Cipher.doFinal failure (wrong key / AEADBadTagException) clears the cached key.
+        val encryptedWithKey2 = AndroidWebDavCredentialStore(loadSecretKey = { key2 }).encrypt("secret-2")
+        assertNull(store.decrypt(encryptedWithKey2))
+        assertEquals(1, loadCount)
+
+        activeKey = key2
+        assertEquals("secret-2", store.decrypt(encryptedWithKey2))
+        assertEquals(2, loadCount)
+
+        // Cipher.init failure during encrypt also clears the cached key so the next call reloads.
+        var encryptLoads = 0
+        val badKey = SecretKeySpec(ByteArray(3), "AES")
+        val recoveringStore =
+            AndroidWebDavCredentialStore(
+                loadSecretKey = {
+                    encryptLoads++
+                    if (encryptLoads == 1) badKey else key1
+                },
+            )
+        assertThrows(InvalidKeyException::class.java) {
+            recoveringStore.encrypt("secret-c")
+        }
+        assertEquals(1, encryptLoads)
+        val recovered = recoveringStore.encrypt("secret-c")
+        assertEquals(2, encryptLoads)
+        assertEquals("secret-c", recoveringStore.decrypt(recovered))
+        assertEquals(2, encryptLoads)
+    }
+
+    @Test
+    fun `benchmark unrelated writes trigger zero decrypts and zero main thread crypto blocking`() =
+        runBlocking {
+            val mainDispatcher = newSingleThreadDispatcher("bench-main")
+            val ioDispatcher = newSingleThreadDispatcher("bench-io")
+            try {
+                val credentials = FakeCredentialStore(latencyMs = 2L, mainThreadName = "bench-main")
+                val repo =
+                    SettingsRepositoryImpl(
+                        dataStore = inMemoryDataStore(),
+                        readLegacyStarry = { false },
+                        writeLegacyStarry = {},
+                        credentials = credentials,
+                        ioDispatcher = ioDispatcher,
+                    )
+                val base =
+                    TranslationSettings(
+                        provider = TranslationProvider.DEEPL,
+                        autoTranslate = false,
+                        deeplKey = "deepl-secret",
+                        libreUrl = "https://libre.example.com",
+                        libreKey = "libre-secret",
+                        microsoftKey = "ms-secret",
+                        microsoftRegion = "eastus",
+                    )
+                repo.setTranslationSettings(base)
+
+                val collector1Ready = CompletableDeferred<Unit>()
+                val collector2Ready = CompletableDeferred<Unit>()
+                val collector1Done = CompletableDeferred<Unit>()
+                val collector2Done = CompletableDeferred<Unit>()
+                val collector1Emissions = AtomicInteger(0)
+                val collector2Emissions = AtomicInteger(0)
+
+                val job1 =
+                    launch(mainDispatcher) {
+                        repo.translationSettings.collect { value ->
+                            collector1Emissions.incrementAndGet()
+                            collector1Ready.complete(Unit)
+                            if (value.deeplKey == "deepl-secret-5") collector1Done.complete(Unit)
+                        }
+                    }
+                val job2 =
+                    launch(mainDispatcher) {
+                        repo.translationSettings.collect { value ->
+                            collector2Emissions.incrementAndGet()
+                            collector2Ready.complete(Unit)
+                            if (value.deeplKey == "deepl-secret-5") collector2Done.complete(Unit)
+                        }
+                    }
+
+                collector1Ready.await()
+                collector2Ready.await()
+                credentials.decryptCalls.set(0)
+                credentials.encryptCalls.set(0)
+                credentials.mainThreadCryptoNanos.set(0L)
+
+                withContext(mainDispatcher) {
+                    repeat(20) { i ->
+                        when (i % 4) {
+                            0 -> repo.setRootInstall(i % 2 == 0)
+                            1 -> repo.setWifiOnly(i % 2 == 1)
+                            2 -> repo.setMaxConcurrentDownloads((i % 5) + 1)
+                            else -> repo.setThemeMode(if (i % 2 == 0) ThemeMode.DARK else ThemeMode.LIGHT)
+                        }
+                    }
+                }
+                assertEquals(0, credentials.decryptCalls.get())
+                assertEquals(1, collector1Emissions.get())
+                assertEquals(1, collector2Emissions.get())
+
+                withContext(mainDispatcher) {
+                    for (edit in 1..5) {
+                        repo.setTranslationSettings(base.copy(deeplKey = "deepl-secret-$edit"))
+                    }
+                }
+                collector1Done.await()
+                collector2Done.await()
+
+                assertEquals(15, credentials.encryptCalls.get())
+                assertEquals(0L, credentials.mainThreadCryptoNanos.get())
+                job1.cancel()
+                job2.cancel()
+            } finally {
+                mainDispatcher.close()
+                ioDispatcher.close()
             }
         }
 }
