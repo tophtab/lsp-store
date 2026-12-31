@@ -4,7 +4,6 @@ import android.content.Context
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.InstallExecution
-import io.github.tophtab.lspstore.data.install.InstallOutcome
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.domain.model.InstallSource

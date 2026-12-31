@@ -1,7 +1,6 @@
 package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.domain.model.HiddenModules
-import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.ui.screens.home.CatalogSearchResult
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
 import io.github.tophtab.lspstore.ui.screens.home.catalogSearchResults
