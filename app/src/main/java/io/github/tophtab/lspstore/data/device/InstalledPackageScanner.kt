@@ -24,24 +24,43 @@ internal data class PackageFingerprint(
     val targetSdk: Int,
     val flags: Int,
     val nativeLibraryDir: String?,
-)
+    val labelLoaded: Boolean = true,
+) {
+    /** Compares APK/package metadata and SDK version while ignoring locale changes. */
+    fun structuralEquals(other: PackageFingerprint): Boolean =
+        versionCode == other.versionCode &&
+            versionName == other.versionName &&
+            lastUpdateTime == other.lastUpdateTime &&
+            sourceDir == other.sourceDir &&
+            splitSourceDirs == other.splitSourceDirs &&
+            environment.substringBefore(':') == other.environment.substringBefore(':') &&
+            minSdk == other.minSdk &&
+            targetSdk == other.targetSdk &&
+            flags == other.flags &&
+            nativeLibraryDir == other.nativeLibraryDir
+
+    /** Compares all structural fields plus full environment (SDK + locale). */
+    fun fullEquals(other: PackageFingerprint): Boolean = structuralEquals(other) && environment == other.environment
+}
 
 internal data class InstalledPackageRead(
     val module: InstalledModule,
     val reusable: Boolean,
+    val labelLoaded: Boolean = true,
 )
 
 internal class InstalledPackageCandidate(
     val packageName: String,
     val fingerprint: PackageFingerprint,
     val fallback: InstalledModule,
+    val requireLabel: Boolean = false,
     val read: () -> InstalledPackageRead,
 )
 
 internal interface InstalledPackageSource {
     val environmentKey: String
 
-    fun allPackages(): List<InstalledPackageCandidate>
+    fun allPackages(trackedPackages: Set<String> = emptySet()): List<InstalledPackageCandidate>
 
     fun packageNamed(packageName: String): InstalledPackageCandidate?
 }
@@ -53,7 +72,16 @@ internal class InstalledPackageScanner(
     private data class Entry(
         val fingerprint: PackageFingerprint,
         val module: InstalledModule,
-    )
+    ) {
+        fun matches(candidate: InstalledPackageCandidate): Boolean {
+            if (candidate.requireLabel && !fingerprint.labelLoaded) return false
+            return if (fingerprint.labelLoaded) {
+                fingerprint.fullEquals(candidate.fingerprint)
+            } else {
+                fingerprint.structuralEquals(candidate.fingerprint)
+            }
+        }
+    }
 
     private val entries = ConcurrentHashMap<String, Entry>()
 
@@ -70,8 +98,8 @@ internal class InstalledPackageScanner(
 
     fun fingerprints(): Map<String, PackageFingerprint> = entries.entries.associate { (pkg, entry) -> pkg to entry.fingerprint }
 
-    suspend fun scan(): List<InstalledModule> {
-        val packages = source.allPackages()
+    suspend fun scan(trackedPackages: Set<String> = emptySet()): List<InstalledModule> {
+        val packages = source.allPackages(trackedPackages)
         val seen = HashSet<String>(packages.size)
         val unique = ArrayList<InstalledPackageCandidate>(packages.size)
         for (candidate in packages) {
@@ -81,7 +109,7 @@ internal class InstalledPackageScanner(
         val uncached = mutableListOf<Pair<Int, InstalledPackageCandidate>>()
         for (index in unique.indices) {
             val candidate = unique[index]
-            val hit = entries[candidate.packageName]?.takeIf { it.fingerprint == candidate.fingerprint }
+            val hit = entries[candidate.packageName]?.takeIf { it.matches(candidate) }
             if (hit != null) {
                 results[index] = hit.module
             } else {
@@ -115,7 +143,7 @@ internal class InstalledPackageScanner(
 
     private fun read(candidate: InstalledPackageCandidate): InstalledModule {
         entries[candidate.packageName]?.let {
-            if (it.fingerprint == candidate.fingerprint) return it.module
+            if (it.matches(candidate)) return it.module
         }
         return readUncached(candidate)
     }
@@ -128,10 +156,10 @@ internal class InstalledPackageScanner(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                InstalledPackageRead(candidate.fallback, reusable = false)
+                InstalledPackageRead(candidate.fallback, reusable = false, labelLoaded = false)
             }
         if (result.reusable) {
-            entries[candidate.packageName] = Entry(candidate.fingerprint, result.module)
+            entries[candidate.packageName] = Entry(candidate.fingerprint.copy(labelLoaded = result.labelLoaded), result.module)
         }
         return result.module
     }

@@ -4,7 +4,9 @@ import io.github.tophtab.lspstore.data.device.InstalledPackageCandidate
 import io.github.tophtab.lspstore.data.device.InstalledPackageRead
 import io.github.tophtab.lspstore.data.device.InstalledPackageScanner
 import io.github.tophtab.lspstore.data.device.InstalledPackageSource
+import io.github.tophtab.lspstore.data.device.ModuleMarker
 import io.github.tophtab.lspstore.data.device.PackageFingerprint
+import io.github.tophtab.lspstore.data.device.resolvePackageRead
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.findInstalledCopy
 import io.github.tophtab.lspstore.domain.model.InstalledModule
@@ -20,10 +22,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 class InstalledPackageCacheTest {
     @get:Rule val directory = TemporaryFolder()
@@ -43,7 +49,7 @@ class InstalledPackageCacheTest {
         var duplicate = false
         var onAllPackages: () -> Unit = {}
 
-        override fun allPackages(): List<InstalledPackageCandidate> {
+        override fun allPackages(trackedPackages: Set<String>): List<InstalledPackageCandidate> {
             enumerations++
             onAllPackages()
             val result = items.map { (name, item) -> candidate(name, item) }
@@ -263,7 +269,7 @@ class InstalledPackageCacheTest {
                 object : InstalledPackageSource {
                     override val environmentKey = "36:en"
 
-                    override fun allPackages(): List<InstalledPackageCandidate> =
+                    override fun allPackages(trackedPackages: Set<String>): List<InstalledPackageCandidate> =
                         (0 until packageCount).map { i ->
                             val pkg = "pkg.$i"
                             val fallback = InstalledModule(pkg, 1L, "1", pkg, false, null, lastUpdateTime = 100L)
@@ -311,5 +317,269 @@ class InstalledPackageCacheTest {
                     .copy(versionCode = 42)
             assertEquals(42L, repo.getInstalledModule("direct")!!.versionCode)
             repo.awaitPendingWrite()
+        }
+
+    @Test
+    fun `locale changes reload Xposed and tracked labels without rereading unlinked non-Xposed apps`() =
+        runBlocking {
+            class AppEntry(
+                val isXposed: Boolean,
+                var fp: PackageFingerprint = PackageFingerprint(1, "1", 100, "/base.apk", emptyList(), "", 29, 36, 0, "/lib/arm64"),
+            ) {
+                var reads = 0
+                var labelLoads = 0
+            }
+
+            val entries =
+                linkedMapOf(
+                    "xposed.mod" to AppEntry(isXposed = true),
+                    "tracked.app" to AppEntry(isXposed = false),
+                    "plain.app" to AppEntry(isXposed = false),
+                )
+            var tracked = setOf("tracked.app")
+            val source =
+                object : InstalledPackageSource {
+                    override var environmentKey = "36:en"
+
+                    override fun allPackages(trackedPackages: Set<String>): List<InstalledPackageCandidate> = entries.map { (name, entry) -> candidate(name, entry, requireLabel = name in trackedPackages) }
+
+                    override fun packageNamed(packageName: String): InstalledPackageCandidate? = entries[packageName]?.let { candidate(packageName, it, requireLabel = true) }
+
+                    private fun candidate(
+                        name: String,
+                        entry: AppEntry,
+                        requireLabel: Boolean,
+                    ): InstalledPackageCandidate {
+                        val fp = entry.fp.copy(environment = environmentKey)
+                        val fallback = InstalledModule(name, fp.versionCode, fp.versionName, name, false, null, lastUpdateTime = fp.lastUpdateTime)
+                        return InstalledPackageCandidate(name, fp, fallback, requireLabel = requireLabel) {
+                            entry.reads++
+                            val shouldLoad = requireLabel || entry.isXposed
+                            if (shouldLoad) entry.labelLoads++
+                            InstalledPackageRead(
+                                module =
+                                    fallback.copy(
+                                        label = if (shouldLoad) "$name:$environmentKey" else name,
+                                        isXposedModule = entry.isXposed,
+                                    ),
+                                reusable = true,
+                                labelLoaded = shouldLoad,
+                            )
+                        }
+                    }
+                }
+
+            val cacheFile = directory.newFile()
+            val json = Json { ignoreUnknownKeys = true }
+            val repo = InstalledModulesRepositoryImpl(cacheFile, json, source, trackedPackages = { tracked })
+
+            val initial = repo.getInstalledModules(force = true).associateBy { it.packageName }
+            assertEquals("xposed.mod:36:en", initial.getValue("xposed.mod").label)
+            assertEquals("tracked.app:36:en", initial.getValue("tracked.app").label)
+            assertEquals("plain.app", initial.getValue("plain.app").label)
+            assertEquals(0, entries.getValue("plain.app").labelLoads)
+            repo.awaitPendingWrite()
+
+            // Locale change reloads Xposed + tracked labels without touching unlinked plain.app.
+            source.environmentKey = "36:zh-CN"
+            val afterLocale = repo.getInstalledModules().associateBy { it.packageName }
+            assertEquals("xposed.mod:36:zh-CN", afterLocale.getValue("xposed.mod").label)
+            assertEquals("tracked.app:36:zh-CN", afterLocale.getValue("tracked.app").label)
+            assertEquals("plain.app", afterLocale.getValue("plain.app").label)
+            assertEquals(2, entries.getValue("xposed.mod").reads)
+            assertEquals(2, entries.getValue("tracked.app").reads)
+            assertEquals(1, entries.getValue("plain.app").reads)
+            assertEquals(0, entries.getValue("plain.app").labelLoads)
+            repo.awaitPendingWrite()
+
+            // Persisted labelLoaded=false also skips plain.app across cold restart + locale change.
+            source.environmentKey = "36:ja"
+            val restarted = InstalledModulesRepositoryImpl(cacheFile, json, source, trackedPackages = { tracked })
+            val afterRestart = restarted.getInstalledModules().associateBy { it.packageName }
+            assertEquals("xposed.mod:36:ja", afterRestart.getValue("xposed.mod").label)
+            assertEquals("tracked.app:36:ja", afterRestart.getValue("tracked.app").label)
+            assertEquals("plain.app", afterRestart.getValue("plain.app").label)
+            assertEquals(1, entries.getValue("plain.app").reads)
+
+            // Single-package lookup or linking plain.app invalidates the unlabeled cache entry and loads its real label.
+            val single = restarted.getInstalledModule("plain.app")!!
+            assertEquals("plain.app:36:ja", single.label)
+            assertEquals(2, entries.getValue("plain.app").reads)
+            assertEquals(1, entries.getValue("plain.app").labelLoads)
+
+            // Linking a second unlinked package bypasses TTL and loads its label without rereading others.
+            entries["plain2.app"] = AppEntry(isXposed = false)
+            restarted.getInstalledModules(force = true)
+            assertEquals(0, entries.getValue("plain2.app").labelLoads)
+            tracked = setOf("tracked.app", "plain2.app")
+            val afterTrack = restarted.getInstalledModules().associateBy { it.packageName }
+            assertEquals("plain2.app:36:ja", afterTrack.getValue("plain2.app").label)
+            assertEquals(1, entries.getValue("plain2.app").labelLoads)
+
+            // SDK upgrade still invalidates unlabeled entries.
+            entries["plain3.app"] = AppEntry(isXposed = false)
+            restarted.getInstalledModules(force = true)
+            assertEquals(1, entries.getValue("plain3.app").reads)
+            source.environmentKey = "37:ja"
+            restarted.getInstalledModules()
+            assertEquals(2, entries.getValue("plain3.app").reads)
+        }
+
+    @Test
+    fun `synthetic 300-package benchmark reduces label loads and ZipFile opens by at least 75 percent`() =
+        runBlocking {
+            val totalPackages = 300
+            val xposedCount = 15
+            val splitNames = listOf("split_config.xhdpi.apk", "split_config.en.apk", "split_config.zh.apk", "split_config.fr.apk")
+
+            fun writeApk(
+                dir: File,
+                name: String,
+                entry: String,
+            ): String =
+                File(dir, name)
+                    .also { file ->
+                        ZipOutputStream(file.outputStream()).use { zip ->
+                            zip.putNextEntry(ZipEntry(entry))
+                            zip.write("minApiVersion=101\n".toByteArray())
+                            zip.closeEntry()
+                        }
+                    }.absolutePath
+
+            data class FixturePkg(
+                val name: String,
+                val basePath: String,
+                val splitPaths: Array<String>,
+                val isXposed: Boolean,
+            )
+
+            val root = directory.newFolder("bench-apks")
+            val fixtures =
+                (0 until totalPackages).map { index ->
+                    val isXposed = index < xposedCount
+                    val dir = File(root, "pkg_$index").apply { mkdirs() }
+                    val base = writeApk(dir, "base.apk", if (isXposed) "META-INF/xposed/java_init.list" else "META-INF/plain.txt")
+                    val splits = splitNames.map { writeApk(dir, it, "resources.arsc") }.toTypedArray()
+                    FixturePkg("com.example.pkg$index", base, splits, isXposed)
+                }
+
+            // Baseline: scan base + all splits unconditionally and load label for every package.
+            val baselineLabelLoads = AtomicInteger(0)
+            val baselineZipOpens = AtomicInteger(0)
+            val baselineStartNs = System.nanoTime()
+            for (pkg in fixtures) {
+                var foundModern = false
+                for (apk in listOf(pkg.basePath) + pkg.splitPaths) {
+                    baselineZipOpens.incrementAndGet()
+                    ZipFile(apk).use { zip ->
+                        if (ModuleMarker.MODERN_MARKERS.any { zip.getEntry(it) != null }) {
+                            foundModern = true
+                        }
+                    }
+                    if (foundModern) break
+                }
+                baselineLabelLoads.incrementAndGet()
+            }
+            val baselineMs = (System.nanoTime() - baselineStartNs) / 1_000_000.0
+
+            // Post-fix: InstalledPackageScanner + resolvePackageRead + ModuleMarker.readArchiveMarker.
+            val postFixLabelLoads = AtomicInteger(0)
+            val postFixZipOpens = AtomicInteger(0)
+            val nonXposedLocaleLabelLoads = AtomicInteger(0)
+            val nonXposedLocaleZipOpens = AtomicInteger(0)
+            var measuringLocaleRescan = false
+
+            val source =
+                object : InstalledPackageSource {
+                    override var environmentKey = "36:en"
+
+                    override fun allPackages(trackedPackages: Set<String>): List<InstalledPackageCandidate> =
+                        fixtures.map { pkg ->
+                            val fp =
+                                PackageFingerprint(
+                                    versionCode = 1L,
+                                    versionName = "1.0",
+                                    lastUpdateTime = 100L,
+                                    sourceDir = pkg.basePath,
+                                    splitSourceDirs = pkg.splitPaths.toList(),
+                                    environment = environmentKey,
+                                    minSdk = 29,
+                                    targetSdk = 36,
+                                    flags = 0,
+                                    nativeLibraryDir = null,
+                                )
+                            val fallback = InstalledModule(pkg.name, 1L, "1.0", pkg.name, false, null, lastUpdateTime = 100L)
+                            InstalledPackageCandidate(pkg.name, fp, fallback, requireLabel = pkg.name in trackedPackages) {
+                                resolvePackageRead(
+                                    packageName = pkg.name,
+                                    versionCode = 1L,
+                                    versionName = "1.0",
+                                    lastUpdateTime = 100L,
+                                    minSdk = 29,
+                                    targetSdk = 36,
+                                    reflectedPrimaryCpuAbi = null,
+                                    nativeLibraryDir = null,
+                                    debuggable = false,
+                                    hasExtras = true,
+                                    hasLegacyMeta = false,
+                                    hasLibXposedProvider = false,
+                                    descriptionResult = Result.success(null),
+                                    readArchiveMarker = {
+                                        ModuleMarker.readArchiveMarker(pkg.basePath, pkg.splitPaths) {
+                                            if (measuringLocaleRescan) {
+                                                if (!pkg.isXposed) nonXposedLocaleZipOpens.incrementAndGet()
+                                            } else {
+                                                postFixZipOpens.incrementAndGet()
+                                            }
+                                        }
+                                    },
+                                    requireLabel = pkg.name in trackedPackages,
+                                    loadLabel = {
+                                        if (measuringLocaleRescan) {
+                                            if (!pkg.isXposed) nonXposedLocaleLabelLoads.incrementAndGet()
+                                        } else {
+                                            postFixLabelLoads.incrementAndGet()
+                                        }
+                                        Result.success("Label:${pkg.name}:$environmentKey")
+                                    },
+                                )
+                            }
+                        }
+
+                    override fun packageNamed(packageName: String): InstalledPackageCandidate? = null
+                }
+
+            val scanner = InstalledPackageScanner(source)
+            val postFixStartNs = System.nanoTime()
+            val scanned = scanner.scan()
+            val postFixMs = (System.nanoTime() - postFixStartNs) / 1_000_000.0
+
+            assertEquals(totalPackages, scanned.size)
+            assertEquals(xposedCount, scanned.count { it.isXposedModule })
+            assertEquals(totalPackages, baselineLabelLoads.get())
+            assertEquals(xposedCount, postFixLabelLoads.get())
+            assertEquals(1440, baselineZipOpens.get())
+            assertEquals(totalPackages, postFixZipOpens.get())
+
+            val labelReduction = 1.0 - (postFixLabelLoads.get().toDouble() / baselineLabelLoads.get())
+            val zipReduction = 1.0 - (postFixZipOpens.get().toDouble() / baselineZipOpens.get())
+            assertTrue("expected >=75% label load reduction, got $labelReduction", labelReduction >= 0.75)
+            assertTrue("expected >=75% ZipFile open reduction, got $zipReduction", zipReduction >= 0.75)
+
+            // Locale change rescan: zero label reloads and zero archive reads for unlinked non-Xposed packages.
+            measuringLocaleRescan = true
+            source.environmentKey = "36:zh-CN"
+            val afterLocale = scanner.scan()
+            assertEquals(0, nonXposedLocaleLabelLoads.get())
+            assertEquals(0, nonXposedLocaleZipOpens.get())
+            assertTrue(afterLocale.filter { it.isXposedModule }.all { it.label.endsWith(":36:zh-CN") })
+            assertTrue(afterLocale.filterNot { it.isXposedModule }.all { it.label == it.packageName })
+            println(
+                "Benchmark(300 pkgs): labels ${baselineLabelLoads.get()}->${postFixLabelLoads.get()} " +
+                    "(${"%.1f".format(labelReduction * 100)}%), " +
+                    "zipOpens ${baselineZipOpens.get()}->${postFixZipOpens.get()} " +
+                    "(${"%.1f".format(zipReduction * 100)}%), " +
+                    "time ${"%.1f".format(baselineMs)}ms->${"%.1f".format(postFixMs)}ms",
+            )
         }
 }

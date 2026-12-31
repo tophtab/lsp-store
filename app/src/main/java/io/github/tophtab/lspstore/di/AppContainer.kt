@@ -123,7 +123,20 @@ class AppContainer(
     val moduleRepository: ModuleRepository by lazy {
         ModuleRepositoryImpl(appContext, LsposedRepoApi(httpClient, mirrorState, json), json)
     }
-    val installedRepository: InstalledModulesRepository by lazy { InstalledModulesRepositoryImpl(appContext, json) }
+    val installedRepository: InstalledModulesRepository by lazy {
+        InstalledModulesRepositoryImpl(
+            appContext,
+            json,
+            trackedPackages = {
+                val links = runCatchingCancellable { libraryRepository.links.first() }.getOrDefault(emptyMap())
+                val states = runCatchingCancellable { libraryRepository.variantStates.first() }.getOrDefault(emptyMap())
+                buildSet(links.size + states.size) {
+                    addAll(links.keys)
+                    states.values.forEach { state -> state.activePackage?.let(::add) }
+                }
+            },
+        )
+    }
     private val credentialStore: CredentialStore = AndroidWebDavCredentialStore()
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext, credentialStore)
 

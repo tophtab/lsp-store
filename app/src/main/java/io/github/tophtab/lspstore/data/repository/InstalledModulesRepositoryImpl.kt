@@ -37,11 +37,17 @@ class InstalledModulesRepositoryImpl internal constructor(
     private val json: Json,
     private val source: InstalledPackageSource,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val trackedPackages: suspend () -> Set<String> = { emptySet() },
 ) : InstalledModulesRepository {
-    constructor(context: Context, json: Json) : this(
+    constructor(
+        context: Context,
+        json: Json,
+        trackedPackages: suspend () -> Set<String> = { emptySet() },
+    ) : this(
         File(context.cacheDir, "installed_modules.json"),
         json,
         AndroidInstalledPackageSource(context),
+        trackedPackages = trackedPackages,
     )
 
     private val scanner = InstalledPackageScanner(source)
@@ -68,6 +74,7 @@ class InstalledModulesRepositoryImpl internal constructor(
     @Volatile
     private var scannedAt: Long? = null
     private var scannedEnvironment: String? = null
+    private var scannedTracked: Set<String>? = null
     private var mutationSeq = 0L
 
     /**
@@ -98,16 +105,18 @@ class InstalledModulesRepositoryImpl internal constructor(
             // window avoids walking PackageManager again for every caller. Anything
             // triggered by a package broadcast or pull-to-refresh passes force=true.
             val environment = source.environmentKey
+            val tracked = trackedPackages()
             val lastScan = scannedAt
             cached?.let {
                 if (!force && lastScan != null && now - lastScan in 0 until SCAN_TTL_MILLIS &&
-                    scannedEnvironment == environment
+                    scannedEnvironment == environment &&
+                    scannedTracked == tracked
                 ) {
                     return@withLock it
                 }
             }
             val startSeq = cacheMutex.withLock { mutationSeq }
-            val modules = withContext(Dispatchers.IO) { scanner.scan() }
+            val modules = withContext(Dispatchers.IO) { scanner.scan(tracked) }
             val fingerprints = scanner.fingerprints()
             val snapshot = InstalledCache(modules, fingerprints)
             cacheMutex.withLock {
@@ -115,6 +124,7 @@ class InstalledModulesRepositoryImpl internal constructor(
                     cached = modules
                     scannedAt = clock()
                     scannedEnvironment = environment
+                    scannedTracked = tracked
                     pendingWriteJob =
                         cacheWriteScope.launch {
                             persistMutex.withLock {
