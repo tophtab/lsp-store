@@ -111,9 +111,7 @@ class UpdateNotifier(
         .setContentTitle(title)
         .setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-        .setPriority(
-            if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT,
-        ).setContentIntent(openInstalledIntent())
+        .setContentIntent(openInstalledIntent())
         .setOnlyAlertOnce(true)
         .setSilent(silent)
         .setAutoCancel(true)
