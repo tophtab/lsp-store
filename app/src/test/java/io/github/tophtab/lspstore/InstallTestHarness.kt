@@ -206,6 +206,8 @@ internal class InstallPipelineHarness(
 internal class RecordingContext : ContextWrapper(null) {
     var applicationContextCalls = 0
     var cacheDirCalls = 0
+    var cacheRoot: File? = null
+    var onCacheDir: (() -> Unit)? = null
 
     override fun getApplicationContext(): Context {
         applicationContextCalls++
@@ -214,7 +216,8 @@ internal class RecordingContext : ContextWrapper(null) {
 
     override fun getCacheDir(): File {
         cacheDirCalls++
-        return File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+        onCacheDir?.invoke()
+        return cacheRoot ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp")
     }
 }
 

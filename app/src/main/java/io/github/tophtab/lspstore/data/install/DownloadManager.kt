@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -193,23 +194,68 @@ class DownloadManager(
      * creation are one step, so two install chains cannot both open a writer for
      * the same target file.
      */
-    @Synchronized
     fun start(
         asset: ReleaseAsset,
         useForegroundService: Boolean = true,
     ): String {
         val key = keyOf(asset)
-        val existing = tasks.value[key]
-        if (existing?.status == DownloadStatus.RUNNING) return key
-        if (existing?.status == DownloadStatus.COMPLETED && existing.file?.exists() == true) {
-            // The export may not have run yet (process death right after the
-            // transfer finished); it is idempotent, so retry it here.
-            exportCompleted(key, asset, existing.file)
+        var completedTask: DownloadTask? = null
+        val initialJob =
+            synchronized(this@DownloadManager) {
+                val existing = tasks.value[key]
+                when (existing?.status) {
+                    DownloadStatus.RUNNING -> {
+                        return key
+                    }
+
+                    DownloadStatus.COMPLETED -> {
+                        completedTask = existing
+                        null
+                    }
+
+                    else -> {
+                        launchDownloadLocked(key, asset, useForegroundService)
+                    }
+                }
+            }
+        if (initialJob != null) {
+            initialJob.start()
             return key
         }
-        // A previously failed or interrupted transfer keeps its partial file;
-        // launchDownload resumes from whatever is on disk.
-        launchDownload(key, asset, useForegroundService)
+
+        val completed = completedTask ?: return key
+        val existingFile = completed.file
+        if (existingFile != null && existingFile.exists()) {
+            // The export may not have run yet (process death right after the
+            // transfer finished); it is idempotent, so retry it here.
+            exportCompleted(key, asset, existingFile)
+            return key
+        }
+
+        var refreshedFile: File? = null
+        val retryJob =
+            synchronized(this@DownloadManager) {
+                val current = tasks.value[key]
+                when {
+                    current?.status == DownloadStatus.RUNNING -> {
+                        return key
+                    }
+
+                    current?.status == DownloadStatus.COMPLETED && current !== completed -> {
+                        refreshedFile = current.file
+                        null
+                    }
+
+                    else -> {
+                        launchDownloadLocked(key, asset, useForegroundService)
+                    }
+                }
+            }
+        if (retryJob != null) {
+            retryJob.start()
+        } else {
+            exportCompleted(key, asset, refreshedFile)
+        }
         return key
     }
 
@@ -226,7 +272,7 @@ class DownloadManager(
         // the working copy; if a fresh transfer starts for the same key first,
         // leave the new transfer's file untouched.
         val file = task.file
-        if (file != null) {
+        if (file != null || running != null) {
             scope.launch {
                 running?.join()
                 val deleted =
@@ -246,7 +292,7 @@ class DownloadManager(
         useForegroundService: Boolean = true,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): DownloadTask? {
-        val key = start(asset, useForegroundService)
+        val key = withContext(Dispatchers.IO) { start(asset, useForegroundService) }
         return tasks
             .map { it[key] }
             .distinctUntilChanged()
@@ -269,38 +315,25 @@ class DownloadManager(
         }
     }
 
-    private fun launchDownload(
+    private fun launchDownloadLocked(
         key: String,
         asset: ReleaseAsset,
         useForegroundService: Boolean,
-    ) {
+    ): Job {
         // Keep the cancelled writer reachable until it has closed the file. A
         // restart right after a cancel must not open a second writer on it.
         val previousJob = jobs[key]
-        val target = targetFile(key, asset)
-        val existingBytes = if (previousJob == null && target.exists()) target.length() else 0L
-        // A file that already covers the asset is a finished transfer whose
-        // completion could not be recorded (process death right after the last
-        // write). There is nothing left to ask the network for.
-        val complete = previousJob == null && asset.size > 0L && existingBytes == asset.size
-
         val attempt =
             taskStore.begin(
                 DownloadTask(
                     key = key,
-                    downloaded = existingBytes,
-                    total = if (complete) existingBytes else asset.size,
-                    status = if (complete) DownloadStatus.COMPLETED else DownloadStatus.RUNNING,
-                    file = target,
+                    downloaded = 0L,
+                    total = asset.size,
+                    status = DownloadStatus.RUNNING,
+                    file = null,
                     error = null,
                 ),
             )
-        if (complete) {
-            exportCompleted(key, asset, target)
-            return
-        }
-
-        if (useForegroundService) DownloadService.start(context)
 
         // Register before starting so a fast completion cannot leave a finished
         // job in the map, and cancel can always find the new transfer.
@@ -308,6 +341,23 @@ class DownloadManager(
             scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     previousJob?.join()
+                    ensureActive()
+                    val target = targetFile(key, asset)
+                    val existingBytes = if (target.exists()) target.length() else 0L
+                    // A file that already covers the asset is a finished transfer whose
+                    // completion could not be recorded (process death right after the last
+                    // write). There is nothing left to ask the network for.
+                    val complete = asset.size > 0L && existingBytes == asset.size
+                    if (complete) {
+                        if (!taskStore.complete(attempt, target)) return@launch
+                        exportCompleted(key, asset, target)
+                        return@launch
+                    }
+                    if (existingBytes > 0L) {
+                        taskStore.progress(attempt, existingBytes, asset.size)
+                    }
+                    ensureActive()
+                    if (useForegroundService) DownloadService.start(context)
                     mirrorState.awaitLoaded()
                     val urls = mirrorState.resolveAssetUrls(asset)
                     var lastError: Throwable? = null
@@ -377,7 +427,7 @@ class DownloadManager(
                 }
             }
         jobs[key] = job
-        job.start()
+        return job
     }
 
     private fun targetFile(
@@ -398,7 +448,7 @@ class DownloadManager(
         asset: ReleaseAsset,
         file: File?,
     ) {
-        if (file == null || !file.exists()) return
+        if (file == null) return
         exports
             .computeIfAbsent(key) {
                 // Register before starting: zero retention can finish immediately,
@@ -406,6 +456,7 @@ class DownloadManager(
                 scope.launch(start = CoroutineStart.LAZY) {
                     val self = coroutineContext[Job]
                     try {
+                        if (!file.exists()) return@launch
                         exporter.export(file, exportedApkName(key, asset))
                         notifyStorageChanged()
                     } finally {

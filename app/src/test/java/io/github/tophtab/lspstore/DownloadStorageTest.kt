@@ -1,7 +1,10 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.install.ApkExportStore
+import io.github.tophtab.lspstore.data.install.DownloadManager
 import io.github.tophtab.lspstore.data.install.DownloadRetention
 import io.github.tophtab.lspstore.data.install.DownloadSlots
+import io.github.tophtab.lspstore.data.install.DownloadStatus
 import io.github.tophtab.lspstore.data.install.EXPORT_COPY_BUFFER_BYTES
 import io.github.tophtab.lspstore.data.install.ExportOperationGate
 import io.github.tophtab.lspstore.data.install.assetCacheKey
@@ -19,14 +22,23 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,8 +53,10 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterOutputStream
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.system.measureTimeMillis
 
 class DownloadStorageTest {
@@ -522,5 +536,273 @@ class DownloadStorageTest {
                 "read ($concurrentReadMs ms vs $serializedReadMs ms) and unrelated delete ($concurrentDeleteMs ms vs $serializedDeleteMs ms) should not wait on batch ($concurrentWallMs ms)",
                 concurrentReadMs < serializedReadMs && concurrentDeleteMs < serializedDeleteMs,
             )
+        }
+
+    private fun testDownloadManager(
+        cacheDir: File = tempFolder.newFolder(),
+        onCacheDir: () -> Unit = {},
+        interceptor: Interceptor,
+    ): Pair<RecordingContext, DownloadManager> {
+        val context =
+            allocateRecordingContext().apply {
+                cacheRoot = cacheDir
+                this.onCacheDir = onCacheDir
+            }
+        val exporter = ApkExportStore(context, location = { "" }, retentionWeeks = { 0 })
+        val client = OkHttpClient.Builder().addInterceptor(interceptor).build()
+        return context to DownloadManager(context, exporter, baseOkHttpClient = { client })
+    }
+
+    private fun okResponse(
+        chain: Interceptor.Chain,
+        payload: ByteArray,
+    ): Response =
+        Response
+            .Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .header("Content-Length", payload.size.toString())
+            .body(payload.toResponseBody("application/vnd.android.package-archive".toMediaType()))
+            .build()
+
+    @Test
+    fun downloadStartupOffloadsDiskIoAndServiceStartOffCallerThreadAndLock() =
+        runBlocking {
+            val payload = ByteArray(128) { it.toByte() }
+            val asset = uiAsset("offload.apk", size = payload.size.toLong())
+            val mainThreadRef = AtomicReference<Thread?>()
+            val cacheDirOnCaller = AtomicInteger(0)
+            val cacheDirWhileLocked = AtomicInteger(0)
+            val progressThreads = mutableSetOf<Thread>()
+            lateinit var manager: DownloadManager
+
+            val (context, created) =
+                testDownloadManager(
+                    onCacheDir = {
+                        if (Thread.currentThread() == mainThreadRef.get()) cacheDirOnCaller.incrementAndGet()
+                        if (Thread.holdsLock(manager)) cacheDirWhileLocked.incrementAndGet()
+                    },
+                    interceptor = { chain -> okResponse(chain, payload) },
+                )
+            manager = created
+
+            val mainDispatcher =
+                Executors
+                    .newSingleThreadExecutor { runnable -> Thread(runnable, "test-main") }
+                    .asCoroutineDispatcher()
+            try {
+                withContext(mainDispatcher) {
+                    mainThreadRef.set(Thread.currentThread())
+                    val downloaded =
+                        manager.downloadBlocking(asset, useForegroundService = false) { _, _ ->
+                            progressThreads += Thread.currentThread()
+                        }
+                    assertTrue(downloaded.exists())
+                    assertArrayEquals(payload, downloaded.readBytes())
+
+                    // Calling start directly with useForegroundService = true must not run disk I/O
+                    // or DownloadService.start on the caller thread (which throws Stub! in JVM tests).
+                    val freshAsset = uiAsset("fgs-offload.apk", size = payload.size.toLong())
+                    val key = manager.start(freshAsset, useForegroundService = true)
+                    assertEquals(0, cacheDirOnCaller.get())
+                    assertEquals(0, cacheDirWhileLocked.get())
+                    manager.cancel(key)
+                }
+            } finally {
+                mainDispatcher.close()
+            }
+
+            assertTrue(context.cacheDirCalls > 0)
+            assertEquals("cacheDir must never be accessed on caller thread", 0, cacheDirOnCaller.get())
+            assertEquals("cacheDir must never be accessed while holding DownloadManager lock", 0, cacheDirWhileLocked.get())
+            assertEquals(setOf(mainThreadRef.get()), progressThreads)
+
+            // Pre-existing complete file on disk skips DownloadService.start even when useForegroundService = true.
+            val completeCache = tempFolder.newFolder("complete-cache")
+            val cachedAsset = uiAsset("already-complete.apk", size = payload.size.toLong())
+            val cachedKey = assetCacheKey(cachedAsset)
+            File(File(completeCache, "apk").apply { mkdirs() }, "$cachedKey-already-complete.apk").writeBytes(payload)
+            val (_, cachedManager) =
+                testDownloadManager(
+                    cacheDir = completeCache,
+                    interceptor = { error("network should not be called for complete cached file") },
+                )
+            val reused = cachedManager.downloadBlocking(cachedAsset, useForegroundService = true)
+            assertArrayEquals(payload, reused.readBytes())
+        }
+
+    @Test
+    fun concurrentDownloadsDeduplicateAndDeletedCompletedFileRedownloadsCleanly() =
+        runBlocking {
+            val payload = ByteArray(256) { (it * 7).toByte() }
+            val asset = uiAsset("dedupe.apk", size = payload.size.toLong())
+            val requests = AtomicInteger(0)
+            val releaseFirst = CompletableDeferred<Unit>()
+            val firstStarted = CompletableDeferred<Unit>()
+            val callerThreadRef = AtomicReference<Thread?>()
+            val cacheDirOnCaller = AtomicInteger(0)
+            val cacheDirWhileLocked = AtomicInteger(0)
+            lateinit var manager: DownloadManager
+
+            val (_, created) =
+                testDownloadManager(
+                    onCacheDir = {
+                        if (Thread.currentThread() == callerThreadRef.get()) cacheDirOnCaller.incrementAndGet()
+                        if (Thread.holdsLock(manager)) cacheDirWhileLocked.incrementAndGet()
+                    },
+                    interceptor = { chain ->
+                        if (requests.incrementAndGet() == 1) {
+                            firstStarted.complete(Unit)
+                            runBlocking { releaseFirst.await() }
+                        }
+                        okResponse(chain, payload)
+                    },
+                )
+            manager = created
+
+            val mainDispatcher =
+                Executors
+                    .newSingleThreadExecutor { runnable -> Thread(runnable, "test-main-dedupe") }
+                    .asCoroutineDispatcher()
+            try {
+                withContext(mainDispatcher) {
+                    callerThreadRef.set(Thread.currentThread())
+                    val first = async { manager.downloadBlocking(asset, useForegroundService = false) }
+                    firstStarted.await()
+                    val second = async { manager.downloadBlocking(asset, useForegroundService = false) }
+                    delay(20)
+                    releaseFirst.complete(Unit)
+                    val file1 = first.await()
+                    val file2 = second.await()
+                    assertEquals(file1, file2)
+                    assertEquals(1, requests.get())
+
+                    // Delete the completed APK externally and start two concurrent callers.
+                    assertTrue(file1.delete())
+                    val retry1 = async { manager.downloadBlocking(asset, useForegroundService = false) }
+                    val retry2 = async { manager.downloadBlocking(asset, useForegroundService = false) }
+                    val redownloaded1 = retry1.await()
+                    val redownloaded2 = retry2.await()
+                    assertEquals(redownloaded1, redownloaded2)
+                    assertTrue(redownloaded1.exists())
+                    assertArrayEquals(payload, redownloaded1.readBytes())
+                    assertEquals(2, requests.get())
+                }
+            } finally {
+                mainDispatcher.close()
+            }
+
+            assertEquals(0, cacheDirOnCaller.get())
+            assertEquals(0, cacheDirWhileLocked.get())
+        }
+
+    @Test
+    fun cancelThenRestartWaitsForPreviousJobBeforeTouchingTargetFile() =
+        runBlocking {
+            val payload = ByteArray(192) { (it + 3).toByte() }
+            val asset = uiAsset("cancel-restart.apk", size = payload.size.toLong())
+            val firstEntered = CompletableDeferred<Unit>()
+            val firstFinished = AtomicBoolean(false)
+            val secondStartedWhileFirstAlive = AtomicBoolean(false)
+            val requestCount = AtomicInteger(0)
+
+            val (_, manager) =
+                testDownloadManager(
+                    interceptor = { chain ->
+                        val attempt = requestCount.incrementAndGet()
+                        if (attempt == 1) {
+                            firstEntered.complete(Unit)
+                            try {
+                                Thread.sleep(150)
+                            } finally {
+                                firstFinished.set(true)
+                            }
+                        } else if (!firstFinished.get()) {
+                            secondStartedWhileFirstAlive.set(true)
+                        }
+                        okResponse(chain, payload)
+                    },
+                )
+
+            val key = manager.start(asset, useForegroundService = false)
+            firstEntered.await()
+            manager.cancel(key)
+            val restarted = manager.downloadBlocking(asset, useForegroundService = false)
+
+            assertFalse("restarted download must wait for previousJob.join()", secondStartedWhileFirstAlive.get())
+            assertTrue(restarted.exists())
+            assertArrayEquals(payload, restarted.readBytes())
+            assertEquals(DownloadStatus.COMPLETED, manager.tasks.value[key]?.status)
+        }
+
+    @Test
+    fun batchDownloadStartupStaysOffMainThreadComparedToSynchronousStart() =
+        runBlocking {
+            val batchSize = 10
+            val simulatedIoAndIpcMs = 5L
+            val payload = ByteArray(64) { it.toByte() }
+            val assets = List(batchSize) { i -> uiAsset("batch-$i.apk", size = payload.size.toLong()) }
+            val mainThreadRef = AtomicReference<Thread?>()
+            val cacheDirOnMain = AtomicInteger(0)
+            val cacheDirWhileLocked = AtomicInteger(0)
+            lateinit var manager: DownloadManager
+
+            val (_, created) =
+                testDownloadManager(
+                    onCacheDir = {
+                        if (Thread.currentThread() == mainThreadRef.get()) cacheDirOnMain.incrementAndGet()
+                        if (Thread.holdsLock(manager)) cacheDirWhileLocked.incrementAndGet()
+                        Thread.sleep(simulatedIoAndIpcMs)
+                    },
+                    interceptor = { chain -> okResponse(chain, payload) },
+                )
+            manager = created
+
+            val mainDispatcher =
+                Executors
+                    .newSingleThreadExecutor { runnable -> Thread(runnable, "test-main-bench") }
+                    .asCoroutineDispatcher()
+            try {
+                val beforeMainMs =
+                    withContext(mainDispatcher) {
+                        val lock = Any()
+                        measureTimeMillis {
+                            repeat(batchSize) {
+                                synchronized(lock) { Thread.sleep(simulatedIoAndIpcMs) }
+                            }
+                        }
+                    }
+
+                val afterMainMs =
+                    withContext(mainDispatcher) {
+                        mainThreadRef.set(Thread.currentThread())
+                        val jobs =
+                            assets.map { asset ->
+                                async(start = CoroutineStart.LAZY) {
+                                    manager.download(asset, useForegroundService = false)
+                                }
+                            }
+                        val dispatchTime =
+                            measureTimeMillis {
+                                jobs.forEach { it.start() }
+                            }
+                        val results = jobs.awaitAll()
+                        assertTrue(results.all { it?.status == DownloadStatus.COMPLETED })
+                        dispatchTime
+                    }
+
+                // Also verify manager.tasks reaches terminal for every asset and main thread stayed fast.
+                assertEquals(batchSize, assets.count { manager.tasks.value[assetCacheKey(it)]?.status == DownloadStatus.COMPLETED })
+                assertEquals(0, cacheDirOnMain.get())
+                assertEquals(0, cacheDirWhileLocked.get())
+                assertTrue(
+                    "offloaded batch startup ($afterMainMs ms) should be faster than synchronous locked startup ($beforeMainMs ms)",
+                    afterMainMs < beforeMainMs,
+                )
+            } finally {
+                mainDispatcher.close()
+            }
         }
 }
