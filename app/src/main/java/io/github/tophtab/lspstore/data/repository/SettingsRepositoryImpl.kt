@@ -47,7 +47,6 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
 interface SettingsRepository {
     val installMode: Flow<InstallMode>
-    val rootInstall: Flow<Boolean>
     val themeMode: Flow<ThemeMode>
     val themeSettings: Flow<ThemeSettings>
     val onboardingComplete: Flow<Boolean>
@@ -106,8 +105,6 @@ interface SettingsRepository {
     val webDavEncryptedPassword: Flow<String>
 
     suspend fun setInstallMode(mode: InstallMode)
-
-    suspend fun setRootInstall(enabled: Boolean)
 
     suspend fun setThemeMode(mode: ThemeMode)
 
@@ -278,7 +275,6 @@ class SettingsRepositoryImpl internal constructor(
     }
 
     override val installMode: Flow<InstallMode> = pref(::readInstallMode)
-    override val rootInstall: Flow<Boolean> = pref { readInstallMode(it) == InstallMode.ROOT }
     override val themeMode: Flow<ThemeMode> = pref(::readThemeMode)
     override val themeSettings: Flow<ThemeSettings> =
         pref { prefs ->
@@ -352,8 +348,6 @@ class SettingsRepositoryImpl internal constructor(
             it[Keys.ROOT_INSTALL] = mode == InstallMode.ROOT
         }
     }
-
-    override suspend fun setRootInstall(enabled: Boolean) = setInstallMode(if (enabled) InstallMode.ROOT else InstallMode.SYSTEM)
 
     override suspend fun setThemeMode(mode: ThemeMode) = write(Keys.THEME_MODE, mode.name)
 

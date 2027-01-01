@@ -14,6 +14,7 @@ import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
 import io.github.tophtab.lspstore.data.webdav.CredentialStore
 import io.github.tophtab.lspstore.data.webdav.ENCRYPTED_SECRET_PREFIX
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.ThemePalette
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
@@ -176,12 +177,12 @@ class PreferenceFlowsTest {
 
             val modes = mutableListOf<ThemeMode>()
             val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repo.themeMode.collect { modes += it } }
-            repo.setRootInstall(true)
-            assertEquals(io.github.tophtab.lspstore.domain.model.InstallMode.ROOT, repo.installMode.first())
-            repo.setInstallMode(io.github.tophtab.lspstore.domain.model.InstallMode.SHIZUKU)
-            assertEquals(io.github.tophtab.lspstore.domain.model.InstallMode.SHIZUKU, repo.installMode.first())
-            assertFalse(repo.rootInstall.first())
-            repo.setRootInstall(true)
+            repo.setInstallMode(InstallMode.ROOT)
+            assertEquals(InstallMode.ROOT, repo.installMode.first())
+            repo.setInstallMode(InstallMode.SHIZUKU)
+            assertEquals(InstallMode.SHIZUKU, repo.installMode.first())
+            repo.setInstallMode(InstallMode.SYSTEM)
+            assertEquals(InstallMode.SYSTEM, repo.installMode.first())
             repo.setMaxConcurrentDownloads(4)
             assertEquals(listOf(ThemeMode.SYSTEM), modes)
             repo.setThemeMode(ThemeMode.DARK)
@@ -339,7 +340,7 @@ class PreferenceFlowsTest {
             assertEquals(listOf(initial), received)
             assertEquals(1, credentials.decryptCalls.get())
 
-            repo.setRootInstall(true)
+            repo.setInstallMode(InstallMode.ROOT)
             repo.setThemeMode(ThemeMode.DARK)
             repo.setWifiOnly(true)
             repo.setMaxConcurrentDownloads(4)
@@ -506,7 +507,7 @@ class PreferenceFlowsTest {
                 withContext(mainDispatcher) {
                     repeat(20) { i ->
                         when (i % 4) {
-                            0 -> repo.setRootInstall(i % 2 == 0)
+                            0 -> repo.setInstallMode(if (i % 2 == 0) InstallMode.ROOT else InstallMode.SYSTEM)
                             1 -> repo.setWifiOnly(i % 2 == 1)
                             2 -> repo.setMaxConcurrentDownloads((i % 5) + 1)
                             else -> repo.setThemeMode(if (i % 2 == 0) ThemeMode.DARK else ThemeMode.LIGHT)

@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore
 
 import androidx.work.NetworkType
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,17 +24,17 @@ class UpdateSchedulerTest {
         assertTrue(UpdateScheduler.shouldSchedule(UpdateMode.NOTIFY))
         assertTrue(UpdateScheduler.shouldSchedule(UpdateMode.AUTO_ROOT))
 
-        // (rootInstall, backgroundCheck, autoUpdateRoot) -> expected UpdateMode
+        // (installMode, backgroundCheck, autoUpdateRoot) -> expected UpdateMode
         val table =
             listOf(
-                Triple(true, false, true) to UpdateMode.AUTO_ROOT,
-                Triple(true, true, true) to UpdateMode.AUTO_ROOT,
-                Triple(false, true, true) to UpdateMode.NOTIFY,
-                Triple(false, false, true) to UpdateMode.OFF,
-                Triple(true, true, false) to UpdateMode.NOTIFY,
-                Triple(false, true, false) to UpdateMode.NOTIFY,
-                Triple(true, false, false) to UpdateMode.OFF,
-                Triple(false, false, false) to UpdateMode.OFF,
+                Triple(InstallMode.ROOT, false, true) to UpdateMode.AUTO_ROOT,
+                Triple(InstallMode.ROOT, true, true) to UpdateMode.AUTO_ROOT,
+                Triple(InstallMode.SYSTEM, true, true) to UpdateMode.NOTIFY,
+                Triple(InstallMode.SYSTEM, false, true) to UpdateMode.OFF,
+                Triple(InstallMode.ROOT, true, false) to UpdateMode.NOTIFY,
+                Triple(InstallMode.SYSTEM, true, false) to UpdateMode.NOTIFY,
+                Triple(InstallMode.ROOT, false, false) to UpdateMode.OFF,
+                Triple(InstallMode.SYSTEM, false, false) to UpdateMode.OFF,
             )
         for ((flags, expected) in table) {
             assertEquals("$flags", expected, UpdateMode.fromStored(flags.first, flags.second, flags.third))
@@ -41,7 +42,7 @@ class UpdateSchedulerTest {
         assertEquals(
             UpdateMode.AUTO_ROOT,
             UpdateMode.fromStored(
-                installMode = io.github.tophtab.lspstore.domain.model.InstallMode.SHIZUKU,
+                installMode = InstallMode.SHIZUKU,
                 backgroundCheck = false,
                 autoUpdateRoot = true,
             ),
@@ -49,7 +50,7 @@ class UpdateSchedulerTest {
         assertEquals(
             UpdateMode.NOTIFY,
             UpdateMode.fromStored(
-                installMode = io.github.tophtab.lspstore.domain.model.InstallMode.SYSTEM,
+                installMode = InstallMode.SYSTEM,
                 backgroundCheck = true,
                 autoUpdateRoot = true,
             ),
