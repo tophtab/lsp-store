@@ -330,11 +330,12 @@ private fun InstallActionButton(
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
-    val animatedProgress by animateFloatAsState(
-        targetValue = (progress ?: 0f).coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 320),
-        label = "install-progress",
-    )
+    val animatedProgressState =
+        animateFloatAsState(
+            targetValue = (progress ?: 0f).coerceIn(0f, 1f),
+            animationSpec = tween(durationMillis = 320),
+            label = "install-progress",
+        )
     val baseBg =
         when {
             active -> colors.primaryContainer
@@ -369,16 +370,19 @@ private fun InstallActionButton(
             leadingIcon = leadingIcon,
             contentColor = baseFg,
         )
-        if (active && progress != null && animatedProgress > 0f) {
+        if (active && progress != null) {
             Box(
                 modifier =
                     Modifier
                         .matchParentSize()
                         .clearAndSetSemantics {}
                         .drawWithContent {
-                            clipRect(right = size.width * animatedProgress) {
-                                drawRect(colors.primary)
-                                this@drawWithContent.drawContent()
+                            val fraction = animatedProgressState.value.coerceIn(0f, 1f)
+                            if (fraction > 0f) {
+                                clipRect(right = size.width * fraction) {
+                                    drawRect(colors.primary)
+                                    this@drawWithContent.drawContent()
+                                }
                             }
                         },
                 contentAlignment = Alignment.Center,
