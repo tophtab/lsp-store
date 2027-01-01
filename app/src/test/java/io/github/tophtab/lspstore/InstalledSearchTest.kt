@@ -8,7 +8,6 @@ import io.github.tophtab.lspstore.ui.screens.installed.LinkPickerSearchResult
 import io.github.tophtab.lspstore.ui.screens.installed.linkPickerResults
 import io.github.tophtab.lspstore.ui.screens.installed.linkPickerSearchResults
 import io.github.tophtab.lspstore.ui.screens.installed.matching
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -17,7 +16,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InstalledSearchTest {
@@ -192,31 +190,4 @@ class InstalledSearchTest {
             }
             assertEquals(2, emitted.size)
         }
-
-    private class CountingList<T>(
-        private val entries: List<T>,
-    ) : AbstractList<T>() {
-        var reads = 0
-        override val size get() = entries.size
-
-        override fun get(index: Int): T {
-            reads++
-            return entries[index]
-        }
-    }
-
-    private class QueuedDispatcher : CoroutineDispatcher() {
-        private val queued = ArrayDeque<Runnable>()
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            queued += block
-        }
-
-        fun runAll() {
-            while (queued.isNotEmpty()) queued.removeFirst().run()
-        }
-    }
 }

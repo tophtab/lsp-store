@@ -40,7 +40,6 @@ import io.github.tophtab.lspstore.ui.screens.library.resolveFavouriteInstalledCo
 import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTarget
 import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTranslationY
 import io.github.tophtab.lspstore.ui.screens.library.skippedItemsFlow
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,7 +55,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiStateHelpersTest {
@@ -495,18 +493,6 @@ class UiStateHelpersTest {
             )
         }
 
-    private class CountingList<T>(
-        private val entries: List<T>,
-    ) : AbstractList<T>() {
-        var reads = 0
-        override val size get() = entries.size
-
-        override fun get(index: Int): T {
-            reads++
-            return entries[index]
-        }
-    }
-
     private class CountingMap<K, V>(
         private val delegate: Map<K, V>,
     ) : Map<K, V> by delegate {
@@ -528,22 +514,6 @@ class UiStateHelpersTest {
                 keySetReads++
                 return delegate.keys
             }
-    }
-
-    private class QueuedDispatcher : CoroutineDispatcher() {
-        private val queued = ArrayDeque<Runnable>()
-        val pendingCount get() = queued.size
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            queued += block
-        }
-
-        fun runAll() {
-            while (queued.isNotEmpty()) queued.removeFirst().run()
-        }
     }
 
     private fun fakeLazyListItemInfo(
