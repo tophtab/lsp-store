@@ -7,15 +7,10 @@ import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreDeck
 import io.github.tophtab.lspstore.domain.model.ExploreSnapshot
-import io.github.tophtab.lspstore.domain.model.HiddenModules
-import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.repoPackagesOf
-import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.ui.CatalogBrowseController
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
-import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
-import io.github.tophtab.lspstore.ui.screens.home.catalogSearchResults
 import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,14 +59,6 @@ class ExploreViewModel(
     private val _state = MutableStateFlow(ExploreUiState())
     val state = _state.asStateFlow()
 
-    private var index: List<Module> = emptyList()
-    private var byPackage: Map<String, Module> = emptyMap()
-    private val fullShelves = MutableStateFlow(HomeShelves())
-    private val searchQuery = MutableStateFlow("")
-    private var installedRaw: List<InstalledModule> = emptyList()
-    private var installedPackages: Set<String> = emptySet()
-    private var links: Map<String, String> = emptyMap()
-    private var hidden: HiddenModules = HiddenModules()
     private var favourites: Set<String> = emptySet()
     private var seenAt: Map<String, Long> = emptyMap()
     private var snapshot: ExploreSnapshot = ExploreSnapshot()
@@ -83,7 +70,6 @@ class ExploreViewModel(
 
     private val recentScrollGate = RefreshScrollGate()
     private val starredScrollGate = RefreshScrollGate()
-    private val searchScrollGate = RefreshScrollGate()
 
     /** Packages opened in this Explore session so returning from Detail never shifts the list. */
     private val sessionOpenedPackages = mutableSetOf<String>()
@@ -91,27 +77,48 @@ class ExploreViewModel(
     private var lastSavedRecentAnchor: String? = null
     private var lastSavedStarredAnchor: String? = null
 
-    init {
-        loadInitial()
-        viewModelScope.launch {
-            catalogSearchResults(fullShelves, searchQuery).collect { result ->
+    private val browse =
+        CatalogBrowseController(
+            scope = viewModelScope,
+            installedRepository = installedRepository,
+            installer = installer,
+            readSearchQuery = { _state.value.searchQuery },
+            onSearchQueryChanged = { query, bumpTick, clearResults ->
+                _state.update {
+                    it.copy(
+                        searchQuery = query,
+                        searchTick = if (bumpTick) it.searchTick + 1 else it.searchTick,
+                        searchResults = if (clearResults) emptyList() else it.searchResults,
+                        searchMostStarred = if (clearResults) emptyList() else it.searchMostStarred,
+                    )
+                }
+            },
+            onSearchResults = { query, shelves ->
                 _state.update { current ->
-                    if (current.searchQuery != result.query) {
+                    if (current.searchQuery != query) {
                         current
                     } else {
                         current.copy(
-                            searchResults = result.shelves.recentlyUpdated,
-                            searchMostStarred = result.shelves.mostStarred,
+                            searchResults = shelves.recentlyUpdated,
+                            searchMostStarred = shelves.mostStarred,
                         )
                     }
                 }
-            }
-        }
+            },
+            onInstalledPackagesChanged = { installedPackages ->
+                _state.update { it.copy(installedPackages = installedPackages) }
+            },
+            shouldHandleLiveUpdates = { initialized },
+            onLiveInstalledReloaded = { applySnapshotToUi(keepActiveRows = true) },
+        )
+
+    init {
+        loadInitial()
         viewModelScope.launch {
             libraryRepository.hiddenModules.collect { value ->
-                hidden = value
+                browse.updateHidden(value)
                 if (initialized) {
-                    rebuildFullShelves()
+                    browse.rebuildShelves()
                     applySnapshotToUi(keepActiveRows = true)
                 }
             }
@@ -127,29 +134,12 @@ class ExploreViewModel(
         }
         viewModelScope.launch {
             libraryRepository.links.collect { value ->
-                links = value
+                browse.updateLinks(value)
                 if (initialized) {
-                    rebuildInstalledBadges()
+                    browse.rebuildInstalledBadges()
                     applySnapshotToUi(keepActiveRows = true)
                 }
             }
-        }
-
-        suspend fun reloadInstalledBadges() {
-            if (!initialized) return
-            val scanned =
-                runCatchingCancellable {
-                    installedRepository.getInstalledModules(force = true)
-                }.getOrNull() ?: return
-            installedRaw = scanned
-            rebuildInstalledBadges()
-            applySnapshotToUi(keepActiveRows = true)
-        }
-        viewModelScope.launch {
-            installer.packageChanges.collect { reloadInstalledBadges() }
-        }
-        viewModelScope.launch {
-            installer.installedPackages.collect { reloadInstalledBadges() }
         }
         viewModelScope.launch {
             var hadStoredSeen = false
@@ -192,24 +182,11 @@ class ExploreViewModel(
 
     fun consumeStarredScroll(): Boolean = starredScrollGate.consume(_state.value.starredScrollTick)
 
-    fun consumeSearchScroll(): Boolean = searchScrollGate.consume(_state.value.searchTick)
+    fun consumeSearchScroll(): Boolean = browse.consumeSearchScroll(_state.value.searchTick)
 
-    fun onSearchQueryChange(query: String) {
-        if (query == _state.value.searchQuery) return
-        searchQuery.value = query
-        _state.update {
-            it.copy(
-                searchQuery = query,
-                searchTick = if (query.isNotBlank()) it.searchTick + 1 else it.searchTick,
-                searchResults = if (query.isBlank()) emptyList() else it.searchResults,
-                searchMostStarred = if (query.isBlank()) emptyList() else it.searchMostStarred,
-            )
-        }
-    }
+    fun onSearchQueryChange(query: String) = browse.onSearchQueryChange(query)
 
-    fun clearSearch() {
-        onSearchQueryChange("")
-    }
+    fun clearSearch() = browse.clearSearch()
 
     fun refresh() = load(force = true)
 
@@ -219,9 +196,9 @@ class ExploreViewModel(
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
-                hidden = libraryRepository.hiddenModules.first()
+                browse.updateHidden(libraryRepository.hiddenModules.first())
                 favourites = libraryRepository.favourites.first().toSet()
-                links = libraryRepository.links.first()
+                browse.updateLinks(libraryRepository.links.first())
                 val stored = exploreRepository.state.first()
                 seenAt = stored.seenAt
                 if (!force) {
@@ -235,12 +212,12 @@ class ExploreViewModel(
                 }
                 var restoredFromCache = false
                 catalogLoader.load(
-                    hasIndex = index.isNotEmpty(),
+                    hasIndex = browse.index.isNotEmpty(),
                     forceRefresh = force,
                     forceScan = force,
                     waitForScan = force,
                     onCache = { modules, cachedInstalled ->
-                        updateCatalog(modules, cachedInstalled)
+                        browse.updateCatalog(modules, cachedInstalled)
                         if (!force) {
                             initialized = true
                             restoredFromCache = true
@@ -251,12 +228,12 @@ class ExploreViewModel(
                         _state.update { it.copy(isLoading = loading, isRefreshing = refreshing, error = null) }
                     },
                     onScanned = { modules ->
-                        installedRaw = modules
-                        rebuildInstalledBadges()
+                        browse.updateInstalled(modules)
+                        browse.rebuildInstalledBadges()
                         if (!force && initialized) applySnapshotToUi(keepActiveRows = true)
                     },
                     onRefreshed = { modules ->
-                        if (modules !== index) updateCatalog(modules, null)
+                        if (modules !== browse.index) browse.updateCatalog(modules)
                         initialized = true
                         if (force) sessionStartedAtMillis = System.currentTimeMillis()
                         _state.update {
@@ -355,10 +332,10 @@ class ExploreViewModel(
             return
         }
         val gen = ++deckGeneration
-        val currentIndex = index
-        val currentByPackage = byPackage
-        val currentHidden = hidden
-        val currentInstalled = installedPackages
+        val currentIndex = browse.index
+        val currentByPackage = browse.byPackage
+        val currentHidden = browse.hidden
+        val currentInstalled = browse.installedPackages
         val currentFavourites = favourites
         val currentSeenAt = seenAt
         val currentKept = sessionOpenedPackages.toSet()
@@ -440,9 +417,9 @@ class ExploreViewModel(
     ) {
         sessionOpenedPackages.clear()
         val gen = ++deckGeneration
-        val currentIndex = index
-        val currentHidden = hidden
-        val currentInstalled = installedPackages
+        val currentIndex = browse.index
+        val currentHidden = browse.hidden
+        val currentInstalled = browse.installedPackages
         val currentFavourites = favourites
         val currentSeenAt = seenAt
         val currentCooldown = cooldownDays
@@ -506,11 +483,11 @@ class ExploreViewModel(
 
     private fun applySnapshotToUi(keepActiveRows: Boolean) {
         val gen = ++deckGeneration
-        val currentIndex = index
-        val currentByPackage = byPackage
+        val currentIndex = browse.index
+        val currentByPackage = browse.byPackage
         val snapPackages = snapshot.packages
-        val currentHidden = hidden
-        val currentInstalled = installedPackages
+        val currentHidden = browse.hidden
+        val currentInstalled = browse.installedPackages
         val currentFavourites = favourites
         val currentSeenAt = seenAt
         val currentKept =
@@ -548,32 +525,6 @@ class ExploreViewModel(
                     )
                 }
             }
-    }
-
-    private suspend fun updateCatalog(
-        modules: List<Module>,
-        cachedInstalled: List<InstalledModule>?,
-    ) {
-        index = modules
-        val mapped = withContext(Dispatchers.Default) { modules.associateBy { it.packageName } }
-        if (index !== modules) return
-        byPackage = mapped
-        cachedInstalled?.let { installedRaw = it }
-        rebuildFullShelves()
-        rebuildInstalledBadges()
-    }
-
-    private suspend fun rebuildFullShelves() {
-        val currentIndex = index
-        val currentHidden = hidden
-        val built = withContext(Dispatchers.Default) { HomeShelves.build(currentIndex, currentHidden) }
-        if (index !== currentIndex || hidden != currentHidden) return
-        fullShelves.value = built
-    }
-
-    private fun rebuildInstalledBadges() {
-        installedPackages = repoPackagesOf(installedRaw, byPackage, links)
-        _state.update { it.copy(installedPackages = installedPackages) }
     }
 
     private fun computeSessionSeen(): Set<String> =

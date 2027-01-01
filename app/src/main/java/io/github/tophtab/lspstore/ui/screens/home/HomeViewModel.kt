@@ -4,21 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.di.AppContainer
-import io.github.tophtab.lspstore.domain.model.HiddenModules
-import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.repoPackagesOf
-import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.ui.CatalogBrowseController
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
 import io.github.tophtab.lspstore.ui.toUserMessage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class HomeUiState(
     val isLoading: Boolean = true,
@@ -62,36 +57,57 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeUiState())
     val state = _state.asStateFlow()
 
-    private var index: List<Module> = emptyList()
-    private var byPackage: Map<String, Module> = emptyMap()
-    private val shelves = MutableStateFlow(HomeShelves())
-    private val searchQuery = MutableStateFlow("")
-    private var installed: List<InstalledModule> = emptyList()
-    private var links: Map<String, String> = emptyMap()
-    private var hidden: HiddenModules = HiddenModules()
-    private var loadJob: Job? = null
-    private val refreshScrollGate = RefreshScrollGate()
-    private val searchScrollGate = RefreshScrollGate()
-
-    init {
-        viewModelScope.launch {
-            catalogSearchResults(shelves, searchQuery).collect { result ->
+    private val browse =
+        CatalogBrowseController(
+            scope = viewModelScope,
+            installedRepository = installedRepository,
+            installer = installer,
+            readSearchQuery = { _state.value.searchQuery },
+            onSearchQueryChanged = { query, bumpTick, clearResults ->
+                _state.update {
+                    it.copy(
+                        searchQuery = query,
+                        // Clearing the field reveals the ordinary shelves again; only a
+                        // new search owes the result list a reset.
+                        searchTick = if (bumpTick) it.searchTick + 1 else it.searchTick,
+                        searchResults = if (clearResults) emptyList() else it.searchResults,
+                        searchMostStarred = if (clearResults) emptyList() else it.searchMostStarred,
+                    )
+                }
+            },
+            onSearchResults = { query, shelves ->
                 _state.update { current ->
-                    if (current.searchQuery != result.query) {
+                    if (current.searchQuery != query) {
                         current
                     } else {
                         current.copy(
-                            searchResults = result.shelves.recentlyUpdated,
-                            searchMostStarred = result.shelves.mostStarred,
+                            searchResults = shelves.recentlyUpdated,
+                            searchMostStarred = shelves.mostStarred,
                         )
                     }
                 }
-            }
-        }
+            },
+            onInstalledPackagesChanged = { installedPackages ->
+                _state.update { it.copy(installedPackages = installedPackages) }
+            },
+            onShelvesChanged = { built ->
+                _state.update {
+                    it.copy(
+                        recentlyUpdated = built.recentlyUpdated,
+                        mostStarred = built.mostStarred,
+                    )
+                }
+            },
+        )
+
+    private var loadJob: Job? = null
+    private val refreshScrollGate = RefreshScrollGate()
+
+    init {
         viewModelScope.launch {
             libraryRepository.links.collect {
-                links = it
-                rebuildInstalledBadges()
+                browse.updateLinks(it)
+                browse.rebuildInstalledBadges()
             }
         }
         viewModelScope.launch {
@@ -99,22 +115,14 @@ class HomeViewModel(
             // shelf and from search, but not from the installed tab: the package
             // is still installed and still needs managing.
             libraryRepository.hiddenModules.collect {
-                hidden = it
-                rebuildShelves()
+                browse.updateHidden(it)
+                browse.rebuildShelves()
             }
         }
         viewModelScope.launch {
             libraryRepository.favourites.collect { favourites ->
                 _state.update { it.copy(favouritePackages = favourites.toSet()) }
             }
-        }
-        viewModelScope.launch {
-            // Keep installed badges live after installing or removing a module
-            // from the detail page or another app without requiring pull-to-refresh.
-            installer.installedPackages.collect { reloadInstalled() }
-        }
-        viewModelScope.launch {
-            installer.packageChanges.collect { reloadInstalled() }
         }
         load(force = false)
     }
@@ -141,26 +149,11 @@ class HomeViewModel(
      * refresh one: rebuilding the screen on the way back from a module page
      * re-launches the effect with a tick it already acted on.
      */
-    fun consumeSearchScroll(): Boolean = searchScrollGate.consume(_state.value.searchTick)
+    fun consumeSearchScroll(): Boolean = browse.consumeSearchScroll(_state.value.searchTick)
 
-    fun onSearchQueryChange(query: String) {
-        if (query == _state.value.searchQuery) return
-        searchQuery.value = query
-        _state.update {
-            it.copy(
-                searchQuery = query,
-                // Clearing the field reveals the ordinary shelves again; only a
-                // new search owes the result list a reset.
-                searchTick = if (query.isNotBlank()) it.searchTick + 1 else it.searchTick,
-                searchResults = if (query.isBlank()) emptyList() else it.searchResults,
-                searchMostStarred = if (query.isBlank()) emptyList() else it.searchMostStarred,
-            )
-        }
-    }
+    fun onSearchQueryChange(query: String) = browse.onSearchQueryChange(query)
 
-    fun clearSearch() {
-        onSearchQueryChange("")
-    }
+    fun clearSearch() = browse.clearSearch()
 
     /**
      * Hides [packageName] from both shelves and from search. The ignored-modules
@@ -175,26 +168,16 @@ class HomeViewModel(
         viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = false) }
     }
 
-    private suspend fun reloadInstalled() {
-        runCatchingCancellable { installedRepository.getInstalledModules(force = true) }
-            .onSuccess { modules ->
-                installed = modules
-                rebuildInstalledBadges()
-            }
-    }
-
     private fun load(force: Boolean) {
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
                 catalogLoader.load(
-                    hasIndex = index.isNotEmpty(),
+                    hasIndex = browse.index.isNotEmpty(),
                     forceRefresh = force,
                     forceScan = false,
                     onCache = { modules, cachedInstalled ->
-                        updateIndex(modules)
-                        cachedInstalled?.let { installed = it }
-                        rebuildInstalledBadges()
+                        browse.updateCatalog(modules, cachedInstalled)
                     },
                     onLoading = { loading, refreshing ->
                         _state.update {
@@ -202,16 +185,16 @@ class HomeViewModel(
                         }
                     },
                     onScanned = { modules ->
-                        installed = modules
-                        rebuildInstalledBadges()
+                        browse.updateInstalled(modules)
+                        browse.rebuildInstalledBadges()
                     },
                     onPartial = { modules ->
-                        updateIndex(modules)
+                        browse.updateCatalog(modules)
                         _state.update { it.copy(isLoading = false, error = null) }
                     },
                     onRefreshed = { modules ->
-                        val unchanged = modules === index
-                        if (!unchanged) updateIndex(modules)
+                        val unchanged = modules === browse.index
+                        if (!unchanged) browse.updateCatalog(modules)
                         _state.update {
                             it.copy(
                                 isLoading = false,
@@ -232,33 +215,5 @@ class HomeViewModel(
                     },
                 )
             }
-    }
-
-    private suspend fun updateIndex(modules: List<Module>) {
-        index = modules
-        val mapped = withContext(Dispatchers.Default) { modules.associateBy { it.packageName } }
-        if (index !== modules) return
-        byPackage = mapped
-        rebuildShelves()
-        rebuildInstalledBadges()
-    }
-
-    private suspend fun rebuildShelves() {
-        val currentIndex = index
-        val currentHidden = hidden
-        val built = withContext(Dispatchers.Default) { HomeShelves.build(currentIndex, currentHidden) }
-        if (index !== currentIndex || hidden != currentHidden) return
-        shelves.value = built
-        _state.update {
-            it.copy(
-                recentlyUpdated = built.recentlyUpdated,
-                mostStarred = built.mostStarred,
-            )
-        }
-    }
-
-    private fun rebuildInstalledBadges() {
-        val installedPackages = repoPackagesOf(installed, byPackage, links)
-        _state.update { it.copy(installedPackages = installedPackages) }
     }
 }
