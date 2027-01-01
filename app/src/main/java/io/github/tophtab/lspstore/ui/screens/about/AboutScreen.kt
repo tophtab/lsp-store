@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tophtab.lspstore.BuildConfig
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
+import io.github.tophtab.lspstore.data.repository.ModuleRepository
+import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.formatByteSize
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.LocalAppContainer
@@ -52,9 +55,14 @@ import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import io.github.tophtab.lspstore.versionLabel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
-private data class DiagnosticsSnapshot(
+internal data class DiagnosticsSnapshot(
     val appVersion: String = "$versionLabel (${BuildConfig.VERSION_CODE})",
     val androidVersion: String = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
     val device: String = "${Build.MANUFACTURER} ${Build.MODEL}",
@@ -82,6 +90,51 @@ private data class DiagnosticsSnapshot(
         }
 }
 
+internal suspend fun loadDiagnosticsSnapshot(
+    settings: SettingsRepository,
+    installedRepository: InstalledModulesRepository,
+    moduleRepository: ModuleRepository,
+    downloadedBytes: suspend () -> Long,
+    initial: DiagnosticsSnapshot = DiagnosticsSnapshot(),
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+): DiagnosticsSnapshot =
+    coroutineScope {
+        val themeDeferred = async { settings.themeMode.first() }
+        val installModeDeferred = async { settings.installMode.first() }
+        val translationDeferred = async { settings.translationSettings.first() }
+        val installedDeferred =
+            async {
+                runCatchingCancellable { installedRepository.getInstalledModules() }
+                    .getOrDefault(emptyList())
+                    .count { it.isXposedModule }
+            }
+        val repoDeferred =
+            async {
+                runCatchingCancellable { moduleRepository.getCachedIndex()?.size ?: 0 }
+                    .getOrDefault(0)
+            }
+        val downloadsSizeDeferred =
+            async {
+                runCatchingCancellable { downloadedBytes() }
+                    .getOrDefault(0L)
+            }
+        val indexCacheSizeDeferred =
+            async {
+                runCatchingCancellable {
+                    withContext(ioDispatcher) { moduleRepository.cacheSizeBytes() }
+                }.getOrDefault(0L)
+            }
+        initial.copy(
+            installedModules = installedDeferred.await(),
+            repoModules = repoDeferred.await(),
+            indexCacheSize = indexCacheSizeDeferred.await(),
+            downloadsSize = downloadsSizeDeferred.await(),
+            theme = themeDeferred.await().name,
+            installMode = installModeDeferred.await().name,
+            translationProvider = translationDeferred.await().provider.name,
+        )
+    }
+
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
@@ -95,29 +148,13 @@ fun AboutScreen(
     val shareTitle = stringResource(R.string.diagnostics_share)
 
     val state by produceState(initialValue = DiagnosticsSnapshot(), key1 = container) {
-        val settings = container.settingsRepository
-        val theme = settings.themeMode.first()
-        val installMode = settings.installMode.first()
-        val translation = settings.translationSettings.first()
-        val installed =
-            runCatchingCancellable { container.installedRepository.getInstalledModules() }
-                .getOrDefault(emptyList())
-                .count { it.isXposedModule }
-        val repo =
-            runCatchingCancellable { container.moduleRepository.getIndex(force = false).size }
-                .getOrDefault(0)
-        val downloadsSize =
-            runCatchingCancellable { container.downloadManager.downloadedBytes() }
-                .getOrDefault(0L)
         value =
-            value.copy(
-                installedModules = installed,
-                repoModules = repo,
-                indexCacheSize = container.moduleRepository.cacheSizeBytes(),
-                downloadsSize = downloadsSize,
-                theme = theme.name,
-                installMode = installMode.name,
-                translationProvider = translation.provider.name,
+            loadDiagnosticsSnapshot(
+                settings = container.settingsRepository,
+                installedRepository = container.installedRepository,
+                moduleRepository = container.moduleRepository,
+                downloadedBytes = container.downloadManager::downloadedBytes,
+                initial = value,
             )
     }
 
