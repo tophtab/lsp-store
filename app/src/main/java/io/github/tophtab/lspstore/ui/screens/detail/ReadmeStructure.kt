@@ -36,6 +36,10 @@ internal data class ReadmeStructure(
 private val BLOCK_TAGS = setOf("img", "picture", "pre", "blockquote", "table", "details", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4", "h5", "h6")
 private val VOID_TAGS = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
 private val OPAQUE_TAGS = setOf("pre", "script", "style", "svg", "textarea")
+private val LIST_BOUNDARY_TAGS = setOf("ul", "ol")
+private val TABLE_ROW_BOUNDARY_TAGS = setOf("table")
+private val TABLE_CELL_BOUNDARY_TAGS = setOf("tr", "table")
+private val TABLE_CELL_TAGS = setOf("td", "th")
 
 private data class HtmlTag(
     val name: String,
@@ -190,15 +194,15 @@ internal fun scanReadmeStructure(html: String): ReadmeStructure {
         } else {
             val boundaries =
                 when (tag.name) {
-                    "li" -> setOf("ul", "ol")
-                    "tr" -> setOf("table")
-                    "td", "th" -> setOf("tr", "table")
+                    "li" -> LIST_BOUNDARY_TAGS
+                    "tr" -> TABLE_ROW_BOUNDARY_TAGS
+                    "td", "th" -> TABLE_CELL_BOUNDARY_TAGS
                     else -> emptySet()
                 }
             if (boundaries.isNotEmpty()) {
                 for (index in stack.lastIndex downTo 1) {
                     if (stack[index].tag in boundaries) break
-                    if (stack[index].tag == tag.name || (tag.name in setOf("td", "th") && stack[index].tag in setOf("td", "th"))) {
+                    if (stack[index].tag == tag.name || (tag.name in TABLE_CELL_TAGS && stack[index].tag in TABLE_CELL_TAGS)) {
                         closeFrom(index, start, start)
                         break
                     }

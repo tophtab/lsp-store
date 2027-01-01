@@ -161,6 +161,11 @@ internal class ReadmeLinks(
     val inlineCodeBackground: Color,
 )
 
+private val TABLE_STOP_TAGS = setOf("table")
+private val IGNORED_BLOCK_TAGS = setOf("script", "style", "svg")
+private val HEADING_TAGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
+private val CONTAINER_BLOCK_TAGS = setOf("p", "div", "section", "article", "center")
+
 /** Android styling is an adapter; structure and ordering are testable with JVM text renderers. */
 internal fun parseReadme(
     structure: ReadmeStructure,
@@ -178,15 +183,15 @@ internal fun parseReadme(
     fun table(node: ReadmeHtmlNode): ReadmeBlock.Table {
         val rows =
             node
-                .descendants(setOf("table"))
+                .descendants(TABLE_STOP_TAGS)
                 .filter { it.tag == "tr" }
                 .map { row ->
                     val cells =
                         row.children.filter { it.tag == "td" || it.tag == "th" }.map { cell ->
-                            val picture = cell.descendants(setOf("table")).firstOrNull { it.tag == "picture" }
+                            val picture = cell.descendants(TABLE_STOP_TAGS).firstOrNull { it.tag == "picture" }
                             val imgNode =
                                 picture?.children?.firstOrNull { it.tag == "img" }
-                                    ?: cell.descendants(setOf("table")).firstOrNull { it.tag == "img" && it.attributes["src"] != null }
+                                    ?: cell.descendants(TABLE_STOP_TAGS).firstOrNull { it.tag == "img" && it.attributes["src"] != null }
                             val image =
                                 picture?.let { resolvePictureUrl(it, baseUrl, dark) }
                                     ?: imgNode?.attributes?.get("src")?.let { src -> resolveReadmeUrl(src, baseUrl, dark) }
@@ -228,8 +233,8 @@ internal fun parseReadme(
             number: Int?,
         ) {
             val (checked, cleanedChildren) = extractTaskCheckbox(node.children)
-            val nested = cleanedChildren.filter { it.hasBlocks }
-            val value = annotate(inline(cleanedChildren.filterNot { it in nested }))
+            val (nested, inlineChildren) = cleanedChildren.partition { it.hasBlocks }
+            val value = annotate(inline(inlineChildren))
             if (value.text.isNotBlank()) {
                 output +=
                     if (number == null || checked != null) {
@@ -243,7 +248,7 @@ internal fun parseReadme(
         for (node in nodes) {
             val nodeCentered = centered || node.isCentered
             when {
-                node.tag in setOf("script", "style", "svg") -> {
+                node.tag in IGNORED_BLOCK_TAGS -> {
                     flush()
                 }
 
@@ -307,7 +312,7 @@ internal fun parseReadme(
                     if (value.isNotBlank()) output += ReadmeBlock.Code(value, node.path)
                 }
 
-                node.tag in setOf("h1", "h2", "h3", "h4", "h5", "h6") -> {
+                node.tag in HEADING_TAGS -> {
                     flush()
                     val value = annotate(inline(node.children))
                     if (value.text.isNotBlank()) {
@@ -359,7 +364,7 @@ internal fun parseReadme(
                     output += ReadmeBlock.Divider(node.path)
                 }
 
-                node.tag in setOf("p", "div", "section", "article", "center") || node.hasBlocks -> {
+                node.tag in CONTAINER_BLOCK_TAGS || node.hasBlocks -> {
                     flush()
                     output += blocks(node.children, listDepth, centered = nodeCentered, activeLink = activeLink)
                 }
@@ -476,13 +481,15 @@ internal fun resolvePictureUrl(
 
 private val SRCSET_SPLIT = Regex("[\\s,]+")
 
+private val IGNORED_INLINE_TAGS = setOf("script", "style", "svg", "input")
+
 /** Link attributes are rewritten from scanned nodes, without scanning the HTML again. */
 private fun inlineReadmeHtml(
     node: ReadmeHtmlNode,
     baseUrl: String?,
     dark: Boolean,
 ): String {
-    if (node.tag in setOf("script", "style", "svg", "input")) return ""
+    if (node.tag in IGNORED_INLINE_TAGS) return ""
     if (node.children.isEmpty()) return node.html
     val inner = node.children.joinToString("") { inlineReadmeHtml(it, baseUrl, dark) }
     if (node.tag == "a") {
