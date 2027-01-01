@@ -1,28 +1,61 @@
 package io.github.tophtab.lspstore.ui.navigation
 
-object Routes {
-    const val HOME = "home"
-    const val EXPLORE = "explore"
-    const val INSTALLED = "installed"
-    const val SETTINGS = "settings"
+import kotlinx.serialization.Serializable
 
-    const val FAVOURITES = "library/favourites"
-    const val HISTORY = "library/history"
-    const val SKIPPED = "library/skipped"
-    const val IGNORED_MODULES = "library/ignored-modules"
-    const val ABOUT = "about"
-    const val LICENSES = "licenses"
-    const val MIRRORS = "mirrors"
-    const val DOWNLOAD_MIRRORS = "download-mirrors"
-    const val WEBDAV = "webdav"
-    const val AI_SETTINGS = "ai-settings"
-    const val AUTHOR_ARG = "author"
-    const val AUTHOR = "author/{$AUTHOR_ARG}"
+@Serializable
+sealed interface Route {
+    @Serializable
+    data object Installed : TopLevelRoute
 
-    const val DETAIL_ARG = "packageName"
-    const val DETAIL = "module/{$DETAIL_ARG}"
+    @Serializable
+    data object Home : TopLevelRoute
 
-    fun detail(packageName: String): String = "module/${android.net.Uri.encode(packageName)}"
+    @Serializable
+    data object Explore : TopLevelRoute
 
-    fun author(name: String): String = "author/${android.net.Uri.encode(name)}"
+    @Serializable
+    data object Settings : TopLevelRoute
+
+    @Serializable
+    data object Favourites : Route
+
+    @Serializable
+    data object History : Route
+
+    @Serializable
+    data object Skipped : Route
+
+    @Serializable
+    data object IgnoredModules : Route
+
+    @Serializable
+    data object About : Route
+
+    @Serializable
+    data object Licenses : Route
+
+    @Serializable
+    data object Mirrors : Route
+
+    @Serializable
+    data object DownloadMirrors : Route
+
+    @Serializable
+    data object WebDav : Route
+
+    @Serializable
+    data object AiSettings : Route
+
+    @Serializable
+    data class Detail(
+        val packageName: String,
+    ) : Route
+
+    @Serializable
+    data class Author(
+        val author: String,
+    ) : Route
 }
+
+@Serializable
+sealed interface TopLevelRoute : Route

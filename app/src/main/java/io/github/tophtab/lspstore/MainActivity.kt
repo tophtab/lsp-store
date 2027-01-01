@@ -51,6 +51,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -62,14 +63,15 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.navigation.toRoute
 import io.github.tophtab.lspstore.data.install.DownloadStatus
 import io.github.tophtab.lspstore.data.update.UpdateNotifier
 import io.github.tophtab.lspstore.di.AppContainer
@@ -88,7 +90,8 @@ import io.github.tophtab.lspstore.ui.design.KomiNavigationRail
 import io.github.tophtab.lspstore.ui.design.Storefront
 import io.github.tophtab.lspstore.ui.hasNotificationPermission
 import io.github.tophtab.lspstore.ui.navigation.NavPlacement
-import io.github.tophtab.lspstore.ui.navigation.Routes
+import io.github.tophtab.lspstore.ui.navigation.Route
+import io.github.tophtab.lspstore.ui.navigation.TopLevelRoute
 import io.github.tophtab.lspstore.ui.navigation.navPlacement
 import io.github.tophtab.lspstore.ui.navigation.selectedTopLevelRoute
 import io.github.tophtab.lspstore.ui.navigation.tabSwitchPopTarget
@@ -266,32 +269,64 @@ private fun AppTheme(
     }
 }
 
-private val navItemByRoute =
+internal val TopLevelRouteSaver: Saver<TopLevelRoute?, String> =
+    Saver(
+        save = { route ->
+            when (route) {
+                Route.Installed -> "installed"
+                Route.Home -> "home"
+                Route.Explore -> "explore"
+                Route.Settings -> "settings"
+                null -> null
+            }
+        },
+        restore = { saved ->
+            when (saved) {
+                "installed" -> Route.Installed
+                "home" -> Route.Home
+                "explore" -> Route.Explore
+                "settings" -> Route.Settings
+                else -> null
+            }
+        },
+    )
+
+private fun NavDestination?.toTopLevelRoute(): TopLevelRoute? =
+    when {
+        this == null -> null
+        hasRoute<Route.Installed>() -> Route.Installed
+        hasRoute<Route.Home>() -> Route.Home
+        hasRoute<Route.Explore>() -> Route.Explore
+        hasRoute<Route.Settings>() -> Route.Settings
+        else -> null
+    }
+
+private val navItemByRoute: Map<TopLevelRoute, KomiNavItem> =
     mapOf(
-        Routes.INSTALLED to
+        Route.Installed to
             KomiNavItem(
-                route = Routes.INSTALLED,
+                route = Route.Installed,
                 labelRes = R.string.nav_installed,
                 selectedIcon = Icons.Filled.Apps,
                 unselectedIcon = Icons.Outlined.Apps,
             ),
-        Routes.HOME to
+        Route.Home to
             KomiNavItem(
-                route = Routes.HOME,
+                route = Route.Home,
                 labelRes = R.string.nav_repository,
                 selectedIcon = Icons.Filled.Storefront,
                 unselectedIcon = Icons.Outlined.Storefront,
             ),
-        Routes.EXPLORE to
+        Route.Explore to
             KomiNavItem(
-                route = Routes.EXPLORE,
+                route = Route.Explore,
                 labelRes = R.string.explore_title,
                 selectedIcon = Icons.Filled.Explore,
                 unselectedIcon = Icons.Outlined.Explore,
             ),
-        Routes.SETTINGS to
+        Route.Settings to
             KomiNavItem(
-                route = Routes.SETTINGS,
+                route = Route.Settings,
                 labelRes = R.string.nav_settings,
                 selectedIcon = Icons.Filled.Settings,
                 unselectedIcon = Icons.Outlined.Settings,
@@ -324,21 +359,22 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     val rootRoutes = remember(navItems) { navItems.map { it.route }.toSet() }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    var reselectRoute by remember { mutableStateOf<String?>(null) }
+    val currentDestination = backStackEntry?.destination
+    val currentTopLevelRoute = currentDestination.toTopLevelRoute()
+    var reselectRoute by remember { mutableStateOf<TopLevelRoute?>(null) }
     var reselectTick by remember { mutableIntStateOf(0) }
-    var lastRootRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastRootRoute by rememberSaveable(stateSaver = TopLevelRouteSaver) { mutableStateOf<TopLevelRoute?>(null) }
 
     // Drop a pending reselect signal once the tab changes, so returning to the
     // screen later does not trigger an unexpected scroll/refresh. Keep the last
     // root tab around so a detail page can still highlight the section it came
     // from while the rail stays on screen.
-    LaunchedEffect(currentRoute, rootRoutes) {
-        if (currentRoute != reselectRoute) reselectRoute = null
-        if (currentRoute in rootRoutes) {
-            lastRootRoute = currentRoute
+    LaunchedEffect(currentTopLevelRoute, rootRoutes) {
+        if (currentTopLevelRoute != reselectRoute) reselectRoute = null
+        if (currentTopLevelRoute != null && currentTopLevelRoute in rootRoutes) {
+            lastRootRoute = currentTopLevelRoute
         } else if (lastRootRoute != null && lastRootRoute !in rootRoutes) {
-            lastRootRoute = Routes.INSTALLED
+            lastRootRoute = Route.Installed
         }
     }
 
@@ -377,13 +413,13 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
             tabletop = adaptiveInfo.windowPosture.isTabletop,
         )
 
-    val selectedRootRoute = selectedTopLevelRoute(currentRoute, lastRootRoute, rootRoutes)
+    val selectedRootRoute = selectedTopLevelRoute(currentTopLevelRoute, lastRootRoute, rootRoutes)
 
     fun onNavigate(
-        route: String,
+        route: TopLevelRoute,
         allowReselect: Boolean = true,
     ) {
-        if (currentRoute == route) {
+        if (currentTopLevelRoute == route) {
             if (allowReselect) {
                 // Re-selecting the current tab scrolls back to the top (and
                 // refreshes on Home/Installed).
@@ -397,7 +433,12 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
             // detail/author/library page that is open right now would come
             // back with its section. Drop those pages first, unsaved, so the
             // tab lands on its root list.
-            tabSwitchPopTarget(currentRoute, lastRootRoute, rootRoutes)?.let { root ->
+            tabSwitchPopTarget(
+                currentTopLevelRoute = currentTopLevelRoute,
+                hasCurrentDestination = currentDestination != null,
+                lastRootRoute = lastRootRoute,
+                roots = rootRoutes,
+            )?.let { root ->
                 navController.popBackStack(root, inclusive = false)
             }
             navController.navigate(route) {
@@ -417,7 +458,7 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
     LaunchedEffect(installedRequests) {
         if (installedRequests > handledInstalledRequests) {
             handledInstalledRequests = installedRequests
-            onNavigate(Routes.INSTALLED, allowReselect = false)
+            onNavigate(Route.Installed, allowReselect = false)
         }
     }
 
@@ -523,24 +564,26 @@ private fun MainContent(openInstalled: StateFlow<Int>) {
 @Composable
 private fun AppNavHost(
     navController: NavHostController,
-    rootRoutes: Set<String>,
-    reselectRoute: String?,
+    rootRoutes: Set<TopLevelRoute>,
+    reselectRoute: TopLevelRoute?,
     reselectTick: Int,
     modifier: Modifier = Modifier,
-    rootPage: @Composable (String, @Composable () -> Unit) -> Unit = { _, content -> content() },
+    rootPage: @Composable (TopLevelRoute, @Composable () -> Unit) -> Unit = { _, content -> content() },
 ) {
     val navSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
     val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 220, easing = FastOutSlowInEasing)
 
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() = initialState.destination.route in rootRoutes && targetState.destination.route in rootRoutes
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
+        initialState.destination.toTopLevelRoute() in rootRoutes &&
+            targetState.destination.toTopLevelRoute() in rootRoutes
     val popBack: () -> Unit = { navController.popBackStack() }
-    val openDetail: (String) -> Unit = { navController.navigate(Routes.detail(it)) }
+    val openDetail: (String) -> Unit = { navController.navigate(Route.Detail(it)) }
 
-    fun tickFor(route: String) = if (reselectRoute == route) reselectTick else 0
+    fun tickFor(route: TopLevelRoute) = if (reselectRoute == route) reselectTick else 0
 
     NavHost(
         navController = navController,
-        startDestination = Routes.INSTALLED,
+        startDestination = Route.Installed,
         modifier = modifier,
         enterTransition = {
             if (isTabSwitch()) EnterTransition.None else fadeIn(navSpec) + slideInHorizontally(slideSpec) { it / 12 }
@@ -556,76 +599,70 @@ private fun AppNavHost(
         },
         sizeTransform = null,
     ) {
-        composable(Routes.HOME) {
-            rootPage(Routes.HOME) {
+        composable<Route.Home> {
+            rootPage(Route.Home) {
                 HomeScreen(
                     onOpenModule = openDetail,
-                    onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
-                    onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
-                    reselectTick = tickFor(Routes.HOME),
+                    onOpenFavourites = { navController.navigate(Route.Favourites) },
+                    onOpenIgnoredModules = { navController.navigate(Route.IgnoredModules) },
+                    reselectTick = tickFor(Route.Home),
                 )
             }
         }
-        composable(Routes.EXPLORE) {
-            rootPage(Routes.EXPLORE) {
+        composable<Route.Explore> {
+            rootPage(Route.Explore) {
                 ExploreScreen(
                     onOpenModule = openDetail,
-                    onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
-                    onOpenIgnoredModules = { navController.navigate(Routes.IGNORED_MODULES) },
-                    reselectTick = tickFor(Routes.EXPLORE),
+                    onOpenFavourites = { navController.navigate(Route.Favourites) },
+                    onOpenIgnoredModules = { navController.navigate(Route.IgnoredModules) },
+                    reselectTick = tickFor(Route.Explore),
                 )
             }
         }
-        composable(Routes.INSTALLED) {
-            rootPage(Routes.INSTALLED) {
+        composable<Route.Installed> {
+            rootPage(Route.Installed) {
                 InstalledScreen(
                     onOpenModule = openDetail,
-                    onOpenHistory = { navController.navigate(Routes.HISTORY) },
-                    onOpenSkipped = { navController.navigate(Routes.SKIPPED) },
-                    reselectTick = tickFor(Routes.INSTALLED),
+                    onOpenHistory = { navController.navigate(Route.History) },
+                    onOpenSkipped = { navController.navigate(Route.Skipped) },
+                    reselectTick = tickFor(Route.Installed),
                 )
             }
         }
-        composable(Routes.SETTINGS) {
-            rootPage(Routes.SETTINGS) {
+        composable<Route.Settings> {
+            rootPage(Route.Settings) {
                 SettingsScreen(
-                    onOpenAbout = { navController.navigate(Routes.ABOUT) },
-                    onOpenMirrors = { navController.navigate(Routes.MIRRORS) },
-                    onOpenDownloadMirrors = { navController.navigate(Routes.DOWNLOAD_MIRRORS) },
-                    onOpenWebDav = { navController.navigate(Routes.WEBDAV) },
-                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },
-                    reselectTick = tickFor(Routes.SETTINGS),
+                    onOpenAbout = { navController.navigate(Route.About) },
+                    onOpenMirrors = { navController.navigate(Route.Mirrors) },
+                    onOpenDownloadMirrors = { navController.navigate(Route.DownloadMirrors) },
+                    onOpenWebDav = { navController.navigate(Route.WebDav) },
+                    onOpenAiSettings = { navController.navigate(Route.AiSettings) },
+                    reselectTick = tickFor(Route.Settings),
                 )
             }
         }
-        composable(Routes.AI_SETTINGS) { AiSettingsScreen(onBack = popBack) }
-        composable(Routes.WEBDAV) { WebDavSettingsScreen(onBack = popBack) }
-        composable(Routes.MIRRORS) { MirrorPickerScreen(onBack = popBack) }
-        composable(Routes.DOWNLOAD_MIRRORS) { DownloadAccelerationScreen(onBack = popBack) }
-        composable(Routes.LICENSES) { LicensesScreen(onBack = popBack) }
-        composable(Routes.FAVOURITES) { FavouritesScreen(onBack = popBack, onOpenModule = openDetail) }
-        composable(Routes.HISTORY) { InstallHistoryScreen(onBack = popBack, onOpenModule = openDetail) }
-        composable(Routes.SKIPPED) { SkippedUpdatesScreen(onBack = popBack) }
-        composable(Routes.IGNORED_MODULES) { IgnoredModulesScreen(onBack = popBack, onOpenModule = openDetail) }
-        composable(Routes.ABOUT) {
-            AboutScreen(onBack = popBack, onOpenLicenses = { navController.navigate(Routes.LICENSES) })
+        composable<Route.AiSettings> { AiSettingsScreen(onBack = popBack) }
+        composable<Route.WebDav> { WebDavSettingsScreen(onBack = popBack) }
+        composable<Route.Mirrors> { MirrorPickerScreen(onBack = popBack) }
+        composable<Route.DownloadMirrors> { DownloadAccelerationScreen(onBack = popBack) }
+        composable<Route.Licenses> { LicensesScreen(onBack = popBack) }
+        composable<Route.Favourites> { FavouritesScreen(onBack = popBack, onOpenModule = openDetail) }
+        composable<Route.History> { InstallHistoryScreen(onBack = popBack, onOpenModule = openDetail) }
+        composable<Route.Skipped> { SkippedUpdatesScreen(onBack = popBack) }
+        composable<Route.IgnoredModules> { IgnoredModulesScreen(onBack = popBack, onOpenModule = openDetail) }
+        composable<Route.About> {
+            AboutScreen(onBack = popBack, onOpenLicenses = { navController.navigate(Route.Licenses) })
         }
-        composable(
-            route = Routes.DETAIL,
-            arguments = listOf(navArgument(Routes.DETAIL_ARG) { type = NavType.StringType }),
-        ) { entry ->
+        composable<Route.Detail> { entry ->
             ModuleDetailScreen(
-                packageName = entry.arguments?.getString(Routes.DETAIL_ARG).orEmpty(),
+                packageName = entry.toRoute<Route.Detail>().packageName,
                 onBack = popBack,
-                onOpenAuthor = { navController.navigate(Routes.author(it)) },
+                onOpenAuthor = { navController.navigate(Route.Author(it)) },
             )
         }
-        composable(
-            route = Routes.AUTHOR,
-            arguments = listOf(navArgument(Routes.AUTHOR_ARG) { type = NavType.StringType }),
-        ) { entry ->
+        composable<Route.Author> { entry ->
             AuthorScreen(
-                author = entry.arguments?.getString(Routes.AUTHOR_ARG).orEmpty(),
+                author = entry.toRoute<Route.Author>().author,
                 onBack = popBack,
                 onOpenModule = openDetail,
             )
