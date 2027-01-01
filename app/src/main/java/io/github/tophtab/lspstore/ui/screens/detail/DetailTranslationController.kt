@@ -3,13 +3,16 @@ package io.github.tophtab.lspstore.ui.screens.detail
 import io.github.tophtab.lspstore.data.translation.ContentLanguage
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Page translations share the ViewModel scope and publish into its single state flow. */
@@ -22,6 +25,7 @@ internal class DetailTranslationController(
     private val settings: Flow<TranslationSettings>,
     private val targetLanguage: () -> String,
     private val failureMessage: () -> String,
+    private val detectionDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private var summaryJob: Job? = null
     private var readmeJob: Job? = null
@@ -171,15 +175,7 @@ internal class DetailTranslationController(
 
     private fun maybeAutoTranslate() {
         if (autoTranslateSuppressed || readState().showTranslation) return
-        val detail = readState().detail ?: return
-        val needsTranslation =
-            ContentLanguage.needsTranslation(
-                targetLanguage(),
-                detail.module.summary,
-                detail.readmeHtml?.let(ContentLanguage::fromHtml),
-                detail.latestReleaseFor(readState().channel)?.descriptionHtml?.let(ContentLanguage::fromHtml),
-            )
-        if (!needsTranslation || automaticJob?.isActive == true) return
+        if (automaticJob?.isActive == true || readState().detail == null) return
         val request = generation
         automaticJob =
             scope.launch {
@@ -187,6 +183,25 @@ internal class DetailTranslationController(
                 currentCoroutineContext().ensureActive()
                 if (request != generation || autoTranslateSuppressed || readState().showTranslation) return@launch
                 if (!preference.autoTranslate || !preference.isConfigured) return@launch
+                val current = readState()
+                val detail = current.detail ?: return@launch
+                val target = targetLanguage()
+                val summary = detail.module.summary
+                val readmeHtml = detail.readmeHtml
+                val releaseDescriptionHtml = detail.latestReleaseFor(current.channel)?.descriptionHtml
+                val needsTranslation =
+                    withContext(detectionDispatcher) {
+                        ContentLanguage.needsTranslation(
+                            target,
+                            summary,
+                            readmeHtml?.let(ContentLanguage::fromHtml),
+                            releaseDescriptionHtml?.let(ContentLanguage::fromHtml),
+                        )
+                    }
+                currentCoroutineContext().ensureActive()
+                if (!needsTranslation || request != generation || autoTranslateSuppressed || readState().showTranslation) {
+                    return@launch
+                }
                 updateState { it.copy(showTranslation = true) }
                 translatePage(force = false)
             }
