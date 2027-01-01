@@ -641,4 +641,116 @@ class ReadmeStructureTest {
         val gallery = table.toGalleryImages()!!
         assertEquals(listOf("First screen", "Second screen"), gallery.map { it.alt })
     }
+
+    @Test
+    fun nestedListsWithTaskCheckboxesAndSameTagBlockChildrenPreserveOrderDepthAndPaths() {
+        val html =
+            """
+            <ul>
+              <li>
+                <input type="checkbox" checked disabled> <strong>Parent</strong> intro
+                <ul><li>Sub A</li><li>Sub B</li></ul>
+                <ul><li>Sub C</li></ul>
+                <table><tr><th>K</th></tr><tr><td>V</td></tr></table>
+              </li>
+              <li>
+                <p><input type="checkbox" disabled> Loose task</p>
+                <p><img src="images/a.png" alt="Shot A"></p>
+                <p><img src="images/b.png" alt="Shot B"></p>
+                <ol><li>Step 1</li></ol>
+              </li>
+              <li>
+                <ul><li>Only nested</li></ul>
+              </li>
+            </ul>
+            """.trimIndent()
+        val parsed = blocks(html)
+        assertEquals(10, parsed.size)
+        assertEquals(parsed.size, parsed.map { it.path }.toSet().size)
+
+        val parent = parsed[0] as ReadmeBlock.Bullet
+        assertEquals("Parent intro", parent.annotated.text)
+        assertEquals(0, parent.depth)
+        assertEquals(true, parent.checked)
+
+        assertEquals(listOf("Sub A", "Sub B", "Sub C"), parsed.subList(1, 4).map { (it as ReadmeBlock.Bullet).annotated.text })
+        assertTrue(parsed.subList(1, 4).all { (it as ReadmeBlock.Bullet).depth == 1 && it.checked == null })
+
+        val table = parsed[4] as ReadmeBlock.Table
+        assertEquals(
+            "K",
+            table.header!!
+                .cells
+                .single()
+                .annotated.text,
+        )
+        assertEquals(
+            "V",
+            table.rows
+                .single()
+                .cells
+                .single()
+                .annotated.text,
+        )
+
+        val loose = parsed[5] as ReadmeBlock.Bullet
+        assertEquals("Loose task", loose.annotated.text)
+        assertEquals(0, loose.depth)
+        assertEquals(false, loose.checked)
+
+        val imgA = parsed[6] as ReadmeBlock.Image
+        val imgB = parsed[7] as ReadmeBlock.Image
+        assertEquals("Shot A", imgA.alt)
+        assertEquals("Shot B", imgB.alt)
+
+        val step = parsed[8] as ReadmeBlock.Ordered
+        assertEquals(1, step.number)
+        assertEquals(1, step.depth)
+        assertEquals("Step 1", step.annotated.text)
+
+        val onlyNested = parsed[9] as ReadmeBlock.Bullet
+        assertEquals("Only nested", onlyNested.annotated.text)
+        assertEquals(1, onlyNested.depth)
+        assertNull(onlyNested.checked)
+    }
+
+    @Test
+    fun largeNestedListsAndTablesParseDeterministicallyAndScaleCleanly() {
+        fun buildLargeHtml(count: Int): String =
+            buildString {
+                append("<ul><li>Root item")
+                repeat(count) { i ->
+                    append("<blockquote><p>Note $i</p></blockquote>")
+                    append("<ul><li>Child $i</li></ul>")
+                }
+                append("</li></ul><table>")
+                append("<tr><th>A<th>B<th>C<th>D")
+                repeat(count) { i ->
+                    append("<tr><td>r$i-0<td>r$i-1<td>r$i-2<td>r$i-3")
+                }
+                append("</table>")
+            }
+
+        val smallHtml = buildLargeHtml(60)
+        val largeHtml = buildLargeHtml(240)
+        var smallBlocks: List<ReadmeBlock> = emptyList()
+        var largeBlocks: List<ReadmeBlock> = emptyList()
+        val smallNs = measureNanoTime { smallBlocks = blocks(smallHtml) }
+        val largeNs = measureNanoTime { largeBlocks = blocks(largeHtml) }
+
+        // 1 root bullet + 2 * count nested blocks (quote + child bullet) + 1 table
+        assertEquals(1 + 2 * 60 + 1, smallBlocks.size)
+        assertEquals(1 + 2 * 240 + 1, largeBlocks.size)
+        assertEquals(0, (largeBlocks[0] as ReadmeBlock.Bullet).depth)
+        assertEquals("Root item", (largeBlocks[0] as ReadmeBlock.Bullet).annotated.text)
+        assertEquals(1, (largeBlocks[2] as ReadmeBlock.Bullet).depth)
+        assertEquals("Child 0", (largeBlocks[2] as ReadmeBlock.Bullet).annotated.text)
+
+        val table = largeBlocks.last() as ReadmeBlock.Table
+        assertEquals(listOf("A", "B", "C", "D"), table.header!!.cells.map { it.annotated.text })
+        assertEquals(240, table.rows.size)
+        assertTrue(table.rows.all { it.cells.size == 4 })
+
+        println("BENCHMARK readme_large_doc_us small_60=${smallNs / 1_000} large_240=${largeNs / 1_000}")
+    }
 }
