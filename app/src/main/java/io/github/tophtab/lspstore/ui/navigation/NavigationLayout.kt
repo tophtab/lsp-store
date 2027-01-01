@@ -33,11 +33,11 @@ fun navPlacement(
     }
 
 /** Ordered top-level routes shown in the bottom bar and navigation rail. */
-fun topLevelRoutes(exploreMode: ExploreMode): List<String> =
+fun topLevelRoutes(exploreMode: ExploreMode): List<TopLevelRoute> =
     when (exploreMode) {
-        ExploreMode.OFF -> listOf(Routes.INSTALLED, Routes.HOME, Routes.SETTINGS)
-        ExploreMode.REPLACE_REPO -> listOf(Routes.INSTALLED, Routes.EXPLORE, Routes.SETTINGS)
-        ExploreMode.ADD_TAB -> listOf(Routes.INSTALLED, Routes.HOME, Routes.EXPLORE, Routes.SETTINGS)
+        ExploreMode.OFF -> listOf(Route.Installed, Route.Home, Route.Settings)
+        ExploreMode.REPLACE_REPO -> listOf(Route.Installed, Route.Explore, Route.Settings)
+        ExploreMode.ADD_TAB -> listOf(Route.Installed, Route.Home, Route.Explore, Route.Settings)
     }
 
 /**
@@ -45,10 +45,10 @@ fun topLevelRoutes(exploreMode: ExploreMode): List<String> =
  * detail, author page, library list, ...) is on top of the back stack.
  */
 fun selectedTopLevelRoute(
-    currentRoute: String?,
-    lastRootRoute: String?,
-    roots: Set<String>,
-): String? = currentRoute?.takeIf { it in roots } ?: lastRootRoute?.takeIf { it in roots }
+    currentTopLevelRoute: TopLevelRoute?,
+    lastRootRoute: TopLevelRoute?,
+    roots: Set<TopLevelRoute>,
+): TopLevelRoute? = currentTopLevelRoute?.takeIf { it in roots } ?: lastRootRoute?.takeIf { it in roots }
 
 /**
  * The root route a tab switch has to return to first, or null when the current
@@ -62,10 +62,11 @@ fun selectedTopLevelRoute(
  * without saving first keeps the saved state to the tab's list.
  */
 fun tabSwitchPopTarget(
-    currentRoute: String?,
-    lastRootRoute: String?,
-    roots: Set<String>,
-): String? {
-    if (currentRoute == null || currentRoute in roots) return null
+    currentTopLevelRoute: TopLevelRoute?,
+    hasCurrentDestination: Boolean,
+    lastRootRoute: TopLevelRoute?,
+    roots: Set<TopLevelRoute>,
+): TopLevelRoute? {
+    if (!hasCurrentDestination || currentTopLevelRoute in roots) return null
     return lastRootRoute?.takeIf { it in roots }
 }

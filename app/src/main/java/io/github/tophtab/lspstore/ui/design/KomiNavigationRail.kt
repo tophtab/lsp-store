@@ -24,10 +24,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.tophtab.lspstore.ui.navigation.TopLevelRoute
 
 /** One destination in the navigation bar or [KomiNavigationRail]. */
 data class KomiNavItem(
-    val route: String,
+    val route: TopLevelRoute,
     @param:StringRes val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector = selectedIcon,
@@ -51,8 +52,8 @@ fun KomiNavIcon(
 @Composable
 fun KomiNavigationRail(
     items: List<KomiNavItem>,
-    selectedRoute: String?,
-    onSelect: (String) -> Unit,
+    selectedRoute: TopLevelRoute?,
+    onSelect: (TopLevelRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
