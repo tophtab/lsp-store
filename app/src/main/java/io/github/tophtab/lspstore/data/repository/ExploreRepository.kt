@@ -9,7 +9,6 @@ import io.github.tophtab.lspstore.domain.model.ExploreDeck
 import io.github.tophtab.lspstore.domain.model.ExploreSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -30,15 +29,8 @@ data class ExploreState(
  * progress never dirties cloud sync.
  */
 interface ExploreRepository {
-    /** Repository package name -> epoch millis when last viewed. */
-    val seenAt: Flow<Map<String, Long>>
-
-    /** Frozen snapshot order and saved scroll anchors per shelf. */
-    val snapshot: Flow<ExploreSnapshot>
-
     /** Combined stream so resetting seen history + snapshot emits once rather than racing. */
     val state: Flow<ExploreState>
-        get() = combine(seenAt, snapshot, ::ExploreState).distinctUntilChanged()
 
     suspend fun markSeen(
         packageName: String,
@@ -74,25 +66,6 @@ class ExploreRepositoryImpl(
         val RECENT_ANCHOR_PACKAGE = stringPreferencesKey("anchor_package")
         val STARRED_ANCHOR_PACKAGE = stringPreferencesKey("starred_anchor_package")
     }
-
-    override val seenAt: Flow<Map<String, Long>> =
-        context.exploreDataStore.data
-            .decodedField(Keys.SEEN_AT, ::decodeSeenAt)
-            .flowOn(Dispatchers.Default)
-
-    override val snapshot: Flow<ExploreSnapshot> =
-        flow {
-            var lastRawPackages: String? = null
-            var lastPackages: List<String> = emptyList()
-            context.exploreDataStore.data.collect { prefs ->
-                val rawPackages = prefs[Keys.SNAPSHOT_PACKAGES]
-                if (rawPackages != lastRawPackages) {
-                    lastRawPackages = rawPackages
-                    lastPackages = decodeSnapshotPackages(rawPackages)
-                }
-                emit(decodeSnapshot(prefs, lastPackages))
-            }
-        }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override val state: Flow<ExploreState> =
         flow {

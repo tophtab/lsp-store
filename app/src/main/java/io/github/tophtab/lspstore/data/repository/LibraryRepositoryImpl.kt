@@ -40,15 +40,6 @@ interface LibraryRepository {
     val skippedUpdates: Flow<Map<String, SkippedVersion>>
     val ignoredUpdates: Flow<Set<String>>
 
-    /** Repository package names hidden from every browsing list. */
-    val ignoredModules: Flow<Set<String>>
-
-    /**
-     * Substrings that hide every module whose name, package or summary matches.
-     * Stored trimmed and unique case-insensitively.
-     */
-    val ignoredKeywords: Flow<List<String>>
-
     /** Package-level and keyword rules combined, ready for browsing filters. */
     val hiddenModules: Flow<HiddenModules>
 
@@ -189,11 +180,11 @@ class LibraryRepositoryImpl(
         context.libraryDataStore.data
             .decodedField(Keys.IGNORED_UPDATES) { decodeLines(it).toSet() }
 
-    override val ignoredModules: Flow<Set<String>> =
+    private val ignoredModules: Flow<Set<String>> =
         context.libraryDataStore.data
             .decodedField(Keys.IGNORED_MODULES) { decodeLines(it).toSet() }
 
-    override val ignoredKeywords: Flow<List<String>> =
+    private val ignoredKeywords: Flow<List<String>> =
         context.libraryDataStore.data
             .decodedField(Keys.IGNORED_KEYWORDS, ::decodeLines)
 
