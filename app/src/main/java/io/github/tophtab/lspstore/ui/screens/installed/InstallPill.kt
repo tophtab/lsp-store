@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,11 +71,12 @@ internal fun InstallPill(
 
             else -> 0f
         }
-    val animatedFill by animateFloatAsState(
-        targetValue = filled,
-        animationSpec = tween(durationMillis = 320),
-        label = "row-download-progress",
-    )
+    val animatedFillState =
+        animateFloatAsState(
+            targetValue = filled,
+            animationSpec = tween(durationMillis = 320),
+            label = "row-download-progress",
+        )
     val percent =
         remember {
             NumberFormat.getPercentInstance().apply { maximumFractionDigits = 0 }
@@ -161,16 +161,19 @@ internal fun InstallPill(
         contentAlignment = Alignment.Center,
     ) {
         PillLabelRow(icon = icon, label = label, color = baseFg)
-        if (!failed && animatedFill > 0f) {
+        if (!failed) {
             Box(
                 modifier =
                     Modifier
                         .matchParentSize()
                         .clearAndSetSemantics {}
                         .drawWithContent {
-                            clipRect(right = size.width * animatedFill.coerceIn(0f, 1f)) {
-                                drawRect(fillBg)
-                                this@drawWithContent.drawContent()
+                            val fill = animatedFillState.value.coerceIn(0f, 1f)
+                            if (fill > 0f) {
+                                clipRect(right = size.width * fill) {
+                                    drawRect(fillBg)
+                                    this@drawWithContent.drawContent()
+                                }
                             }
                         },
                 contentAlignment = Alignment.Center,
