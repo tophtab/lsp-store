@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.data.translation
 
+import io.github.tophtab.lspstore.data.probe.KeyedMutex
 import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
 import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.data.remote.JSON_MEDIA_TYPE
@@ -43,6 +44,7 @@ class TranslationRepository(
     private val allowHttp: Boolean = false,
 ) {
     private val cache = BoundedTextCache(maxEntries = maxCacheEntries, maxChars = maxCacheChars)
+    private val inFlight = KeyedMutex<String>()
 
     suspend fun translate(text: String): Result<String> = translateCached("text", text) { settings, target -> translateWith(settings, text, target) }
 
@@ -55,34 +57,106 @@ class TranslationRepository(
         translateCached("html", html) { settings, target ->
             val protected = HtmlTranslation.protect(html)
             val chunks = HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
+            val nonBlank = chunks.withIndex().filter { (_, chunk) -> chunk.isNotBlank() }
             val translated =
-                if (chunks.size <= 1) {
-                    chunks
-                        .firstOrNull()
-                        ?.let { chunk ->
-                            if (chunk.isBlank()) chunk else translateWith(settings, chunk, target)
-                        }.orEmpty()
-                } else {
-                    coroutineScope {
-                        val semaphore = Semaphore(MAX_CONCURRENT_CHUNKS)
-                        chunks
-                            .map { chunk ->
-                                if (chunk.isBlank()) {
-                                    async { chunk }
-                                } else {
-                                    async { semaphore.withPermit { translateWith(settings, chunk, target) } }
-                                }
-                            }.awaitAll()
-                            .joinToString("")
+                when {
+                    nonBlank.isEmpty() -> {
+                        chunks.joinToString("")
+                    }
+
+                    nonBlank.size == 1 -> {
+                        val results = chunks.toMutableList()
+                        val single = nonBlank.single()
+                        results[single.index] = translateWith(settings, single.value, target)
+                        results.joinToString("")
+                    }
+
+                    settings.provider == TranslationProvider.DEEPL ||
+                        settings.provider == TranslationProvider.MICROSOFT -> {
+                        translateHtmlBatched(chunks, nonBlank, settings, target)
+                    }
+
+                    else -> {
+                        coroutineScope {
+                            val semaphore = Semaphore(MAX_CONCURRENT_CHUNKS)
+                            chunks
+                                .map { chunk ->
+                                    if (chunk.isBlank()) {
+                                        async { chunk }
+                                    } else {
+                                        async { semaphore.withPermit { translateWith(settings, chunk, target) } }
+                                    }
+                                }.awaitAll()
+                                .joinToString("")
+                        }
                     }
                 }
             HtmlTranslation.restore(translated, protected.tokens) ?: error("Translation lost markup")
         }
 
-    private suspend inline fun translateCached(
+    private suspend fun translateHtmlBatched(
+        chunks: List<String>,
+        nonBlank: List<IndexedValue<String>>,
+        settings: TranslationSettings,
+        target: String,
+    ): String {
+        val batches =
+            when (settings.provider) {
+                TranslationProvider.DEEPL -> {
+                    packBatches(nonBlank, DEEPL_MAX_BATCH_ITEMS, DEEPL_MAX_BATCH_BYTES) {
+                        it.value.toByteArray(Charsets.UTF_8).size
+                    }
+                }
+
+                TranslationProvider.MICROSOFT -> {
+                    packBatches(nonBlank, MICROSOFT_MAX_BATCH_ITEMS, MICROSOFT_MAX_BATCH_CHARS) {
+                        it.value.length
+                    }
+                }
+
+                else -> {
+                    error("Unsupported batch provider: ${settings.provider}")
+                }
+            }
+
+        suspend fun translateBatch(texts: List<String>): List<String> =
+            when (settings.provider) {
+                TranslationProvider.DEEPL -> deeplBatch(texts, settings, target)
+                TranslationProvider.MICROSOFT -> microsoftBatch(texts, settings, target)
+            }
+
+        val translatedBatches =
+            if (batches.size == 1) {
+                listOf(translateBatch(batches.single().map { it.value }))
+            } else {
+                coroutineScope {
+                    val semaphore = Semaphore(MAX_CONCURRENT_CHUNKS)
+                    batches
+                        .map { batch ->
+                            async {
+                                semaphore.withPermit {
+                                    translateBatch(batch.map { it.value })
+                                }
+                            }
+                        }.awaitAll()
+                }
+            }
+
+        val results = chunks.toMutableList()
+        for (batchIndex in batches.indices) {
+            val batch = batches[batchIndex]
+            val translatedTexts = translatedBatches[batchIndex]
+            for (itemIndex in batch.indices) {
+                results[batch[itemIndex].index] = translatedTexts[itemIndex]
+            }
+        }
+        return results.joinToString("")
+    }
+
+    private suspend fun translateCached(
         kind: String,
         input: String,
-        perform: (TranslationSettings, String) -> String,
+        perform: suspend (TranslationSettings, String) -> String,
     ): Result<String> {
         if (input.isBlank()) return Result.success(input)
         val settings = settingsRepository.translationSettings.first()
@@ -98,8 +172,11 @@ class TranslationRepository(
         val target = translationTarget(settings.provider)
         val cacheKey = sha256Hex("$kind|${providerCacheId(settings)}|$target|$input")
         cache.get(cacheKey)?.let { return Result.success(it) }
-        return runCatchingCancellable {
-            perform(settings, target).also { cache.put(cacheKey, it) }
+        return inFlight.withLock(cacheKey) {
+            cache.get(cacheKey)?.let { return@withLock Result.success(it) }
+            runCatchingCancellable {
+                perform(settings, target).also { cache.put(cacheKey, it) }
+            }
         }
     }
 
@@ -205,7 +282,14 @@ class TranslationRepository(
         text: String,
         settings: TranslationSettings,
         target: String,
-    ): String {
+    ): String = deeplBatch(listOf(text), settings, target).single()
+
+    private suspend fun deeplBatch(
+        texts: List<String>,
+        settings: TranslationSettings,
+        target: String,
+    ): List<String> {
+        if (texts.isEmpty()) return emptyList()
         val endpoint =
             if (settings.deeplKey.endsWith(":fx")) {
                 "https://api-free.deepl.com/v2/translate"
@@ -214,7 +298,7 @@ class TranslationRepository(
             }
         val payload =
             buildJsonObject {
-                putJsonArray("text") { add(text) }
+                putJsonArray("text") { texts.forEach { add(it) } }
                 put("target_lang", target)
             }
         val response =
@@ -226,27 +310,40 @@ class TranslationRepository(
                     .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build(),
             )
-        return response
-            .objectOrNull()
-            ?.get("translations")
-            ?.arrayOrEmpty()
-            ?.firstOrNull()
-            ?.objectOrNull()
-            ?.get("text")
-            ?.stringOrNull()
-            ?: error("Empty translation")
+        val translations =
+            response
+                .objectOrNull()
+                ?.get("translations")
+                ?.arrayOrEmpty()
+                .orEmpty()
+        if (translations.size != texts.size) error("Empty translation")
+        return translations.map { item ->
+            item
+                .objectOrNull()
+                ?.get("text")
+                ?.stringOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: error("Empty translation")
+        }
     }
 
     private suspend fun microsoft(
         text: String,
         settings: TranslationSettings,
         target: String,
-    ): String {
+    ): String = microsoftBatch(listOf(text), settings, target).single()
+
+    private suspend fun microsoftBatch(
+        texts: List<String>,
+        settings: TranslationSettings,
+        target: String,
+    ): List<String> {
+        if (texts.isEmpty()) return emptyList()
         val endpoint =
             "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=$target"
         val payload =
             buildJsonArray {
-                add(buildJsonObject { put("Text", text) })
+                texts.forEach { text -> add(buildJsonObject { put("Text", text) }) }
             }
         val request =
             Request
@@ -260,17 +357,20 @@ class TranslationRepository(
                 }.post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                 .build()
         val response = postForJson(request)
-        return response
-            .arrayOrEmpty()
-            .firstOrNull()
-            ?.objectOrNull()
-            ?.get("translations")
-            ?.arrayOrEmpty()
-            ?.firstOrNull()
-            ?.objectOrNull()
-            ?.get("text")
-            ?.stringOrNull()
-            ?: error("Empty translation")
+        val items = response.arrayOrEmpty()
+        if (items.size != texts.size) error("Empty translation")
+        return items.map { item ->
+            item
+                .objectOrNull()
+                ?.get("translations")
+                ?.arrayOrEmpty()
+                ?.firstOrNull()
+                ?.objectOrNull()
+                ?.get("text")
+                ?.stringOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: error("Empty translation")
+        }
     }
 
     private fun JsonElement.arrayOrEmpty(): List<JsonElement> = (this as? JsonArray).orEmpty()
@@ -292,7 +392,47 @@ class TranslationRepository(
          */
         const val HTML_CHUNK_CHARS = 3_500
         const val MAX_CONCURRENT_CHUNKS = 3
+
+        // Official DeepL /v2/translate limits: 50 texts and 128 KiB request body.
+        // Reserve headroom below 128 KiB for JSON structure and escaping overhead.
+        const val DEEPL_MAX_BATCH_ITEMS = 50
+        const val DEEPL_MAX_BATCH_BYTES = 96 * 1024
+
+        // Official Microsoft Translator v3 /translate limits: 100 items and 50,000 chars.
+        const val MICROSOFT_MAX_BATCH_ITEMS = 100
+        const val MICROSOFT_MAX_BATCH_CHARS = 50_000
     }
+}
+
+/**
+ * Packs [items] into consecutive batches bounded by [maxItems] and [maxWeight].
+ * A single item whose weight exceeds [maxWeight] is placed in its own batch
+ * rather than truncated.
+ */
+internal fun <T> packBatches(
+    items: List<T>,
+    maxItems: Int,
+    maxWeight: Int,
+    weightOf: (T) -> Int,
+): List<List<T>> {
+    require(maxItems > 0)
+    require(maxWeight > 0)
+    if (items.isEmpty()) return emptyList()
+    val batches = mutableListOf<List<T>>()
+    var current = mutableListOf<T>()
+    var currentWeight = 0L
+    for (item in items) {
+        val weight = weightOf(item)
+        if (current.isNotEmpty() && (current.size >= maxItems || currentWeight + weight > maxWeight)) {
+            batches += current
+            current = mutableListOf()
+            currentWeight = 0L
+        }
+        current += item
+        currentWeight += weight
+    }
+    if (current.isNotEmpty()) batches += current
+    return batches
 }
 
 /**
