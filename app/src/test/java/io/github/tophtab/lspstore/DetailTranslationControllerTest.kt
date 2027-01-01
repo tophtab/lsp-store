@@ -6,13 +6,16 @@ import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import io.github.tophtab.lspstore.ui.screens.detail.DetailTranslationController
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -25,6 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailTranslationControllerTest {
@@ -297,15 +301,129 @@ class DetailTranslationControllerTest {
             assertEquals(0, fixture.failureMessages)
         }
 
+    @Test
+    fun automaticDetectionSkipsDispatchWhenDisabledOrUnconfigured() =
+        runTest {
+            for (preference in listOf(
+                TranslationSettings(autoTranslate = false),
+                TranslationSettings(provider = TranslationProvider.DEEPL, autoTranslate = true),
+            )) {
+                val detection = RecordingDispatcher(StandardTestDispatcher(testScheduler))
+                val fixture =
+                    Fixture(
+                        this,
+                        detail = uiDetail(uiModule(summary = "这是模块简介"), readme = "<p>这是说明文档</p>"),
+                        preference = preference,
+                        detectionDispatcher = detection,
+                    )
+                fixture.controller.onDetailLoaded()
+                runCurrent()
+                assertEquals(0, detection.dispatches)
+                assertEquals(0, fixture.targetLanguageCalls)
+                assertFalse(fixture.state.value.showTranslation)
+            }
+        }
+
+    @Test
+    fun automaticDetectionRunsOnDetectionDispatcherWhenEnabled() =
+        runTest {
+            val detection = RecordingDispatcher(StandardTestDispatcher(testScheduler))
+            val fixture =
+                Fixture(
+                    this,
+                    detail = uiDetail(uiModule(summary = "这是模块简介"), readme = "<p>这是说明文档</p>"),
+                    preference = TranslationSettings(autoTranslate = true),
+                    detectionDispatcher = detection,
+                )
+            fixture.controller.onDetailLoaded()
+            runCurrent()
+            assertEquals(1, detection.dispatches)
+            assertTrue(fixture.state.value.showTranslation)
+            assertEquals(listOf("这是模块简介"), fixture.textCalls)
+            assertEquals(listOf("<p>这是说明文档</p>"), fixture.htmlCalls)
+        }
+
+    @Test
+    fun cancelOrToggleDuringSuspendedDetectionDoesNotOverwriteShowTranslation() =
+        runTest {
+            val cancelDispatcher = RecordingDispatcher(StandardTestDispatcher(testScheduler), hold = true)
+            val cancelled =
+                Fixture(
+                    this,
+                    detail = uiDetail(uiModule(summary = "这是模块简介")),
+                    preference = TranslationSettings(autoTranslate = true),
+                    detectionDispatcher = cancelDispatcher,
+                )
+            cancelled.controller.onDetailLoaded()
+            runCurrent()
+            assertEquals(1, cancelDispatcher.dispatches)
+            assertFalse(cancelled.state.value.showTranslation)
+            cancelled.controller.cancel()
+            cancelDispatcher.releaseAll()
+            runCurrent()
+            assertFalse(cancelled.state.value.showTranslation)
+            assertTrue(cancelled.textCalls.isEmpty())
+
+            val toggleDispatcher = RecordingDispatcher(StandardTestDispatcher(testScheduler), hold = true)
+            val toggled =
+                Fixture(
+                    this,
+                    detail = uiDetail(uiModule(summary = "这是模块简介")),
+                    preference = TranslationSettings(autoTranslate = true),
+                    detectionDispatcher = toggleDispatcher,
+                )
+            toggled.controller.onDetailLoaded()
+            runCurrent()
+            assertEquals(1, toggleDispatcher.dispatches)
+            toggled.controller.toggleTranslation()
+            runCurrent()
+            toggled.controller.toggleTranslation()
+            assertFalse(toggled.state.value.showTranslation)
+            toggleDispatcher.releaseAll()
+            runCurrent()
+            assertFalse(toggled.state.value.showTranslation)
+            assertEquals(1, toggled.textCalls.size)
+        }
+
+    private class RecordingDispatcher(
+        private val delegate: CoroutineDispatcher,
+        private val hold: Boolean = false,
+    ) : CoroutineDispatcher() {
+        var dispatches = 0
+            private set
+        private val queued = ArrayDeque<Pair<CoroutineContext, Runnable>>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            dispatches++
+            if (hold) {
+                queued.addLast(context to block)
+            } else {
+                delegate.dispatch(context, block)
+            }
+        }
+
+        fun releaseAll() {
+            while (queued.isNotEmpty()) {
+                val (context, block) = queued.removeFirst()
+                delegate.dispatch(context, block)
+            }
+        }
+    }
+
     private class Fixture(
         scope: TestScope,
         detail: ModuleDetail = uiDetail(uiModule(summary = "summary")),
         preference: TranslationSettings = TranslationSettings(),
         settings: Flow<TranslationSettings> = MutableStateFlow(preference),
+        detectionDispatcher: CoroutineDispatcher = StandardTestDispatcher(scope.testScheduler),
     ) {
         val state = MutableStateFlow(ModuleDetailUiState(isLoading = false, detail = detail))
         val textCalls = mutableListOf<String>()
         val htmlCalls = mutableListOf<String>()
+        var targetLanguageCalls = 0
         var failureMessages = 0
         var translate: suspend (String) -> Result<String> = { Result.success("translated:$it") }
         var translateHtml: suspend (String) -> Result<String> = { Result.success("translated:$it") }
@@ -323,11 +441,15 @@ class DetailTranslationControllerTest {
                     translateHtml(it)
                 },
                 settings = settings,
-                targetLanguage = { "en" },
+                targetLanguage = {
+                    targetLanguageCalls++
+                    "en"
+                },
                 failureMessage = {
                     failureMessages++
                     "translation failed"
                 },
+                detectionDispatcher = detectionDispatcher,
             )
     }
 }
