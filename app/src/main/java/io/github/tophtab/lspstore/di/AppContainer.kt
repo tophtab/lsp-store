@@ -65,6 +65,7 @@ import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
+import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
@@ -80,6 +81,7 @@ import io.github.tophtab.lspstore.domain.usecase.settlePendingInstall
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,6 +89,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
@@ -190,26 +193,16 @@ class AppContainer(
     private suspend fun applyRestoredSettings(
         previous: SettingsBackup,
         backup: SettingsBackup,
-    ) {
-        runCatchingCancellable { LauncherIcon.setHidden(appContext, backup.hideLauncherIcon) }
-        UpdateScheduler.sync(
-            context = appContext,
-            mode = backup.updateMode,
-            intervalHours = backup.checkIntervalHours,
-            wifiOnly = backup.wifiOnly,
-            reset =
-                UpdateScheduler.scheduleChanged(
-                    previousMode = previous.updateMode,
-                    previousIntervalHours = previous.checkIntervalHours,
-                    previousWifiOnly = previous.wifiOnly,
-                    nextMode = backup.updateMode,
-                    nextIntervalHours = backup.checkIntervalHours,
-                    nextWifiOnly = backup.wifiOnly,
-                ),
-        )
-        DownloadCleanupScheduler.sync(appContext, backup.downloadRetentionWeeks)
-        cleanupExpiredDownloads()
-    }
+    ) = applyRestoredSettingsEffects(
+        previous = previous,
+        backup = backup,
+        setLauncherHidden = { LauncherIcon.setHidden(appContext, it) },
+        syncUpdateSchedule = { mode, intervalHours, wifiOnly, reset ->
+            UpdateScheduler.sync(appContext, mode, intervalHours, wifiOnly, reset)
+        },
+        syncDownloadCleanup = { DownloadCleanupScheduler.sync(appContext, it) },
+        cleanupExpiredDownloads = ::cleanupExpiredDownloads,
+    )
 
     val installForegroundState: InstallForegroundState = InstallForegroundState()
     val downloadManager: DownloadManager by lazy {
@@ -718,4 +711,31 @@ class AppContainer(
          */
         const val ABANDONED_PENDING_MS: Long = 60_000L
     }
+}
+
+internal suspend fun applyRestoredSettingsEffects(
+    previous: SettingsBackup,
+    backup: SettingsBackup,
+    setLauncherHidden: (Boolean) -> Unit,
+    syncUpdateSchedule: (UpdateMode, Int, Boolean, Boolean) -> Unit,
+    syncDownloadCleanup: (Int) -> Unit,
+    cleanupExpiredDownloads: suspend () -> Unit,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) = withContext(ioDispatcher) {
+    runCatchingCancellable { setLauncherHidden(backup.hideLauncherIcon) }
+    syncUpdateSchedule(
+        backup.updateMode,
+        backup.checkIntervalHours,
+        backup.wifiOnly,
+        UpdateScheduler.scheduleChanged(
+            previousMode = previous.updateMode,
+            previousIntervalHours = previous.checkIntervalHours,
+            previousWifiOnly = previous.wifiOnly,
+            nextMode = backup.updateMode,
+            nextIntervalHours = backup.checkIntervalHours,
+            nextWifiOnly = backup.wifiOnly,
+        ),
+    )
+    syncDownloadCleanup(backup.downloadRetentionWeeks)
+    cleanupExpiredDownloads()
 }

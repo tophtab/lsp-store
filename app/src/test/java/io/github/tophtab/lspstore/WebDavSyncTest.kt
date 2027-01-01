@@ -7,6 +7,7 @@ import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
+import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
 import io.github.tophtab.lspstore.data.webdav.OkHttpWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavConflictChoice
@@ -19,11 +20,16 @@ import io.github.tophtab.lspstore.data.webdav.WebDavSyncCoordinator
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncResult
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
+import io.github.tophtab.lspstore.di.applyRestoredSettingsEffects
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -32,18 +38,31 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import javax.crypto.KeyGenerator
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 
 class WebDavSyncTest {
     private class FakeCredentials : WebDavCredentialStore {
         var password: String? = "app-password"
         var encrypted = "encrypted"
+        val encryptThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val decryptThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
-        override fun encrypt(plaintext: String): String = "encrypted:$plaintext".also { encrypted = it }
+        override fun encrypt(plaintext: String): String {
+            encryptThreads += Thread.currentThread().name
+            return "encrypted:$plaintext".also { encrypted = it }
+        }
 
-        override fun decrypt(stored: String): String? = password
+        override fun decrypt(stored: String): String? {
+            decryptThreads += Thread.currentThread().name
+            return password
+        }
     }
 
     private class FakeSettings {
@@ -655,4 +674,198 @@ class WebDavSyncTest {
         val clampedLow = WebDavSyncScheduler.buildWorkRequest(0)
         assertEquals(TimeUnit.HOURS.toMillis(WebDavSettings.MIN_INTERVAL_HOURS.toLong()), clampedLow.workSpec.intervalDuration)
     }
+
+    private fun newNamedDispatcher(name: String) =
+        Executors
+            .newSingleThreadExecutor { runnable ->
+                Thread(runnable, name).apply { isDaemon = true }
+            }.asCoroutineDispatcher()
+
+    private class CountingDispatcher(
+        private val delegate: CoroutineDispatcher,
+    ) : CoroutineDispatcher() {
+        val dispatches = AtomicInteger(0)
+        val executionThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            dispatches.incrementAndGet()
+            delegate.dispatch(context) {
+                executionThreads += Thread.currentThread().name
+                block.run()
+            }
+        }
+    }
+
+    @Test
+    fun `coordinator configure sync and resolveConflict offload crypto hashing and side effects off main thread`() =
+        runBlocking {
+            val mainDispatcher = newNamedDispatcher("webdav-main")
+            val ioDispatcher = newNamedDispatcher("webdav-io")
+            val rawDefaultDispatcher = newNamedDispatcher("webdav-default")
+            val defaultDispatcher = CountingDispatcher(rawDefaultDispatcher)
+            try {
+                val settings = FakeSettings()
+                val library = FakeLibrary()
+                val remote = FakeRemote()
+                val credentials = FakeCredentials()
+                val effectThreads = Collections.synchronizedList(mutableListOf<String>())
+                val coordinator =
+                    WebDavSyncCoordinator(
+                        settings = settings.repository,
+                        library = library.repository,
+                        credentials = credentials,
+                        clientFactory = { remote },
+                        applyRestoredSettings = { _, _ ->
+                            effectThreads += Thread.currentThread().name
+                        },
+                        clock = { 1_000L },
+                        ioDispatcher = ioDispatcher,
+                        defaultDispatcher = defaultDispatcher,
+                    )
+
+                withContext(mainDispatcher) {
+                    // 1. configure(): encrypt on ioDispatcher, contentHash on defaultDispatcher
+                    assertNull(coordinator.configure("https://dav.example.com/dav/", "user", "secret-pass"))
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                    assertEquals(1, credentials.encryptThreads.size)
+                    assertTrue(credentials.encryptThreads.all { it.startsWith("webdav-io") })
+                    val dispatchesAfterConfigure = defaultDispatcher.dispatches.get()
+                    assertTrue(dispatchesAfterConfigure > 0)
+
+                    // 2. sync() upload: decrypt on ioDispatcher, contentHash + encode on defaultDispatcher
+                    assertEquals(WebDavSyncResult.Uploaded, coordinator.sync())
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                    assertEquals(1, credentials.decryptThreads.size)
+                    assertTrue(credentials.decryptThreads.all { it.startsWith("webdav-io") })
+                    val dispatchesAfterUpload = defaultDispatcher.dispatches.get()
+                    assertTrue(dispatchesAfterUpload > dispatchesAfterConfigure)
+
+                    // 3. sync() download: decrypt + applyRestoredSettings on ioDispatcher, hashes on defaultDispatcher
+                    remote.backup =
+                        remote.backup!!.copy(
+                            library = LibraryBackup(favourites = listOf("com.example.cloud")),
+                            settings = SettingsBackup(themeMode = ThemeMode.DARK),
+                        )
+                    remote.etag = "etag-remote-2"
+                    assertEquals(WebDavSyncResult.Downloaded, coordinator.sync())
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                    assertEquals(1, effectThreads.size)
+                    assertTrue(effectThreads.all { it.startsWith("webdav-io") })
+                    val dispatchesAfterDownload = defaultDispatcher.dispatches.get()
+                    assertTrue(dispatchesAfterDownload > dispatchesAfterUpload)
+
+                    // 4. resolveConflict(USE_DEVICE): decrypt on ioDispatcher, hash + encode on defaultDispatcher
+                    settings.state = settings.state.copy(conflictPending = true)
+                    assertEquals(WebDavSyncResult.Uploaded, coordinator.resolveConflict(WebDavConflictChoice.USE_DEVICE))
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                    val dispatchesAfterUseDevice = defaultDispatcher.dispatches.get()
+                    assertTrue(dispatchesAfterUseDevice > dispatchesAfterDownload)
+
+                    // 5. resolveConflict(USE_CLOUD): decrypt + applyRestoredSettings on ioDispatcher, hash on defaultDispatcher
+                    settings.state = settings.state.copy(conflictPending = true)
+                    assertEquals(WebDavSyncResult.Downloaded, coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD))
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                    assertTrue(defaultDispatcher.dispatches.get() > dispatchesAfterUseDevice)
+                }
+
+                assertTrue(credentials.encryptThreads.all { it.startsWith("webdav-io") })
+                assertTrue(credentials.decryptThreads.all { it.startsWith("webdav-io") })
+                assertEquals(2, effectThreads.size)
+                assertTrue(effectThreads.all { it.startsWith("webdav-io") })
+                assertTrue(defaultDispatcher.executionThreads.isNotEmpty())
+                assertTrue(defaultDispatcher.executionThreads.all { it.startsWith("webdav-default") })
+            } finally {
+                mainDispatcher.close()
+                ioDispatcher.close()
+                rawDefaultDispatcher.close()
+            }
+        }
+
+    @Test
+    fun `credential store scheduler and restored settings effects run off main thread`() =
+        runBlocking {
+            val mainDispatcher = newNamedDispatcher("webdav-main")
+            val ioDispatcher = newNamedDispatcher("webdav-io")
+            try {
+                // AndroidWebDavCredentialStore suspend wrappers run key load & cipher on ioDispatcher.
+                val keyLoadThreads = Collections.synchronizedList(mutableListOf<String>())
+                val aesKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+                val store =
+                    AndroidWebDavCredentialStore(
+                        loadSecretKey = {
+                            keyLoadThreads += Thread.currentThread().name
+                            aesKey
+                        },
+                        ioDispatcher = ioDispatcher,
+                    )
+                withContext(mainDispatcher) {
+                    val encrypted = store.encryptAsync("top-secret")
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                    assertEquals("top-secret", store.decryptAsync(encrypted))
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                }
+                assertEquals(1, keyLoadThreads.size)
+                assertTrue(keyLoadThreads.all { it.startsWith("webdav-io") })
+
+                // WebDavSyncScheduler.sync runs WorkManager enqueue/cancel on ioDispatcher.
+                val scheduleThreads = Collections.synchronizedList(mutableListOf<String>())
+                var scheduledWorkName: String? = null
+                withContext(mainDispatcher) {
+                    WebDavSyncScheduler.sync(
+                        context = allocateRecordingContext(),
+                        enabled = true,
+                        intervalHours = 6,
+                        reset = true,
+                        ioDispatcher = ioDispatcher,
+                    ) { _, workName, enabled, reset, buildRequest ->
+                        scheduleThreads += Thread.currentThread().name
+                        scheduledWorkName = workName
+                        assertTrue(enabled)
+                        assertTrue(reset)
+                        assertEquals(TimeUnit.HOURS.toMillis(6), buildRequest().workSpec.intervalDuration)
+                    }
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                }
+                assertEquals(1, scheduleThreads.size)
+                assertTrue(scheduleThreads.all { it.startsWith("webdav-io") })
+                assertEquals(WebDavSyncScheduler.WORK_NAME, scheduledWorkName)
+
+                // applyRestoredSettingsEffects runs PackageManager, WorkManager and cleanup on ioDispatcher.
+                val restoredThreads = Collections.synchronizedList(mutableListOf<String>())
+                var observedReset = false
+                withContext(mainDispatcher) {
+                    applyRestoredSettingsEffects(
+                        previous = SettingsBackup(backgroundCheck = false, checkIntervalHours = 24),
+                        backup = SettingsBackup(hideLauncherIcon = true, backgroundCheck = true, checkIntervalHours = 12, downloadRetentionWeeks = 2),
+                        setLauncherHidden = { hidden ->
+                            restoredThreads += Thread.currentThread().name
+                            assertTrue(hidden)
+                        },
+                        syncUpdateSchedule = { _, intervalHours, _, reset ->
+                            restoredThreads += Thread.currentThread().name
+                            assertEquals(12, intervalHours)
+                            observedReset = reset
+                        },
+                        syncDownloadCleanup = { weeks ->
+                            restoredThreads += Thread.currentThread().name
+                            assertEquals(2, weeks)
+                        },
+                        cleanupExpiredDownloads = {
+                            restoredThreads += Thread.currentThread().name
+                        },
+                        ioDispatcher = ioDispatcher,
+                    )
+                    assertTrue(Thread.currentThread().name.startsWith("webdav-main"))
+                }
+                assertTrue(observedReset)
+                assertEquals(4, restoredThreads.size)
+                assertTrue(restoredThreads.all { it.startsWith("webdav-io") })
+            } finally {
+                mainDispatcher.close()
+                ioDispatcher.close()
+            }
+        }
 }

@@ -5,6 +5,9 @@ import androidx.work.PeriodicWorkRequest
 import io.github.tophtab.lspstore.data.update.buildHourlyPeriodicRequest
 import io.github.tophtab.lspstore.data.update.syncPeriodicWork
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Owns the single periodic WebDAV sync. */
 object WebDavSyncScheduler {
@@ -17,12 +20,31 @@ object WebDavSyncScheduler {
 
     internal fun buildWorkRequest(intervalHours: Int): PeriodicWorkRequest = buildHourlyPeriodicRequest<WebDavSyncWorker>(intervalHours, MIN_INTERVAL_HOURS)
 
-    fun sync(
+    suspend fun sync(
         context: Context,
         enabled: Boolean,
         intervalHours: Int,
         reset: Boolean,
-    ) = syncPeriodicWork(context, WORK_NAME, enabled = enabled, reset = reset) {
-        buildWorkRequest(intervalHours)
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) = sync(
+        context = context,
+        enabled = enabled,
+        intervalHours = intervalHours,
+        reset = reset,
+        ioDispatcher = ioDispatcher,
+        enqueue = ::syncPeriodicWork,
+    )
+
+    internal suspend fun sync(
+        context: Context,
+        enabled: Boolean,
+        intervalHours: Int,
+        reset: Boolean,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        enqueue: (Context, String, Boolean, Boolean, () -> PeriodicWorkRequest) -> Unit,
+    ) = withContext(ioDispatcher) {
+        enqueue(context, WORK_NAME, enabled, reset) {
+            buildWorkRequest(intervalHours)
+        }
     }
 }
