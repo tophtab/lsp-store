@@ -4,16 +4,33 @@ import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.data.translation.ContentLanguage
 import io.github.tophtab.lspstore.data.translation.TranslationRepository
+import io.github.tophtab.lspstore.data.translation.packBatches
 import io.github.tophtab.lspstore.data.translation.translationLanguage
 import io.github.tophtab.lspstore.data.translation.translationTarget
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -22,6 +39,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -308,4 +326,359 @@ class TranslationLogicTest {
                 }
             }
         }
+
+    @Test
+    fun `packBatches enforces item count and weight limits while keeping oversized items whole`() {
+        assertEquals(emptyList<List<String>>(), packBatches(emptyList<String>(), maxItems = 10, maxWeight = 100) { it.length })
+
+        val hundredOne = List(101) { "a" }
+        val byCount = packBatches(hundredOne, maxItems = 100, maxWeight = 50_000) { it.length }
+        assertEquals(listOf(100, 1), byCount.map { it.size })
+
+        val withOversized = listOf("aaa", "b".repeat(25), "cc", "dd")
+        val byWeight = packBatches(withOversized, maxItems = 10, maxWeight = 10) { it.length }
+        assertEquals(listOf(listOf("aaa"), listOf("b".repeat(25)), listOf("cc", "dd")), byWeight)
+    }
+
+    @Test
+    fun `deepl batches multi-chunk html respects byte and item limits and rejects mismatched responses`() =
+        runBlocking {
+            val recordedBatches = Collections.synchronizedList(mutableListOf<List<String>>())
+            var mode = "ok"
+            val client =
+                interceptedClient { req ->
+                    assertEquals("https://api-free.deepl.com/v2/translate", req.url.toString())
+                    assertEquals("DeepL-Auth-Key test-key:fx", req.header("Authorization"))
+                    val body = readRequestBody(req)
+                    val texts =
+                        (Json.parseToJsonElement(body) as JsonObject)["text"]
+                            .let { it as JsonArray }
+                            .map { (it as JsonPrimitive).content }
+                    recordedBatches += texts
+                    val responsePayload =
+                        when (mode) {
+                            "short" -> {
+                                buildJsonObject {
+                                    putJsonArray("translations") {
+                                        texts.dropLast(1).forEach { t -> add(buildJsonObject { put("text", "[$t]") }) }
+                                    }
+                                }
+                            }
+
+                            "empty_item" -> {
+                                buildJsonObject {
+                                    putJsonArray("translations") {
+                                        texts.forEachIndexed { idx, t ->
+                                            add(buildJsonObject { put("text", if (idx == 0) "" else "[$t]") })
+                                        }
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                buildJsonObject {
+                                    putJsonArray("translations") {
+                                        texts.forEach { t -> add(buildJsonObject { put("text", "[$t]") }) }
+                                    }
+                                }
+                            }
+                        }
+                    jsonResponse(req, responsePayload.toString())
+                }
+            val settings =
+                MutableStateFlow(
+                    TranslationSettings(provider = TranslationProvider.DEEPL, deeplKey = "test-key:fx"),
+                )
+            val settingsRepo =
+                strictProxy(SettingsRepository::class.java) { name, _ ->
+                    check(name == "getTranslationSettings") { "Unexpected $name" }
+                    settings
+                }
+            try {
+                val repo = TranslationRepository(client, settingsRepo)
+
+                // 4 non-blank chunks + trailing blank chunk -> 1 batched POST, blank omitted, markup restored.
+                val html =
+                    (1..4).joinToString("") { idx ->
+                        "<p>DL$idx <code>keep$idx</code> " + "x".repeat(3_400) + "</p>\n"
+                    } + "\n\n\n"
+                val translated = repo.translateHtml(html).getOrThrow()
+                assertEquals(1, recordedBatches.size)
+                assertEquals(4, recordedBatches.single().size)
+                assertTrue(recordedBatches.single().none { it.isBlank() })
+                assertTrue(translated.indexOf("DL1") < translated.indexOf("DL2"))
+                assertTrue(translated.indexOf("DL3") < translated.indexOf("DL4"))
+                assertTrue(translated.contains("<code>keep1</code>") && translated.contains("<code>keep4</code>"))
+
+                // > 96 KiB UTF-8 payload (12 chunks * ~3,300 3-byte CJK chars ~= 119 KiB) -> split into >= 2 batches.
+                recordedBatches.clear()
+                val cjkHtml =
+                    (1..12).joinToString("") { idx ->
+                        "<p>C$idx " + "中".repeat(3_300) + "</p>\n"
+                    }
+                val translatedCjk = repo.translateHtml(cjkHtml).getOrThrow()
+                assertTrue("batches=${recordedBatches.size}", recordedBatches.size >= 2)
+                assertTrue(recordedBatches.all { batch -> batch.sumOf { it.toByteArray(Charsets.UTF_8).size } <= 96 * 1024 })
+                assertTrue(translatedCjk.contains("C1 ") && translatedCjk.contains("C12 "))
+
+                // > 50 items under 96 KiB (52 newline-terminated ~1,800-byte chunks) -> split by 50-item cap.
+                recordedBatches.clear()
+                val manyChunksHtml =
+                    (1..52).joinToString("") { idx ->
+                        "I$idx " + "a".repeat(1_800) + "\n"
+                    }
+                val translatedMany = repo.translateHtml(manyChunksHtml).getOrThrow()
+                assertTrue("batches=${recordedBatches.size}", recordedBatches.size >= 2)
+                assertTrue(recordedBatches.all { it.size <= 50 })
+                assertTrue(translatedMany.contains("I1 ") && translatedMany.contains("I52 "))
+
+                // Mismatched response count or empty element must fail.
+                mode = "short"
+                val shortHtml = (1..2).joinToString("") { idx -> "<p>SHORT$idx " + "s".repeat(3_400) + "</p>\n" }
+                assertTrue(repo.translateHtml(shortHtml).isFailure)
+
+                mode = "empty_item"
+                val emptyItemHtml = (1..2).joinToString("") { idx -> "<p>EMPTY$idx " + "e".repeat(3_400) + "</p>\n" }
+                assertTrue(repo.translateHtml(emptyItemHtml).isFailure)
+            } finally {
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
+            }
+        }
+
+    @Test
+    fun `microsoft batches multi-chunk html respects char limit and rejects mismatched responses`() =
+        runBlocking {
+            val recordedBatches = Collections.synchronizedList(mutableListOf<List<String>>())
+            var failMismatch = false
+            val client =
+                interceptedClient { req ->
+                    assertTrue(req.url.toString().startsWith("https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to="))
+                    assertEquals("ms-key", req.header("Ocp-Apim-Subscription-Key"))
+                    assertEquals("westus2", req.header("Ocp-Apim-Subscription-Region"))
+                    val body = readRequestBody(req)
+                    val texts =
+                        (Json.parseToJsonElement(body) as JsonArray)
+                            .map { ((it as JsonObject)["Text"] as JsonPrimitive).content }
+                    recordedBatches += texts
+                    val responseTexts = if (failMismatch) texts.dropLast(1) else texts
+                    val responsePayload =
+                        buildJsonArray {
+                            responseTexts.forEach { t ->
+                                add(
+                                    buildJsonObject {
+                                        putJsonArray("translations") {
+                                            add(buildJsonObject { put("text", "[$t]") })
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    jsonResponse(req, responsePayload.toString())
+                }
+            val settings =
+                MutableStateFlow(
+                    TranslationSettings(
+                        provider = TranslationProvider.MICROSOFT,
+                        microsoftKey = "ms-key",
+                        microsoftRegion = "westus2",
+                    ),
+                )
+            val settingsRepo =
+                strictProxy(SettingsRepository::class.java) { name, _ ->
+                    check(name == "getTranslationSettings") { "Unexpected $name" }
+                    settings
+                }
+            try {
+                val repo = TranslationRepository(client, settingsRepo)
+
+                val html =
+                    (1..4).joinToString("") { idx ->
+                        "<p>MS$idx <a href=\"https://example.com/$idx\">link$idx</a> " + "m".repeat(3_400) + "</p>\n"
+                    } + "\n\n\n"
+                val translated = repo.translateHtml(html).getOrThrow()
+                assertEquals(1, recordedBatches.size)
+                assertEquals(4, recordedBatches.single().size)
+                assertTrue(translated.indexOf("MS1") < translated.indexOf("MS4"))
+                assertTrue(translated.contains("https://example.com/1") && translated.contains("https://example.com/4"))
+
+                // 16 chunks * ~3,420 chars ~= 54,700 chars > 50,000 -> split into 2 batches.
+                recordedBatches.clear()
+                val longHtml =
+                    (1..16).joinToString("") { idx ->
+                        "<p>BIG$idx " + "z".repeat(3_400) + "</p>\n"
+                    }
+                val translatedLong = repo.translateHtml(longHtml).getOrThrow()
+                assertEquals(2, recordedBatches.size)
+                assertTrue(recordedBatches.all { batch -> batch.sumOf { it.length } <= 50_000 })
+                assertTrue(translatedLong.contains("BIG1 ") && translatedLong.contains("BIG16 "))
+
+                failMismatch = true
+                val errHtml = (1..2).joinToString("") { idx -> "<p>MSERR$idx " + "q".repeat(3_400) + "</p>\n" }
+                assertTrue(repo.translateHtml(errHtml).isFailure)
+            } finally {
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
+            }
+        }
+
+    @Test
+    fun `translateCached deduplicates concurrent in-flight requests per cache key and retries after failure`() =
+        runBlocking {
+            val textCalls = AtomicInteger(0)
+            val htmlCalls = AtomicInteger(0)
+            val retryCalls = AtomicInteger(0)
+            val textStarted = CountDownLatch(1)
+            val textRelease = CountDownLatch(1)
+            val htmlStarted = CountDownLatch(1)
+            val htmlRelease = CountDownLatch(1)
+            val parallelBarrier = CountDownLatch(2)
+            val retryStarted = CountDownLatch(1)
+            val retryRelease = CountDownLatch(1)
+
+            val client =
+                interceptedClient { req ->
+                    val body = readRequestBody(req)
+                    val texts =
+                        (Json.parseToJsonElement(body) as JsonObject)["text"]
+                            .let { it as JsonArray }
+                            .map { (it as JsonPrimitive).contentOrNull.orEmpty() }
+                    val first = texts.first()
+                    when {
+                        first == "same-text" -> {
+                            val n = textCalls.incrementAndGet()
+                            textStarted.countDown()
+                            textRelease.await(3, TimeUnit.SECONDS)
+                            deeplOkResponse(req, texts.map { "t$n:$it" })
+                        }
+
+                        first.contains("SAME_HTML") -> {
+                            val n = htmlCalls.incrementAndGet()
+                            htmlStarted.countDown()
+                            htmlRelease.await(3, TimeUnit.SECONDS)
+                            deeplOkResponse(req, texts.map { "h$n:$it" })
+                        }
+
+                        first == "distinct-a" || first == "distinct-b" -> {
+                            parallelBarrier.countDown()
+                            assertTrue(parallelBarrier.await(3, TimeUnit.SECONDS))
+                            deeplOkResponse(req, texts.map { "ok:$it" })
+                        }
+
+                        first == "fail-then-succeed" -> {
+                            val attempt = retryCalls.incrementAndGet()
+                            if (attempt == 1) {
+                                retryStarted.countDown()
+                                retryRelease.await(3, TimeUnit.SECONDS)
+                                jsonResponse(req, """{"message":"temporary"}""", code = 503)
+                            } else {
+                                deeplOkResponse(req, texts.map { "recovered:$it" })
+                            }
+                        }
+
+                        else -> {
+                            deeplOkResponse(req, texts)
+                        }
+                    }
+                }
+            val settings =
+                MutableStateFlow(
+                    TranslationSettings(provider = TranslationProvider.DEEPL, deeplKey = "test-key:fx"),
+                )
+            val settingsRepo =
+                strictProxy(SettingsRepository::class.java) { name, _ ->
+                    check(name == "getTranslationSettings") { "Unexpected $name" }
+                    settings
+                }
+            try {
+                val repo = TranslationRepository(client, settingsRepo)
+
+                // Concurrent translate() with identical key -> 1 HTTP call.
+                val t1 = async(Dispatchers.Default) { repo.translate("same-text") }
+                assertTrue(textStarted.await(2, TimeUnit.SECONDS))
+                val t2 = async(Dispatchers.Default) { repo.translate("same-text") }
+                Thread.sleep(50)
+                textRelease.countDown()
+                val (r1, r2) = awaitAll(t1, t2)
+                assertEquals("t1:same-text", r1.getOrThrow())
+                assertEquals("t1:same-text", r2.getOrThrow())
+                assertEquals(1, textCalls.get())
+
+                // Concurrent translateHtml() with identical key -> 1 HTTP call.
+                val html = "<p>SAME_HTML_1 " + "x".repeat(3_400) + "</p><p>SAME_HTML_2 " + "y".repeat(3_400) + "</p>"
+                val h1 = async(Dispatchers.Default) { repo.translateHtml(html) }
+                assertTrue(htmlStarted.await(2, TimeUnit.SECONDS))
+                val h2 = async(Dispatchers.Default) { repo.translateHtml(html) }
+                Thread.sleep(50)
+                htmlRelease.countDown()
+                val (hr1, hr2) = awaitAll(h1, h2)
+                assertEquals(hr1.getOrThrow(), hr2.getOrThrow())
+                assertEquals(1, htmlCalls.get())
+
+                // Distinct cache keys still run concurrently.
+                val (da, db) =
+                    awaitAll(
+                        async(Dispatchers.Default) { repo.translate("distinct-a").getOrThrow() },
+                        async(Dispatchers.Default) { repo.translate("distinct-b").getOrThrow() },
+                    )
+                assertEquals("ok:distinct-a", da)
+                assertEquals("ok:distinct-b", db)
+
+                // First caller failure does not poison cache; waiting caller retries and succeeds.
+                val f1 = async(Dispatchers.Default) { repo.translate("fail-then-succeed") }
+                assertTrue(retryStarted.await(2, TimeUnit.SECONDS))
+                val f2 = async(Dispatchers.Default) { repo.translate("fail-then-succeed") }
+                Thread.sleep(50)
+                retryRelease.countDown()
+                val (fr1, fr2) = awaitAll(f1, f2)
+                assertTrue(fr1.isFailure)
+                assertEquals("recovered:fail-then-succeed", fr2.getOrThrow())
+                assertEquals(2, retryCalls.get())
+            } finally {
+                textRelease.countDown()
+                htmlRelease.countDown()
+                retryRelease.countDown()
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
+            }
+        }
+
+    private fun interceptedClient(handler: (Request) -> Response): OkHttpClient =
+        OkHttpClient
+            .Builder()
+            .addInterceptor(Interceptor { chain -> handler(chain.request()) })
+            .build()
+
+    private fun readRequestBody(request: Request): String {
+        val buffer = Buffer()
+        request.body?.writeTo(buffer)
+        return buffer.readUtf8()
+    }
+
+    private fun deeplOkResponse(
+        request: Request,
+        translated: List<String>,
+    ): Response {
+        val payload =
+            buildJsonObject {
+                putJsonArray("translations") {
+                    translated.forEach { t -> add(buildJsonObject { put("text", t) }) }
+                }
+            }
+        return jsonResponse(request, payload.toString())
+    }
+
+    private fun jsonResponse(
+        request: Request,
+        body: String,
+        code: Int = 200,
+    ): Response =
+        Response
+            .Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message(if (code == 200) "OK" else "Error")
+            .body(body.toResponseBody("application/json; charset=utf-8".toMediaType()))
+            .build()
 }
