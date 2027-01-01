@@ -4,7 +4,6 @@ import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.ui.screens.home.CatalogSearchResult
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
 import io.github.tophtab.lspstore.ui.screens.home.catalogSearchResults
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -14,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeShelvesTest {
@@ -209,32 +207,4 @@ class HomeShelvesTest {
                     "postFixMainThread=${postFixMainNs / 1_000}us, mainReads=0",
             )
         }
-
-    private class CountingList<T>(
-        private val entries: List<T>,
-    ) : AbstractList<T>() {
-        var reads = 0
-        override val size get() = entries.size
-
-        override fun get(index: Int): T {
-            reads++
-            return entries[index]
-        }
-    }
-
-    private class QueuedDispatcher : CoroutineDispatcher() {
-        private val queued = ArrayDeque<Runnable>()
-        val pendingCount get() = queued.size
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            queued += block
-        }
-
-        fun runAll() {
-            while (queued.isNotEmpty()) queued.removeFirst().run()
-        }
-    }
 }

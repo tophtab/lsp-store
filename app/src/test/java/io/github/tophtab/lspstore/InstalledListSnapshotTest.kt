@@ -21,7 +21,6 @@ import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantSignature
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
 import io.github.tophtab.lspstore.ui.screens.installed.withSnapshot
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -31,7 +30,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InstalledListSnapshotTest {
@@ -337,32 +335,5 @@ class InstalledListSnapshotTest {
                 uiInstalled("com.other.app"),
             )
         assertEquals(setOf("dev.example.direct", "dev.example.repo"), repoPackagesOf(installed, byPkg, links))
-    }
-
-    private class CountingList<T>(
-        private val entries: List<T>,
-    ) : AbstractList<T>() {
-        var reads = 0
-        override val size get() = entries.size
-
-        override fun get(index: Int): T {
-            reads++
-            return entries[index]
-        }
-    }
-
-    private class QueuedDispatcher : CoroutineDispatcher() {
-        private val queued = ArrayDeque<Runnable>()
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            queued += block
-        }
-
-        fun runAll() {
-            while (queued.isNotEmpty()) queued.removeFirst().run()
-        }
     }
 }
