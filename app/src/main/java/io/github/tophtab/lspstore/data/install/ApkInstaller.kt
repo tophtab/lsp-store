@@ -84,7 +84,8 @@ class ApkInstaller(
     val foregroundState: InstallForegroundState = InstallForegroundState(),
 ) : ApkInstallDriver {
     private val context: Context = context.applicationContext
-    private val shizukuInstaller = ShizukuInstaller(this.context)
+    private val shizukuInstallerLazy = lazy { ShizukuInstaller(this.context.packageName) }
+    private val shizukuInstaller: ShizukuInstaller get() = shizukuInstallerLazy.value
     override val canLaunchUi: Boolean get() = foregroundState.isResumed
 
     val installedPackages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -92,9 +93,15 @@ class ApkInstaller(
 
     suspend fun isRootAvailable(timeoutMs: Long = 15_000L): Boolean = runProcess(listOf("su", "-c", "id"), timeoutMs)?.output?.contains("uid=0") == true
 
-    fun shizukuStatus(): ShizukuStatus = shizukuInstaller.status()
+    suspend fun shizukuStatus(): ShizukuStatus = shizukuInstaller.status()
 
     suspend fun requestShizukuPermission(): Boolean = shizukuInstaller.requestPermission()
+
+    suspend fun closeShizukuSession() {
+        if (shizukuInstallerLazy.isInitialized()) {
+            shizukuInstaller.closeShizukuSession()
+        }
+    }
 
     /**
      * Hands [file] to the privileged path or the device's installer app.

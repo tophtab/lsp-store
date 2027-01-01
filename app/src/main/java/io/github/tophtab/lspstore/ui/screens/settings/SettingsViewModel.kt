@@ -283,8 +283,12 @@ class SettingsViewModel(
 
                 InstallMode.SYSTEM -> {}
             }
+            val previousInstallMode = settingsRepository.installMode.first()
             val previousUpdateMode = if (mode.isPrivileged) null else settingsRepository.updateMode.first()
             settingsRepository.setInstallMode(mode)
+            if (previousInstallMode == InstallMode.SHIZUKU && mode != InstallMode.SHIZUKU) {
+                installer.closeShizukuSession()
+            }
             if (previousUpdateMode == UpdateMode.AUTO_ROOT) {
                 settingsRepository.setUpdateMode(UpdateMode.NOTIFY)
             }
