@@ -181,16 +181,18 @@ data class Module(
      * Newest version across the streams [channel] offers: a higher versionCode
      * wins, and equal codes fall back to the stream that was published last.
      */
-    fun latestFor(channel: ReleaseChannel): ModuleVersion? = newestOf(channel)?.first
+    fun latestFor(channel: ReleaseChannel): ModuleVersion? = latestEntryFor(channel)?.first
 
     /** Publication time of the tag that [latestFor] returns for [channel]. */
-    fun latestTimeFor(channel: ReleaseChannel): String? = newestOf(channel)?.second
+    fun latestTimeFor(channel: ReleaseChannel): String? = latestEntryFor(channel)?.second
 
-    private fun newestOf(channel: ReleaseChannel): Pair<ModuleVersion?, String?>? =
+    internal fun latestEntryFor(channel: ReleaseChannel): Pair<ModuleVersion, String?>? = newestOf(channel)
+
+    private fun newestOf(channel: ReleaseChannel): Pair<ModuleVersion, String?>? =
         streamsFor(channel)
-            .filter { it.first != null }
+            .mapNotNull { (version, time) -> version?.let { it to time } }
             .maxWithOrNull(
-                compareBy<Pair<ModuleVersion?, String?>> { it.first!!.versionCode }
+                compareBy<Pair<ModuleVersion, String?>> { it.first.versionCode }
                     .thenBy { parseInstantOrNull(it.second) ?: Instant.MIN }
                     .thenBy { it.second.orEmpty() },
             )

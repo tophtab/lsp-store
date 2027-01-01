@@ -140,7 +140,7 @@ internal fun VersionAssetPickerRow(
                 },
             subtitle = assetSubtitle,
             onClick = onOpenAssets,
-            enabled = selectedRelease?.apkAssets?.isNotEmpty() == true,
+            enabled = apkCount > 0,
             showChevron = apkCount > 1,
             modifier =
                 Modifier

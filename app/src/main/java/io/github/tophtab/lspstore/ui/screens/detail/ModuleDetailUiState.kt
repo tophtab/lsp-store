@@ -77,8 +77,7 @@ data class ModuleDetailUiState(
     val updateAvailable: Boolean
         get() {
             val installed = installed ?: return false
-            val module = detail?.module ?: return false
-            val latest = module.latestFor(channel) ?: return false
+            val (latest, publishedRaw) = detail?.module?.latestEntryFor(channel) ?: return false
             // Same rule as the Installed tab (UpdateChecker), including the
             // same-code re-upload case: a versionName-only difference caused by
             // author naming is not an update, a re-upload after the installed
@@ -86,7 +85,7 @@ data class ModuleDetailUiState(
             return UpdateChecker.isUpdateAvailable(
                 latest = latest,
                 installed = installed,
-                publishedRaw = module.latestTimeFor(channel),
+                publishedRaw = publishedRaw,
                 confirmed = variantState?.confirmedInstall,
             )
         }
