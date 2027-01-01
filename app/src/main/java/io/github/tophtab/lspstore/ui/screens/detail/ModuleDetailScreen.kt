@@ -72,14 +72,8 @@ fun ModuleDetailScreen(
             viewModel.uninstall()
         }
     }
-    val sourceUrl = resolveSourceUrl(state.detail)
-    val canTranslate =
-        state.detail?.let { detail ->
-            !detail.module.summary.isNullOrBlank() ||
-                !detail.readmeHtml.isNullOrBlank() ||
-                listOf(detail.releases, detail.betaReleases, detail.snapshotReleases)
-                    .any { releases -> releases.any { !it.descriptionHtml.isNullOrBlank() } }
-        } == true
+    val sourceUrl = remember(state.detail) { resolveSourceUrl(state.detail) }
+    val canTranslate = remember(state.detail) { canTranslateDetail(state.detail) }
     ToastMessageEffect(
         message = state.message,
         onConsumed = viewModel::clearMessage,
@@ -252,3 +246,12 @@ fun ModuleDetailScreen(
 }
 
 internal fun resolveSourceUrl(detail: ModuleDetail?): String? = sanitizeHttpUrl(detail?.sourceUrl) ?: sanitizeHttpUrl(detail?.module?.url)
+
+internal fun canTranslateDetail(detail: ModuleDetail?): Boolean {
+    if (detail == null) return false
+    return !detail.module.summary.isNullOrBlank() ||
+        !detail.readmeHtml.isNullOrBlank() ||
+        detail.releases.any { !it.descriptionHtml.isNullOrBlank() } ||
+        detail.betaReleases.any { !it.descriptionHtml.isNullOrBlank() } ||
+        detail.snapshotReleases.any { !it.descriptionHtml.isNullOrBlank() }
+}

@@ -5,9 +5,12 @@ import io.github.tophtab.lspstore.data.remote.dto.OnlineModuleDto
 import io.github.tophtab.lspstore.data.remote.toDetail
 import io.github.tophtab.lspstore.data.remote.toModule
 import io.github.tophtab.lspstore.domain.model.sanitizeHttpUrl
+import io.github.tophtab.lspstore.ui.screens.detail.canTranslateDetail
 import io.github.tophtab.lspstore.ui.screens.detail.resolveSourceUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModuleUrlSanitizerTest {
@@ -109,5 +112,27 @@ class ModuleUrlSanitizerTest {
         val directDetailBothInvalid = uiDetail(moduleWithInvalidUrl).copy(sourceUrl = "sms:123")
         assertNull(resolveSourceUrl(directDetailBothInvalid))
         assertNull(resolveSourceUrl(null))
+    }
+
+    @Test
+    fun canTranslateDetailChecksSummaryReadmeAndAllReleaseStreams() {
+        val blankRelease = uiRelease("1-1.0", descriptionHtml = "   \n\t ")
+        val notedRelease = uiRelease("2-2.0", descriptionHtml = "<p>Fixes crash</p>")
+        val emptyDetail =
+            uiDetail(
+                module = uiModule("com.example.mod", summary = "   "),
+                readme = "  ",
+                releases = listOf(blankRelease),
+                betaReleases = listOf(blankRelease),
+                snapshotReleases = listOf(blankRelease),
+            )
+
+        assertFalse(canTranslateDetail(null))
+        assertFalse(canTranslateDetail(emptyDetail))
+        assertTrue(canTranslateDetail(emptyDetail.copy(module = emptyDetail.module.copy(summary = "Short summary"))))
+        assertTrue(canTranslateDetail(emptyDetail.copy(readmeHtml = "<p>About</p>")))
+        assertTrue(canTranslateDetail(emptyDetail.copy(releases = listOf(blankRelease, notedRelease))))
+        assertTrue(canTranslateDetail(emptyDetail.copy(betaReleases = listOf(notedRelease))))
+        assertTrue(canTranslateDetail(emptyDetail.copy(snapshotReleases = listOf(notedRelease))))
     }
 }

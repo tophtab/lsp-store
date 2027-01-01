@@ -348,4 +348,80 @@ class VersionLogicTest {
         assertNull(uiModule(updatedAt = Instant.parse("2026-10-24T02:18:44Z"), latest = null).lastPublishedAt)
         assertNull(uiModule(updatedAt = null, latest = null).lastPublishedAt)
     }
+
+    @Test
+    fun latestEntryForAndDetailUiStateAgreeAcrossChannelsAndConfirmedInstalls() {
+        val empty = uiModule("com.example.empty", latest = null)
+        assertNull(empty.latestEntryFor(ReleaseChannel.STABLE))
+        assertNull(empty.latestEntryFor(ReleaseChannel.PRE_RELEASE))
+        assertNull(empty.latestEntryFor(ReleaseChannel.ALL))
+
+        val module =
+            uiModule(
+                packageName = "com.example.multi",
+                latest = "10-1.0",
+                latestBeta = "10-1.0-beta2",
+                latestSnapshot = "12-1.2-snap",
+                latestTime = "2026-11-01T00:00:00Z",
+                latestBetaTime = "2026-11-05T00:00:00Z",
+                latestSnapshotTime = "2026-11-06T00:00:00Z",
+            )
+        assertEquals(ModuleVersion.parse("10-1.0") to "2026-11-01T00:00:00Z", module.latestEntryFor(ReleaseChannel.STABLE))
+        assertEquals(ModuleVersion.parse("10-1.0-beta2") to "2026-11-05T00:00:00Z", module.latestEntryFor(ReleaseChannel.PRE_RELEASE))
+        assertEquals(ModuleVersion.parse("12-1.2-snap") to "2026-11-06T00:00:00Z", module.latestEntryFor(ReleaseChannel.ALL))
+        for (channel in ReleaseChannel.entries) {
+            assertEquals(module.latestFor(channel), module.latestEntryFor(channel)?.first)
+            assertEquals(module.latestTimeFor(channel), module.latestEntryFor(channel)?.second)
+        }
+
+        val installed =
+            uiInstalled(
+                packageName = "com.example.multi",
+                code = 10,
+                name = "1.0",
+                updatedAt = Instant.parse("2026-11-02T00:00:00Z").toEpochMilli(),
+            )
+        val detail = uiDetail(module = module, releases = emptyList())
+        val baseState = ModuleDetailUiState(detail = detail, installed = installed)
+
+        assertEquals(ModuleVersion.parse("10-1.0"), baseState.latestVersion)
+        assertFalse(baseState.updateAvailable)
+
+        val preReleaseState = baseState.copy(channel = ReleaseChannel.PRE_RELEASE)
+        assertEquals(ModuleVersion.parse("10-1.0-beta2"), preReleaseState.latestVersion)
+        assertTrue(preReleaseState.updateAvailable)
+
+        val allState = baseState.copy(channel = ReleaseChannel.ALL)
+        assertEquals(ModuleVersion.parse("12-1.2-snap"), allState.latestVersion)
+        assertTrue(allState.updateAvailable)
+
+        // Confirmed install suppresses update until a newer release or re-upload arrives.
+        val confirmedBetaTarget =
+            uiTarget(
+                tag = "10-1.0-beta2",
+                publishedAt = "2026-11-05T00:00:00Z",
+                apkPackage = installed.packageName,
+                apkCode = installed.versionCode,
+                apkName = installed.versionName,
+            )
+        val confirmedBeta =
+            ConfirmedInstallRecord(
+                target = confirmedBetaTarget,
+                packageName = installed.packageName,
+                versionCode = installed.versionCode,
+                versionName = installed.versionName,
+                lastUpdateTime = installed.lastUpdateTime,
+            )
+        assertFalse(preReleaseState.copy(variantState = ModuleVariantState(confirmedInstall = confirmedBeta)).updateAvailable)
+        assertTrue(allState.copy(variantState = ModuleVariantState(confirmedInstall = confirmedBeta)).updateAvailable)
+
+        val reuploadedBeta = module.copy(latestBetaReleaseTime = "2026-11-07T00:00:00Z")
+        assertTrue(
+            preReleaseState
+                .copy(
+                    detail = detail.copy(module = reuploadedBeta),
+                    variantState = ModuleVariantState(confirmedInstall = confirmedBeta),
+                ).updateAvailable,
+        )
+    }
 }

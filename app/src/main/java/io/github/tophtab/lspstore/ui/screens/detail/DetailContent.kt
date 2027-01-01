@@ -44,6 +44,7 @@ import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.expectedPackage
+import io.github.tophtab.lspstore.domain.usecase.UpdateChecker
 import io.github.tophtab.lspstore.domain.variant.InstalledVariantHint
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
@@ -109,6 +110,7 @@ internal fun DetailContent(
         remember(channelReleases, selectedReleaseTag) {
             channelReleases.selectedRelease(selectedReleaseTag)
         }
+    val apkAssets = remember(selectedRelease) { selectedRelease?.apkAssets.orEmpty() }
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val device by container.deviceProfileFlow.collectAsStateWithLifecycle()
@@ -223,6 +225,22 @@ internal fun DetailContent(
         }
     }
 
+    val (latestVersion, updateAvailable) =
+        remember(detail.module, state.channel, state.installed, state.variantState?.confirmedInstall) {
+            val latestEntry = detail.module.latestEntryFor(state.channel)
+            val installed = state.installed
+            val hasUpdate =
+                installed != null &&
+                    latestEntry != null &&
+                    UpdateChecker.isUpdateAvailable(
+                        latest = latestEntry.first,
+                        installed = installed,
+                        publishedRaw = latestEntry.second,
+                        confirmed = state.variantState?.confirmedInstall,
+                    )
+            latestEntry?.first to hasUpdate
+        }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -239,8 +257,8 @@ internal fun DetailContent(
                     totalReleaseCount = totalReleaseCount,
                     selectedAssetSize = selectedAsset?.size,
                     pending = state.pendingInstall != null,
-                    updateAvailable = state.updateAvailable,
-                    latestVersion = state.latestVersion,
+                    updateAvailable = updateAvailable,
+                    latestVersion = latestVersion,
                     onOpenAuthor = onOpenAuthor,
                 )
             }
@@ -258,7 +276,7 @@ internal fun DetailContent(
                         selectedRelease = selectedRelease,
                         selectedAsset = selectedAsset,
                         selectedCandidate = selectedCandidate,
-                        apkCount = selectedRelease?.apkAssets?.size ?: 0,
+                        apkCount = apkAssets.size,
                         onOpenVersions = { versionSheetVisible = true },
                         onOpenAssets = {
                             assetSheetVisible = true
@@ -279,7 +297,7 @@ internal fun DetailContent(
                     notApplicableReason =
                         when {
                             selectedRelease == null && selectedReleaseTag.isNotBlank() -> stringResource(R.string.detail_resources_unavailable)
-                            selectedRelease == null || selectedRelease.apkAssets.isEmpty() -> stringResource(R.string.detail_latest_unavailable)
+                            selectedRelease == null || apkAssets.isEmpty() -> stringResource(R.string.detail_latest_unavailable)
                             else -> notApplicableReason
                         },
                     onInstall = {
