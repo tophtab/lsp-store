@@ -39,17 +39,5 @@ enum class UpdateMode {
                 backgroundCheck -> NOTIFY
                 else -> OFF
             }
-
-        /** Compatibility overload for the legacy boolean root flag. */
-        fun fromStored(
-            rootInstall: Boolean,
-            backgroundCheck: Boolean,
-            autoUpdateRoot: Boolean,
-        ): UpdateMode =
-            fromStored(
-                installMode = if (rootInstall) InstallMode.ROOT else InstallMode.SYSTEM,
-                backgroundCheck = backgroundCheck,
-                autoUpdateRoot = autoUpdateRoot,
-            )
     }
 }

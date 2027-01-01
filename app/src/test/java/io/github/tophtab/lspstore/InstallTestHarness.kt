@@ -112,7 +112,6 @@ internal class InstallPipelineHarness(
         strictProxy(SettingsRepository::class.java) { name, _ ->
             when (name) {
                 "getInstallMode" -> flowOf(if (rootInstall) InstallMode.ROOT else InstallMode.SYSTEM)
-                "getRootInstall" -> flowOf(rootInstall)
                 else -> error("Unexpected settings call $name")
             }
         }
