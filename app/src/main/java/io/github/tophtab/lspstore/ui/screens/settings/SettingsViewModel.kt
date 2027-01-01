@@ -341,7 +341,7 @@ class SettingsViewModel(
         }
     }
 
-    private fun syncUpdateSchedule(
+    private suspend fun syncUpdateSchedule(
         mode: UpdateMode,
         intervalHours: Int,
         wifiOnly: Boolean,
@@ -349,7 +349,7 @@ class SettingsViewModel(
 
     fun setHideLauncherIcon(hidden: Boolean) {
         settingsWriter.save(settingsRepository.hideLauncherIcon, hidden) {
-            if (runCatching { LauncherIcon.setHidden(appContext, hidden) }.isFailure) return@save
+            if (runCatchingCancellable { LauncherIcon.setHidden(appContext, hidden) }.isFailure) return@save
             settingsRepository.setHideLauncherIcon(hidden)
             _state.update {
                 it.copy(
@@ -401,8 +401,10 @@ class SettingsViewModel(
         settingsWriter.save(settingsRepository.downloadLocation, value) {
             val previous = settingsRepository.downloadLocation.first()
             val granted =
-                runCatching {
-                    appContext.contentResolver.takePersistableUriPermission(uri, GRANT_FLAGS)
+                runCatchingCancellable {
+                    withContext(Dispatchers.IO) {
+                        appContext.contentResolver.takePersistableUriPermission(uri, GRANT_FLAGS)
+                    }
                 }.isSuccess
             if (!granted) {
                 showMessage(R.string.settings_download_location_failed)
@@ -455,9 +457,13 @@ class SettingsViewModel(
         _state.update { it.copy(pendingImport = null) }
     }
 
-    private fun releaseGrant(treeUri: String) {
+    private suspend fun releaseGrant(treeUri: String) {
         if (treeUri.isBlank()) return
-        runCatching { appContext.contentResolver.releasePersistableUriPermission(treeUri.toUri(), GRANT_FLAGS) }
+        runCatchingCancellable {
+            withContext(Dispatchers.IO) {
+                appContext.contentResolver.releasePersistableUriPermission(treeUri.toUri(), GRANT_FLAGS)
+            }
+        }
     }
 
     fun showMessage(

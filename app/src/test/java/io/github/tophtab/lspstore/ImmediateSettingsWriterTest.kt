@@ -1,17 +1,25 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.ui.screens.settings.ImmediateSettingsWriter
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImmediateSettingsWriterTest {
@@ -108,5 +116,90 @@ class ImmediateSettingsWriterTest {
             gate.complete(Unit)
             advanceUntilIdle()
             assertEquals(listOf("first-start", "first-end", "second-start", "second-end"), events)
+        }
+
+    @Test
+    fun ioThreadSwitchingWritesPreserveMutexOrderingAndDeduplication() =
+        runBlocking {
+            val callerThread = Thread.currentThread()
+            val stored = MutableStateFlow(0)
+            val writes = Collections.synchronizedList(mutableListOf<Int>())
+            val ioThreads = Collections.synchronizedList(mutableListOf<Thread>())
+            val firstStarted = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val lastDone = CompletableDeferred<Unit>()
+            val scopeJob = Job()
+            val writer = ImmediateSettingsWriter(CoroutineScope(coroutineContext + scopeJob))
+
+            writer.save(stored, 1) { value ->
+                withContext(Dispatchers.IO) {
+                    ioThreads += Thread.currentThread()
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                    writes += value
+                    stored.value = value
+                }
+            }
+            // Duplicate of the in-flight target value should be skipped once the mutex is released.
+            writer.save(stored, 1) { value ->
+                withContext(Dispatchers.IO) {
+                    writes += value
+                    stored.value = value
+                }
+            }
+            writer.save(stored, 2, onDone = { lastDone.complete(Unit) }) { value ->
+                withContext(Dispatchers.IO) {
+                    ioThreads += Thread.currentThread()
+                    writes += value
+                    stored.value = value
+                }
+            }
+
+            firstStarted.await()
+            assertTrue(writes.isEmpty())
+            releaseFirst.complete(Unit)
+            lastDone.await()
+            scopeJob.cancelAndJoin()
+
+            assertEquals(listOf(1, 2), writes)
+            assertEquals(2, stored.value)
+            assertEquals(2, ioThreads.size)
+            assertTrue(ioThreads.all { it != callerThread })
+        }
+
+    @Test
+    fun cancellationInsideIoWritePropagatesInsteadOfBeingSwallowed() =
+        runBlocking {
+            val stored = MutableStateFlow(false)
+            val enteredIo = CompletableDeferred<Unit>()
+            val doneCalled = CompletableDeferred<Unit>()
+            var caughtFailure = false
+            var wroteStored = false
+            val scopeJob = Job()
+            val writer = ImmediateSettingsWriter(CoroutineScope(coroutineContext + scopeJob))
+
+            writer.save(stored, true, onDone = { doneCalled.complete(Unit) }) { value ->
+                val result =
+                    runCatchingCancellable {
+                        withContext(Dispatchers.IO) {
+                            enteredIo.complete(Unit)
+                            CompletableDeferred<Unit>().await()
+                        }
+                    }
+                if (result.isFailure) {
+                    caughtFailure = true
+                    return@save
+                }
+                wroteStored = true
+                stored.value = value
+            }
+
+            enteredIo.await()
+            scopeJob.cancelAndJoin()
+            doneCalled.await()
+
+            assertFalse(caughtFailure)
+            assertFalse(wroteStored)
+            assertFalse(stored.value)
         }
 }

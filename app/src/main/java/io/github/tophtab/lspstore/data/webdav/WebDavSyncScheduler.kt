@@ -41,7 +41,7 @@ object WebDavSyncScheduler {
         intervalHours: Int,
         reset: Boolean,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        enqueue: (Context, String, Boolean, Boolean, () -> PeriodicWorkRequest) -> Unit,
+        enqueue: suspend (Context, String, Boolean, Boolean, () -> PeriodicWorkRequest) -> Unit,
     ) = withContext(ioDispatcher) {
         enqueue(context, WORK_NAME, enabled, reset) {
             buildWorkRequest(intervalHours)

@@ -716,9 +716,9 @@ class AppContainer(
 internal suspend fun applyRestoredSettingsEffects(
     previous: SettingsBackup,
     backup: SettingsBackup,
-    setLauncherHidden: (Boolean) -> Unit,
-    syncUpdateSchedule: (UpdateMode, Int, Boolean, Boolean) -> Unit,
-    syncDownloadCleanup: (Int) -> Unit,
+    setLauncherHidden: suspend (Boolean) -> Unit,
+    syncUpdateSchedule: suspend (UpdateMode, Int, Boolean, Boolean) -> Unit,
+    syncDownloadCleanup: suspend (Int) -> Unit,
     cleanupExpiredDownloads: suspend () -> Unit,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) = withContext(ioDispatcher) {

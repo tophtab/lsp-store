@@ -8,6 +8,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.tophtab.lspstore.LspStoreApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -47,14 +49,14 @@ object DownloadRetention {
 object DownloadCleanupScheduler {
     private const val WORK_NAME = "lspstore_download_cleanup"
 
-    fun sync(
+    suspend fun sync(
         context: Context,
         weeks: Int,
-    ) {
+    ) = withContext(Dispatchers.IO) {
         val workManager = WorkManager.getInstance(context)
         if (DownloadRetention.normalize(weeks) == DownloadRetention.FOREVER) {
             workManager.cancelUniqueWork(WORK_NAME)
-            return
+            return@withContext
         }
         workManager.enqueueUniquePeriodicWork(
             WORK_NAME,

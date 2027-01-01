@@ -10,6 +10,8 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.github.tophtab.lspstore.domain.model.UpdateMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 internal inline fun <reified W : ListenableWorker> buildHourlyPeriodicRequest(
@@ -31,17 +33,17 @@ internal inline fun <reified W : ListenableWorker> buildHourlyPeriodicRequest(
         .build()
 }
 
-internal fun syncPeriodicWork(
+internal suspend fun syncPeriodicWork(
     context: Context,
     workName: String,
     enabled: Boolean,
     reset: Boolean,
     request: () -> PeriodicWorkRequest,
-) {
+) = withContext(Dispatchers.IO) {
     val workManager = WorkManager.getInstance(context)
     if (!enabled) {
         workManager.cancelUniqueWork(workName)
-        return
+        return@withContext
     }
     val policy = if (reset) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP
     workManager.enqueueUniquePeriodicWork(workName, policy, request())
@@ -113,7 +115,7 @@ object UpdateScheduler {
             wifiOnly,
         )
 
-    fun sync(
+    suspend fun sync(
         context: Context,
         mode: UpdateMode,
         intervalHours: Int,
