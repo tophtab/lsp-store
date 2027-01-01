@@ -109,18 +109,6 @@ class LsposedRepoApi(
         }
     }
 
-    private suspend fun <T> getJson(
-        httpClient: OkHttpClient,
-        url: String,
-        serializer: KSerializer<T>,
-        forceNetwork: Boolean = false,
-    ): T =
-        httpClient.executeCancellable(buildGetRequest(url, forceNetwork)) { response ->
-            if (!response.isSuccessful) throw HttpStatusException(response.code)
-            val body = response.body ?: throw IOException("Empty response body")
-            json.decodeFromStream(serializer, body.byteStream())
-        }
-
     suspend fun moduleListPage(
         page: Int,
         forceNetwork: Boolean = false,
@@ -157,15 +145,25 @@ class LsposedRepoApi(
             )
         }
 
+    suspend fun moduleDetailConditional(
+        packageName: String,
+        forceNetwork: Boolean = false,
+        ifNoneMatch: String? = null,
+    ): ConditionalResponse<OnlineModuleDto> {
+        val encoded = URLEncoder.encode(packageName, "UTF-8").replace("+", "%20")
+        return fetch(RepoEndpoint.DETAIL, "module/$encoded.json") { url ->
+            getConditionalJson(client, url, OnlineModuleDto.serializer(), forceNetwork, ifNoneMatch)
+        }
+    }
+
     suspend fun moduleDetail(
         packageName: String,
         forceNetwork: Boolean = false,
-    ): OnlineModuleDto {
-        val encoded = URLEncoder.encode(packageName, "UTF-8").replace("+", "%20")
-        return fetch(RepoEndpoint.DETAIL, "module/$encoded.json") { url ->
-            getJson(client, url, OnlineModuleDto.serializer(), forceNetwork)
+    ): OnlineModuleDto =
+        when (val result = moduleDetailConditional(packageName, forceNetwork)) {
+            is ConditionalResponse.Modified -> result.value
+            is ConditionalResponse.NotModified -> throw HttpStatusException(304)
         }
-    }
 
     fun clearHttpCache() {
         runCatching { client.cache?.evictAll() }
