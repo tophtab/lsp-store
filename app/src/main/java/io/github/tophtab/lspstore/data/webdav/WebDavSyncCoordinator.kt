@@ -7,9 +7,12 @@ import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Runtime bookkeeping for WebDAV sync. */
@@ -69,6 +72,8 @@ class WebDavSyncCoordinator(
     /** Applies the non-DataStore side effects of restored settings. */
     private val applyRestoredSettings: suspend (previous: SettingsBackup, restored: SettingsBackup) -> Unit = { _, _ -> },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutex = Mutex()
 
@@ -82,11 +87,20 @@ class WebDavSyncCoordinator(
         serverUrl: String,
         username: String,
         password: String,
-    ): WebDavProblem? = mutex.withLock { configureLocked(serverUrl, username, password) }
+    ): WebDavProblem? =
+        withContext(ioDispatcher) {
+            mutex.withLock { configureLocked(serverUrl, username, password) }
+        }
 
-    suspend fun sync(): WebDavSyncResult = mutex.withLock { syncLocked() }
+    suspend fun sync(): WebDavSyncResult =
+        withContext(ioDispatcher) {
+            mutex.withLock { syncLocked() }
+        }
 
-    suspend fun resolveConflict(choice: WebDavConflictChoice): WebDavSyncResult = mutex.withLock { resolveLocked(choice) }
+    suspend fun resolveConflict(choice: WebDavConflictChoice): WebDavSyncResult =
+        withContext(ioDispatcher) {
+            mutex.withLock { resolveLocked(choice) }
+        }
 
     private suspend fun configureLocked(
         serverUrl: String,
@@ -111,11 +125,14 @@ class WebDavSyncCoordinator(
             } else {
                 try {
                     credentials.encrypt(password)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
                 } catch (_: Exception) {
                     return WebDavProblem.CREDENTIALS
                 }
             }
-        val localHash = captureBackup().contentHash()
+        val local = captureBackup()
+        val localHash = withContext(defaultDispatcher) { local.contentHash() }
         settings.saveWebDavConfig(
             serverUrl = normalizedUrl,
             username = trimmedUsername,
@@ -139,7 +156,7 @@ class WebDavSyncCoordinator(
                 return recordedError(state, error.problem, keepConflict = false)
             }
         val local = captureBackup()
-        val localHash = local.contentHash()
+        val localHash = withContext(defaultDispatcher) { local.contentHash() }
         val ifNoneMatch = state.baselineEtag.takeIf { state.baselineHash.isNotBlank() && it.isNotBlank() }
         return withRemoteRead(client, state, keepConflict = false, ifNoneMatch = ifNoneMatch) { remote ->
             when (remote) {
@@ -183,7 +200,7 @@ class WebDavSyncCoordinator(
         state: WebDavSyncState,
         remote: WebDavRead.Found,
     ): WebDavSyncResult {
-        val remoteHash = remote.backup.contentHash()
+        val remoteHash = withContext(defaultDispatcher) { remote.backup.contentHash() }
         val remoteEtag = remote.etag.orEmpty()
         if (state.baselineHash.isBlank()) {
             return when {
@@ -214,7 +231,7 @@ class WebDavSyncCoordinator(
         state: WebDavSyncState,
         remote: WebDavRead,
     ): WebDavSyncResult {
-        val body = WebDavBackup.encode(local)
+        val body = withContext(defaultDispatcher) { WebDavBackup.encode(local) }
         return try {
             val newEtag =
                 when (remote) {
@@ -246,25 +263,28 @@ class WebDavSyncCoordinator(
         remoteHash: String,
     ): WebDavSyncResult {
         val restoredSettings = remote.backup.settings.normalized()
+        val expectedSettingsHash = withContext(defaultDispatcher) { WebDavBackup.settingsHash(local.settings) }
         // Both guards run against the snapshot captured before the GET. A
         // local change in between must not be overwritten by the download.
         val settingsApplied =
             settings.restoreBackupIfUnchanged(
                 restoredSettings,
-                WebDavBackup.settingsHash(local.settings),
+                expectedSettingsHash,
             )
         if (!settingsApplied) return conflict(state)
+        val expectedLibraryHash = withContext(defaultDispatcher) { WebDavBackup.libraryHash(local.library) }
         val libraryApplied =
             library.restoreIfUnchanged(
                 remote.backup.library,
-                WebDavBackup.libraryHash(local.library),
+                expectedLibraryHash,
             )
         if (!libraryApplied) {
             // Roll back settings so a concurrent library edit never leaves
             // cloud settings paired with local library data.
+            val restoredSettingsHash = withContext(defaultDispatcher) { WebDavBackup.settingsHash(restoredSettings) }
             settings.restoreBackupIfUnchanged(
                 local.settings,
-                WebDavBackup.settingsHash(restoredSettings),
+                restoredSettingsHash,
             )
             return conflict(state)
         }
@@ -295,7 +315,7 @@ class WebDavSyncCoordinator(
         state: WebDavSyncState,
     ): WebDavSyncResult {
         val local = captureBackup()
-        val localHash = local.contentHash()
+        val localHash = withContext(defaultDispatcher) { local.contentHash() }
         return withRemoteRead(client, state, keepConflict = true) { remote ->
             upload(client, local, localHash, state, remote)
         }
@@ -312,7 +332,8 @@ class WebDavSyncCoordinator(
             settings.restoreBackup(restoredSettings)
             library.restore(remote.backup.library, LibraryRestoreMode.REPLACE)
             runCatchingCancellable { applyRestoredSettings(previousSettings, restoredSettings) }
-            succeed(state, remote.backup.contentHash(), remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
+            val remoteHash = withContext(defaultDispatcher) { remote.backup.contentHash() }
+            succeed(state, remoteHash, remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
         }
 
     private suspend inline fun withRemoteRead(

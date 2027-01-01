@@ -2,6 +2,9 @@ package io.github.tophtab.lspstore.data.webdav
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -23,6 +26,12 @@ interface CredentialStore {
 
     /** Decrypts a stored value; null when the key or the payload is unusable. */
     fun decrypt(stored: String): String?
+
+    /** Main-safe suspending wrapper around [encrypt]. */
+    suspend fun encryptAsync(plaintext: String): String = withContext(Dispatchers.IO) { encrypt(plaintext) }
+
+    /** Main-safe suspending wrapper around [decrypt]. */
+    suspend fun decryptAsync(stored: String): String? = withContext(Dispatchers.IO) { decrypt(stored) }
 }
 
 typealias WebDavCredentialStore = CredentialStore
@@ -57,9 +66,14 @@ fun CredentialStore.decryptSecret(stored: String?): String {
 class AndroidWebDavCredentialStore(
     private val alias: String = ALIAS,
     private val loadSecretKey: () -> SecretKey = { loadOrCreateAndroidKey(alias) },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : CredentialStore {
     @Volatile
     private var cachedKey: SecretKey? = null
+
+    override suspend fun encryptAsync(plaintext: String): String = withContext(ioDispatcher) { encrypt(plaintext) }
+
+    override suspend fun decryptAsync(stored: String): String? = withContext(ioDispatcher) { decrypt(stored) }
 
     override fun encrypt(plaintext: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
