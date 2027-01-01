@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore
 
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import io.github.tophtab.lspstore.data.install.InstallStage
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
 import io.github.tophtab.lspstore.domain.model.HiddenModules
@@ -25,14 +27,18 @@ import io.github.tophtab.lspstore.ui.screens.library.IgnoredKeywordItem
 import io.github.tophtab.lspstore.ui.screens.library.IgnoredModuleItem
 import io.github.tophtab.lspstore.ui.screens.library.IgnoredModulesSnapshot
 import io.github.tophtab.lspstore.ui.screens.library.PinnedHistoryHeader
+import io.github.tophtab.lspstore.ui.screens.library.PinnedHistoryTarget
 import io.github.tophtab.lspstore.ui.screens.library.SkippedItem
 import io.github.tophtab.lspstore.ui.screens.library.VisibleHistorySlot
 import io.github.tophtab.lspstore.ui.screens.library.buildFavouriteModules
 import io.github.tophtab.lspstore.ui.screens.library.buildIgnoredModulesSnapshot
 import io.github.tophtab.lspstore.ui.screens.library.buildSkippedItems
+import io.github.tophtab.lspstore.ui.screens.library.computePinnedHeaderTranslationY
 import io.github.tophtab.lspstore.ui.screens.library.computePinnedHistoryHeader
 import io.github.tophtab.lspstore.ui.screens.library.countKeywordMatches
 import io.github.tophtab.lspstore.ui.screens.library.resolveFavouriteInstalledCopies
+import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTarget
+import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTranslationY
 import io.github.tophtab.lspstore.ui.screens.library.skippedItemsFlow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -81,6 +87,58 @@ class UiStateHelpersTest {
         assertEquals(PinnedHistoryHeader("a", 0, -80), computePinnedHistoryHeader(slot(-1100), setOf("a"), 180))
         assertNull(computePinnedHistoryHeader(slot(-1200), setOf("a"), 180))
         assertNull(computePinnedHistoryHeader(slot(-50, 200), setOf("b"), 180))
+    }
+
+    @Test
+    fun pinnedHistoryTargetShortCircuitsEmptyExpandedAndDecouplesTranslationY() {
+        var layoutReads = 0
+        val emptyResult =
+            resolvePinnedHistoryTarget(emptySet()) {
+                layoutReads++
+                fakeLazyListLayoutInfo(emptyList())
+            }
+        assertNull(emptyResult)
+        assertEquals(0, layoutReads)
+
+        // beforeContentPadding = 12 shifts offset -20 -> visualTop -8 (spanning top)
+        val layoutInfo =
+            fakeLazyListLayoutInfo(
+                items =
+                    listOf(
+                        fakeLazyListItemInfo(index = 0, key = 999, offset = -100, size = 300),
+                        fakeLazyListItemInfo(index = 1, key = "collapsed", offset = -100, size = 300),
+                        fakeLazyListItemInfo(index = 2, key = "past", offset = -412, size = 400),
+                        fakeLazyListItemInfo(index = 3, key = "target", offset = -20, size = 1200),
+                        fakeLazyListItemInfo(index = 4, key = "next", offset = 1200, size = 500),
+                    ),
+                beforeContentPadding = 12,
+            )
+        assertEquals(
+            PinnedHistoryTarget(id = "target", index = 3),
+            resolvePinnedHistoryTarget(setOf("past", "target", "next")) {
+                layoutReads++
+                layoutInfo
+            },
+        )
+        assertEquals(1, layoutReads)
+
+        // Translation boundaries: unmeasured header, fully pinned, partially pushed, fully departed.
+        assertEquals(0, computePinnedHeaderTranslationY(visualTop = -1100, size = 1200, headerHeightPx = 0))
+        assertEquals(0, computePinnedHeaderTranslationY(visualTop = -400, size = 1200, headerHeightPx = 180))
+        assertEquals(0, computePinnedHeaderTranslationY(visualTop = -1020, size = 1200, headerHeightPx = 180))
+        assertEquals(-80, computePinnedHeaderTranslationY(visualTop = -1100, size = 1200, headerHeightPx = 180))
+        assertEquals(-180, computePinnedHeaderTranslationY(visualTop = -1200, size = 1200, headerHeightPx = 180))
+        assertEquals(-180, computePinnedHeaderTranslationY(visualTop = -1250, size = 1200, headerHeightPx = 180))
+
+        // Draw-phase translation resolution: unmeasured height, active push-off, and transient missing target.
+        val pushingLayout =
+            fakeLazyListLayoutInfo(
+                items = listOf(fakeLazyListItemInfo(index = 0, key = "target", offset = -1112, size = 1200)),
+                beforeContentPadding = 12,
+            )
+        assertEquals(0f, resolvePinnedHistoryTranslationY("target", pushingLayout, headerHeightPx = 0))
+        assertEquals(-80f, resolvePinnedHistoryTranslationY("target", pushingLayout, headerHeightPx = 180))
+        assertEquals(0f, resolvePinnedHistoryTranslationY("missing", pushingLayout, headerHeightPx = 180))
     }
 
     @Test
@@ -487,4 +545,29 @@ class UiStateHelpersTest {
             while (queued.isNotEmpty()) queued.removeFirst().run()
         }
     }
+
+    private fun fakeLazyListItemInfo(
+        index: Int,
+        key: Any,
+        offset: Int,
+        size: Int,
+    ): LazyListItemInfo =
+        object : LazyListItemInfo {
+            override val index: Int = index
+            override val key: Any = key
+            override val offset: Int = offset
+            override val size: Int = size
+        }
+
+    private fun fakeLazyListLayoutInfo(
+        items: List<LazyListItemInfo>,
+        beforeContentPadding: Int = 0,
+    ): LazyListLayoutInfo =
+        object : LazyListLayoutInfo {
+            override val visibleItemsInfo: List<LazyListItemInfo> = items
+            override val viewportStartOffset: Int = -beforeContentPadding
+            override val viewportEndOffset: Int = 2000
+            override val totalItemsCount: Int = items.size
+            override val beforeContentPadding: Int = beforeContentPadding
+        }
 }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerSize
@@ -74,11 +76,62 @@ internal data class VisibleHistorySlot(
     val size: Int,
 )
 
+internal data class PinnedHistoryTarget(
+    val id: String,
+    val index: Int,
+)
+
 internal data class PinnedHistoryHeader(
     val id: String,
     val index: Int,
     val translationY: Int,
 )
+
+internal fun computePinnedHeaderTranslationY(
+    visualTop: Int,
+    size: Int,
+    headerHeightPx: Int,
+): Int {
+    val remaining = visualTop + size
+    return if (headerHeightPx > 0 && remaining < headerHeightPx) {
+        remaining.coerceAtLeast(0) - headerHeightPx
+    } else {
+        0
+    }
+}
+
+internal fun resolvePinnedHistoryTarget(
+    expandedIds: Set<String>,
+    layoutInfoProvider: () -> LazyListLayoutInfo,
+): PinnedHistoryTarget? {
+    if (expandedIds.isEmpty()) return null
+    val layoutInfo = layoutInfoProvider()
+    val beforePadding = layoutInfo.beforeContentPadding
+    for (item in layoutInfo.visibleItemsInfo) {
+        val id = item.key as? String ?: continue
+        if (id !in expandedIds) continue
+        val visualTop = item.offset + beforePadding
+        if (visualTop < 0 && visualTop + item.size > 0) {
+            return PinnedHistoryTarget(id = id, index = item.index)
+        }
+    }
+    return null
+}
+
+internal fun resolvePinnedHistoryTranslationY(
+    targetId: String,
+    layoutInfo: LazyListLayoutInfo,
+    headerHeightPx: Int,
+): Float {
+    if (headerHeightPx <= 0) return 0f
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.key == targetId } ?: return 0f
+    val visualTop = item.offset + layoutInfo.beforeContentPadding
+    return computePinnedHeaderTranslationY(
+        visualTop = visualTop,
+        size = item.size,
+        headerHeightPx = headerHeightPx,
+    ).toFloat()
+}
 
 /**
  * Returns the single expanded item whose top header has scrolled above the
@@ -97,17 +150,10 @@ internal fun computePinnedHistoryHeader(
                 slot.visualTop < 0 &&
                 slot.visualTop + slot.size > 0
         } ?: return null
-    val remaining = slot.visualTop + slot.size
-    val translationY =
-        if (headerHeightPx > 0 && remaining < headerHeightPx) {
-            remaining - headerHeightPx
-        } else {
-            0
-        }
     return PinnedHistoryHeader(
         id = slot.id,
         index = slot.index,
-        translationY = translationY,
+        translationY = computePinnedHeaderTranslationY(slot.visualTop, slot.size, headerHeightPx),
     )
 }
 
@@ -121,7 +167,6 @@ fun InstallHistoryScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     var clearConfirmOpen by remember { mutableStateOf(false) }
-    var pinnedHeaderHeightPx by remember { mutableIntStateOf(0) }
 
     val entriesById = remember(state.entries) { state.entries.associateBy { it.id } }
 
@@ -140,24 +185,6 @@ fun InstallHistoryScreen(
             .collect { visibleIds ->
                 viewModel.collapseOffscreen(visibleIds)
             }
-    }
-
-    val pinnedHeader by remember(state.expandedIds) {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val beforePadding = layoutInfo.beforeContentPadding
-            val slots =
-                layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                    val id = item.key as? String ?: return@mapNotNull null
-                    VisibleHistorySlot(
-                        id = id,
-                        index = item.index,
-                        visualTop = item.offset + beforePadding,
-                        size = item.size,
-                    )
-                }
-            computePinnedHistoryHeader(slots, state.expandedIds, pinnedHeaderHeightPx)
-        }
     }
 
     KomiScaffold(
@@ -219,23 +246,19 @@ fun InstallHistoryScreen(
                         }
                     }
 
-                    val pinned = pinnedHeader
-                    val pinnedEntry = pinned?.let { entriesById[it.id] }
-                    if (pinned != null && pinnedEntry != null) {
-                        PinnedHistoryHeaderBar(
-                            entry = pinnedEntry,
-                            translationY = pinned.translationY,
-                            onMeasuredHeight = { pinnedHeaderHeightPx = it },
-                            onOpenModule = { onOpenModule(pinnedEntry.repoPackageName) },
-                            onCollapse = {
-                                viewModel.toggleExpand(pinnedEntry)
-                                coroutineScope.launch {
-                                    listState.scrollToItem(pinned.index, 0)
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                    }
+                    PinnedHistoryHeaderOverlay(
+                        listState = listState,
+                        expandedIds = state.expandedIds,
+                        entriesById = entriesById,
+                        onOpenModule = onOpenModule,
+                        onCollapse = { entry, index ->
+                            viewModel.toggleExpand(entry)
+                            coroutineScope.launch {
+                                listState.scrollToItem(index, 0)
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                 }
             }
         }
@@ -264,9 +287,42 @@ fun InstallHistoryScreen(
 }
 
 @Composable
+private fun PinnedHistoryHeaderOverlay(
+    listState: LazyListState,
+    expandedIds: Set<String>,
+    entriesById: Map<String, InstallHistoryEntry>,
+    onOpenModule: (String) -> Unit,
+    onCollapse: (InstallHistoryEntry, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var pinnedHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val pinnedTarget by remember(listState, expandedIds) {
+        derivedStateOf {
+            resolvePinnedHistoryTarget(expandedIds) { listState.layoutInfo }
+        }
+    }
+    val target = pinnedTarget ?: return
+    val pinnedEntry = entriesById[target.id] ?: return
+    PinnedHistoryHeaderBar(
+        entry = pinnedEntry,
+        translationYProvider = {
+            resolvePinnedHistoryTranslationY(
+                targetId = target.id,
+                layoutInfo = listState.layoutInfo,
+                headerHeightPx = pinnedHeaderHeightPx,
+            )
+        },
+        onMeasuredHeight = { pinnedHeaderHeightPx = it },
+        onOpenModule = { onOpenModule(pinnedEntry.repoPackageName) },
+        onCollapse = { onCollapse(pinnedEntry, target.index) },
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun PinnedHistoryHeaderBar(
     entry: InstallHistoryEntry,
-    translationY: Int,
+    translationYProvider: () -> Float,
     onMeasuredHeight: (Int) -> Unit,
     onOpenModule: () -> Unit,
     onCollapse: () -> Unit,
@@ -277,7 +333,7 @@ private fun PinnedHistoryHeaderBar(
             modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .graphicsLayer { this.translationY = translationY.toFloat() }
+                .graphicsLayer { this.translationY = translationYProvider() }
                 .onSizeChanged { onMeasuredHeight(it.height) },
         shape =
             MaterialTheme.shapes.medium.copy(
