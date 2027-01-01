@@ -3,7 +3,9 @@ package io.github.tophtab.lspstore.data.repository
 import android.content.Context
 import io.github.tophtab.lspstore.data.cache.readJsonCache
 import io.github.tophtab.lspstore.data.cache.writeJsonCache
+import io.github.tophtab.lspstore.data.probe.KeyedMutex
 import io.github.tophtab.lspstore.data.remote.ConditionalResponse
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListItemDto
 import io.github.tophtab.lspstore.data.remote.toDetail
@@ -286,12 +288,28 @@ class ModuleRepositoryImpl internal constructor(
     private data class CachedDetail(
         val detail: ModuleDetail,
         val cachedAt: Long,
+        val etag: String? = null,
     )
+
+    private data class CompletedDetail(
+        val epoch: Long,
+        val revision: Long,
+        val detail: ModuleDetail,
+    )
+
+    private val detailLocks = KeyedMutex<String>()
 
     private val detailCache =
         object : LinkedHashMap<String, CachedDetail>(DETAIL_CACHE_ENTRIES, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetail>): Boolean = size > DETAIL_CACHE_ENTRIES
         }
+
+    private val completedDetails =
+        object : LinkedHashMap<String, CompletedDetail>(DETAIL_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CompletedDetail>): Boolean = size > DETAIL_CACHE_ENTRIES
+        }
+
+    private var detailRevision = 0L
 
     override suspend fun getDetail(packageName: String): ModuleDetail = getDetail(packageName, force = false)
 
@@ -299,19 +317,73 @@ class ModuleRepositoryImpl internal constructor(
         packageName: String,
         force: Boolean,
     ): ModuleDetail {
-        if (!force) {
-            val now = clock()
-            synchronized(detailCache) {
+        val now = clock()
+        val ticketEpoch: Long
+        val ticketRevision: Long
+        synchronized(detailCache) {
+            if (!force) {
                 detailCache[packageName]?.takeIf { now - it.cachedAt in 0 until DETAIL_TTL_MILLIS }?.let {
                     return it.detail
                 }
             }
+            ticketEpoch = cacheState.epoch
+            ticketRevision = detailRevision
         }
-        val fetched = withContext(Dispatchers.IO) { api.moduleDetail(packageName, forceNetwork = force).toDetail() }
-        synchronized(detailCache) {
-            detailCache[packageName] = CachedDetail(fetched, clock())
+        return detailLocks.withLock(packageName) {
+            val existing: CachedDetail?
+            synchronized(detailCache) {
+                completedDetails[packageName]
+                    ?.takeIf { it.epoch == ticketEpoch && it.revision > ticketRevision }
+                    ?.let { return@withLock it.detail }
+                val cached = detailCache[packageName]
+                if (!force && cached != null && clock() - cached.cachedAt in 0 until DETAIL_TTL_MILLIS) {
+                    return@withLock cached.detail
+                }
+                existing = cached
+            }
+            val (detail, etag) =
+                withContext(Dispatchers.IO) {
+                    when (
+                        val response =
+                            api.moduleDetailConditional(
+                                packageName = packageName,
+                                forceNetwork = force,
+                                ifNoneMatch = existing?.etag,
+                            )
+                    ) {
+                        is ConditionalResponse.NotModified -> {
+                            if (existing != null) {
+                                existing.detail to (response.etag ?: existing.etag)
+                            } else {
+                                when (
+                                    val fallback =
+                                        api.moduleDetailConditional(
+                                            packageName = packageName,
+                                            forceNetwork = force,
+                                            ifNoneMatch = null,
+                                        )
+                                ) {
+                                    is ConditionalResponse.Modified -> fallback.value.toDetail() to fallback.etag
+                                    is ConditionalResponse.NotModified -> throw HttpStatusException(304)
+                                }
+                            }
+                        }
+
+                        is ConditionalResponse.Modified -> {
+                            response.value.toDetail() to response.etag
+                        }
+                    }
+                }
+            val fetchedAt = clock()
+            synchronized(detailCache) {
+                if (cacheState.epoch == ticketEpoch) {
+                    detailCache[packageName] = CachedDetail(detail, fetchedAt, etag)
+                }
+                val revision = ++detailRevision
+                completedDetails[packageName] = CompletedDetail(ticketEpoch, revision, detail)
+            }
+            detail
         }
-        return fetched
     }
 
     override suspend fun clearCache() {
@@ -323,7 +395,10 @@ class ModuleRepositoryImpl internal constructor(
             cacheState = CacheState(epoch = clearedEpoch, revision = current.revision)
             writeToCancel = pendingWriteJob
             pendingWriteJob = null
-            synchronized(detailCache) { detailCache.clear() }
+            synchronized(detailCache) {
+                detailCache.clear()
+                completedDetails.clear()
+            }
         }
         writeToCancel?.cancel()
         withContext(Dispatchers.IO) {
@@ -343,6 +418,8 @@ class ModuleRepositoryImpl internal constructor(
     internal suspend fun awaitPendingWrite() {
         pendingWriteJob?.join()
     }
+
+    internal fun inFlightDetailLockCount(): Int = detailLocks.size
 
     override fun cacheSizeBytes(): Long = runCatching { if (cacheFile.exists()) cacheFile.length() else 0L }.getOrDefault(0L)
 

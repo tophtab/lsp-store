@@ -44,6 +44,7 @@ class IndexRefreshTest {
         file: File,
         pageHandler: ((Int) -> Pair<String, Map<String, String>>)? = null,
         fullIndexHandler: (() -> Pair<String, Map<String, String>>)? = null,
+        detailHandler: ((String) -> Pair<String, Map<String, String>>)? = null,
         support304: Boolean = true,
         clock: () -> Long = { 1_000_000L },
         writeDisk: suspend (suspend () -> Unit) -> Unit = { it() },
@@ -55,13 +56,22 @@ class IndexRefreshTest {
             LoopbackHttpServer { exchange ->
                 val path = exchange.requestURI.path
                 val (body, headers) =
-                    if (path == "/modules.json") {
-                        fullIndexHandler?.invoke() ?: ("""[{"name":"backup"}]""" to emptyMap())
-                    } else {
-                        val page = path.substringAfterLast('/').substringBefore('.').toInt()
-                        pageHandler?.invoke(page) ?: (
-                            "{\"page\":$page,\"pageCount\":3,\"total\":3,\"modules\":[{\"name\":\"page-$page\"}]}" to emptyMap()
-                        )
+                    when {
+                        path == "/modules.json" -> {
+                            fullIndexHandler?.invoke() ?: ("""[{"name":"backup"}]""" to emptyMap())
+                        }
+
+                        path.startsWith("/module/") -> {
+                            val pkg = path.removePrefix("/module/").removeSuffix(".json")
+                            detailHandler?.invoke(pkg) ?: ("""{"name":"$pkg","description":"Desc $pkg"}""" to emptyMap())
+                        }
+
+                        else -> {
+                            val page = path.substringAfterLast('/').substringBefore('.').toInt()
+                            pageHandler?.invoke(page) ?: (
+                                "{\"page\":$page,\"pageCount\":3,\"total\":3,\"modules\":[{\"name\":\"page-$page\"}]}" to emptyMap()
+                            )
+                        }
                     }
                 val etag = headers.entries.firstOrNull { it.key.equals("ETag", ignoreCase = true) }?.value
                 val ifNoneMatch = exchange.requestHeaders.getFirst("If-None-Match")?.trim()
@@ -987,6 +997,231 @@ class IndexRefreshTest {
                     }
                 }
                 assertTrue("Expected at least page 1 modules to be emitted via onPartial", emittedByPkg.containsKey("mod-a"))
+            }
+        }
+
+    @Test
+    fun `concurrent getDetail calls coalesce force=false and force=true per package while later force=true revalidates`() =
+        runBlocking {
+            Fixture(
+                directory.newFile(),
+                detailHandler = { pkg -> """{"name":"$pkg","description":"Detail $pkg"}""" to mapOf("ETag" to """W/"$pkg-v1"""") },
+            ).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module/com.example.a.json") {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                }
+                val a1 = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.a", force = false) }
+                entered.await()
+                val a2 = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.a", force = false) }
+                val a3 = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.a", force = false) }
+                // Different package is not blocked by com.example.a's in-flight lock.
+                val b = fixture.repository.getDetail("com.example.b", force = false)
+                assertEquals("com.example.b", b.module.packageName)
+
+                release.complete(Unit)
+                val detailA = a1.await()
+                assertSame(detailA, a2.await())
+                assertSame(detailA, a3.await())
+                assertEquals(1, fixture.requests.count { it == "/module/com.example.a.json" })
+
+                // Overlapping force=true calls share one network round-trip; a later force=true triggers a new request.
+                val forceEntered = CompletableDeferred<Unit>()
+                val forceRelease = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module/com.example.a.json") {
+                        forceEntered.complete(Unit)
+                        forceRelease.await()
+                    }
+                }
+                val f1 = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.a", force = true) }
+                forceEntered.await()
+                val f2 = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.a", force = true) }
+                val f3 = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.a", force = true) }
+                forceRelease.complete(Unit)
+                val forcedDetail = f1.await()
+                assertSame(forcedDetail, f2.await())
+                assertSame(forcedDetail, f3.await())
+                assertEquals(2, fixture.requests.count { it == "/module/com.example.a.json" })
+
+                fixture.beforeRequest = {}
+                fixture.repository.getDetail("com.example.a", force = true)
+                assertEquals(3, fixture.requests.count { it == "/module/com.example.a.json" })
+            }
+        }
+
+    @Test
+    fun `getDetail conditional 304 refreshes TTL with zero body bytes and 200 updates detail and ETag`() =
+        runBlocking {
+            var now = 10_000_000L
+            var version = 1
+            val detailHandler: (String) -> Pair<String, Map<String, String>> = { pkg ->
+                """{"name":"$pkg","description":"Version $version"}""" to mapOf("ETag" to """W/"detail-v$version"""")
+            }
+            Fixture(directory.newFile(), detailHandler = detailHandler, clock = { now }).use { fixture ->
+                // Initial fetch: HTTP 200 with ETag.
+                val initial = fixture.repository.getDetail("com.example.mod")
+                assertEquals("Version 1", initial.module.title)
+                assertEquals(listOf("/module/com.example.mod.json" to null), fixture.ifNoneMatchHeaders)
+                assertEquals(listOf(200), fixture.responseStatuses)
+                assertTrue(fixture.responseBodyBytes.get() > 0L)
+
+                // Pull-to-refresh (force=true) sends If-None-Match, gets 304 with 0 body bytes, preserves cached instance.
+                fixture.responseBodyBytes.set(0L)
+                fixture.responseStatuses.clear()
+                fixture.ifNoneMatchHeaders.clear()
+                val refreshed = fixture.repository.getDetail("com.example.mod", force = true)
+                assertSame(initial, refreshed)
+                assertEquals(listOf("/module/com.example.mod.json" to """W/"detail-v1""""), fixture.ifNoneMatchHeaders)
+                assertEquals(listOf(304), fixture.responseStatuses)
+                assertEquals(0L, fixture.responseBodyBytes.get())
+
+                // After 2-minute TTL expires, non-force getDetail sends If-None-Match, gets 304, and refreshes TTL.
+                now += 3 * 60 * 1000L
+                fixture.responseBodyBytes.set(0L)
+                fixture.responseStatuses.clear()
+                fixture.ifNoneMatchHeaders.clear()
+                val revalidated = fixture.repository.getDetail("com.example.mod", force = false)
+                assertSame(initial, revalidated)
+                assertEquals(listOf("/module/com.example.mod.json" to """W/"detail-v1""""), fixture.ifNoneMatchHeaders)
+                assertEquals(listOf(304), fixture.responseStatuses)
+                assertEquals(0L, fixture.responseBodyBytes.get())
+
+                // Subsequent non-force call within refreshed 2-minute TTL hits memory cache with zero network requests.
+                now += 60 * 1000L
+                val countBefore = fixture.requests.size
+                assertSame(initial, fixture.repository.getDetail("com.example.mod", force = false))
+                assertEquals(countBefore, fixture.requests.size)
+
+                // Remote update: HTTP 200 with new ETag replaces cached detail and ETag.
+                version = 2
+                fixture.responseStatuses.clear()
+                fixture.ifNoneMatchHeaders.clear()
+                val updated = fixture.repository.getDetail("com.example.mod", force = true)
+                assertEquals("Version 2", updated.module.title)
+                assertEquals(listOf("/module/com.example.mod.json" to """W/"detail-v1""""), fixture.ifNoneMatchHeaders)
+                assertEquals(listOf(200), fixture.responseStatuses)
+
+                // Subsequent conditional request carries the updated ETag.
+                fixture.responseStatuses.clear()
+                fixture.ifNoneMatchHeaders.clear()
+                fixture.responseBodyBytes.set(0L)
+                assertSame(updated, fixture.repository.getDetail("com.example.mod", force = true))
+                assertEquals(listOf("/module/com.example.mod.json" to """W/"detail-v2""""), fixture.ifNoneMatchHeaders)
+                assertEquals(listOf(304), fixture.responseStatuses)
+                assertEquals(0L, fixture.responseBodyBytes.get())
+            }
+
+            // Unexpected 304 when ifNoneMatch is null throws HttpStatusException(304).
+            LoopbackHttpServer { exchange -> exchange.respond(304) }.use { server ->
+                val client =
+                    createHttpClient()
+                        .newBuilder()
+                        .addInterceptor { chain ->
+                            val original = chain.request()
+                            chain.proceed(original.newBuilder().url(server.url(original.url.encodedPath)).build())
+                        }.build()
+                try {
+                    val api = LsposedRepoApi(client, MirrorState(), createJson())
+                    val error = runCatching { api.moduleDetailConditional("com.example.mod", ifNoneMatch = null) }.exceptionOrNull()
+                    assertTrue(error is HttpStatusException && error.statusCode == 304)
+                } finally {
+                    client.dispatcher.executorService.shutdown()
+                    client.connectionPool.evictAll()
+                }
+            }
+        }
+
+    @Test
+    fun `clearCache invalidates in-flight getDetail writeback and clears stored ETag`() =
+        runBlocking {
+            Fixture(
+                directory.newFile(),
+                detailHandler = { pkg -> """{"name":"$pkg","description":"Payload"}""" to mapOf("ETag" to """W/"stale-etag"""") },
+            ).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module/com.example.mod.json") {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                }
+                val inFlight = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.mod", force = false) }
+                entered.await()
+                fixture.repository.clearCache()
+                release.complete(Unit)
+                assertEquals("com.example.mod", inFlight.await().module.packageName)
+
+                // The pre-clear response must not populate detailCache or leave behind its ETag.
+                fixture.beforeRequest = {}
+                fixture.ifNoneMatchHeaders.clear()
+                fixture.repository.getDetail("com.example.mod", force = false)
+                assertEquals(2, fixture.requests.size)
+                assertEquals(listOf("/module/com.example.mod.json" to null), fixture.ifNoneMatchHeaders)
+            }
+        }
+
+    @Test
+    fun `cancelling one waiting getDetail caller does not disrupt other waiters or leak keyed locks`() =
+        runBlocking {
+            Fixture(
+                directory.newFile(),
+                detailHandler = { pkg -> """{"name":"$pkg","description":"Payload"}""" to mapOf("ETag" to """W/"v1"""") },
+            ).use { fixture ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module/com.example.mod.json") {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                }
+                val holder = async(start = CoroutineStart.UNDISPATCHED) { fixture.repository.getDetail("com.example.mod", force = true) }
+                entered.await()
+                val cancelledWaiter =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.repository.getDetail("com.example.mod", force = true)
+                    }
+                val survivingWaiter =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.repository.getDetail("com.example.mod", force = true)
+                    }
+
+                cancelledWaiter.cancelAndJoin()
+                release.complete(Unit)
+                val detail = holder.await()
+                assertSame(detail, survivingWaiter.await())
+                assertEquals(1, fixture.requests.size)
+                assertEquals(0, fixture.repository.inFlightDetailLockCount())
+
+                // Cancelling the active holder lets a waiting caller take over and succeed without leaking locks.
+                val holder2Entered = CompletableDeferred<Unit>()
+                val holder2Release = CompletableDeferred<Unit>()
+                val attempts = AtomicInteger()
+                fixture.beforeRequest = { path ->
+                    if (path == "/module/com.example.mod.json" && attempts.getAndIncrement() == 0) {
+                        holder2Entered.complete(Unit)
+                        holder2Release.await()
+                    }
+                }
+                val cancelledHolder =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.repository.getDetail("com.example.mod", force = true)
+                    }
+                holder2Entered.await()
+                val retryWaiter =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.repository.getDetail("com.example.mod", force = true)
+                    }
+                cancelledHolder.cancelAndJoin()
+                assertEquals("com.example.mod", retryWaiter.await().module.packageName)
+                assertEquals(2, attempts.get())
+                assertEquals(0, fixture.repository.inFlightDetailLockCount())
             }
         }
 }
