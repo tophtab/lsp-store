@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -24,7 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,7 @@ import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.OpenInNew
 import io.github.tophtab.lspstore.ui.design.Stop
 import io.github.tophtab.lspstore.ui.design.SystemUpdate
+import io.github.tophtab.lspstore.ui.screens.installed.resolveLaunchIntent
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import kotlinx.coroutines.flow.Flow
 
@@ -179,10 +181,19 @@ internal fun InstallControls(
             target = target,
             installEnabled = installEnabled,
         )
-    val launchIntent =
-        remember(state.installed?.packageName, state.installed?.versionCode) {
-            state.installed?.packageName?.let { context.packageManager.getLaunchIntentForPackage(it) }
-        }
+    val packageName = state.installed?.packageName
+    val launchIntent by produceState<Intent?>(
+        initialValue = null,
+        packageName,
+        state.installed?.versionCode,
+    ) {
+        value =
+            if (packageName == null) {
+                null
+            } else {
+                resolveLaunchIntent { context.packageManager.getLaunchIntentForPackage(packageName) }
+            }
+    }
     val leadingIcon =
         when {
             model.active -> null
@@ -206,9 +217,10 @@ internal fun InstallControls(
                 onClick = if (model.cancellable) onCancel else onInstall,
                 modifier = Modifier.weight(1f),
             )
-            if (launchIntent != null && !model.active) {
+            val openIntent = launchIntent
+            if (openIntent != null && !model.active) {
                 OpenAppActionButton(
-                    onClick = { runCatching { context.startActivity(launchIntent) } },
+                    onClick = { runCatching { context.startActivity(openIntent) } },
                 )
             }
         }

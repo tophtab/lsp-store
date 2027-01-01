@@ -3,6 +3,8 @@ package io.github.tophtab.lspstore.data.device
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Shows or hides the app's launcher entry.
@@ -17,10 +19,10 @@ object LauncherIcon {
     private const val LAUNCHER_ALIAS = ".LauncherActivity"
 
     /** Applies [hidden] to the launcher alias. */
-    fun setHidden(
+    suspend fun setHidden(
         context: Context,
         hidden: Boolean,
-    ) {
+    ) = withContext(Dispatchers.IO) {
         val component = ComponentName(context.packageName, context.packageName + LAUNCHER_ALIAS)
         val state =
             if (hidden) {
@@ -31,7 +33,7 @@ object LauncherIcon {
         val pm = context.packageManager
         val current = pm.getComponentEnabledSetting(component)
         if (current == state || (!hidden && current == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) {
-            return
+            return@withContext
         }
         pm.setComponentEnabledSetting(
             component,
