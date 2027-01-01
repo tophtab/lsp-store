@@ -49,9 +49,6 @@ interface SettingsRepository {
     val installMode: Flow<InstallMode>
     val rootInstall: Flow<Boolean>
     val themeMode: Flow<ThemeMode>
-    val themePalette: Flow<ThemePalette>
-    val amoled: Flow<Boolean>
-    val dynamicColor: Flow<Boolean>
     val themeSettings: Flow<ThemeSettings>
     val onboardingComplete: Flow<Boolean>
     val preferredMirror: Flow<String>
@@ -283,9 +280,6 @@ class SettingsRepositoryImpl internal constructor(
     override val installMode: Flow<InstallMode> = pref(::readInstallMode)
     override val rootInstall: Flow<Boolean> = pref { readInstallMode(it) == InstallMode.ROOT }
     override val themeMode: Flow<ThemeMode> = pref(::readThemeMode)
-    override val themePalette: Flow<ThemePalette> = pref(::readThemePalette).flowOn(Dispatchers.IO)
-    override val amoled: Flow<Boolean> = pref(Keys.AMOLED, true)
-    override val dynamicColor: Flow<Boolean> = pref(Keys.DYNAMIC_COLOR, false)
     override val themeSettings: Flow<ThemeSettings> =
         pref { prefs ->
             ThemeSettings(
