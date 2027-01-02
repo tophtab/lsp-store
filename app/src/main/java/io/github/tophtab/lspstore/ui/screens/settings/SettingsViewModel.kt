@@ -116,7 +116,7 @@ class SettingsViewModel(
                 settingsRepository.updateMode,
                 settingsRepository.checkIntervalHours,
             ) { installMode, maxDl, retention, mode, interval ->
-                { s: SettingsUiState ->
+                installMode to { s: SettingsUiState ->
                     s.copy(
                         installMode = installMode,
                         maxConcurrentDownloads = maxDl,
@@ -125,7 +125,13 @@ class SettingsViewModel(
                         checkIntervalHours = interval,
                     )
                 }
-            }.collect { apply -> _state.update(apply) }
+            }.collect { (installMode, apply) ->
+                val previousMode = _state.value.installMode
+                _state.update(apply)
+                if (installMode == InstallMode.SHIZUKU && (previousMode != InstallMode.SHIZUKU || _state.value.shizukuStatus == null)) {
+                    refreshShizukuStatus()
+                }
+            }
         }
         viewModelScope.launch {
             combine(
@@ -249,8 +255,23 @@ class SettingsViewModel(
         }
     }
 
+    fun refreshShizukuStatus() {
+        if (_state.value.installMode != InstallMode.SHIZUKU) return
+        viewModelScope.launch {
+            val status = withContext(Dispatchers.IO) { installer.shizukuStatus() }
+            _state.update { current ->
+                if (current.installMode == InstallMode.SHIZUKU) current.copy(shizukuStatus = status) else current
+            }
+        }
+    }
+
     fun setInstallMode(mode: InstallMode) {
-        settingsWriter.save(settingsRepository.installMode, mode, lockKey = ROOT_AND_UPDATE_MODE_LOCK) {
+        settingsWriter.save(
+            settingsRepository.installMode,
+            mode,
+            lockKey = ROOT_AND_UPDATE_MODE_LOCK,
+            force = mode == InstallMode.SHIZUKU,
+        ) {
             when (mode) {
                 InstallMode.ROOT -> {
                     val available = installer.isRootAvailable()
@@ -284,6 +305,7 @@ class SettingsViewModel(
                 InstallMode.SYSTEM -> {}
             }
             val previousInstallMode = settingsRepository.installMode.first()
+            if (previousInstallMode == mode) return@save
             val previousUpdateMode = if (mode.isPrivileged) null else settingsRepository.updateMode.first()
             settingsRepository.setInstallMode(mode)
             if (previousInstallMode == InstallMode.SHIZUKU && mode != InstallMode.SHIZUKU) {

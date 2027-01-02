@@ -16,14 +16,16 @@ internal class ImmediateSettingsWriter(
     fun <T> save(
         current: Flow<T>,
         value: T,
+        force: Boolean = false,
         onDone: () -> Unit = {},
         write: suspend (T) -> Unit,
-    ) = save(current, value, lockKey = current, onDone = onDone, write = write)
+    ) = save(current, value, lockKey = current, force = force, onDone = onDone, write = write)
 
     fun <T> save(
         current: Flow<T>,
         value: T,
         lockKey: Any,
+        force: Boolean = false,
         onDone: () -> Unit = {},
         write: suspend (T) -> Unit,
     ) {
@@ -31,7 +33,7 @@ internal class ImmediateSettingsWriter(
         scope.launch {
             try {
                 lock.withLock {
-                    if (current.first() != value) write(value)
+                    if (force || current.first() != value) write(value)
                 }
             } finally {
                 onDone()
