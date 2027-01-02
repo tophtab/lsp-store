@@ -50,6 +50,7 @@ import io.github.tophtab.lspstore.ui.screens.library.buildIgnoredModulesSnapshot
 import io.github.tophtab.lspstore.ui.screens.library.buildSkippedItems
 import io.github.tophtab.lspstore.ui.screens.library.computePinnedHeaderTranslationY
 import io.github.tophtab.lspstore.ui.screens.library.countKeywordMatches
+import io.github.tophtab.lspstore.ui.screens.library.normalizeKeywordCacheKey
 import io.github.tophtab.lspstore.ui.screens.library.resolveFavouriteInstalledCopies
 import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTarget
 import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTranslationY
@@ -424,6 +425,59 @@ class UiStateHelpersTest {
             )
         assertNull(blankDraft.keywordMatchCount)
         assertEquals(0, countingModules.reads)
+
+        // Cached keyword counts produce identical snapshots with 0 catalog scans on full cache hits.
+        val cachedCounts =
+            mapOf(
+                normalizeKeywordCacheKey("douyin") to 1,
+                normalizeKeywordCacheKey(" \u3000抖音\t视频 ") to 1,
+                normalizeKeywordCacheKey("   ") to 0,
+                normalizeKeywordCacheKey("wechat 微信") to 1,
+            )
+        val cachedSnapshot =
+            buildIgnoredModulesSnapshot(
+                modules = countingModules,
+                byPackage = byPackage,
+                ignored = setOf("com.ss.aweme", "com.removed.mod"),
+                keywords = listOf("douyin", " \u3000抖音\t视频 ", "   "),
+                draft = "wechat\u3000微信",
+                cachedKeywordCounts = cachedCounts,
+            )
+        assertEquals(snapshot, cachedSnapshot)
+        assertEquals(0, countingModules.reads)
+
+        // Partial cache hit scans only the uncached keyword once.
+        val partialCached =
+            buildIgnoredModulesSnapshot(
+                modules = countingModules,
+                byPackage = byPackage,
+                ignored = emptySet(),
+                keywords = listOf("douyin", "wechat"),
+                draft = "wechat",
+                cachedKeywordCounts = mapOf(normalizeKeywordCacheKey("douyin") to 1),
+            )
+        assertEquals(
+            listOf(
+                IgnoredKeywordItem("douyin", 1),
+                IgnoredKeywordItem("wechat", 1),
+            ),
+            partialCached.keywords,
+        )
+        assertEquals(1, partialCached.keywordMatchCount)
+        assertEquals(modules.size, countingModules.reads)
+
+        // Null modules keeps matchCount and draftCount null even if cachedKeywordCounts is populated.
+        val nullModulesSnapshot =
+            buildIgnoredModulesSnapshot(
+                modules = null,
+                byPackage = byPackage,
+                ignored = emptySet(),
+                keywords = listOf("douyin"),
+                draft = "wechat",
+                cachedKeywordCounts = cachedCounts,
+            )
+        assertEquals(listOf(IgnoredKeywordItem("douyin", null)), nullModulesSnapshot.keywords)
+        assertNull(nullModulesSnapshot.keywordMatchCount)
     }
 
     @Test

@@ -1,8 +1,11 @@
 package io.github.tophtab.lspstore.ui.screens.library
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.tophtab.lspstore.R
+import io.github.tophtab.lspstore.data.repository.LibraryRepository
+import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.di.AppContainer
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.Module
@@ -49,6 +52,8 @@ internal data class IgnoredModulesSnapshot(
     val keywordMatchCount: Int?,
 )
 
+internal fun normalizeKeywordCacheKey(query: String): String = searchTerms(query).joinToString(" ")
+
 internal fun countKeywordMatches(
     modules: List<Module>,
     query: String,
@@ -64,6 +69,7 @@ internal fun buildIgnoredModulesSnapshot(
     ignored: Set<String>,
     keywords: List<String>,
     draft: String,
+    cachedKeywordCounts: Map<String, Int> = emptyMap(),
 ): IgnoredModulesSnapshot {
     // The index supplies the display title; a module that left the
     // repository still has an entry, so the row falls back to its package
@@ -75,18 +81,32 @@ internal fun buildIgnoredModulesSnapshot(
                 title = byPackage[name]?.title ?: name,
             )
         }
+    var computedCounts: MutableMap<String, Int>? = null
+
+    fun resolveCount(
+        list: List<Module>,
+        query: String,
+    ): Int {
+        val key = normalizeKeywordCacheKey(query)
+        cachedKeywordCounts[key]?.let { return it }
+        computedCounts?.get(key)?.let { return it }
+        val count = countKeywordMatches(list, query)
+        val computed = computedCounts ?: mutableMapOf<String, Int>().also { computedCounts = it }
+        computed[key] = count
+        return count
+    }
     val keywordItems =
         keywords.map { keyword ->
             IgnoredKeywordItem(
                 keyword = keyword,
-                matchCount = modules?.let { countKeywordMatches(it, keyword) },
+                matchCount = modules?.let { resolveCount(it, keyword) },
             )
         }
     val draftCount =
         if (modules == null || draft.trim().isEmpty()) {
             null
         } else {
-            countKeywordMatches(modules, draft)
+            resolveCount(modules, draft)
         }
     return IgnoredModulesSnapshot(
         items = items,
@@ -95,12 +115,68 @@ internal fun buildIgnoredModulesSnapshot(
     )
 }
 
-class IgnoredModulesViewModel(
-    private val container: AppContainer,
+private fun validateKeywordDraft(
+    context: Context,
+    draft: String,
+    keywords: List<String>,
+): String? =
+    when {
+        draft.isEmpty() -> {
+            context.getString(R.string.library_ignore_keyword_blank)
+        }
+
+        draft.length > HiddenModules.MAX_KEYWORD_LENGTH -> {
+            context.resources.getQuantityString(
+                R.plurals.library_ignore_keyword_too_long,
+                HiddenModules.MAX_KEYWORD_LENGTH,
+                HiddenModules.MAX_KEYWORD_LENGTH,
+            )
+        }
+
+        keywords.any { it.equals(draft, ignoreCase = true) } -> {
+            context.getString(R.string.library_ignore_keyword_duplicate)
+        }
+
+        keywords.size >= HiddenModules.MAX_KEYWORDS -> {
+            context.resources.getQuantityString(
+                R.plurals.library_ignore_keyword_limit,
+                HiddenModules.MAX_KEYWORDS,
+                HiddenModules.MAX_KEYWORDS,
+            )
+        }
+
+        else -> {
+            null
+        }
+    }
+
+class IgnoredModulesViewModel internal constructor(
+    private val moduleRepository: ModuleRepository,
+    private val libraryRepository: LibraryRepository,
+    private val validateDraft: (draft: String, keywords: List<String>) -> String?,
+    private val formatLoadError: (Throwable) -> String,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
-    private val moduleRepository = container.moduleRepository
-    private val libraryRepository = container.libraryRepository
+    constructor(
+        container: AppContainer,
+        computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ) : this(
+        moduleRepository = container.moduleRepository,
+        libraryRepository = container.libraryRepository,
+        validateDraft = { draft, currentKeywords ->
+            validateKeywordDraft(container.appContext, draft, currentKeywords)
+        },
+        formatLoadError = { error ->
+            error.toUserMessage(container.appContext, R.string.library_load_failed)
+        },
+        computeDispatcher = computeDispatcher,
+    )
+
+    private data class DraftPreviewCount(
+        val catalog: List<Module>,
+        val key: String,
+        val count: Int,
+    )
 
     private val _state = MutableStateFlow(IgnoredModulesUiState())
     val state = _state.asStateFlow()
@@ -110,6 +186,9 @@ class IgnoredModulesViewModel(
     private var byPackage: Map<String, Module> = emptyMap()
     private var ignored: Set<String> = emptySet()
     private var keywords: List<String> = emptyList()
+    private var cachedCatalogRef: List<Module>? = null
+    private val keywordCountCache: MutableMap<String, Int> = mutableMapOf()
+    private var draftPreviewCache: DraftPreviewCount? = null
     private var rebuildJob: Job? = null
     private var draftMatchJob: Job? = null
     private val loader = SingleLoadRunner(viewModelScope)
@@ -159,6 +238,25 @@ class IgnoredModulesViewModel(
             }
             return
         }
+        val key = normalizeKeywordCacheKey(draft)
+        val cachedCount =
+            if (modules === cachedCatalogRef) {
+                keywordCountCache[key]
+                    ?: draftPreviewCache?.takeIf { it.catalog === modules && it.key == key }?.count
+            } else {
+                null
+            }
+        if (cachedCount != null) {
+            draftPreviewCache = DraftPreviewCount(modules, key, cachedCount)
+            _state.update {
+                it.copy(
+                    keywordDraft = draft,
+                    keywordError = null,
+                    keywordMatchCount = cachedCount,
+                )
+            }
+            return
+        }
         _state.update {
             it.copy(
                 keywordDraft = draft,
@@ -169,18 +267,35 @@ class IgnoredModulesViewModel(
             viewModelScope.launch {
                 val count = withContext(computeDispatcher) { countKeywordMatches(modules, draft) }
                 if (index !== modules || _state.value.keywordDraft != draft) return@launch
+                if (cachedCatalogRef === modules) {
+                    draftPreviewCache = DraftPreviewCount(modules, key, count)
+                }
                 _state.update { it.copy(keywordMatchCount = count) }
             }
     }
 
     fun addKeyword() {
         val draft = _state.value.keywordDraft.trim()
-        val message = validate(draft)
+        val message = validateDraft(draft, keywords)
         if (message != null) {
             _state.update { it.copy(keywordError = message) }
             return
         }
+        val modules = index
+        val key = normalizeKeywordCacheKey(draft)
+        val previewCount =
+            if (modules != null && modules === cachedCatalogRef) {
+                draftPreviewCache?.takeIf { it.catalog === modules && it.key == key }?.count
+                    ?: keywordCountCache[key]
+            } else {
+                null
+            }
+        draftMatchJob?.cancel()
+        draftPreviewCache = null
         viewModelScope.launch {
+            if (previewCount != null && index === modules && cachedCatalogRef === modules) {
+                keywordCountCache[key] = previewCount
+            }
             libraryRepository.addIgnoredKeyword(draft)
             draftMatchJob?.cancel()
             _state.update {
@@ -200,39 +315,6 @@ class IgnoredModulesViewModel(
 
     fun refresh() = load()
 
-    private fun validate(draft: String): String? {
-        val context = container.appContext
-        return when {
-            draft.isEmpty() -> {
-                context.getString(R.string.library_ignore_keyword_blank)
-            }
-
-            draft.length > HiddenModules.MAX_KEYWORD_LENGTH -> {
-                context.resources.getQuantityString(
-                    R.plurals.library_ignore_keyword_too_long,
-                    HiddenModules.MAX_KEYWORD_LENGTH,
-                    HiddenModules.MAX_KEYWORD_LENGTH,
-                )
-            }
-
-            keywords.any { it.equals(draft, ignoreCase = true) } -> {
-                context.getString(R.string.library_ignore_keyword_duplicate)
-            }
-
-            keywords.size >= HiddenModules.MAX_KEYWORDS -> {
-                context.resources.getQuantityString(
-                    R.plurals.library_ignore_keyword_limit,
-                    HiddenModules.MAX_KEYWORDS,
-                    HiddenModules.MAX_KEYWORDS,
-                )
-            }
-
-            else -> {
-                null
-            }
-        }
-    }
-
     private fun load() {
         loader.launch(
             onStart = { _state.update { it.copy(isLoading = index == null, error = null) } },
@@ -242,6 +324,11 @@ class IgnoredModulesViewModel(
                 modules to mapped
             },
             onSuccess = { (modules, mapped) ->
+                if (cachedCatalogRef !== modules) {
+                    cachedCatalogRef = modules
+                    keywordCountCache.clear()
+                    draftPreviewCache = null
+                }
                 index = modules
                 byPackage = mapped
                 _state.update { it.copy(isLoading = false) }
@@ -251,7 +338,7 @@ class IgnoredModulesViewModel(
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        error = error.toUserMessage(container.appContext, R.string.library_load_failed),
+                        error = formatLoadError(error),
                     )
                 }
             },
@@ -264,6 +351,12 @@ class IgnoredModulesViewModel(
         val currentIgnored = ignored
         val currentKeywords = keywords
         val currentDraft = _state.value.keywordDraft
+        val cachedCounts =
+            if (currentIndex != null && currentIndex === cachedCatalogRef) {
+                keywordCountCache.toMap()
+            } else {
+                emptyMap()
+            }
         rebuildJob?.cancel()
         rebuildJob =
             viewModelScope.launch {
@@ -275,6 +368,7 @@ class IgnoredModulesViewModel(
                             ignored = currentIgnored,
                             keywords = currentKeywords,
                             draft = currentDraft,
+                            cachedKeywordCounts = cachedCounts,
                         )
                     }
                 if (
@@ -284,6 +378,25 @@ class IgnoredModulesViewModel(
                     keywords != currentKeywords
                 ) {
                     return@launch
+                }
+                if (currentIndex != null && currentIndex === cachedCatalogRef) {
+                    val activeKeys = HashSet<String>(snapshot.keywords.size)
+                    snapshot.keywords.forEach { item ->
+                        val key = normalizeKeywordCacheKey(item.keyword)
+                        activeKeys += key
+                        item.matchCount?.let { count ->
+                            keywordCountCache[key] = count
+                        }
+                    }
+                    keywordCountCache.keys.retainAll(activeKeys)
+                    if (_state.value.keywordDraft == currentDraft && snapshot.keywordMatchCount != null) {
+                        draftPreviewCache =
+                            DraftPreviewCount(
+                                catalog = currentIndex,
+                                key = normalizeKeywordCacheKey(currentDraft),
+                                count = snapshot.keywordMatchCount,
+                            )
+                    }
                 }
                 _state.update { current ->
                     current.copy(
