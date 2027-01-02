@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore.ui.screens.mirrors
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -7,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,6 +20,7 @@ import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DEFAULT
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DIRECT
 import io.github.tophtab.lspstore.data.remote.isThirdPartyDownloadMirror
 import io.github.tophtab.lspstore.data.remote.normalizeCustomMirrorTemplate
+import io.github.tophtab.lspstore.data.remote.resolveEffectiveDownloadMirrorId
 import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.ToastMessageEffect
 import io.github.tophtab.lspstore.ui.design.KomiButton
@@ -42,6 +45,10 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
         initialValue = "",
     )
     val normalizedCustom = remember(customTemplate) { normalizeCustomMirrorTemplate(customTemplate) }
+    val effectiveSelectedId =
+        remember(selectedId, customTemplate) {
+            resolveEffectiveDownloadMirrorId(selectedId, customTemplate)
+        }
 
     var customDialogOpen by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -100,6 +107,24 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
         }
     }
 
+    fun clearCustom() {
+        customDialogOpen = false
+        scope.launch {
+            container.settingsRepository.setCustomDownloadMirror("")
+            if (container.settingsRepository.downloadMirror.first() == DOWNLOAD_MIRROR_CUSTOM) {
+                container.settingsRepository.setDownloadMirror(DOWNLOAD_MIRROR_DEFAULT)
+            }
+            probeState.removeResult(DOWNLOAD_MIRROR_CUSTOM)
+            val currentOrder = container.settingsRepository.downloadMirrorOrder.first()
+            val cleanedOrder = currentOrder.filterNot { it == DOWNLOAD_MIRROR_CUSTOM }
+            if (cleanedOrder != currentOrder) {
+                container.settingsRepository.setDownloadMirrorOrder(cleanedOrder)
+            }
+            container.downloadMirrorState.clearFailures()
+            message = savedMessage
+        }
+    }
+
     ToastMessageEffect(message = message, onConsumed = { message = null })
 
     KomiScrollableSubScreen(
@@ -110,7 +135,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             KomiRadioRow(
                 title = stringResource(R.string.download_mirror_default),
                 subtitle = stringResource(R.string.download_mirror_default_desc),
-                selected = selectedId == DOWNLOAD_MIRROR_DEFAULT,
+                selected = effectiveSelectedId == DOWNLOAD_MIRROR_DEFAULT,
                 status =
                     mirrorProbeStatusLabel(
                         id = DOWNLOAD_MIRROR_DEFAULT,
@@ -123,7 +148,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             KomiRadioRow(
                 title = stringResource(R.string.download_mirror_direct),
                 subtitle = stringResource(R.string.download_mirror_direct_desc),
-                selected = selectedId == DOWNLOAD_MIRROR_DIRECT,
+                selected = effectiveSelectedId == DOWNLOAD_MIRROR_DIRECT,
                 status =
                     mirrorProbeStatusLabel(
                         id = DOWNLOAD_MIRROR_DIRECT,
@@ -136,7 +161,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             KomiRadioRow(
                 title = stringResource(R.string.download_mirror_auto),
                 subtitle = stringResource(R.string.download_mirror_auto_desc),
-                selected = selectedId == DOWNLOAD_MIRROR_AUTO,
+                selected = effectiveSelectedId == DOWNLOAD_MIRROR_AUTO,
                 status = null,
                 statusError = false,
                 onSelect = { select(DOWNLOAD_MIRROR_AUTO) },
@@ -150,7 +175,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                 KomiRadioRow(
                     title = mirror.name,
                     subtitle = mirror.template,
-                    selected = selectedId == mirror.id,
+                    selected = effectiveSelectedId == mirror.id,
                     status =
                         mirrorProbeStatusLabel(
                             id = mirror.id,
@@ -164,7 +189,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
             KomiRadioRow(
                 title = stringResource(R.string.download_mirror_custom),
                 subtitle = normalizedCustom ?: stringResource(R.string.download_mirror_custom_empty),
-                selected = selectedId == DOWNLOAD_MIRROR_CUSTOM && normalizedCustom != null,
+                selected = effectiveSelectedId == DOWNLOAD_MIRROR_CUSTOM,
                 status =
                     if (normalizedCustom != null) {
                         mirrorProbeStatusLabel(
@@ -177,7 +202,7 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                     },
                 statusError = normalizedCustom != null && DOWNLOAD_MIRROR_CUSTOM in probeState.failures,
                 onSelect = {
-                    if (normalizedCustom == null || selectedId == DOWNLOAD_MIRROR_CUSTOM) {
+                    if (normalizedCustom == null || effectiveSelectedId == DOWNLOAD_MIRROR_CUSTOM) {
                         customDialogOpen = true
                     } else {
                         select(DOWNLOAD_MIRROR_CUSTOM)
@@ -186,12 +211,20 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
                 trailingAction =
                     if (normalizedCustom != null) {
                         {
-                            KomiButton(
-                                onClick = { customDialogOpen = true },
-                                label = stringResource(R.string.download_mirror_custom_edit),
-                                variant = KomiButtonVariant.Text,
-                                size = KomiButtonSize.Small,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                KomiButton(
+                                    onClick = { customDialogOpen = true },
+                                    label = stringResource(R.string.download_mirror_custom_edit),
+                                    variant = KomiButtonVariant.Text,
+                                    size = KomiButtonSize.Small,
+                                )
+                                KomiButton(
+                                    onClick = ::clearCustom,
+                                    label = stringResource(R.string.action_clear),
+                                    variant = KomiButtonVariant.Text,
+                                    size = KomiButtonSize.Small,
+                                )
+                            }
                         }
                     } else {
                         null
@@ -207,9 +240,13 @@ fun DownloadAccelerationScreen(onBack: () -> Unit) {
         KomiValidatedInputDialog(
             title = stringResource(R.string.download_mirror_custom),
             initialValue = customTemplate,
-            parse = ::normalizeCustomMirrorTemplate,
+            parse = { raw ->
+                if (raw.isBlank() && customTemplate.isNotBlank()) "" else normalizeCustomMirrorTemplate(raw)
+            },
             invalidMessage = stringResource(R.string.download_mirror_custom_invalid),
-            onConfirm = ::saveCustom,
+            onConfirm = { normalized ->
+                if (normalized.isEmpty()) clearCustom() else saveCustom(normalized)
+            },
             onDismiss = { customDialogOpen = false },
             description = stringResource(R.string.download_mirror_custom_dialog_desc),
             placeholder = "https://mirror.example/{url}",

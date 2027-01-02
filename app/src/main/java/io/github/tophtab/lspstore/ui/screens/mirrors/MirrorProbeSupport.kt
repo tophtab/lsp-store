@@ -93,6 +93,13 @@ internal class MirrorProbeState {
             }
         return nextLatencies
     }
+
+    fun removeResult(id: String): Map<String, Long> {
+        val nextLatencies = latencies - id
+        latencies = nextLatencies
+        failures = failures - id
+        return nextLatencies
+    }
 }
 
 @Composable

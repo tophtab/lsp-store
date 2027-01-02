@@ -71,6 +71,34 @@ data class DownloadMirrorSettings(
 
 fun isThirdPartyDownloadMirror(selectedId: String): Boolean = selectedId != DOWNLOAD_MIRROR_DEFAULT && selectedId != DOWNLOAD_MIRROR_DIRECT
 
+fun resolveEffectiveDownloadMirrorId(
+    selectedId: String,
+    customTemplate: String,
+): String =
+    when {
+        selectedId == DOWNLOAD_MIRROR_DEFAULT ||
+            selectedId == DOWNLOAD_MIRROR_DIRECT ||
+            selectedId == DOWNLOAD_MIRROR_AUTO -> {
+            selectedId
+        }
+
+        selectedId == DOWNLOAD_MIRROR_CUSTOM -> {
+            if (normalizeCustomMirrorTemplate(customTemplate) != null) {
+                DOWNLOAD_MIRROR_CUSTOM
+            } else {
+                DOWNLOAD_MIRROR_DEFAULT
+            }
+        }
+
+        DOWNLOAD_MIRRORS.any { it.id == selectedId } -> {
+            selectedId
+        }
+
+        else -> {
+            DOWNLOAD_MIRROR_DEFAULT
+        }
+    }
+
 private val GITHUB_ASSET_HOSTS =
     setOf(
         "github.com",
@@ -184,8 +212,9 @@ class DownloadMirrorState(
         val githubUrl = rawUrls.firstOrNull(::isGitHubAssetUrl) ?: return rawUrls
         val officialNonGithub = rawUrls.filterNot { it == githubUrl }
         val current = settings
+        val effectiveId = resolveEffectiveDownloadMirrorId(current.selectedId, current.customTemplate)
 
-        return when (current.selectedId) {
+        return when (effectiveId) {
             DOWNLOAD_MIRROR_DEFAULT -> {
                 rawUrls
             }
@@ -209,7 +238,7 @@ class DownloadMirrorState(
 
             else -> {
                 val preset =
-                    DOWNLOAD_MIRRORS.firstOrNull { it.id == current.selectedId }
+                    DOWNLOAD_MIRRORS.firstOrNull { it.id == effectiveId }
                         ?: return rawUrls
                 val mirrored = applyMirrorTemplate(preset.template, githubUrl)
                 (listOfNotNull(mirrored) + officialNonGithub + githubUrl).distinct()

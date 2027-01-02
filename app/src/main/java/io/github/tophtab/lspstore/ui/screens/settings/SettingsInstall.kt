@@ -12,6 +12,7 @@ import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_CUSTOM
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DEFAULT
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_DIRECT
 import io.github.tophtab.lspstore.data.remote.customMirrorHostLabel
+import io.github.tophtab.lspstore.data.remote.resolveEffectiveDownloadMirrorId
 import io.github.tophtab.lspstore.data.update.UpdateScheduler
 import io.github.tophtab.lspstore.domain.model.ExploreCooldown
 import io.github.tophtab.lspstore.domain.model.ExploreMode
@@ -293,7 +294,7 @@ private fun downloadMirrorLabel(
     selectedId: String,
     customTemplate: String,
 ): String =
-    when (selectedId) {
+    when (val effectiveId = resolveEffectiveDownloadMirrorId(selectedId, customTemplate)) {
         DOWNLOAD_MIRROR_DEFAULT -> {
             stringResource(R.string.download_mirror_default)
         }
@@ -312,7 +313,7 @@ private fun downloadMirrorLabel(
         }
 
         else -> {
-            DOWNLOAD_MIRRORS.firstOrNull { it.id == selectedId }?.name
+            DOWNLOAD_MIRRORS.firstOrNull { it.id == effectiveId }?.name
                 ?: stringResource(R.string.download_mirror_default)
         }
     }
