@@ -24,6 +24,11 @@ on:
   # (same 30-day retention as a master push). It never publishes a release:
   # releases are created only by pushing a tag.
   workflow_dispatch:
+  # Refresh the `checks` job's Gradle cache daily on master during off-peak
+  # hours so PRs stay warm and never hit the 7-day GitHub Actions cache
+  # eviction window. `build` and `release` ignore `schedule`.
+  schedule:
+    - cron: '0 3 * * *'
 
 permissions:
   contents: read
@@ -47,11 +52,11 @@ jobs:
   # A release-only failure (R8/proguard keep rules) therefore surfaces on master
   # after the merge instead of on the PR.
   checks:
-    # Also runnable on demand from master: a manual run is the only way to
-    # refresh the checks-scoped Gradle cache, because PR jobs restore it but
-    # never save it (the action only saves on the default branch). See the
-    # retry note in the lint step.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    # Also runs daily on master via `schedule` (and on demand via
+    # `workflow_dispatch` as an immediate manual fallback) to refresh the
+    # checks-scoped Gradle cache, because PR jobs restore it in read-only
+    # mode and never save it. See the retry note in the lint step.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     # Pinned instead of ubuntu-latest: the preinstalled SDK, cmdline-tools and JDK
     # are part of what the steps below rely on, so an image rollover (which has
     # broken setup here before - see the setup-android note) should be a
@@ -66,8 +71,8 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "::notice::workflow_dispatch run; running checks"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            echo "::notice::${GITHUB_EVENT_NAME} run; running checks"
             echo "code_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -114,13 +119,13 @@ jobs:
           fi
           echo "code_changed=${CODE_CHANGED}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - name: Detect preinstalled Android SDK
         id: android_sdk
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -139,25 +144,29 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        if: (github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true') && steps.android_sdk.outputs.ready != 'true'
+        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true') && steps.android_sdk.outputs.ready != 'true'
         with:
           # Fallback when the runner image does not preinstall the required SDK
           # packages or accepted licenses.
           packages: 'platforms;android-37.1 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
+        with:
+          # Scheduled and manual runs on master write fresh checks-scoped
+          # caches; pull_request runs stay strictly read-only.
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       # One invocation on purpose: lint analysis and the unit-test compile share
       # configuration and dependency resolution, so Gradle overlaps them rather
       # than paying for both separately.
       - name: Lint and unit tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
         run: |
           set -o pipefail
-          # A manual run from master refreshes the restored dependency metadata.
-          # It is how an incomplete checks-scoped cache gets rebuilt.
+          # Scheduled and manual runs on master refresh the restored dependency
+          # metadata so an incomplete checks-scoped cache gets rebuilt.
           EXTRA=()
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             EXTRA=(--refresh-dependencies)
           fi
           LOG="$RUNNER_TEMP/gradle-checks.log"
@@ -167,7 +176,7 @@ jobs:
           # A Gradle home restored from an older run can claim a test-only jar is
           # cached when it was evicted, failing resolution before any test runs.
           # Re-resolve once instead of failing the PR on a cache artifact. The
-          # manual run above is what puts a complete entry back.
+          # scheduled/manual master run above is what puts a complete entry back.
           if grep -qE "Could not find .*\.jar" "$LOG"; then
             echo "::warning::dependency cache is incomplete; retrying with --refresh-dependencies"
             ./gradlew :app:lintDebug :app:testDebugUnitTest spotlessCheck --refresh-dependencies --stacktrace
