@@ -43,15 +43,12 @@ import io.github.tophtab.lspstore.ui.screens.installed.withoutProgress
 import io.github.tophtab.lspstore.ui.screens.library.IgnoredKeywordItem
 import io.github.tophtab.lspstore.ui.screens.library.IgnoredModuleItem
 import io.github.tophtab.lspstore.ui.screens.library.IgnoredModulesSnapshot
-import io.github.tophtab.lspstore.ui.screens.library.PinnedHistoryHeader
 import io.github.tophtab.lspstore.ui.screens.library.PinnedHistoryTarget
 import io.github.tophtab.lspstore.ui.screens.library.SkippedItem
-import io.github.tophtab.lspstore.ui.screens.library.VisibleHistorySlot
 import io.github.tophtab.lspstore.ui.screens.library.buildFavouriteModules
 import io.github.tophtab.lspstore.ui.screens.library.buildIgnoredModulesSnapshot
 import io.github.tophtab.lspstore.ui.screens.library.buildSkippedItems
 import io.github.tophtab.lspstore.ui.screens.library.computePinnedHeaderTranslationY
-import io.github.tophtab.lspstore.ui.screens.library.computePinnedHistoryHeader
 import io.github.tophtab.lspstore.ui.screens.library.countKeywordMatches
 import io.github.tophtab.lspstore.ui.screens.library.resolveFavouriteInstalledCopies
 import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTarget
@@ -121,19 +118,6 @@ class UiStateHelpersTest {
     }
 
     @Test
-    fun pinnedHistoryHeaderTracksExpandedItemOffsetAndDisappearsPastTop() {
-        fun slot(
-            top: Int,
-            size: Int = 1200,
-        ) = listOf(VisibleHistorySlot("a", 0, top, size), VisibleHistorySlot("b", 1, top + size + 30, 200))
-        assertNull(computePinnedHistoryHeader(slot(12), setOf("a"), 180))
-        assertEquals(PinnedHistoryHeader("a", 0, 0), computePinnedHistoryHeader(slot(-400), setOf("a"), 180))
-        assertEquals(PinnedHistoryHeader("a", 0, -80), computePinnedHistoryHeader(slot(-1100), setOf("a"), 180))
-        assertNull(computePinnedHistoryHeader(slot(-1200), setOf("a"), 180))
-        assertNull(computePinnedHistoryHeader(slot(-50, 200), setOf("b"), 180))
-    }
-
-    @Test
     fun pinnedHistoryTargetShortCircuitsEmptyExpandedAndDecouplesTranslationY() {
         var layoutReads = 0
         val emptyResult =
@@ -165,6 +149,19 @@ class UiStateHelpersTest {
             },
         )
         assertEquals(1, layoutReads)
+
+        // Expanded items at or below the top edge (visualTop >= 0) must not pin.
+        val unpinnedLayout =
+            fakeLazyListLayoutInfo(
+                items =
+                    listOf(
+                        fakeLazyListItemInfo(index = 0, key = "atTop", offset = -12, size = 1200),
+                        fakeLazyListItemInfo(index = 1, key = "belowTop", offset = 0, size = 1200),
+                    ),
+                beforeContentPadding = 12,
+            )
+        assertNull(resolvePinnedHistoryTarget(setOf("atTop")) { unpinnedLayout })
+        assertNull(resolvePinnedHistoryTarget(setOf("belowTop")) { unpinnedLayout })
 
         // Translation boundaries: unmeasured header, fully pinned, partially pushed, fully departed.
         assertEquals(0, computePinnedHeaderTranslationY(visualTop = -1100, size = 1200, headerHeightPx = 0))
