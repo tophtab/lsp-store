@@ -20,11 +20,11 @@ protected by a ruleset that only accepts squash merges of pull requests.
    (auto-format Kotlin and Gradle scripts with `./gradlew spotlessApply`) and
    let the `checks` job pass (enforced by the `master` ruleset): the non-Gradle
    pre-commit hooks (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`,
-   `shellcheck`) on every PR (including docs-only PRs), plus full `lintDebug`
-   (warnings included), unit tests, and Spotless style checks when code or build
-   files change. Docs-only PRs still run the non-Gradle pre-commit hooks, skip
-   Gradle setup, and report success; a PR builds no APK, and the `master` push
-   that follows builds and signs the release. When upgrading
+   `shellcheck`, `actionlint`) on every PR (including docs-only PRs), plus full
+   `lintDebug` (warnings included), unit tests, and Spotless style checks when
+   code or build files change. Docs-only PRs still run the non-Gradle pre-commit
+   hooks, skip Gradle setup, and report success; a PR builds no APK, and the
+   `master` push that follows builds and signs the release. When upgrading
    Gradle in `gradle/wrapper/gradle-wrapper.properties`, also update
    `distributionSha256Sum` from the official `.sha256` endpoint (or run
    `./gradlew wrapper --gradle-version <version> --gradle-distribution-sha256-sum <sha256>`).
@@ -36,12 +36,15 @@ protected by a ruleset that only accepts squash merges of pull requests.
 ## Pre-commit hooks
 
 The `checks` job runs the non-Gradle pre-commit hooks (`trailing-whitespace`,
-`end-of-file-fixer`, `check-yaml`, `shellcheck`) on every PR (including
-docs-only PRs), while `spotless-check` runs via Gradle when code or build files
-change. Install the pre-commit hooks once per clone to check trailing
-whitespace, end-of-file newlines, YAML syntax, shell scripts
-(`tools/sync_module_repo.sh`), and Kotlin formatting before committing, or use
-`SKIP=spotless-check` for fast local parity on docs, YAML, and shell edits:
+`end-of-file-fixer`, `check-yaml`, `shellcheck`, `actionlint`) on every PR
+(including docs-only PRs), while `spotless-check` runs via Gradle when code or
+build files change. Install the pre-commit hooks once per clone to check
+trailing whitespace, end-of-file newlines, YAML syntax, shell scripts
+(`tools/sync_module_repo.sh`), GitHub Actions workflows
+(`.github/workflows/*.yml`, including workflow syntax, expressions, and embedded
+shell scripts via `actionlint`), and Kotlin formatting before committing, or run
+`SKIP=spotless-check pre-commit run --all-files` to reproduce the CI non-Gradle
+check locally:
 
 ```bash
 pre-commit install
