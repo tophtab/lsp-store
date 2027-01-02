@@ -1224,4 +1224,69 @@ class IndexRefreshTest {
                 assertEquals(0, fixture.repository.inFlightDetailLockCount())
             }
         }
+
+    @Test
+    fun `out-of-range pageCount is rejected before allocation or fan-out and falls back to modules json`() =
+        runBlocking {
+            val invalidPageCounts = listOf(Int.MAX_VALUE, ModuleRepositoryImpl.MAX_PAGINATED_PAGES + 1)
+            for (badPageCount in invalidPageCounts) {
+                // With backup available: refreshIndexIfNeeded (with onPartial) falls back cleanly to /modules.json.
+                val fallbackFile = directory.newFile()
+                Fixture(
+                    fallbackFile,
+                    pageHandler = { page ->
+                        """{"page":$page,"pageCount":$badPageCount,"total":1,"modules":[{"name":"com.example.mod"}]}""" to emptyMap()
+                    },
+                ).use { fixture ->
+                    val partials = CopyOnWriteArrayList<List<Module>>()
+                    val modules = fixture.repository.refreshIndexIfNeeded(force = true) { partials += it }
+                    assertEquals(listOf("backup"), modules.map { it.packageName })
+                    assertTrue(partials.isEmpty())
+                    assertEquals(listOf("/module-list/1.json"), fixture.requests.filter { it.startsWith("/module-list/") })
+                    assertEquals(1, fixture.requests.count { it == "/modules.json" })
+                    fixture.repository.awaitPendingWrite()
+                    assertFalse(fallbackFile.readText().contains(badPageCount.toString()))
+                }
+
+                // Without backup available: getIndex (without onPartial) and refreshIndexIfNeeded (with onPartial)
+                // throw IOException cleanly without OutOfMemoryError or requests beyond page 1.
+                Fixture(
+                    directory.newFile(),
+                    pageHandler = { page ->
+                        """{"page":$page,"pageCount":$badPageCount,"total":1,"modules":[{"name":"com.example.mod"}]}""" to emptyMap()
+                    },
+                ).use { fixture ->
+                    fixture.beforeRequest = { path ->
+                        if (path == "/modules.json") throw HttpStatusException(503, "backup unavailable")
+                    }
+                    val refreshError =
+                        runCatching {
+                            fixture.repository.refreshIndexIfNeeded(force = true) {}
+                        }.exceptionOrNull()
+                    assertTrue("Expected IOException, got $refreshError", refreshError is IOException)
+                    assertEquals(listOf("/module-list/1.json"), fixture.requests.filter { it.startsWith("/module-list/") })
+
+                    fixture.requests.clear()
+                    val getIndexError = runCatching { fixture.repository.getIndex(force = true) }.exceptionOrNull()
+                    assertTrue("Expected IOException, got $getIndexError", getIndexError is IOException)
+                    assertEquals(listOf("/module-list/1.json"), fixture.requests.filter { it.startsWith("/module-list/") })
+                }
+            }
+        }
+
+    @Test
+    fun `multi-page fetch beyond worker pool size preserves page ordering`() =
+        runBlocking {
+            val totalPages = 25
+            Fixture(
+                directory.newFile(),
+                pageHandler = { page ->
+                    """{"page":$page,"pageCount":$totalPages,"total":$totalPages,"modules":[{"name":"mod-$page"}]}""" to emptyMap()
+                },
+            ).use { fixture ->
+                val modules = fixture.repository.getIndex(force = true)
+                assertEquals((1..totalPages).map { "mod-$it" }, modules.map { it.packageName })
+                assertEquals(totalPages, fixture.requests.size)
+            }
+        }
 }
