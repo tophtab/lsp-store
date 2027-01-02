@@ -15,7 +15,6 @@ import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.VariantResolution
-import io.github.tophtab.lspstore.domain.usecase.isActive
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import kotlinx.coroutines.CoroutineScope
@@ -61,34 +60,39 @@ internal class InstalledUpdateController(
     }
 
     fun update(info: UpdateInfo) {
+        val state = readState()
         val packageName = info.module.packageName
         // A module page or an earlier tap may already own this package; the
         // coordinator check is synchronous, so a double tap cannot slip between
         // the row check and the chain start.
-        if (readState().detailRuns.containsKey(packageName)) return
+        if (state.detailRuns.containsKey(packageName)) return
         if (registry.isRunning(packageName) || packageName in startingUpdates) return
-        // A busy row of a running batch keeps its pill; retrying a row that
+        val pending = state.pendingPackages()
+        if (packageName in pending || info.installed.packageName in pending) return
+        // A busy or pending-confirmation row keeps its pill; retrying a row that
         // already reached a terminal phase (failed, skipped, cancelled) is fine.
-        val row = readState().rowStates[packageName]
-        if (row != null && row.phase.isActive) return
+        val row = state.rowStates[packageName]
+        if (row != null && row.isBusy()) return
         startSingleRun(info)
     }
 
     /** Starts a batch for the available updates whose packages are not already busy. */
     fun updateAll() {
-        // A module page install, an in-flight single update or a busy batch row
-        // already owns its package; starting a second chain for it here would
-        // download and install it twice.
+        // A module page install, an in-flight single update, a busy batch row or
+        // a pending confirmation already owns its package; starting a second
+        // chain for it here would download and install it twice.
+        val state = readState()
         val busy =
-            readState().detailRuns.keys +
-                readState().rowStates.filterValues { it.phase.isActive }.keys +
+            state.detailRuns.keys +
+                state.rowStates.filterValues { it.isBusy() }.keys +
+                state.pendingPackages() +
                 registry.runningPackages() +
                 startingUpdates
         val targets =
-            readState().updates.filterNot {
-                it.module.packageName in busy
+            state.updates.filterNot {
+                it.module.packageName in busy || it.installed.packageName in busy
             }
-        if (targets.isEmpty() || readState().batchRunning) return
+        if (targets.isEmpty() || state.batchRunning) return
         startRun(targets = targets)
     }
 

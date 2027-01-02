@@ -150,8 +150,8 @@ fun InstalledScreen(
     // screen. "Update all" only floats on the unfiltered repository list so it
     // never obscures unrelated unknown modules or filtered search hits.
     val eligibleUpdates =
-        remember(updates, state.detailRuns) {
-            updates.filterNot { it.module.packageName in state.detailRuns }
+        remember(updates, state.detailRuns, state.rowStates, state.pendingInstalls) {
+            state.eligibleUpdates(updates)
         }
     val showBatchStopFab = state.batchRunning && state.batchTotal > 1
     val showUpdateAllFab = !state.batchRunning && showRepository && query.isBlank() && eligibleUpdates.isNotEmpty()
