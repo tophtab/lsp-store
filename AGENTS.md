@@ -24,7 +24,17 @@ protected by a ruleset that only accepts squash merges of pull requests.
    `lintDebug` (warnings included), unit tests, and Spotless style checks when
    code or build files change. Docs-only PRs still run the non-Gradle pre-commit
    hooks, skip Gradle setup, and report success; a PR builds no APK, and the
-   `master` push that follows builds and signs the release. When upgrading
+   `master` push that follows builds and signs the release. On `master` pushes
+   (excluding `v*` tags), `checks` also runs a path-filtered cache refresh: it
+   refreshes the `master`-scoped `pre-commit` cache when
+   `.pre-commit-config.yaml` or `.github/workflows/android.yml` changes, and
+   refreshes the `checks`-scoped Gradle cache (with `--refresh-dependencies`)
+   when build/Gradle configuration (`gradle/**`, `build.gradle*`,
+   `settings.gradle*`, `gradle.properties`, or non-version changes in
+   `app/build.gradle*`) or `.github/workflows/android.yml` changes, while
+   skipping Python and Gradle setup on ordinary code or version-only pushes
+   (daily `schedule` and manual `workflow_dispatch` runs continue to refresh
+   both caches unconditionally). When upgrading
    Gradle in `gradle/wrapper/gradle-wrapper.properties`, also update
    `distributionSha256Sum` from the official `.sha256` endpoint (or run
    `./gradlew wrapper --gradle-version <version> --gradle-distribution-sha256-sum <sha256>`).
