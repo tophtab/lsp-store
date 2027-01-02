@@ -302,7 +302,7 @@ class AppContainer(
         TranslationRepository(translationHttpClient, settingsRepository, json)
     }
     val mirrorTester: MirrorTester by lazy { MirrorTester(httpClient) }
-    val downloadMirrorTester: DownloadMirrorTester by lazy { DownloadMirrorTester(sharedOkHttpClient, json) }
+    val downloadMirrorTester: DownloadMirrorTester by lazy { DownloadMirrorTester(probeHttpClient, json) }
 
     private fun createPrepareModuleInstallUseCase(useForegroundService: Boolean) =
         PrepareModuleInstallUseCase(

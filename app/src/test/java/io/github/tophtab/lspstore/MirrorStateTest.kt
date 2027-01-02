@@ -1,5 +1,6 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRRORS
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_AUTO
 import io.github.tophtab.lspstore.data.remote.DOWNLOAD_MIRROR_CUSTOM
@@ -36,6 +37,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 
 class MirrorStateTest {
@@ -229,7 +231,7 @@ class MirrorStateTest {
         runBlocking {
             val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
             var mode = "ok"
-            LoopbackHttpServer { ex ->
+            LoopbackHttpsServer { ex ->
                 when (mode) {
                     "ok" -> {
                         ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
@@ -250,7 +252,11 @@ class MirrorStateTest {
                     }
                 }
             }.use { server ->
-                val tester = DownloadMirrorTester(createSharedOkHttpClient(), probeAssetUrl = server.url("/module.apk"))
+                val tester =
+                    DownloadMirrorTester(
+                        server.trustOn(createSharedOkHttpClient()),
+                        probeAssetUrl = server.url("/module.apk"),
+                    )
                 assertTrue(tester.test(null).isSuccess)
                 mode = "html"
                 assertTrue(tester.test(null).isFailure)
@@ -266,7 +272,7 @@ class MirrorStateTest {
             var cdnUrl = ""
             var detailMode = "signed"
             var cdnStatus = 206
-            LoopbackHttpServer { ex ->
+            LoopbackHttpsServer { ex ->
                 when (ex.requestURI.path) {
                     "/detail.json" -> {
                         val downloadUrl =
@@ -312,7 +318,7 @@ class MirrorStateTest {
                 cdnUrl = server.url("/cdn.apk?sign=abc")
                 val tester =
                     DownloadMirrorTester(
-                        createSharedOkHttpClient(),
+                        server.trustOn(createSharedOkHttpClient()),
                         officialDetailUrl = server.url("/detail.json"),
                     )
                 assertTrue(tester.testOfficialCdn().isSuccess)
@@ -323,6 +329,89 @@ class MirrorStateTest {
                 cdnStatus = 206
                 detailMode = "github_only"
                 assertTrue(tester.testOfficialCdn().isFailure)
+            }
+        }
+
+    @Test
+    fun downloadMirrorTesterRejectsCleartextHttpRequests() =
+        runBlocking {
+            val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4)
+            val cleartextHits = AtomicInteger(0)
+            LoopbackHttpServer { ex ->
+                cleartextHits.incrementAndGet()
+                ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
+                ex.sendResponseHeaders(206, zipBytes.size.toLong())
+                ex.responseBody.use { it.write(zipBytes) }
+            }.use { httpServer ->
+                val plainClient = createSharedOkHttpClient()
+
+                // Direct cleartext probeAssetUrl and officialDetailUrl fail with CleartextNotPermittedException.
+                val httpTester =
+                    DownloadMirrorTester(
+                        plainClient,
+                        probeAssetUrl = httpServer.url("/module.apk"),
+                        officialDetailUrl = httpServer.url("/detail.json"),
+                    )
+                assertTrue(httpTester.test(null).exceptionOrNull() is CleartextNotPermittedException)
+                assertTrue(httpTester.testOfficialCdn().exceptionOrNull() is CleartextNotPermittedException)
+
+                // Cleartext mirror template and invalid non-HTTP template fail fast without network I/O.
+                val templateResult = httpTester.test("${httpServer.url("/mirror/")}{url}")
+                assertTrue(templateResult.exceptionOrNull() is CleartextNotPermittedException)
+                assertTrue(httpTester.test("ftp://mirror.example/{url}").exceptionOrNull() is IllegalArgumentException)
+
+                // HTTPS detail returning only cleartext CDN URL fails, while mixed http + https selects https.
+                var includeHttpsFallback = false
+                var httpsCdnUrl = ""
+                LoopbackHttpsServer { ex ->
+                    when (ex.requestURI.path) {
+                        "/detail.json" -> {
+                            val assets =
+                                buildString {
+                                    append("""{"name": "legacy.apk", "downloadUrl": "${httpServer.url("/cdn.apk?sign=inert")}"}""")
+                                    if (includeHttpsFallback) {
+                                        append(""", {"name": "app.apk", "downloadUrl": "$httpsCdnUrl"}""")
+                                    }
+                                }
+                            ex.respondText(
+                                200,
+                                """{"name": "io.github.tophtab.lspstore", "releases": [{"releaseAssets": [$assets]}]}""",
+                            )
+                        }
+
+                        "/cdn.apk" -> {
+                            ex.responseHeaders.add("Content-Type", "application/vnd.android.package-archive")
+                            ex.responseHeaders.add("Content-Range", "bytes 0-${zipBytes.lastIndex}/${zipBytes.size}")
+                            ex.sendResponseHeaders(206, zipBytes.size.toLong())
+                            ex.responseBody.use { it.write(zipBytes) }
+                        }
+
+                        "/downgrade" -> {
+                            ex.respond(302, headers = mapOf("Location" to httpServer.url("/module.apk")))
+                        }
+
+                        else -> {
+                            ex.respond(404)
+                        }
+                    }
+                }.use { httpsServer ->
+                    httpsCdnUrl = httpsServer.url("/cdn.apk")
+                    val httpsTester =
+                        DownloadMirrorTester(
+                            httpsServer.trustOn(plainClient),
+                            probeAssetUrl = httpsServer.url("/downgrade"),
+                            officialDetailUrl = httpsServer.url("/detail.json"),
+                        )
+                    assertTrue(httpsTester.testOfficialCdn().isFailure)
+
+                    includeHttpsFallback = true
+                    assertTrue(httpsTester.testOfficialCdn().isSuccess)
+
+                    // HTTPS -> HTTP downgrade redirect is blocked by followSslRedirects(false).
+                    assertTrue(httpsTester.test(null).isFailure)
+                }
+
+                assertEquals(0, cleartextHits.get())
             }
         }
 
