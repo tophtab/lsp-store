@@ -326,13 +326,14 @@
     <string name="updates_auto_title">Otomatik güncelleme tamamlandı</string>
     <string name="updates_auto_failed_title">Otomatik güncelleme başarısız</string>
     <string name="updates_auto_root_unavailable">Root kullanılamıyor. Sonraki zamanlanmış denetimde yeniden denenecek.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku kullanılamıyor. Sonraki zamanlanmış denetimde yeniden denenecek.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d modül güncellendi</item>
         <item quantity="other">%1$d modül güncellendi</item>
     </plurals>
     <string name="updates_auto_channel_name">Otomatik güncelleme sonuçları</string>
-    <string name="updates_auto_channel_desc">Root ile otomatik güncellemelerin sessiz özetleri</string>
+    <string name="updates_auto_channel_desc">Root veya Shizuku ile otomatik güncellemelerin sessiz özetleri</string>
     <string name="settings_update_mode">Arka plan güncellemeleri</string>
     <string name="settings_update_mode_off">Kapalı</string>
     <string name="settings_update_mode_notify">Yalnızca bildir</string>

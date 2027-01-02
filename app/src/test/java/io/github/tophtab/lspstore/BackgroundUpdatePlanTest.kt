@@ -132,6 +132,42 @@ class BackgroundUpdatePlanTest {
     }
 
     @Test
+    fun onlyExhaustedShizukuRetriesAskForTheShizukuFailureNotification() {
+        assertEquals(
+            WorkAction.RETRY,
+            BackgroundUpdatePlan.workAction(
+                BackgroundUpdateOutcome.ShizukuUnavailable,
+                runAttemptCount = 0,
+                maxAttempts = 3,
+            ),
+        )
+        assertEquals(
+            WorkAction.RETRY,
+            BackgroundUpdatePlan.workAction(
+                BackgroundUpdateOutcome.ShizukuUnavailable,
+                runAttemptCount = 2,
+                maxAttempts = 3,
+            ),
+        )
+        assertEquals(
+            WorkAction.NOTIFY_SHIZUKU_UNAVAILABLE,
+            BackgroundUpdatePlan.workAction(
+                BackgroundUpdateOutcome.ShizukuUnavailable,
+                runAttemptCount = 3,
+                maxAttempts = 3,
+            ),
+        )
+        assertNotEquals(
+            WorkAction.NOTIFY_ROOT_UNAVAILABLE,
+            BackgroundUpdatePlan.workAction(
+                BackgroundUpdateOutcome.ShizukuUnavailable,
+                runAttemptCount = 3,
+                maxAttempts = 3,
+            ),
+        )
+    }
+
+    @Test
     fun cooldownSuppressesImmediateRestartButAllowsScheduledNextCycle() {
         val hour = 3_600_000L
         val minute = 60_000L

@@ -34,6 +34,13 @@ sealed interface BackgroundUpdateOutcome {
      * once its attempts run out.
      */
     data object RootUnavailable : BackgroundUpdateOutcome
+
+    /**
+     * Automatic install is selected with Shizuku, but Shizuku is not running or
+     * permission is missing. The worker retries and reports the failure once
+     * its attempts run out.
+     */
+    data object ShizukuUnavailable : BackgroundUpdateOutcome
 }
 
 /**
@@ -126,15 +133,27 @@ class BackgroundUpdateCheck(
         }
         if (mode == UpdateMode.AUTO_ROOT) {
             val installMode = settingsRepository.installMode.first()
-            val available =
+            val unavailable =
                 when (installMode) {
-                    InstallMode.ROOT -> installer.isRootAvailable()
-                    InstallMode.SHIZUKU -> installer.shizukuStatus() == ShizukuStatus.AVAILABLE
-                    InstallMode.SYSTEM -> false
+                    InstallMode.ROOT -> {
+                        if (installer.isRootAvailable()) null else BackgroundUpdateOutcome.RootUnavailable
+                    }
+
+                    InstallMode.SHIZUKU -> {
+                        if (installer.shizukuStatus() == ShizukuStatus.AVAILABLE) {
+                            null
+                        } else {
+                            BackgroundUpdateOutcome.ShizukuUnavailable
+                        }
+                    }
+
+                    InstallMode.SYSTEM -> {
+                        BackgroundUpdateOutcome.RootUnavailable
+                    }
                 }
             // No silent path without an available privileged backend: fail this
             // attempt instead of falling back to a plain notification or UI.
-            if (!available) return BackgroundUpdateOutcome.RootUnavailable
+            if (unavailable != null) return unavailable
             return autoUpdate(updates, pendingKeys, preReleases, variantStates)
         }
         return notify(updates)

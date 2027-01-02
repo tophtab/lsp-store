@@ -340,6 +340,7 @@
     <string name="updates_auto_title">Автообновление завершено</string>
     <string name="updates_auto_failed_title">Не удалось обновить автоматически</string>
     <string name="updates_auto_root_unavailable">Root недоступен. Повторная попытка — при следующей плановой проверке.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku недоступен. Повторная попытка — при следующей плановой проверке.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">Обновлён %1$d модуль</item>
@@ -348,7 +349,7 @@
         <item quantity="other">Обновлено %1$d модулей</item>
     </plurals>
     <string name="updates_auto_channel_name">Результаты автообновления</string>
-    <string name="updates_auto_channel_desc">Тихие сводки автоматических обновлений через root</string>
+    <string name="updates_auto_channel_desc">Тихие сводки автоматических обновлений через Root или Shizuku</string>
     <string name="settings_update_mode">Фоновые обновления</string>
     <string name="settings_update_mode_off">Выкл.</string>
     <string name="settings_update_mode_notify">Только уведомлять</string>
