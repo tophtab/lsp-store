@@ -13,6 +13,8 @@ import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -35,6 +37,35 @@ internal fun buildAuthorShelf(
     modules
         .filter { it.contributor.equals(author, ignoreCase = true) }
         .sortedByDescending { it.lastPublishedAt ?: Instant.EPOCH }
+
+internal data class LoadedAuthorCatalog(
+    val modules: List<Module>,
+    val byPackage: Map<String, Module>,
+    val authorShelf: List<Module>,
+    val installed: List<InstalledModule>,
+)
+
+internal suspend fun loadAuthorCatalog(
+    author: String,
+    computeDispatcher: CoroutineDispatcher,
+    fetchIndex: suspend () -> List<Module>,
+    fetchInstalled: suspend () -> List<InstalledModule>,
+): LoadedAuthorCatalog {
+    val (modules, installed) =
+        coroutineScope {
+            val modulesDeferred = async { fetchIndex() }
+            val installedDeferred = async { fetchInstalled() }
+            modulesDeferred.await() to installedDeferred.await()
+        }
+    return withContext(computeDispatcher) {
+        LoadedAuthorCatalog(
+            modules = modules,
+            byPackage = modules.associateBy { it.packageName },
+            authorShelf = buildAuthorShelf(modules, author),
+            installed = installed,
+        )
+    }
+}
 
 class AuthorViewModel(
     private val container: AppContainer,
@@ -85,27 +116,16 @@ class AuthorViewModel(
         viewModelScope.launch { libraryRepository.setModuleIgnored(packageName, ignored = true) }
     }
 
-    private data class LoadedAuthorCatalog(
-        val modules: List<Module>,
-        val byPackage: Map<String, Module>,
-        val authorShelf: List<Module>,
-        val installed: List<InstalledModule>,
-    )
-
     private fun load() {
         loader.launch(
             onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
             load = {
-                val modules = moduleRepository.getIndex(force = false)
-                val installed = installedRepository.getInstalledModules()
-                withContext(computeDispatcher) {
-                    LoadedAuthorCatalog(
-                        modules = modules,
-                        byPackage = modules.associateBy { it.packageName },
-                        authorShelf = buildAuthorShelf(modules, author),
-                        installed = installed,
-                    )
-                }
+                loadAuthorCatalog(
+                    author = author,
+                    computeDispatcher = computeDispatcher,
+                    fetchIndex = { moduleRepository.getIndex(force = false) },
+                    fetchInstalled = { installedRepository.getInstalledModules() },
+                )
             },
             onSuccess = { loaded ->
                 index = loaded.modules

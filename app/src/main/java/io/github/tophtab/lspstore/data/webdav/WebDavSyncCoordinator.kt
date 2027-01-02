@@ -7,9 +7,14 @@ import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -48,9 +53,13 @@ sealed interface WebDavSyncResult {
 enum class WebDavConflictChoice { USE_DEVICE, USE_CLOUD }
 
 /**
- * The one WebDAV coordinator: every manual, launch, worker, configuration and
- * conflict-resolution call takes the same lock, so two triggers can never
- * interleave a read/modify/write cycle.
+ * The one WebDAV coordinator: [syncMutex] serializes remote sync and
+ * conflict-resolution cycles so two triggers never interleave a
+ * read/modify/write cycle, while [stateMutex] guards short local state/config
+ * operations (never held across network I/O). Saving a new configuration
+ * increments [configGeneration] and preemptively cancels any in-flight remote
+ * sync so the settings screen never blocks on a slow or unreachable server, and
+ * stale results are discarded before writing local state or restoring data.
  *
  * Change detection is three-way. [WebDavSyncState.baselineHash] is the content
  * both sides agreed on after the last successful transfer; the local and remote
@@ -75,7 +84,30 @@ class WebDavSyncCoordinator(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private val mutex = Mutex()
+    /** Serializes remote sync and conflict-resolution cycles. Always acquired before [stateMutex]. */
+    private val syncMutex = Mutex()
+
+    /** Guards local config/state/generation/active-job transitions; never held across network I/O. */
+    private val stateMutex = Mutex()
+
+    private var configGeneration = 0L
+    private var activeSync: ActiveSync? = null
+
+    private class ActiveSync(
+        val job: CompletableJob,
+    ) {
+        @Volatile
+        var preempted = false
+    }
+
+    private data class SyncSnapshot(
+        val generation: Long,
+        val config: WebDavSettings,
+        val state: WebDavSyncState,
+        val encryptedPassword: String,
+    )
+
+    private class PreemptedByConfigChangeException : CancellationException("WebDAV configuration changed")
 
     /**
      * Saves the connection. Returns null on success or the stable problem to
@@ -89,98 +121,134 @@ class WebDavSyncCoordinator(
         password: String,
     ): WebDavProblem? =
         withContext(ioDispatcher) {
-            mutex.withLock { configureLocked(serverUrl, username, password) }
-        }
-
-    suspend fun sync(): WebDavSyncResult =
-        withContext(ioDispatcher) {
-            mutex.withLock { syncLocked() }
-        }
-
-    suspend fun resolveConflict(choice: WebDavConflictChoice): WebDavSyncResult =
-        withContext(ioDispatcher) {
-            mutex.withLock { resolveLocked(choice) }
-        }
-
-    private suspend fun configureLocked(
-        serverUrl: String,
-        username: String,
-        password: String,
-    ): WebDavProblem? {
-        val trimmedUrl = serverUrl.trim()
-        val normalizedUrl =
-            if (trimmedUrl.isEmpty()) {
-                ""
-            } else {
-                try {
-                    WebDavEndpoint.normalize(trimmedUrl)
-                } catch (error: WebDavException) {
-                    return error.problem
+            val trimmedUrl = serverUrl.trim()
+            val normalizedUrl =
+                if (trimmedUrl.isEmpty()) {
+                    ""
+                } else {
+                    try {
+                        WebDavEndpoint.normalize(trimmedUrl)
+                    } catch (error: WebDavException) {
+                        return@withContext error.problem
+                    }
                 }
+            val trimmedUsername = username.trim()
+            val encrypted =
+                if (password.isBlank()) {
+                    null
+                } else {
+                    try {
+                        credentials.encrypt(password)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        return@withContext WebDavProblem.CREDENTIALS
+                    }
+                }
+            stateMutex.withLock {
+                val local = captureBackup()
+                val localHash = withContext(defaultDispatcher) { local.contentHash() }
+                settings.saveWebDavConfig(
+                    serverUrl = normalizedUrl,
+                    username = trimmedUsername,
+                    encryptedPassword = encrypted,
+                    configFingerprint = WebDavEndpoint.fingerprint(normalizedUrl, trimmedUsername),
+                    configLocalHash = localHash,
+                )
+                configGeneration++
+                activeSync?.let { current ->
+                    current.preempted = true
+                    current.job.cancel(PreemptedByConfigChangeException())
+                }
+                activeSync = null
             }
-        val trimmedUsername = username.trim()
-        val encrypted =
-            if (password.isBlank()) {
-                null
-            } else {
+            null
+        }
+
+    suspend fun sync(): WebDavSyncResult = runSerializedSync { snapshot -> syncLocked(snapshot) }
+
+    suspend fun resolveConflict(choice: WebDavConflictChoice): WebDavSyncResult = runSerializedSync { snapshot -> resolveLocked(snapshot, choice) }
+
+    private suspend fun runSerializedSync(
+        operation: suspend (SyncSnapshot) -> WebDavSyncResult,
+    ): WebDavSyncResult =
+        withContext(ioDispatcher) {
+            syncMutex.withLock {
+                val active = ActiveSync(Job(parent = currentCoroutineContext()[Job]))
                 try {
-                    credentials.encrypt(password)
+                    val snapshot =
+                        stateMutex.withLock {
+                            activeSync = active
+                            SyncSnapshot(
+                                generation = configGeneration,
+                                config = settings.webDavSettings.first(),
+                                state = settings.webDavSyncState.first(),
+                                encryptedPassword = settings.webDavEncryptedPassword.first(),
+                            )
+                        }
+                    withContext(active.job) {
+                        operation(snapshot)
+                    }
                 } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    return WebDavProblem.CREDENTIALS
+                    if (active.preempted && currentCoroutineContext().isActive) {
+                        WebDavSyncResult.Unchanged
+                    } else {
+                        throw cancellation
+                    }
+                } finally {
+                    withContext(NonCancellable) {
+                        stateMutex.withLock {
+                            if (activeSync === active) {
+                                activeSync = null
+                            }
+                        }
+                    }
+                    active.job.complete()
                 }
             }
-        val local = captureBackup()
-        val localHash = withContext(defaultDispatcher) { local.contentHash() }
-        settings.saveWebDavConfig(
-            serverUrl = normalizedUrl,
-            username = trimmedUsername,
-            encryptedPassword = encrypted,
-            configFingerprint = WebDavEndpoint.fingerprint(normalizedUrl, trimmedUsername),
-            configLocalHash = localHash,
-        )
-        return null
-    }
+        }
 
-    private suspend fun syncLocked(): WebDavSyncResult {
-        val config = settings.webDavSettings.first()
+    private suspend fun syncLocked(snapshot: SyncSnapshot): WebDavSyncResult {
+        val generation = snapshot.generation
+        val config = snapshot.config
         if (!config.isConfigured) return WebDavSyncResult.Error(WebDavProblem.INVALID_CONFIG)
-        val state = settings.webDavSyncState.first()
+        val state = snapshot.state
         if (state.conflictPending) return WebDavSyncResult.Conflict
 
         val client =
             try {
-                clientFor(config)
+                clientFor(config, snapshot.encryptedPassword)
             } catch (error: WebDavException) {
-                return recordedError(state, error.problem, keepConflict = false)
+                return recordedError(generation, state, error.problem, keepConflict = false)
             }
         val local = captureBackup()
         val localHash = withContext(defaultDispatcher) { local.contentHash() }
         val ifNoneMatch = state.baselineEtag.takeIf { state.baselineHash.isNotBlank() && it.isNotBlank() }
-        return withRemoteRead(client, state, keepConflict = false, ifNoneMatch = ifNoneMatch) { remote ->
+        return withRemoteRead(client, generation, state, keepConflict = false, ifNoneMatch = ifNoneMatch) { remote ->
             when (remote) {
-                WebDavRead.Missing -> syncMissing(client, local, localHash, state)
-                is WebDavRead.Found -> syncFound(client, local, localHash, state, remote)
-                is WebDavRead.NotModified -> syncNotModified(client, local, localHash, state, remote)
+                WebDavRead.Missing -> syncMissing(client, generation, local, localHash, state)
+                is WebDavRead.Found -> syncFound(client, generation, local, localHash, state, remote)
+                is WebDavRead.NotModified -> syncNotModified(client, generation, local, localHash, state, remote)
             }
         }
     }
 
     private suspend fun syncMissing(
         client: WebDavClient,
+        generation: Long,
         local: WebDavBackup,
         localHash: String,
         state: WebDavSyncState,
     ): WebDavSyncResult {
         // A file that disappeared after a baseline existed was deleted by
         // someone else: recreate it only after the user resolves the conflict.
-        if (state.baselineHash.isNotBlank()) return conflict(state)
-        return upload(client, local, localHash, state, WebDavRead.Missing)
+        if (state.baselineHash.isNotBlank()) return conflict(generation, state)
+        return upload(client, generation, local, localHash, state, WebDavRead.Missing)
     }
 
     private suspend fun syncNotModified(
         client: WebDavClient,
+        generation: Long,
         local: WebDavBackup,
         localHash: String,
         state: WebDavSyncState,
@@ -188,13 +256,14 @@ class WebDavSyncCoordinator(
     ): WebDavSyncResult {
         val effectiveEtag = remote.etag?.takeIf { it.isNotBlank() } ?: state.baselineEtag
         if (localHash == state.baselineHash) {
-            return succeed(state, state.baselineHash, effectiveEtag, WebDavSyncResult.Unchanged)
+            return succeed(generation, state, state.baselineHash, effectiveEtag, WebDavSyncResult.Unchanged)
         }
-        return upload(client, local, localHash, state, WebDavRead.NotModified(effectiveEtag))
+        return upload(client, generation, local, localHash, state, WebDavRead.NotModified(effectiveEtag))
     }
 
     private suspend fun syncFound(
         client: WebDavClient,
+        generation: Long,
         local: WebDavBackup,
         localHash: String,
         state: WebDavSyncState,
@@ -204,28 +273,29 @@ class WebDavSyncCoordinator(
         val remoteEtag = remote.etag.orEmpty()
         if (state.baselineHash.isBlank()) {
             return when {
-                localHash == remoteHash -> succeed(state, localHash, remoteEtag, WebDavSyncResult.Unchanged)
+                localHash == remoteHash -> succeed(generation, state, localHash, remoteEtag, WebDavSyncResult.Unchanged)
 
-                localHash == state.configLocalHash -> download(local, state, remote, remoteHash)
+                localHash == state.configLocalHash -> download(generation, local, state, remote, remoteHash)
 
                 // The device changed after the connection was saved and the
                 // remote holds something else: never overwrite either side.
-                else -> conflict(state)
+                else -> conflict(generation, state)
             }
         }
         val localChanged = localHash != state.baselineHash
         val remoteChanged = remoteHash != state.baselineHash
         return when {
-            !localChanged && !remoteChanged -> succeed(state, state.baselineHash, remoteEtag, WebDavSyncResult.Unchanged)
-            localChanged && !remoteChanged -> upload(client, local, localHash, state, remote)
-            !localChanged && remoteChanged -> download(local, state, remote, remoteHash)
-            localHash == remoteHash -> succeed(state, localHash, remoteEtag, WebDavSyncResult.Unchanged)
-            else -> conflict(state)
+            !localChanged && !remoteChanged -> succeed(generation, state, state.baselineHash, remoteEtag, WebDavSyncResult.Unchanged)
+            localChanged && !remoteChanged -> upload(client, generation, local, localHash, state, remote)
+            !localChanged && remoteChanged -> download(generation, local, state, remote, remoteHash)
+            localHash == remoteHash -> succeed(generation, state, localHash, remoteEtag, WebDavSyncResult.Unchanged)
+            else -> conflict(generation, state)
         }
     }
 
     private suspend fun upload(
         client: WebDavClient,
+        generation: Long,
         local: WebDavBackup,
         localHash: String,
         state: WebDavSyncState,
@@ -242,21 +312,22 @@ class WebDavSyncCoordinator(
             // The baseline is the snapshot that was uploaded, not whatever the
             // device holds now: edits made during the PUT stay pending and
             // upload on the next run.
-            succeed(state, localHash, newEtag.orEmpty(), WebDavSyncResult.Uploaded)
+            succeed(generation, state, localHash, newEtag.orEmpty(), WebDavSyncResult.Uploaded)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: WebDavException) {
             // A concurrent writer at the server keeps the conflict pending;
             // everything else is an ordinary error the next run can retry.
             if (error.problem == WebDavProblem.CONFLICT) {
-                conflict(state)
+                conflict(generation, state)
             } else {
-                recordedError(state, error.problem, keepConflict = false)
+                recordedError(generation, state, error.problem, keepConflict = false)
             }
         }
     }
 
     private suspend fun download(
+        generation: Long,
         local: WebDavBackup,
         state: WebDavSyncState,
         remote: WebDavRead.Found,
@@ -264,80 +335,93 @@ class WebDavSyncCoordinator(
     ): WebDavSyncResult {
         val restoredSettings = remote.backup.settings.normalized()
         val expectedSettingsHash = withContext(defaultDispatcher) { WebDavBackup.settingsHash(local.settings) }
-        // Both guards run against the snapshot captured before the GET. A
-        // local change in between must not be overwritten by the download.
-        val settingsApplied =
-            settings.restoreBackupIfUnchanged(
-                restoredSettings,
-                expectedSettingsHash,
-            )
-        if (!settingsApplied) return conflict(state)
         val expectedLibraryHash = withContext(defaultDispatcher) { WebDavBackup.libraryHash(local.library) }
-        val libraryApplied =
-            library.restoreIfUnchanged(
-                remote.backup.library,
-                expectedLibraryHash,
-            )
-        if (!libraryApplied) {
-            // Roll back settings so a concurrent library edit never leaves
-            // cloud settings paired with local library data.
-            val restoredSettingsHash = withContext(defaultDispatcher) { WebDavBackup.settingsHash(restoredSettings) }
-            settings.restoreBackupIfUnchanged(
-                local.settings,
-                restoredSettingsHash,
-            )
-            return conflict(state)
+        return stateMutex.withLock {
+            if (configGeneration != generation) return@withLock WebDavSyncResult.Unchanged
+            // Both guards run against the snapshot captured before the GET. A
+            // local change in between must not be overwritten by the download.
+            val settingsApplied =
+                settings.restoreBackupIfUnchanged(
+                    restoredSettings,
+                    expectedSettingsHash,
+                )
+            if (!settingsApplied) return@withLock conflictLocked(state)
+            val libraryApplied =
+                library.restoreIfUnchanged(
+                    remote.backup.library,
+                    expectedLibraryHash,
+                )
+            if (!libraryApplied) {
+                // Roll back settings so a concurrent library edit never leaves
+                // cloud settings paired with local library data.
+                val restoredSettingsHash = withContext(defaultDispatcher) { WebDavBackup.settingsHash(restoredSettings) }
+                settings.restoreBackupIfUnchanged(
+                    local.settings,
+                    restoredSettingsHash,
+                )
+                return@withLock conflictLocked(state)
+            }
+            runCatchingCancellable { applyRestoredSettings(local.settings, restoredSettings) }
+            succeedLocked(state, remoteHash, remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
         }
-        runCatchingCancellable { applyRestoredSettings(local.settings, restoredSettings) }
-        return succeed(state, remoteHash, remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
     }
 
-    private suspend fun resolveLocked(choice: WebDavConflictChoice): WebDavSyncResult {
-        val config = settings.webDavSettings.first()
+    private suspend fun resolveLocked(
+        snapshot: SyncSnapshot,
+        choice: WebDavConflictChoice,
+    ): WebDavSyncResult {
+        val generation = snapshot.generation
+        val config = snapshot.config
         if (!config.isConfigured) return WebDavSyncResult.Error(WebDavProblem.INVALID_CONFIG)
-        val state = settings.webDavSyncState.first()
+        val state = snapshot.state
         if (!state.conflictPending) return WebDavSyncResult.Unchanged
         val client =
             try {
-                clientFor(config)
+                clientFor(config, snapshot.encryptedPassword)
             } catch (error: WebDavException) {
-                return recordedError(state, error.problem, keepConflict = true)
+                return recordedError(generation, state, error.problem, keepConflict = true)
             }
 
         return when (choice) {
-            WebDavConflictChoice.USE_DEVICE -> useDevice(client, state)
-            WebDavConflictChoice.USE_CLOUD -> useCloud(client, state)
+            WebDavConflictChoice.USE_DEVICE -> useDevice(client, generation, state)
+            WebDavConflictChoice.USE_CLOUD -> useCloud(client, generation, state)
         }
     }
 
     private suspend fun useDevice(
         client: WebDavClient,
+        generation: Long,
         state: WebDavSyncState,
     ): WebDavSyncResult {
         val local = captureBackup()
         val localHash = withContext(defaultDispatcher) { local.contentHash() }
-        return withRemoteRead(client, state, keepConflict = true) { remote ->
-            upload(client, local, localHash, state, remote)
+        return withRemoteRead(client, generation, state, keepConflict = true) { remote ->
+            upload(client, generation, local, localHash, state, remote)
         }
     }
 
     private suspend fun useCloud(
         client: WebDavClient,
+        generation: Long,
         state: WebDavSyncState,
     ): WebDavSyncResult =
-        withRemoteRead(client, state, keepConflict = true) { remote ->
-            if (remote !is WebDavRead.Found) return@withRemoteRead conflict(state)
-            val previousSettings = settings.backupSnapshot()
+        withRemoteRead(client, generation, state, keepConflict = true) { remote ->
+            if (remote !is WebDavRead.Found) return@withRemoteRead conflict(generation, state)
             val restoredSettings = remote.backup.settings.normalized()
-            settings.restoreBackup(restoredSettings)
-            library.restore(remote.backup.library, LibraryRestoreMode.REPLACE)
-            runCatchingCancellable { applyRestoredSettings(previousSettings, restoredSettings) }
             val remoteHash = withContext(defaultDispatcher) { remote.backup.contentHash() }
-            succeed(state, remoteHash, remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
+            stateMutex.withLock {
+                if (configGeneration != generation) return@withLock WebDavSyncResult.Unchanged
+                val previousSettings = settings.backupSnapshot()
+                settings.restoreBackup(restoredSettings)
+                library.restore(remote.backup.library, LibraryRestoreMode.REPLACE)
+                runCatchingCancellable { applyRestoredSettings(previousSettings, restoredSettings) }
+                succeedLocked(state, remoteHash, remote.etag.orEmpty(), WebDavSyncResult.Downloaded)
+            }
         }
 
     private suspend inline fun withRemoteRead(
         client: WebDavClient,
+        generation: Long,
         state: WebDavSyncState,
         keepConflict: Boolean,
         ifNoneMatch: String? = null,
@@ -349,15 +433,17 @@ class WebDavSyncCoordinator(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: WebDavException) {
-                return recordedError(state, error.problem, keepConflict)
+                return recordedError(generation, state, error.problem, keepConflict)
             }
         return block(remote)
     }
 
-    private suspend fun clientFor(config: WebDavSettings): WebDavClient {
-        val cipher = settings.webDavEncryptedPassword.first()
+    private fun clientFor(
+        config: WebDavSettings,
+        encryptedPassword: String,
+    ): WebDavClient {
         val password =
-            credentials.decrypt(cipher)
+            credentials.decrypt(encryptedPassword)
                 ?: throw WebDavException(WebDavProblem.CREDENTIALS)
         return clientFactory(WebDavEndpoint(config.serverUrl, config.username, password))
     }
@@ -371,6 +457,18 @@ class WebDavSyncCoordinator(
         )
 
     private suspend fun succeed(
+        generation: Long,
+        state: WebDavSyncState,
+        baselineHash: String,
+        baselineEtag: String,
+        result: WebDavSyncResult,
+    ): WebDavSyncResult =
+        stateMutex.withLock {
+            if (configGeneration != generation) return@withLock WebDavSyncResult.Unchanged
+            succeedLocked(state, baselineHash, baselineEtag, result)
+        }
+
+    private suspend fun succeedLocked(
         state: WebDavSyncState,
         baselineHash: String,
         baselineEtag: String,
@@ -388,22 +486,34 @@ class WebDavSyncCoordinator(
         return result
     }
 
-    private suspend fun conflict(state: WebDavSyncState): WebDavSyncResult {
+    private suspend fun conflict(
+        generation: Long,
+        state: WebDavSyncState,
+    ): WebDavSyncResult =
+        stateMutex.withLock {
+            if (configGeneration != generation) return@withLock WebDavSyncResult.Unchanged
+            conflictLocked(state)
+        }
+
+    private suspend fun conflictLocked(state: WebDavSyncState): WebDavSyncResult {
         settings.setWebDavSyncState(state.copy(conflictPending = true))
         return WebDavSyncResult.Conflict
     }
 
     private suspend fun recordedError(
+        generation: Long,
         state: WebDavSyncState,
         problem: WebDavProblem,
         keepConflict: Boolean,
-    ): WebDavSyncResult {
-        settings.setWebDavSyncState(
-            state.copy(
-                lastError = problem.name,
-                conflictPending = state.conflictPending || keepConflict,
-            ),
-        )
-        return WebDavSyncResult.Error(problem)
-    }
+    ): WebDavSyncResult =
+        stateMutex.withLock {
+            if (configGeneration != generation) return@withLock WebDavSyncResult.Unchanged
+            settings.setWebDavSyncState(
+                state.copy(
+                    lastError = problem.name,
+                    conflictPending = state.conflictPending || keepConflict,
+                ),
+            )
+            WebDavSyncResult.Error(problem)
+        }
 }

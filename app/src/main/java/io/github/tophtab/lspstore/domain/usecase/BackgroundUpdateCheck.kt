@@ -16,6 +16,8 @@ import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.tracksPreReleases
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
@@ -80,20 +82,16 @@ class BackgroundUpdateCheck(
             return BackgroundUpdateOutcome.Done
         }
 
-        val index =
+        val (index, installed) =
             try {
-                moduleRepository.revalidateIndex()
+                coroutineScope {
+                    val indexDeferred = async { moduleRepository.revalidateIndex() }
+                    val installedDeferred = async { installedRepository.getInstalledModules(force = true) }
+                    indexDeferred.await() to installedDeferred.await()
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (error: Throwable) {
-                return BackgroundUpdateOutcome.Retry
-            }
-        val installed =
-            try {
-                installedRepository.getInstalledModules(force = true)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Throwable) {
+            } catch (_: Throwable) {
                 return BackgroundUpdateOutcome.Retry
             }
         // A delegated install that landed while the app was closed still sits in

@@ -27,112 +27,91 @@ internal data class ParsedReleaseNotes(
     val richBlocks: List<ReadmeBlock>?,
 )
 
-/** One page's parsed content survives composition without retaining a URI handler. */
-internal class ReadmeDocument(
-    private val parse: (suspend (ReadmeDocumentKey) -> List<ReadmeBlock>)? = null,
-    private val computeDocumentId: (String, String?) -> String = ::readmeDocumentId,
-) {
-    private data class Entry(
+/** Shared off-thread HTML document cache with generation guarding and structure reuse. */
+internal abstract class HtmlDocumentCache<T> {
+    private data class Entry<T>(
         val key: ReadmeDocumentKey,
-        val document: ParsedReadmeDocument,
+        val value: T,
     )
 
-    @Volatile private var entry: Entry? = null
+    @Volatile private var entry: Entry<T>? = null
 
     @Volatile private var structure: Pair<String, ReadmeStructure>? = null
     private val generation = AtomicLong()
 
-    fun cached(key: ReadmeDocumentKey): ParsedReadmeDocument? = entry?.takeIf { it.key == key }?.document
+    fun cached(key: ReadmeDocumentKey): T? = entry?.takeIf { it.key == key }?.value
 
-    /** Keep the item count/scroll anchor while recolouring the same document. */
-    fun previousContent(key: ReadmeDocumentKey): ParsedReadmeDocument? =
+    /** Keep previous content visible while recolouring the same HTML document. */
+    fun previousContent(key: ReadmeDocumentKey): T? =
         entry
             ?.takeIf {
                 it.key.html == key.html && it.key.baseUrl == key.baseUrl
-            }?.document
+            }?.value
 
-    suspend fun load(key: ReadmeDocumentKey): ParsedReadmeDocument {
+    suspend fun load(key: ReadmeDocumentKey): T {
         val request = generation.incrementAndGet()
         cached(key)?.let { return it }
-        val document =
-            withContext(Dispatchers.Default) {
-                val documentId =
-                    entry
-                        ?.takeIf { it.key.html == key.html && it.key.baseUrl == key.baseUrl }
-                        ?.document
-                        ?.documentId
-                        ?: computeDocumentId(key.html, key.baseUrl)
-                val blocks =
-                    parse?.invoke(key) ?: run {
-                        val scanned =
-                            structure?.takeIf { it.first == key.html }?.second ?: scanReadmeStructure(key.html).also {
-                                if (generation.get() == request) structure = key.html to it
-                            }
-                        val links =
-                            ReadmeLinks(
-                                TextLinkStyles(SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline)),
-                                listener = null,
-                                inlineCodeBackground = key.inlineCodeBackground,
-                            )
-                        parseReadme(scanned, key.baseUrl, links, key.dark)
-                    }
-                ParsedReadmeDocument(documentId = documentId, blocks = blocks)
+        val value = withContext(Dispatchers.Default) { parseDocument(key, request) }
+        if (isCurrent(request)) entry = Entry(key, value)
+        return value
+    }
+
+    protected abstract suspend fun parseDocument(
+        key: ReadmeDocumentKey,
+        request: Long,
+    ): T
+
+    protected fun isCurrent(request: Long): Boolean = generation.get() == request
+
+    protected fun parseHtmlBlocks(
+        key: ReadmeDocumentKey,
+        request: Long,
+    ): List<ReadmeBlock> {
+        val scanned =
+            structure?.takeIf { it.first == key.html }?.second ?: scanReadmeStructure(key.html).also {
+                if (isCurrent(request)) structure = key.html to it
             }
-        if (generation.get() == request) entry = Entry(key, document)
-        return document
+        val links =
+            ReadmeLinks(
+                TextLinkStyles(SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline)),
+                listener = null,
+                inlineCodeBackground = key.inlineCodeBackground,
+            )
+        return parseReadme(scanned, key.baseUrl, links, key.dark)
+    }
+}
+
+/** One page's parsed content survives composition without retaining a URI handler. */
+internal class ReadmeDocument(
+    private val parse: (suspend (ReadmeDocumentKey) -> List<ReadmeBlock>)? = null,
+    private val computeDocumentId: (String, String?) -> String = ::readmeDocumentId,
+) : HtmlDocumentCache<ParsedReadmeDocument>() {
+    override suspend fun parseDocument(
+        key: ReadmeDocumentKey,
+        request: Long,
+    ): ParsedReadmeDocument {
+        val documentId = previousContent(key)?.documentId ?: computeDocumentId(key.html, key.baseUrl)
+        val blocks = parse?.invoke(key) ?: parseHtmlBlocks(key, request)
+        return ParsedReadmeDocument(documentId = documentId, blocks = blocks)
     }
 }
 
 /** One page's parsed release notes survive composition and re-colouring off the main thread. */
 internal class ReleaseNotesDocument(
     private val parse: (suspend (ReadmeDocumentKey) -> ParsedReleaseNotes)? = null,
-) {
-    private data class Entry(
-        val key: ReadmeDocumentKey,
-        val notes: ParsedReleaseNotes,
-    )
-
-    @Volatile private var entry: Entry? = null
-
-    @Volatile private var structure: Pair<String, ReadmeStructure>? = null
-
+) : HtmlDocumentCache<ParsedReleaseNotes>() {
     @Volatile private var plainText: Pair<String, String?>? = null
-    private val generation = AtomicLong()
 
-    fun cached(key: ReadmeDocumentKey): ParsedReleaseNotes? = entry?.takeIf { it.key == key }?.notes
-
-    /** Keep previous notes visible while re-colouring the same release HTML. */
-    fun previousContent(key: ReadmeDocumentKey): ParsedReleaseNotes? =
-        entry
-            ?.takeIf {
-                it.key.html == key.html && it.key.baseUrl == key.baseUrl
-            }?.notes
-
-    suspend fun load(key: ReadmeDocumentKey): ParsedReleaseNotes {
-        val request = generation.incrementAndGet()
-        cached(key)?.let { return it }
-        val notes =
-            withContext(Dispatchers.Default) {
-                parse?.invoke(key) ?: run {
-                    val plain =
-                        plainText?.takeIf { it.first == key.html }?.second ?: htmlToPlainText(key.html).also {
-                            if (generation.get() == request) plainText = key.html to it
-                        }
-                    val scanned =
-                        structure?.takeIf { it.first == key.html }?.second ?: scanReadmeStructure(key.html).also {
-                            if (generation.get() == request) structure = key.html to it
-                        }
-                    val links =
-                        ReadmeLinks(
-                            TextLinkStyles(SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline)),
-                            listener = null,
-                            inlineCodeBackground = key.inlineCodeBackground,
-                        )
-                    val blocks = parseReadme(scanned, key.baseUrl, links, key.dark).takeIf { it.isNotEmpty() }
-                    ParsedReleaseNotes(plainText = plain, richBlocks = blocks)
+    override suspend fun parseDocument(
+        key: ReadmeDocumentKey,
+        request: Long,
+    ): ParsedReleaseNotes =
+        parse?.invoke(key) ?: run {
+            val plain =
+                plainText?.takeIf { it.first == key.html }?.second ?: htmlToPlainText(key.html).also {
+                    if (isCurrent(request)) plainText = key.html to it
                 }
-            }
-        if (generation.get() == request) entry = Entry(key, notes)
-        return notes
-    }
+            val blocks = parseHtmlBlocks(key, request).takeIf { it.isNotEmpty() }
+            ParsedReleaseNotes(plainText = plain, richBlocks = blocks)
+        }
 }

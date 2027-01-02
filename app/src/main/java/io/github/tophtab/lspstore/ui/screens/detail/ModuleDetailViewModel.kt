@@ -27,6 +27,8 @@ import io.github.tophtab.lspstore.ui.reportUninstallOutcome
 import io.github.tophtab.lspstore.ui.toAiErrorMessage
 import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +39,48 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+
+internal data class LoadedModuleDetail(
+    val detail: ModuleDetail,
+    val installed: InstalledModule?,
+    val cachedExplain: String?,
+    val cachedAnalyze: String?,
+)
+
+internal suspend fun loadModuleDetailPage(
+    fetchDetail: suspend () -> ModuleDetail,
+    findInstalled: suspend () -> InstalledModule?,
+    readCachedExplain: suspend (ModuleDetail) -> String?,
+    readCachedAnalyze: suspend (ModuleDetail) -> String?,
+): LoadedModuleDetail =
+    coroutineScope {
+        val detailDeferred = async { fetchDetail() }
+        val installedDeferred = async { findInstalled() }
+        val detail = detailDeferred.await()
+        val explainDeferred = async { readCachedExplain(detail) }
+        val analyzeDeferred = async { readCachedAnalyze(detail) }
+        LoadedModuleDetail(
+            detail = detail,
+            installed = installedDeferred.await(),
+            cachedExplain = explainDeferred.await(),
+            cachedAnalyze = analyzeDeferred.await(),
+        )
+    }
+
+internal suspend fun findInstalledCopyOrFallback(
+    installedRepository: InstalledModulesRepository,
+    packageName: String,
+    links: Map<String, String>,
+    activePackage: String?,
+    fallback: InstalledModule?,
+): InstalledModule? =
+    try {
+        installedRepository.findInstalledCopy(packageName, links, activePackage)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        fallback
+    }
 
 class ModuleDetailViewModel(
     private val container: AppContainer,
@@ -247,12 +291,13 @@ class ModuleDetailViewModel(
                     )
                 }
                 runCatchingCancellable {
-                    val detail = moduleRepository.getDetail(packageName, force = refreshing)
-                    val installed = findInstalled()
-                    detail to installed
-                }.onSuccess { (detail, installed) ->
-                    val cachedExplain = container.moduleAi.cached(ModuleAiService.Kind.EXPLAIN, detail)
-                    val cachedAnalyze = container.moduleAi.cached(ModuleAiService.Kind.ANALYZE, detail)
+                    loadModuleDetailPage(
+                        fetchDetail = { moduleRepository.getDetail(packageName, force = refreshing) },
+                        findInstalled = ::findInstalled,
+                        readCachedExplain = { detail -> container.moduleAi.cached(ModuleAiService.Kind.EXPLAIN, detail) },
+                        readCachedAnalyze = { detail -> container.moduleAi.cached(ModuleAiService.Kind.ANALYZE, detail) },
+                    )
+                }.onSuccess { (detail, installed, cachedExplain, cachedAnalyze) ->
                     _state.update {
                         val tracked = isPreReleaseTracked(installed)
                         it.copy(
@@ -519,12 +564,12 @@ class ModuleDetailViewModel(
     private suspend fun findInstalled(): InstalledModule? {
         val activeLinks = links.ifEmpty { libraryRepository.links.first() }
         val activePackage = variantStates[packageName]?.activePackage
-        return try {
-            installedRepository.findInstalledCopy(packageName, activeLinks, activePackage)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            _state.value.installed
-        }
+        return findInstalledCopyOrFallback(
+            installedRepository = installedRepository,
+            packageName = packageName,
+            links = activeLinks,
+            activePackage = activePackage,
+            fallback = _state.value.installed,
+        )
     }
 }

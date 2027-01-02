@@ -1,6 +1,7 @@
 package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.probe.RangeProbe
+import io.github.tophtab.lspstore.data.remote.ConditionalResponse
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.createHttpClient
 import io.github.tophtab.lspstore.data.remote.createJson
@@ -47,7 +48,9 @@ class LiveNetworkTest {
             assertTrue("pageCount=${page.pageCount}", page.pageCount >= 30)
             assertTrue(page.modules.any { it.name.isNotBlank() })
 
-            val detail = api.moduleDetail("io.github.guys222.processkeepalive").toDetail()
+            val response = api.moduleDetailConditional("io.github.guys222.processkeepalive")
+            assertTrue(response is ConditionalResponse.Modified)
+            val detail = (response as ConditionalResponse.Modified).value.toDetail()
             assertEquals("io.github.guys222.processkeepalive", detail.module.packageName)
             assertNotNull(detail.module.latestRelease)
             assertTrue(detail.releases.any { it.apkAssets.isNotEmpty() })

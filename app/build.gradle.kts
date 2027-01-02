@@ -1,3 +1,5 @@
+import com.android.build.api.variant.DeviceTestBuilder
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -151,6 +153,16 @@ android {
         // gate, in ~40s.
         error += setOf("MissingTranslation", "ExtraTranslation")
         fatal += setOf("MissingTranslation", "ExtraTranslation")
+    }
+}
+
+androidComponents {
+    beforeVariants { variantBuilder ->
+        // No instrumented tests exist under app/src/androidTest/; disabling the
+        // unused androidTest component avoids generating and analyzing an empty
+        // DebugAndroidTest lint model on every PR checks run. Re-enable this
+        // block when adding the first androidTest source.
+        variantBuilder.deviceTests[DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
     }
 }
 

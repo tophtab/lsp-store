@@ -21,7 +21,10 @@ protected by a ruleset that only accepts squash merges of pull requests.
    let the `checks` job pass (enforced by the `master` ruleset): full
    `lintDebug` (warnings included), unit tests, and Spotless style checks.
    Docs-only PRs skip Gradle setup and report success; a PR builds no APK, and
-   the `master` push that follows builds and signs the release.
+   the `master` push that follows builds and signs the release. When upgrading
+   Gradle in `gradle/wrapper/gradle-wrapper.properties`, also update
+   `distributionSha256Sum` from the official `.sha256` endpoint (or run
+   `./gradlew wrapper --gradle-version <version> --gradle-distribution-sha256-sum <sha256>`).
 4. Merge with **Squash and merge** and delete the branch. The PR body keeps the
    keyword even when the squash commit message is rewritten.
 5. If the change needs a released build before it can be verified, still merge the

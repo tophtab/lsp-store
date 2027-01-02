@@ -1,5 +1,8 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
+import io.github.tophtab.lspstore.domain.model.InstalledModule
+import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.usecase.ReleaseProbeRequests
 import io.github.tophtab.lspstore.domain.usecase.ResolveVariantUseCase
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
@@ -8,11 +11,17 @@ import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.ui.screens.detail.DetailProbeController
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
+import io.github.tophtab.lspstore.ui.screens.detail.findInstalledCopyOrFallback
+import io.github.tophtab.lspstore.ui.screens.detail.loadModuleDetailPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -23,6 +32,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailProbeControllerTest {
@@ -187,6 +197,201 @@ class DetailProbeControllerTest {
         gate.invalidate()
         assertFalse(gate.isCurrent(refreshed))
     }
+
+    @Test
+    fun moduleDetailPageLoadsDetailAndInstalledConcurrentlyThenAiCachesConcurrently() =
+        runTest {
+            val detailGate = CompletableDeferred<ModuleDetail>()
+            val installedGate = CompletableDeferred<InstalledModule?>()
+            val explainGate = CompletableDeferred<String?>()
+            val analyzeGate = CompletableDeferred<String?>()
+            var detailStarted = false
+            var installedStarted = false
+            var explainStarted = false
+            var analyzeStarted = false
+
+            val result =
+                async {
+                    loadModuleDetailPage(
+                        fetchDetail = {
+                            detailStarted = true
+                            detailGate.await()
+                        },
+                        findInstalled = {
+                            installedStarted = true
+                            installedGate.await()
+                        },
+                        readCachedExplain = {
+                            explainStarted = true
+                            explainGate.await()
+                        },
+                        readCachedAnalyze = {
+                            analyzeStarted = true
+                            analyzeGate.await()
+                        },
+                    )
+                }
+
+            runCurrent()
+            assertTrue(detailStarted)
+            assertTrue(installedStarted)
+            assertFalse(explainStarted)
+            assertFalse(analyzeStarted)
+
+            val detail = uiDetail(module = uiModule("mod.a"))
+            detailGate.complete(detail)
+            runCurrent()
+            // Both AI cache reads start concurrently as soon as detail arrives, even while findInstalled is pending.
+            assertTrue(explainStarted)
+            assertTrue(analyzeStarted)
+            assertFalse(result.isCompleted)
+
+            val installed = uiInstalled("mod.a")
+            installedGate.complete(installed)
+            explainGate.complete("cached explain")
+            analyzeGate.complete("cached analyze")
+
+            val loaded = result.await()
+            assertEquals(detail, loaded.detail)
+            assertEquals(installed, loaded.installed)
+            assertEquals("cached explain", loaded.cachedExplain)
+            assertEquals("cached analyze", loaded.cachedAnalyze)
+        }
+
+    @Test
+    fun moduleDetailPageIsolatesInstalledFailureWithFallbackAndPropagatesCancellation() =
+        runTest {
+            val fallback = uiInstalled("mod.a", code = 1, name = "1.0")
+            val failingRepo =
+                object : InstalledModulesRepository {
+                    override suspend fun getCachedInstalledModules(): List<InstalledModule>? = null
+
+                    override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> = throw IOException("pm error")
+
+                    override suspend fun getInstalledModule(packageName: String): InstalledModule? = throw IOException("pm error")
+                }
+            val detail = uiDetail(module = uiModule("mod.a"))
+            val loaded =
+                loadModuleDetailPage(
+                    fetchDetail = { detail },
+                    findInstalled = {
+                        findInstalledCopyOrFallback(
+                            installedRepository = failingRepo,
+                            packageName = "mod.a",
+                            links = emptyMap(),
+                            activePackage = null,
+                            fallback = fallback,
+                        )
+                    },
+                    readCachedExplain = { "cached explain" },
+                    readCachedAnalyze = { "cached analyze" },
+                )
+            assertEquals(detail, loaded.detail)
+            assertEquals(fallback, loaded.installed)
+            assertEquals("cached explain", loaded.cachedExplain)
+            assertEquals("cached analyze", loaded.cachedAnalyze)
+
+            val cancellingRepo =
+                object : InstalledModulesRepository {
+                    override suspend fun getCachedInstalledModules(): List<InstalledModule>? = null
+
+                    override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> = throw CancellationException("cancelled")
+
+                    override suspend fun getInstalledModule(packageName: String): InstalledModule? = throw CancellationException("cancelled")
+                }
+            var propagated = false
+            try {
+                findInstalledCopyOrFallback(
+                    installedRepository = cancellingRepo,
+                    packageName = "mod.a",
+                    links = emptyMap(),
+                    activePackage = null,
+                    fallback = fallback,
+                )
+            } catch (_: CancellationException) {
+                propagated = true
+            }
+            assertTrue(propagated)
+        }
+
+    @Test
+    fun moduleDetailPageCancelsInstalledAndSkipsAiCachesWhenDetailFails() =
+        runTest {
+            val detailGate = CompletableDeferred<ModuleDetail>()
+            val installedGate = CompletableDeferred<InstalledModule?>()
+            var installedCancelled = false
+            var aiCacheReads = 0
+
+            val deferred =
+                async {
+                    runCatching {
+                        loadModuleDetailPage(
+                            fetchDetail = { detailGate.await() },
+                            findInstalled = {
+                                try {
+                                    installedGate.await()
+                                } catch (cancellation: CancellationException) {
+                                    installedCancelled = true
+                                    throw cancellation
+                                }
+                            },
+                            readCachedExplain = {
+                                aiCacheReads++
+                                null
+                            },
+                            readCachedAnalyze = {
+                                aiCacheReads++
+                                null
+                            },
+                        )
+                    }
+                }
+            runCurrent()
+            detailGate.completeExceptionally(IOException("network error"))
+            val result = deferred.await()
+            assertTrue(result.isFailure)
+            assertTrue(installedCancelled)
+            assertEquals(0, aiCacheReads)
+        }
+
+    @Test
+    fun moduleDetailPagePropagatesExternalCancellationToAllChildren() =
+        runTest {
+            val detailGate = CompletableDeferred<ModuleDetail>()
+            val installedGate = CompletableDeferred<InstalledModule?>()
+            var detailCancelled = false
+            var installedCancelled = false
+
+            val job =
+                launch {
+                    loadModuleDetailPage(
+                        fetchDetail = {
+                            try {
+                                detailGate.await()
+                            } catch (cancellation: CancellationException) {
+                                detailCancelled = true
+                                throw cancellation
+                            }
+                        },
+                        findInstalled = {
+                            try {
+                                installedGate.await()
+                            } catch (cancellation: CancellationException) {
+                                installedCancelled = true
+                                throw cancellation
+                            }
+                        },
+                        readCachedExplain = { null },
+                        readCachedAnalyze = { null },
+                    )
+                }
+            runCurrent()
+            job.cancel()
+            job.join()
+            assertTrue(job.isCancelled)
+            assertTrue(detailCancelled)
+            assertTrue(installedCancelled)
+        }
 
     private fun controller(
         scope: TestScope,

@@ -57,6 +57,7 @@ jobs:
     # broken setup here before - see the setup-android note) should be a
     # deliberate change rather than something a workflow run discovers.
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check for code changes
@@ -126,7 +127,7 @@ jobs:
           # the SDK location the apksigner/aapt2 calls below rely on.
           packages: 'platforms;android-37.1 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
       # One invocation on purpose: lint analysis and the unit-test compile share
       # configuration and dependency resolution, so Gradle overlaps them rather
@@ -158,9 +159,10 @@ jobs:
 
   # Every push, plus manual builds: produces and verifies *one* signed APK. A
   # branch build (master push or manual run) leaves the APK as an artifact for
-  # that commit's tag; a tag push attests build provenance and hands the verified
-  # bundle to the tag-only `release` job below so Gradle never holds
-  # `contents: write` or `XPOSED_REPO_TOKEN`.
+  # that commit's tag; a tag push hands the verified bundle to the tag-only
+  # `release` job below so Gradle never holds write permissions
+  # (`contents: write`, `id-token: write`, `attestations: write`) or
+  # `XPOSED_REPO_TOKEN`.
   #
   # The APK built for a commit is never rebuilt for its tag. A master push uploads
   # the signed APK as an artifact, and a tag pointing at a commit that already has
@@ -177,11 +179,10 @@ jobs:
   build:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read # look up the artifact a master push left behind
-      id-token: write # sign GitHub build provenance attestations
-      attestations: write # publish GitHub build provenance attestations
     outputs:
       asset: ${{ steps.apk.outputs.asset }}
       version: ${{ steps.apk.outputs.version }}
@@ -284,7 +285,7 @@ jobs:
             echo "version_only=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         if: env.PREBUILT_APK == ''
         with:
           # The action writes a new cache entry on every run (its key includes
@@ -454,15 +455,6 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      # Generate a SLSA build provenance attestation for the release APK before
-      # handing off to the release job so a failed attestation blocks GitHub
-      # Release creation and mirroring.
-      - name: Attest build provenance
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: out/${{ steps.apk.outputs.asset }}
-
       - name: Upload release bundle for the release job
         if: github.event_name == 'push' && github.ref_type == 'tag'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -474,14 +466,19 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Tag-only release publishing: isolated from Gradle execution so only this
-  # job holds `contents: write` and `XPOSED_REPO_TOKEN`.
+  # Tag-only provenance attestation and release publishing: isolated from
+  # Gradle execution so only this job holds write permissions
+  # (`contents: write`, `id-token: write`, `attestations: write`) and
+  # `XPOSED_REPO_TOKEN`.
   release:
     needs: build
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write # publish the GitHub release
+      id-token: write # sign GitHub build provenance attestations
+      attestations: write # publish GitHub build provenance attestations
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download release bundle
@@ -489,6 +486,14 @@ jobs:
         with:
           name: release-bundle
           path: out
+
+      # Generate a SLSA build provenance attestation for the release APK before
+      # publishing so a failed attestation blocks GitHub Release creation and
+      # mirroring.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/${{ needs.build.outputs.asset }}
 
       - name: Publish GitHub release
         env:
@@ -542,7 +547,7 @@ jobs:
           # exactly that, so match against the release list instead. If the list
           # itself cannot be read, stop: a guard that fails open would happily
           # create the duplicate release it exists to prevent.
-          RELEASES="$(curl -sf -H "$AUTH" "${API}/releases?per_page=100")" || {
+          RELEASES="$(curl -sf --connect-timeout 15 --max-time 60 -H "$AUTH" "${API}/releases?per_page=100")" || {
             echo "::error::could not list releases in ${REPO}; refusing to create one blindly"
             exit 1
           }
@@ -554,7 +559,7 @@ jobs:
           # 1. Draft: no index event fires while the APK is still missing.
           jq -n --arg tag "$TAG" --arg name "$VERSION" \
             '{tag_name: $tag, name: $name, draft: true, prerelease: false}' \
-            | curl -sf -X POST -H "$AUTH" -H "$JSON" "${API}/releases" -d @- \
+            | curl -sf --connect-timeout 15 --max-time 60 -X POST -H "$AUTH" -H "$JSON" "${API}/releases" -d @- \
                 -o "$RELEASE_JSON"
 
           RELEASE_ID="$(jq -r .id "$RELEASE_JSON")"
@@ -568,7 +573,7 @@ jobs:
           #    bot could not validate, which in turn is why it re-drafted them. Their
           #    assets arrived, so the release looked fine unless you checked sizes.
           upload_asset() { # name, content-type, path
-            curl -sf -X POST -H "$AUTH" -H "Content-Type: $2" \
+            curl -sf --connect-timeout 15 --max-time 120 -X POST -H "$AUTH" -H "Content-Type: $2" \
               "${UPLOAD_URL}?name=$1" --data-binary "@$3" \
               -o "$RUNNER_TEMP/asset.json"
             local want got
@@ -586,7 +591,7 @@ jobs:
           # change that makes the bot index the release.
           jq -n --rawfile body "release-notes/${VERSION}.md" \
             '{draft: false, body: $body}' \
-            | curl -sf -X PATCH -H "$AUTH" -H "$JSON" "${API}/releases/${RELEASE_ID}" -d @- \
+            | curl -sf --connect-timeout 15 --max-time 60 -X PATCH -H "$AUTH" -H "$JSON" "${API}/releases/${RELEASE_ID}" -d @- \
                 -o "$RELEASE_JSON"
 
           test "$(jq -r .draft "$RELEASE_JSON")" = "false"
@@ -595,7 +600,7 @@ jobs:
           # into a draft within ~20s, leaving nothing but a draft for the next run
           # to trip over. Wait for that verdict so a rejection fails this job.
           sleep 30
-          curl -sf -H "$AUTH" "${API}/releases/${RELEASE_ID}" -o "$RELEASE_JSON"
+          curl -sf --connect-timeout 15 --max-time 60 -H "$AUTH" "${API}/releases/${RELEASE_ID}" -o "$RELEASE_JSON"
           test "$(jq -r .draft "$RELEASE_JSON")" = "false" || {
             echo "::error::${TAG} was turned back into a draft after publishing; the index bot rejected it"
             exit 1

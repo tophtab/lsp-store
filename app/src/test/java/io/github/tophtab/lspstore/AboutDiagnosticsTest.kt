@@ -1,12 +1,9 @@
 package io.github.tophtab.lspstore
 
-import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
-import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
 import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
@@ -38,9 +35,9 @@ class AboutDiagnosticsTest {
     fun usesCachedIndexWithoutTriggeringNetworkSync() =
         runTest {
             val fixture = Fixture()
-            fixture.modules.cached = listOf(uiModule("a"), uiModule("b"), uiModule("c"))
+            fixture.modules.cache = listOf(uiModule("a"), uiModule("b"), uiModule("c"))
             fixture.modules.cacheSize = { 4_096L }
-            fixture.installed.modules = {
+            fixture.installed.scan = {
                 listOf(
                     uiInstalled("mod.xposed.1", xposed = true),
                     uiInstalled("mod.regular", xposed = false),
@@ -89,7 +86,7 @@ class AboutDiagnosticsTest {
                     started += "translation"
                     emit(translationGate.await())
                 }
-            fixture.installed.modules = {
+            fixture.installed.scan = {
                 started += "installed"
                 installedGate.await()
             }
@@ -168,9 +165,9 @@ class AboutDiagnosticsTest {
     fun nullCacheReturnsZeroRepoModulesWithoutNetworkFallback() =
         runTest {
             val fixture = Fixture()
-            fixture.modules.cached = null
+            fixture.modules.cache = null
             fixture.modules.cacheSize = { 0L }
-            fixture.installed.modules = { listOf(uiInstalled("mod.1", xposed = true)) }
+            fixture.installed.scan = { listOf(uiInstalled("mod.1", xposed = true)) }
             fixture.downloadsSize = { 256L }
 
             val snapshot = fixture.load(ioDispatcher = StandardTestDispatcher(testScheduler))
@@ -190,16 +187,16 @@ class AboutDiagnosticsTest {
 
             for (failingBranch in cases) {
                 val fixture = Fixture()
-                fixture.modules.cached = listOf(uiModule("a"), uiModule("b"))
+                fixture.modules.cache = listOf(uiModule("a"), uiModule("b"))
                 fixture.modules.cacheSize = {
                     if (failingBranch == "cacheSize") throw IOException("stat failed")
                     300L
                 }
                 fixture.modules.readCached = {
                     if (failingBranch == "repo") throw IOException("cache corrupt")
-                    fixture.modules.cached
+                    fixture.modules.cache
                 }
-                fixture.installed.modules = {
+                fixture.installed.scan = {
                     if (failingBranch == "installed") throw IOException("scan failed")
                     listOf(uiInstalled("mod.1", xposed = true))
                 }
@@ -257,8 +254,8 @@ class AboutDiagnosticsTest {
         var installModeFlow: Flow<InstallMode> = flowOf(InstallMode.ROOT)
         var translationFlow: Flow<TranslationSettings> =
             flowOf(TranslationSettings(provider = TranslationProvider.DEEPL))
-        val installed = FakeInstalled()
-        val modules = FakeModules()
+        val installed = FakeInstalledModulesRepository()
+        val modules = FakeModuleRepository(cache = emptyList())
         var downloadsSize: suspend () -> Long = { 0L }
 
         private val settings: SettingsRepository =
@@ -285,46 +282,5 @@ class AboutDiagnosticsTest {
                     ),
                 ioDispatcher = ioDispatcher,
             )
-    }
-
-    private class FakeModules : ModuleRepository {
-        var cached: List<Module>? = emptyList()
-        var cacheReads = 0
-        var indexCalls = 0
-        var readCached: (suspend () -> List<Module>?)? = null
-        var cacheSize: () -> Long = { 0L }
-
-        override suspend fun getCachedIndex(): List<Module>? {
-            cacheReads++
-            return readCached?.invoke() ?: cached
-        }
-
-        override suspend fun getIndex(force: Boolean): List<Module> {
-            indexCalls++
-            error("Unexpected getIndex($force)")
-        }
-
-        override suspend fun refreshIndexIfNeeded(
-            force: Boolean,
-            onPartial: (suspend (List<Module>) -> Unit)?,
-        ): List<Module> = error("Unexpected refreshIndexIfNeeded")
-
-        override fun hasFetchedIndexThisSession(): Boolean = false
-
-        override suspend fun getDetail(packageName: String): ModuleDetail = error("Unexpected getDetail")
-
-        override suspend fun clearCache() = Unit
-
-        override fun cacheSizeBytes(): Long = cacheSize()
-    }
-
-    private class FakeInstalled : InstalledModulesRepository {
-        var modules: suspend () -> List<InstalledModule> = { emptyList() }
-
-        override suspend fun getCachedInstalledModules(): List<InstalledModule>? = error("Unexpected getCachedInstalledModules")
-
-        override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> = modules()
-
-        override suspend fun getInstalledModule(packageName: String): InstalledModule? = error("Unexpected getInstalledModule")
     }
 }
