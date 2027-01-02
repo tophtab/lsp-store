@@ -229,7 +229,16 @@ internal fun parseReadme(
         listDepth: Int = 0,
         centered: Boolean = false,
         activeLink: String? = null,
+        depth: Int = 0,
     ): List<ReadmeBlock> {
+        if (depth > MAX_HTML_NESTING_DEPTH) {
+            val fallback = annotate(collectPlainHtmlText(nodes))
+            return if (fallback.text.isNotBlank()) {
+                listOf(ReadmeBlock.Text(fallback, nodes.firstOrNull()?.path.orEmpty(), centered = centered))
+            } else {
+                emptyList()
+            }
+        }
         val output = mutableListOf<ReadmeBlock>()
         val text = StringBuilder()
         var textPath = ""
@@ -262,7 +271,7 @@ internal fun parseReadme(
                         ReadmeBlock.Ordered(number, value, node.path, listDepth)
                     }
             }
-            output += blocks(nested, listDepth + 1, centered = false, activeLink = activeLink)
+            output += blocks(nested, listDepth + 1, centered = false, activeLink = activeLink, depth = depth + 1)
         }
         for (node in nodes) {
             val nodeCentered = centered || node.isCentered
@@ -293,7 +302,7 @@ internal fun parseReadme(
                             .orEmpty()
                             .ifBlank { kind.defaultTitle }
                     val bodyNodes = node.children.filterNot { it === titleNode }
-                    val bodyBlocks = blocks(bodyNodes, listDepth, centered = false, activeLink = activeLink)
+                    val bodyBlocks = blocks(bodyNodes, listDepth, centered = false, activeLink = activeLink, depth = depth + 1)
                     if (bodyBlocks.isNotEmpty() || title.isNotBlank()) {
                         output += ReadmeBlock.Alert(kind, title, bodyBlocks, node.path)
                     }
@@ -322,7 +331,7 @@ internal fun parseReadme(
                 node.tag == "a" && node.hasBlocks -> {
                     flush()
                     val href = node.attributes["href"]?.let { resolveReadmeLink(it, baseUrl) }
-                    output += blocks(node.children, listDepth, centered = nodeCentered, activeLink = href ?: activeLink)
+                    output += blocks(node.children, listDepth, centered = nodeCentered, activeLink = href ?: activeLink, depth = depth + 1)
                 }
 
                 node.tag == "pre" -> {
@@ -341,7 +350,7 @@ internal fun parseReadme(
 
                 node.tag == "blockquote" -> {
                     flush()
-                    val quoted = blocks(node.children, listDepth, centered = false, activeLink = activeLink)
+                    val quoted = blocks(node.children, listDepth, centered = false, activeLink = activeLink, depth = depth + 1)
                     if (quoted.isNotEmpty()) {
                         output += quoteOrAlert(quoted, node.path)
                     }
@@ -356,7 +365,12 @@ internal fun parseReadme(
                     flush()
                     val summary = node.summary
                     val title = summary?.let { annotate(inline(it.children)).text.trim() }.orEmpty()
-                    output += ReadmeBlock.Details(title, blocks(node.children.filterNot { it === summary }, listDepth), node.path)
+                    output +=
+                        ReadmeBlock.Details(
+                            title,
+                            blocks(node.children.filterNot { it === summary }, listDepth, depth = depth + 1),
+                            node.path,
+                        )
                 }
 
                 node.tag == "ul" || node.tag == "ol" -> {
@@ -368,7 +382,7 @@ internal fun parseReadme(
                             listItem(child, if (node.tag == "ol") current else null)
                             number = current + 1
                         } else {
-                            output += blocks(listOf(child), listDepth)
+                            output += blocks(listOf(child), listDepth, depth = depth + 1)
                         }
                     }
                 }
@@ -385,7 +399,7 @@ internal fun parseReadme(
 
                 node.tag in CONTAINER_BLOCK_TAGS || node.hasBlocks -> {
                     flush()
-                    output += blocks(node.children, listDepth, centered = nodeCentered, activeLink = activeLink)
+                    output += blocks(node.children, listDepth, centered = nodeCentered, activeLink = activeLink, depth = depth + 1)
                 }
 
                 else -> {
@@ -507,7 +521,9 @@ private fun findEnclosingLinkHref(
     target: ReadmeHtmlNode,
     baseUrl: String?,
     activeHref: String? = null,
+    depth: Int = 0,
 ): String? {
+    if (depth > MAX_HTML_NESTING_DEPTH) return null
     for (node in nodes) {
         if (node === target) return activeHref
         if (node.tag in TABLE_STOP_TAGS) continue
@@ -517,10 +533,26 @@ private fun findEnclosingLinkHref(
             } else {
                 activeHref
             }
-        val found = findEnclosingLinkHref(node.children, target, baseUrl, nextHref)
+        val found = findEnclosingLinkHref(node.children, target, baseUrl, nextHref, depth + 1)
         if (found != null) return found
     }
     return null
+}
+
+private fun collectPlainHtmlText(nodes: List<ReadmeHtmlNode>): String {
+    val out = StringBuilder()
+    val pending = ArrayDeque<ReadmeHtmlNode>()
+    for (i in nodes.lastIndex downTo 0) pending.addLast(nodes[i])
+    while (pending.isNotEmpty()) {
+        val node = pending.removeLast()
+        if (node.tag in IGNORED_INLINE_TAGS) continue
+        if (node.children.isEmpty()) {
+            if (node.tag.isEmpty()) out.append(node.html)
+        } else {
+            for (i in node.children.lastIndex downTo 0) pending.addLast(node.children[i])
+        }
+    }
+    return out.toString()
 }
 
 /** Link attributes are rewritten from scanned nodes, without scanning the HTML again. */
@@ -529,11 +561,13 @@ private fun inlineReadmeHtml(
     baseUrl: String?,
     dark: Boolean,
     stripImages: Boolean = false,
+    depth: Int = 0,
 ): String {
     if (node.tag in IGNORED_INLINE_TAGS) return ""
     if (stripImages && (node.tag == "img" || node.tag == "picture")) return ""
     if (node.children.isEmpty()) return node.html
-    val inner = node.children.joinToString("") { inlineReadmeHtml(it, baseUrl, dark, stripImages) }
+    if (depth > MAX_HTML_NESTING_DEPTH) return collectPlainHtmlText(listOf(node))
+    val inner = node.children.joinToString("") { inlineReadmeHtml(it, baseUrl, dark, stripImages, depth + 1) }
     if (node.tag == "a") {
         if (stripImages && inner.isBlank()) return ""
         val href = node.attributes["href"]?.let { resolveReadmeLink(it, baseUrl) }
