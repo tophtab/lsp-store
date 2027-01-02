@@ -5,7 +5,9 @@ import io.github.tophtab.lspstore.data.remote.dto.OnlineModuleDto
 import io.github.tophtab.lspstore.data.remote.toDetail
 import io.github.tophtab.lspstore.data.remote.toModule
 import io.github.tophtab.lspstore.domain.model.sanitizeHttpUrl
+import io.github.tophtab.lspstore.ui.screens.detail.ModuleSharePayload
 import io.github.tophtab.lspstore.ui.screens.detail.canTranslateDetail
+import io.github.tophtab.lspstore.ui.screens.detail.resolveSharePayload
 import io.github.tophtab.lspstore.ui.screens.detail.resolveSourceUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,6 +114,50 @@ class ModuleUrlSanitizerTest {
         val directDetailBothInvalid = uiDetail(moduleWithInvalidUrl).copy(sourceUrl = "sms:123")
         assertNull(resolveSourceUrl(directDetailBothInvalid))
         assertNull(resolveSourceUrl(null))
+    }
+
+    @Test
+    fun resolveSharePayloadUsesSanitizedSourceUrlAndTrimmedTitle() {
+        val module =
+            uiModule(
+                packageName = "com.example.mod",
+                title = "  Example Module  ",
+            ).copy(url = "https://gitlab.com/example/mod")
+
+        val withValidSource =
+            uiDetail(module).copy(sourceUrl = "  https://github.com/example/mod  ")
+        assertEquals(
+            ModuleSharePayload(
+                url = "https://github.com/example/mod",
+                subject = "Example Module",
+            ),
+            resolveSharePayload(withValidSource),
+        )
+
+        val withFallbackUrl =
+            uiDetail(module).copy(sourceUrl = "javascript:alert(1)")
+        assertEquals(
+            ModuleSharePayload(
+                url = "https://gitlab.com/example/mod",
+                subject = "Example Module",
+            ),
+            resolveSharePayload(withFallbackUrl),
+        )
+
+        val withBlankTitle =
+            uiDetail(module.copy(title = "   ")).copy(sourceUrl = "https://github.com/example/mod")
+        assertEquals(
+            ModuleSharePayload(
+                url = "https://github.com/example/mod",
+                subject = null,
+            ),
+            resolveSharePayload(withBlankTitle),
+        )
+
+        val withoutSafeUrl =
+            uiDetail(module.copy(url = "intent:#Intent;end")).copy(sourceUrl = "tel:123")
+        assertNull(resolveSharePayload(withoutSafeUrl))
+        assertNull(resolveSharePayload(null))
     }
 
     @Test

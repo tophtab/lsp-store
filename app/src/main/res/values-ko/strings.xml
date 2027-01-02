@@ -87,6 +87,7 @@
     <string name="detail_no_readme">읽어보기 없음</string>
 
     <string name="detail_skip_version">이 버전 무시</string>
+    <string name="detail_share_module">모듈 공유</string>
     <string name="detail_ignore_module">모듈 무시</string>
     <string name="detail_unignore_module">모듈 무시 해제</string>
     <string name="detail_module_ignored">모듈을 무시했습니다</string>

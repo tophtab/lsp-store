@@ -95,6 +95,7 @@
     <string name="detail_no_readme">没有说明</string>
 
     <string name="detail_skip_version">忽略此版本</string>
+    <string name="detail_share_module">分享模块</string>
     <string name="detail_ignore_module">忽略模块</string>
     <string name="detail_unignore_module">取消忽略模块</string>
     <string name="detail_module_ignored">已忽略模块</string>

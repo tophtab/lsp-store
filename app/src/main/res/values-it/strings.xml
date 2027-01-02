@@ -93,6 +93,7 @@
     <string name="detail_no_readme">Nessun file leggimi</string>
 
     <string name="detail_skip_version">Ignora questa versione</string>
+    <string name="detail_share_module">Condividi modulo</string>
     <string name="detail_ignore_module">Ignora modulo</string>
     <string name="detail_unignore_module">Non ignorare più il modulo</string>
     <string name="detail_module_ignored">Modulo ignorato</string>

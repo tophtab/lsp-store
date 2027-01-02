@@ -93,6 +93,7 @@
     <string name="detail_no_readme">Sin archivo Léame</string>
 
     <string name="detail_skip_version">Ignorar esta versión</string>
+    <string name="detail_share_module">Compartir módulo</string>
     <string name="detail_ignore_module">Ignorar módulo</string>
     <string name="detail_unignore_module">Dejar de ignorar el módulo</string>
     <string name="detail_module_ignored">Módulo ignorado</string>

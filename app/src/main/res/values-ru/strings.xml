@@ -96,6 +96,7 @@
     <string name="detail_no_readme">Нет файла readme</string>
 
     <string name="detail_skip_version">Игнорировать эту версию</string>
+    <string name="detail_share_module">Поделиться модулем</string>
     <string name="detail_ignore_module">Игнорировать модуль</string>
     <string name="detail_unignore_module">Не игнорировать модуль</string>
     <string name="detail_module_ignored">Модуль игнорируется</string>
