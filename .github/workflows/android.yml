@@ -63,6 +63,10 @@ jobs:
     # deliberate change rather than something a workflow run discovers.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # Pinned for reproducible CI and cache keying (not managed by Dependabot;
+      # bump manually when upgrading pre-commit).
+      PRE_COMMIT_VERSION: '4.7.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -70,14 +74,24 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: pre_commit_cache
         with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-${{ steps.setup_python.outputs.python-version }}-${{ hashFiles('.pre-commit-config.yaml') }}
+          path: |
+            ~/.cache/pre-commit
+            ~/.cache/pre-commit-venv
+          key: pre-commit-${{ runner.os }}-${{ steps.setup_python.outputs.python-version }}-${{ env.PRE_COMMIT_VERSION }}-${{ hashFiles('.pre-commit-config.yaml') }}
       - name: Pre-commit checks
+        env:
+          PRE_COMMIT_CACHE_HIT: ${{ steps.pre_commit_cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check --quiet pre-commit
-          SKIP=spotless-check pre-commit run --all-files --show-diff-on-failure
+          VENV_DIR="$HOME/.cache/pre-commit-venv"
+          if [ "${PRE_COMMIT_CACHE_HIT:-}" != "true" ] || [ ! -x "${VENV_DIR}/bin/pre-commit" ]; then
+            rm -rf "${VENV_DIR}"
+            python -m venv "${VENV_DIR}"
+            "${VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --quiet "pre-commit==${PRE_COMMIT_VERSION}"
+          fi
+          SKIP=spotless-check "${VENV_DIR}/bin/pre-commit" run --all-files --show-diff-on-failure
       - name: Check for code changes
         id: filter
         env:
