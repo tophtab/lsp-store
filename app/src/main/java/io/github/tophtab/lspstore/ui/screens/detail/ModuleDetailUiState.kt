@@ -17,6 +17,8 @@ data class AiSlotState(
     val error: String? = null,
 )
 
+internal fun AiSlotState.syncCached(cachedText: String?): AiSlotState = if (loading) this else AiSlotState(text = cachedText)
+
 data class ModuleDetailUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
