@@ -202,7 +202,7 @@ object ScopeAppCatalog {
             add("com.zhihu.android", "知乎", "Zhihu")
             add("com.baidu.tieba", "百度贴吧", "Baidu Tieba", "贴吧", "tieba")
             add("com.douban.frodo", "豆瓣", "Douban")
-            add("com.coolapk.market", "酷安", "CoolApk", "酷市场", "绿帽")
+            add("com.coolapk.market", "酷安", "CoolApk", "酷市场", "小绿书")
             add("com.hupu.games", "虎扑", "Hupu")
             add("gov.pianzong.androidnga", "NGA 玩家社区", "NGA", "艾泽拉斯国家地理")
             add("com.mihoyo.hyperion", "米游社", "Miyoushe", "HoYoLAB")

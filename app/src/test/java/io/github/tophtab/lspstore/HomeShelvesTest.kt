@@ -355,6 +355,7 @@ class HomeShelvesTest {
         assertFalse(ScopeAppCatalog.matchesTerm("com.discord", "dc"))
         assertFalse(ScopeAppCatalog.matchesTerm("com.whatsapp", "wa"))
         assertFalse(ScopeAppCatalog.matchesTerm("com.ghisler.android.TotalCommander", "TC"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.coolapk.market", "绿帽"))
 
         // Official Chinese/English names and common Chinese nicknames still match.
         assertEquals(listOf(alipayMod), shelves.search("支付宝").recentlyUpdated)
@@ -366,6 +367,9 @@ class HomeShelvesTest {
         assertTrue(ScopeAppCatalog.matchesTerm("com.tencent.mobileqq", "QQ"))
         assertTrue(ScopeAppCatalog.matchesTerm("com.jingdong.app.mall", "JD"))
         assertTrue(ScopeAppCatalog.matchesTerm("com.google.android.youtube", "油管"))
+        assertTrue(ScopeAppCatalog.matchesTerm("com.coolapk.market", "小绿书"))
+        assertTrue(ScopeAppCatalog.matchesTerm("com.coolapk.market", "酷市场"))
+        assertTrue(ScopeAppCatalog.matchesTerm("com.coolapk.market", "coolapk"))
     }
 
     @Test
