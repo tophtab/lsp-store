@@ -6,6 +6,8 @@ import androidx.annotation.StringRes
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.ai.AiErrorReason
 import io.github.tophtab.lspstore.data.ai.AiException
+import io.github.tophtab.lspstore.data.install.UnexpectedContentTypeException
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
 import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -14,27 +16,68 @@ import java.net.UnknownHostException
 
 private const val TAG = "LspStoreError"
 
-/**
- * Maps a network/IO failure to a localized message. Returns null for anything
- * that is not a recognised transport error so callers can fall back to their
- * own screen-specific string instead of leaking a raw exception message.
- */
-private fun Throwable.localizedNetworkMessage(
-    getString: (Int) -> String,
-    getIntString: (Int, Int) -> String,
-): String? =
-    when (this) {
-        is UnknownHostException -> getString(R.string.error_network)
-        is SocketTimeoutException -> getString(R.string.error_timeout)
-        is InterruptedIOException -> getString(R.string.error_timeout)
-        is HttpStatusException -> getIntString(R.string.error_http, statusCode)
-        is IOException -> getString(R.string.error_network)
-        else -> null
-    }
+internal data class LocalizedError(
+    @param:StringRes val resId: Int,
+    val args: List<Any> = emptyList(),
+)
 
 /**
- * Localized message for a failed operation: a transport error when recognised,
- * otherwise the caller's own contextual string.
+ * Maps a transport, mirror, or download failure to a localized string resource.
+ * Falls back to [fallback] so raw exception messages never reach the UI or history.
+ */
+internal fun Throwable.resolveUserError(
+    @StringRes fallback: Int,
+): LocalizedError =
+    when (this) {
+        is UnknownHostException -> LocalizedError(R.string.error_network)
+        is SocketTimeoutException -> LocalizedError(R.string.error_timeout)
+        is InterruptedIOException -> LocalizedError(R.string.error_timeout)
+        is HttpStatusException -> LocalizedError(R.string.error_http, listOf(statusCode))
+        is UnexpectedContentTypeException -> LocalizedError(R.string.error_download_unexpected_html)
+        is CleartextNotPermittedException -> LocalizedError(R.string.error_download_invalid_url)
+        is IOException -> resolveIoError(message)
+        else -> LocalizedError(fallback)
+    }
+
+private fun resolveIoError(message: String?): LocalizedError {
+    val text = message.orEmpty()
+    return when {
+        text.equals("Unexpected HTML response", ignoreCase = true) -> {
+            LocalizedError(R.string.error_download_unexpected_html)
+        }
+
+        text.equals("Invalid APK payload", ignoreCase = true) -> {
+            LocalizedError(R.string.error_download_invalid_apk)
+        }
+
+        text.startsWith("Incomplete download", ignoreCase = true) ||
+            text.startsWith("Downloaded size ", ignoreCase = true) -> {
+            LocalizedError(R.string.error_download_incomplete)
+        }
+
+        text.equals("Invalid download URL", ignoreCase = true) ||
+            text.equals("No download URL available", ignoreCase = true) ||
+            text.equals("No official CDN probe URL", ignoreCase = true) -> {
+            LocalizedError(R.string.error_download_invalid_url)
+        }
+
+        text.startsWith("Empty response", ignoreCase = true) -> {
+            LocalizedError(R.string.error_download_empty_response)
+        }
+
+        text.equals("Download cancelled", ignoreCase = true) -> {
+            LocalizedError(R.string.download_cancelled)
+        }
+
+        else -> {
+            LocalizedError(R.string.error_network)
+        }
+    }
+}
+
+/**
+ * Localized message for a failed operation: a recognised transport/download error
+ * when matched, otherwise the caller's own contextual string.
  */
 fun Throwable.toUserMessage(
     context: Context,
@@ -48,7 +91,13 @@ private fun Throwable.resolveUserMessage(
 ): String {
     // Keep the raw cause in logcat for bug reports while the UI stays localized.
     runCatching { Log.w(TAG, "Operation failed", this) }
-    return localizedNetworkMessage(getString, getIntString) ?: getString(fallback)
+    val resolved = resolveUserError(fallback)
+    val intArg = resolved.args.singleOrNull() as? Int
+    return if (intArg != null) {
+        getIntString(resolved.resId, intArg)
+    } else {
+        getString(resolved.resId)
+    }
 }
 
 internal fun Throwable.toAiErrorMessage(

@@ -532,4 +532,17 @@
     <string name="ai_error_payment_required">Saldo insuficiente en la cuenta de IA</string>
     <string name="ai_error_rate_limited">Demasiadas solicitudes, inténtalo más tarde</string>
     <string name="ai_error_http_status">Error del servicio de IA (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">El espejo devolvió una página web no válida</string>
+    <string name="error_download_invalid_apk">El archivo descargado no es un APK válido</string>
+    <string name="error_download_incomplete">La descarga está incompleta o el tamaño no coincide</string>
+    <string name="error_download_invalid_url">El enlace de descarga no es válido o no está disponible</string>
+    <string name="error_download_empty_response">El servidor devolvió una respuesta vacía</string>
+    <string name="error_install_in_progress">Ya hay una instalación en curso para %1$s</string>
+    <string name="detail_log_waiting_slot">Esperando un espacio de descarga</string>
+    <string name="detail_log_downloading">Descargando %1$s</string>
+    <string name="detail_log_download_complete">Descarga completada</string>
+    <string name="detail_log_waiting_confirmation">Esperando confirmación de instalación</string>
+    <string name="variant_tag_universal">Universal</string>
+    <string name="variant_tag_modern">Moderno</string>
+    <string name="variant_tag_legacy">Heredado</string>
 </resources>

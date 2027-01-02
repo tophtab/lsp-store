@@ -589,4 +589,17 @@
     <string name="ai_error_payment_required">رصيد حساب الذكاء الاصطناعي غير كافٍ</string>
     <string name="ai_error_rate_limited">طلبات كثيرة جدًا، حاول مرة أخرى لاحقًا</string>
     <string name="ai_error_http_status">خطأ في خدمة الذكاء الاصطناعي (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">أعاد الخادم البديل صفحة ويب غير صالحة</string>
+    <string name="error_download_invalid_apk">الملف الذي تم تنزيله ليس ملف APK صالحًا</string>
+    <string name="error_download_incomplete">التنزيل غير مكتمل أو حجم الملف غير متطابق</string>
+    <string name="error_download_invalid_url">رابط التنزيل غير صالح أو غير متاح</string>
+    <string name="error_download_empty_response">أعاد الخادم استجابة فارغة</string>
+    <string name="error_install_in_progress">التثبيت لـ %1$s قيد التقدم بالفعل</string>
+    <string name="detail_log_waiting_slot">بانتظار خانة تنزيل متاحة</string>
+    <string name="detail_log_downloading">جارٍ تنزيل %1$s</string>
+    <string name="detail_log_download_complete">اكتمل التنزيل</string>
+    <string name="detail_log_waiting_confirmation">بانتظار تأكيد التثبيت</string>
+    <string name="variant_tag_universal">شامل</string>
+    <string name="variant_tag_modern">حديث</string>
+    <string name="variant_tag_legacy">قديم</string>
 </resources>

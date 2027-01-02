@@ -1,7 +1,6 @@
 package io.github.tophtab.lspstore.data.install
 
 import android.content.Context
-import android.util.Log
 import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.repository.InstallHistoryRepository
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
@@ -11,6 +10,7 @@ import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
+import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,8 +18,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
-
-private const val TAG = "LspStoreInstall"
 
 /** Which part of a module install is currently running. */
 enum class InstallStage { QUEUED, PREPARING, DOWNLOADING, WAITING_TO_INSTALL, INSTALLING, PENDING_CONFIRMATION }
@@ -108,9 +106,8 @@ class ModuleInstallCoordinator(
                         finish(id, context.getString(R.string.download_cancelled))
                         throw cancellation
                     } catch (error: Throwable) {
-                        Log.w(TAG, "Install run failed", error)
-                        val message = context.getString(R.string.error_install_failed)
-                        recordFailure(fixed, error.message?.takeIf { it.isNotBlank() } ?: message)
+                        val message = error.toUserMessage(context, R.string.error_install_failed)
+                        recordFailure(fixed, message)
                         finish(id, message)
                     }
                 }
@@ -136,10 +133,10 @@ class ModuleInstallCoordinator(
 
     private suspend fun execute(request: ModuleInstallRequest) {
         val repo = requireNotNull(request.taskId)
-        log(repo, "Waiting for a download slot")
+        log(repo, context.getString(R.string.detail_log_waiting_slot))
         val task =
             downloadSlots.withSlot {
-                log(repo, "Downloading ${request.asset.name}")
+                log(repo, context.getString(R.string.detail_log_downloading, request.asset.name))
                 update(repo) { it.copy(stage = InstallStage.DOWNLOADING) }
                 downloadManager.download(request.asset) { downloaded, total ->
                     update(repo) { run ->
@@ -163,13 +160,15 @@ class ModuleInstallCoordinator(
 
         if (task.status == DownloadStatus.COMPLETED) {
             val file = task.file ?: return finish(repo, null)
-            log(repo, "Download complete")
+            log(repo, context.getString(R.string.detail_log_download_complete))
             update(repo) { it.copy(stage = InstallStage.INSTALLING) }
             install(request, file)
         } else {
-            task.error?.let { Log.w(TAG, "Download failed: $it") }
-            val message = context.getString(R.string.detail_download_failed)
-            recordFailure(request, task.error?.takeIf { it.isNotBlank() } ?: message)
+            val message =
+                task.error?.takeIf { it.isNotBlank() }
+                    ?: task.errorCause?.toUserMessage(context, R.string.detail_download_failed)
+                    ?: context.getString(R.string.detail_download_failed)
+            recordFailure(request, message)
             finish(repo, message)
         }
     }
@@ -207,11 +206,11 @@ class ModuleInstallCoordinator(
             }
 
             InstallOutcome.DelegatedToSystem -> {
-                log(id, "Waiting for installation confirmation")
+                log(id, context.getString(R.string.detail_log_waiting_confirmation))
             }
 
             is InstallOutcome.Failure -> {
-                finish(id, outcome.message)
+                finish(id, outcome.message.ifBlank { context.getString(R.string.error_install_failed) })
             }
         }
     }

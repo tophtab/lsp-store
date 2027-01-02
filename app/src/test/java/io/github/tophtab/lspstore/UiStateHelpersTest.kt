@@ -4,6 +4,9 @@ import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import io.github.tophtab.lspstore.data.install.InstallStage
 import io.github.tophtab.lspstore.data.install.ModuleInstallRun
+import io.github.tophtab.lspstore.data.install.UnexpectedContentTypeException
+import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
+import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.InstalledCopies
 import io.github.tophtab.lspstore.domain.model.Module
@@ -15,7 +18,9 @@ import io.github.tophtab.lspstore.domain.usecase.VariantResolution
 import io.github.tophtab.lspstore.domain.variant.ApkMeta
 import io.github.tophtab.lspstore.domain.variant.Reason
 import io.github.tophtab.lspstore.domain.variant.VariantDecision
+import io.github.tophtab.lspstore.ui.LocalizedError
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
+import io.github.tophtab.lspstore.ui.resolveUserError
 import io.github.tophtab.lspstore.ui.screens.author.buildAuthorShelf
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodyLine
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodySection
@@ -65,6 +70,10 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiStateHelpersTest {
@@ -597,6 +606,57 @@ class UiStateHelpersTest {
                 keySetReads++
                 return delegate.keys
             }
+    }
+
+    @Test
+    fun resolveUserErrorMapsDownloadMirrorAndTransportErrorsWithoutLeakingRawMessages() {
+        val fallback = R.string.detail_download_failed
+        assertEquals(LocalizedError(R.string.error_network), UnknownHostException("no dns").resolveUserError(fallback))
+        assertEquals(LocalizedError(R.string.error_timeout), SocketTimeoutException("timed out").resolveUserError(fallback))
+        assertEquals(LocalizedError(R.string.error_timeout), InterruptedIOException("timeout").resolveUserError(fallback))
+        assertEquals(LocalizedError(R.string.error_http, listOf(502)), HttpStatusException(502).resolveUserError(fallback))
+        assertEquals(
+            LocalizedError(R.string.error_download_unexpected_html),
+            UnexpectedContentTypeException("text/html; charset=utf-8").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_unexpected_html),
+            IOException("Unexpected HTML response").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_invalid_apk),
+            IOException("Invalid APK payload").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_incomplete),
+            IOException("Incomplete download: 10 of 100 bytes").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_incomplete),
+            IOException("Downloaded size 10 does not match 100").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_invalid_url),
+            CleartextNotPermittedException().resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_invalid_url),
+            IOException("Invalid download URL").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_invalid_url),
+            IOException("No download URL available").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.error_download_empty_response),
+            IOException("Empty response").resolveUserError(fallback),
+        )
+        assertEquals(
+            LocalizedError(R.string.download_cancelled),
+            IOException("Download cancelled").resolveUserError(fallback),
+        )
+        assertEquals(LocalizedError(R.string.error_network), IOException("raw socket error").resolveUserError(fallback))
+        assertEquals(LocalizedError(fallback), IllegalStateException("internal raw detail").resolveUserError(fallback))
     }
 
     private fun fakeLazyListItemInfo(

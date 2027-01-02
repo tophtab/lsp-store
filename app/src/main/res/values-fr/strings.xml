@@ -532,4 +532,17 @@
     <string name="ai_error_payment_required">Solde du compte IA insuffisant</string>
     <string name="ai_error_rate_limited">Trop de requêtes, réessayez plus tard</string>
     <string name="ai_error_http_status">Erreur du service IA (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">Le miroir a renvoyé une page web non valide</string>
+    <string name="error_download_invalid_apk">Le fichier téléchargé n\'est pas un APK valide</string>
+    <string name="error_download_incomplete">Le téléchargement est incomplet ou la taille ne correspond pas</string>
+    <string name="error_download_invalid_url">Le lien de téléchargement est invalide ou indisponible</string>
+    <string name="error_download_empty_response">Le serveur a renvoyé une réponse vide</string>
+    <string name="error_install_in_progress">Une installation pour %1$s est déjà en cours</string>
+    <string name="detail_log_waiting_slot">En attente d\'un créneau de téléchargement</string>
+    <string name="detail_log_downloading">Téléchargement de %1$s</string>
+    <string name="detail_log_download_complete">Téléchargement terminé</string>
+    <string name="detail_log_waiting_confirmation">En attente de confirmation d\'installation</string>
+    <string name="variant_tag_universal">Universel</string>
+    <string name="variant_tag_modern">Moderne</string>
+    <string name="variant_tag_legacy">Ancien</string>
 </resources>

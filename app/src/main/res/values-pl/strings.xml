@@ -551,4 +551,17 @@
     <string name="ai_error_payment_required">Niewystarczające saldo konta AI</string>
     <string name="ai_error_rate_limited">Zbyt wiele żądań, spróbuj ponownie później</string>
     <string name="ai_error_http_status">Błąd usługi AI (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">Serwer lustrzany zwrócił nieprawidłową stronę</string>
+    <string name="error_download_invalid_apk">Pobrany plik nie jest prawidłowym plikiem APK</string>
+    <string name="error_download_incomplete">Pobieranie jest niekompletne lub rozmiar się nie zgadza</string>
+    <string name="error_download_invalid_url">Link do pobrania jest nieprawidłowy lub niedostępny</string>
+    <string name="error_download_empty_response">Serwer zwrócił pustą odpowiedź</string>
+    <string name="error_install_in_progress">Instalacja %1$s jest już w toku</string>
+    <string name="detail_log_waiting_slot">Oczekiwanie na wolne miejsce pobierania</string>
+    <string name="detail_log_downloading">Pobieranie %1$s</string>
+    <string name="detail_log_download_complete">Pobieranie ukończone</string>
+    <string name="detail_log_waiting_confirmation">Oczekiwanie na potwierdzenie instalacji</string>
+    <string name="variant_tag_universal">Uniwersalny</string>
+    <string name="variant_tag_modern">Nowoczesny</string>
+    <string name="variant_tag_legacy">Starszy</string>
 </resources>

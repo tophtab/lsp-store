@@ -513,4 +513,17 @@
     <string name="ai_error_payment_required">Yapay zeka hesap bakiyesi yetersiz</string>
     <string name="ai_error_rate_limited">Çok fazla istek, daha sonra tekrar deneyin</string>
     <string name="ai_error_http_status">Yapay zeka servis hatası (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">Yansı geçersiz bir web sayfası döndürdü</string>
+    <string name="error_download_invalid_apk">İndirilen dosya geçerli bir APK değil</string>
+    <string name="error_download_incomplete">İndirme eksik kaldı veya dosya boyutu uyuşmuyor</string>
+    <string name="error_download_invalid_url">İndirme bağlantısı geçersiz veya kullanılamıyor</string>
+    <string name="error_download_empty_response">Sunucu boş bir yanıt döndürdü</string>
+    <string name="error_install_in_progress">%1$s için kurulum zaten devam ediyor</string>
+    <string name="detail_log_waiting_slot">İndirme yuvası bekleniyor</string>
+    <string name="detail_log_downloading">%1$s indiriliyor</string>
+    <string name="detail_log_download_complete">İndirme tamamlandı</string>
+    <string name="detail_log_waiting_confirmation">Kurulum onayı bekleniyor</string>
+    <string name="variant_tag_universal">Evrensel</string>
+    <string name="variant_tag_modern">Modern</string>
+    <string name="variant_tag_legacy">Eski</string>
 </resources>

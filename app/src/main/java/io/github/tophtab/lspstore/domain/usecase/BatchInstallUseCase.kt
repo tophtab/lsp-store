@@ -194,6 +194,7 @@ class BatchInstallUseCase(
     private val downloadSlots: DownloadSlots,
     private val registry: InstallTaskRegistry = InstallTaskRegistry(),
     private val onPrepareFailure: (suspend (UpdateInfo, String?) -> Unit)? = null,
+    private val formatError: (Throwable, BatchFailureKind) -> String = { _, _ -> "" },
 ) {
     data class Result(
         /** Every module that did not install, in the order the failures surfaced. */
@@ -283,7 +284,7 @@ class BatchInstallUseCase(
                                     } catch (cancellation: CancellationException) {
                                         throw cancellation
                                     } catch (error: Throwable) {
-                                        InstallOutcome.Failure(error.message.orEmpty())
+                                        InstallOutcome.Failure(formatError(error, BatchFailureKind.INSTALL))
                                     }
                                 }
                             control.attach(packageName, installJob)
@@ -450,8 +451,9 @@ class BatchInstallUseCase(
                             if (control.isCancelled(packageName)) {
                                 markCancelled(packageName)
                             } else {
-                                recordFailure(info, BatchFailureKind.DOWNLOAD, error.message)
-                                onPrepareFailure?.invoke(info, error.message)
+                                val detail = formatError(error, BatchFailureKind.DOWNLOAD).takeIf { it.isNotBlank() }
+                                recordFailure(info, BatchFailureKind.DOWNLOAD, detail)
+                                onPrepareFailure?.invoke(info, detail)
                                 onItem(packageName) {
                                     it.copy(phase = BatchInstallPhase.FAILED)
                                 }

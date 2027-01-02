@@ -530,4 +530,17 @@
     <string name="ai_error_payment_required">帳戶餘額不足</string>
     <string name="ai_error_rate_limited">請求過於頻繁，請稍後再試</string>
     <string name="ai_error_http_status">AI 服務發生錯誤（HTTP %1$d）</string>
+    <string name="error_download_unexpected_html">鏡像回傳了無效網頁</string>
+    <string name="error_download_invalid_apk">下載的檔案不是有效的 APK</string>
+    <string name="error_download_incomplete">下載不完整或檔案大小不符</string>
+    <string name="error_download_invalid_url">下載連結無效或無法使用</string>
+    <string name="error_download_empty_response">伺服器回傳了空白回應</string>
+    <string name="error_install_in_progress">%1$s 正在安裝中</string>
+    <string name="detail_log_waiting_slot">正在等待下載插槽</string>
+    <string name="detail_log_downloading">正在下載 %1$s</string>
+    <string name="detail_log_download_complete">下載完成</string>
+    <string name="detail_log_waiting_confirmation">等待系統安裝確認</string>
+    <string name="variant_tag_universal">通用</string>
+    <string name="variant_tag_modern">新版</string>
+    <string name="variant_tag_legacy">舊版</string>
 </resources>

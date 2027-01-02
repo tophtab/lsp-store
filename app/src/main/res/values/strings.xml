@@ -557,4 +557,17 @@
     <string name="ai_error_payment_required">Insufficient AI account balance</string>
     <string name="ai_error_rate_limited">Too many requests, try again later</string>
     <string name="ai_error_http_status">AI service error (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">Mirror returned an invalid web page</string>
+    <string name="error_download_invalid_apk">Downloaded file is not a valid APK</string>
+    <string name="error_download_incomplete">Download was incomplete or size mismatched</string>
+    <string name="error_download_invalid_url">Download link is invalid or unavailable</string>
+    <string name="error_download_empty_response">Server returned an empty response</string>
+    <string name="error_install_in_progress">An installation for %1$s is already in progress</string>
+    <string name="detail_log_waiting_slot">Waiting for a download slot</string>
+    <string name="detail_log_downloading">Downloading %1$s</string>
+    <string name="detail_log_download_complete">Download complete</string>
+    <string name="detail_log_waiting_confirmation">Waiting for installation confirmation</string>
+    <string name="variant_tag_universal">Universal</string>
+    <string name="variant_tag_modern">Modern</string>
+    <string name="variant_tag_legacy">Legacy</string>
 </resources>

@@ -551,4 +551,17 @@
     <string name="ai_error_payment_required">Недостаточно средств на счёте ИИ</string>
     <string name="ai_error_rate_limited">Слишком много запросов, повторите позже</string>
     <string name="ai_error_http_status">Ошибка сервиса ИИ (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">Зеркало вернуло некорректную веб-страницу</string>
+    <string name="error_download_invalid_apk">Загруженный файл не является корректным APK</string>
+    <string name="error_download_incomplete">Загрузка не завершена или размер файла не совпадает</string>
+    <string name="error_download_invalid_url">Ссылка для загрузки недействительна или недоступна</string>
+    <string name="error_download_empty_response">Сервер вернул пустой ответ</string>
+    <string name="error_install_in_progress">Установка %1$s уже выполняется</string>
+    <string name="detail_log_waiting_slot">Ожидание слота загрузки</string>
+    <string name="detail_log_downloading">Загрузка %1$s</string>
+    <string name="detail_log_download_complete">Загрузка завершена</string>
+    <string name="detail_log_waiting_confirmation">Ожидание подтверждения установки</string>
+    <string name="variant_tag_universal">Универсальный</string>
+    <string name="variant_tag_modern">Новый</string>
+    <string name="variant_tag_legacy">Устаревший</string>
 </resources>

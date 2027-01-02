@@ -513,4 +513,17 @@
     <string name="ai_error_payment_required">AI অ্যাকাউন্টে পর্যাপ্ত ব্যালেন্স নেই</string>
     <string name="ai_error_rate_limited">অতিরিক্ত অনুরোধ করা হয়েছে, পরে আবার চেষ্টা করুন</string>
     <string name="ai_error_http_status">AI পরিষেবা ত্রুটি (HTTP %1$d)</string>
+    <string name="error_download_unexpected_html">মিরর একটি অবৈধ ওয়েব পেজ ফেরত দিয়েছে</string>
+    <string name="error_download_invalid_apk">ডাউনলোড করা ফাইলটি বৈধ APK নয়</string>
+    <string name="error_download_incomplete">ডাউনলোড অসম্পূর্ণ বা ফাইলের আকার মেলেনি</string>
+    <string name="error_download_invalid_url">ডাউনলোড লিঙ্কটি অবৈধ বা অনুপলব্ধ</string>
+    <string name="error_download_empty_response">সার্ভার খালি প্রতিক্রিয়া দিয়েছে</string>
+    <string name="error_install_in_progress">%1$s-এর ইনস্টলেশন ইতিমধ্যেই চলছে</string>
+    <string name="detail_log_waiting_slot">ডাউনলোড স্লটের জন্য অপেক্ষা করা হচ্ছে</string>
+    <string name="detail_log_downloading">%1$s ডাউনলোড হচ্ছে</string>
+    <string name="detail_log_download_complete">ডাউনলোড সম্পূর্ণ হয়েছে</string>
+    <string name="detail_log_waiting_confirmation">ইনস্টলেশন নিশ্চিতকরণের জন্য অপেক্ষা করা হচ্ছে</string>
+    <string name="variant_tag_universal">সার্বজনীন</string>
+    <string name="variant_tag_modern">আধুনিক</string>
+    <string name="variant_tag_legacy">পুরাতন</string>
 </resources>

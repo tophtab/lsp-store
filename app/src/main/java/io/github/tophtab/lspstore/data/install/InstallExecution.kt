@@ -33,6 +33,7 @@ class InstallExecution(
     private val confirmation: InstallConfirmation,
     private val history: InstallHistoryRepository? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val inProgressMessage: (String) -> String = { "" },
 ) {
     suspend fun install(
         repo: String,
@@ -51,7 +52,7 @@ class InstallExecution(
         val actual = identity?.packageName ?: installedPackage ?: repo
         if (!registry.associate(taskId, actual)) {
             registry.release(taskId)
-            return InstallOutcome.Failure("An installation for $actual is already in progress")
+            return InstallOutcome.Failure(inProgressMessage(actual))
         }
         val resolved =
             target?.copy(
@@ -169,7 +170,7 @@ class InstallExecution(
                                 releaseTag = resolved?.releaseTag,
                                 assetName = asset.name,
                                 timestamp = clock(),
-                                errorMessage = outcome.message,
+                                errorMessage = outcome.message.takeIf { it.isNotBlank() },
                             ),
                         )
                     }
