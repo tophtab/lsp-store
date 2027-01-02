@@ -4,11 +4,12 @@ name: Dependabot auto-merge
 # requests opened by Dependabot (`dependabot[bot]`) from branches in this
 # repository targeting `master` when `dependabot/fetch-metadata` reports a
 # `version-update:semver-minor` or `version-update:semver-patch` update. Major
-# updates (`version-update:semver-major`) still have PRs opened and CI `checks`
-# run, but are skipped by auto-merge for manual review (disallowed major
-# updates for `io.github.libxposed*` and `gradle/actions*` remain ignored in
-# `.github/dependabot.yml`). GitHub itself enforces branch protection, the
-# required `checks` status check, and mergeability before merging.
+# updates (`version-update:semver-major`) are already ignored in
+# `.github/dependabot.yml` across both `github-actions` and `gradle`, and the
+# `version-update:semver-minor` / `version-update:semver-patch` check below is
+# kept as defense-in-depth so any major-update PR is still skipped for manual
+# review. GitHub itself enforces branch protection, the required `checks`
+# status check, and mergeability before merging.
 #
 # Why `auto-merge` uses a GitHub App token instead of `GITHUB_TOKEN`:
 # Pull request merges initiated by `GITHUB_TOKEN` (`github-actions[bot]`)

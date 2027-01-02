@@ -9,10 +9,11 @@ updates:
         patterns:
           - "*"
     ignore:
-      # gradle/actions v6 extracts caching into a separate gradle-actions-caching
-      # component under Gradle Terms of Use; stay on MIT-licensed v5 until
-      # maintainers review the licensing change.
-      - dependency-name: "gradle/actions*"
+      # Ignore all major updates for manual review (in particular,
+      # gradle/actions v6 extracts caching into a separate
+      # gradle-actions-caching component under Gradle Terms of Use; stay on
+      # MIT-licensed v5 until maintainers review the licensing change).
+      - dependency-name: "*"
         update-types:
           - version-update:semver-major
 
@@ -38,9 +39,10 @@ updates:
           - minor
           - patch
     ignore:
+      # Ignore all major updates for manual review (in particular,
       # io.github.libxposed:api and io.github.libxposed:service must stay in
-      # sync with module.prop min/target API version (currently 102, per
-      # docs/release-process.md); coordinate major upgrades manually.
-      - dependency-name: "io.github.libxposed*"
+      # sync with module.prop min/target API version, currently 102 per
+      # docs/release-process.md; coordinate major upgrades manually).
+      - dependency-name: "*"
         update-types:
           - version-update:semver-major
