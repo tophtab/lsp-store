@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore
 
 import io.github.tophtab.lspstore.data.device.ScopeLabelResolver
 import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.ScopeAppCatalog
 import io.github.tophtab.lspstore.domain.model.resolveScopeName
 import io.github.tophtab.lspstore.ui.screens.home.CatalogSearchResult
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
@@ -292,14 +293,14 @@ class HomeShelvesTest {
                 "com.tencent.mm" to "我的微信",
             )
 
-        // Match uninstalled/mapped host app via Chinese name, English name, abbreviation, and raw package.
+        // Match uninstalled/mapped host app via Chinese name, English name, full pinyin alias, and raw package.
         assertEquals(listOf(wxHook), shelves.search("微信").recentlyUpdated)
         assertEquals(listOf(wxHook), shelves.search("WeChat").recentlyUpdated)
-        assertEquals(listOf(wxHook), shelves.search("wx").recentlyUpdated)
+        assertEquals(listOf(wxHook), shelves.search("weixin").recentlyUpdated)
         assertEquals(listOf(wxHook), shelves.search("com.tencent.mm").recentlyUpdated)
         assertEquals(listOf(wxHook), shelves.search("微信 防撤回").recentlyUpdated)
 
-        // Match Bilibili via common Chinese abbreviation and English name.
+        // Match Bilibili via common Chinese nickname and English name.
         assertEquals(listOf(biliMod), shelves.search("B站").recentlyUpdated)
         assertEquals(listOf(biliMod), shelves.search("bilibili").recentlyUpdated)
         assertEquals(listOf(biliMod), shelves.search("哔哩哔哩 去广告").recentlyUpdated)
@@ -311,6 +312,60 @@ class HomeShelvesTest {
         // Match unmapped package via installed device label (Tier 1).
         assertEquals(listOf(customAppMod), shelves.search("极简阅读器", installedLabels = installedLabels).recentlyUpdated)
         assertEquals(listOf(wxHook), shelves.search("我的微信", installedLabels = installedLabels).recentlyUpdated)
+    }
+
+    @Test
+    fun `short pinyin-initial and two-letter abbreviations no longer match scope aliases`() {
+        val wechatMod =
+            uiModule(
+                packageName = "dev.hook.recall",
+                title = "AntiRecall",
+                summary = "防撤回增强工具",
+                scope = listOf("com.tencent.mm"),
+            )
+        val alipayMod =
+            uiModule(
+                packageName = "dev.hook.pay",
+                title = "PayTweak",
+                summary = "支付界面净化",
+                scope = listOf("com.eg.android.AlipayGphone"),
+            )
+        val telegramMod =
+            uiModule(
+                packageName = "dev.hook.chat",
+                title = "ChatEnhance",
+                summary = "聊天增强",
+                scope = listOf("org.telegram.messenger"),
+            )
+        val shelves = HomeShelves.build(listOf(wechatMod, alipayMod, telegramMod), HiddenModules())
+
+        // Removed short abbreviations must not match scope aliases.
+        assertTrue(shelves.search("wx").recentlyUpdated.isEmpty())
+        assertTrue(shelves.search("zfb").recentlyUpdated.isEmpty())
+        assertTrue(shelves.search("tg").recentlyUpdated.isEmpty())
+
+        assertFalse(ScopeAppCatalog.matchesTerm("com.tencent.mm", "wx"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.eg.android.AlipayGphone", "zfb"))
+        assertFalse(ScopeAppCatalog.matchesTerm("org.telegram.messenger", "tg"))
+        assertFalse(ScopeAppCatalog.matchesTerm("org.thunderdog.challegram", "tg"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.google.android.youtube", "yt"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.xunmeng.pinduoduo", "pdd"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.xingin.xhs", "xhs"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.facebook.katana", "fb"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.discord", "dc"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.whatsapp", "wa"))
+        assertFalse(ScopeAppCatalog.matchesTerm("com.ghisler.android.TotalCommander", "TC"))
+
+        // Official Chinese/English names and common Chinese nicknames still match.
+        assertEquals(listOf(alipayMod), shelves.search("支付宝").recentlyUpdated)
+        assertEquals(listOf(alipayMod), shelves.search("Alipay").recentlyUpdated)
+        assertEquals(listOf(telegramMod), shelves.search("电报").recentlyUpdated)
+        assertEquals(listOf(telegramMod), shelves.search("Telegram").recentlyUpdated)
+        assertEquals(listOf(wechatMod), shelves.search("微信").recentlyUpdated)
+        assertEquals(listOf(wechatMod), shelves.search("WeChat").recentlyUpdated)
+        assertTrue(ScopeAppCatalog.matchesTerm("com.tencent.mobileqq", "QQ"))
+        assertTrue(ScopeAppCatalog.matchesTerm("com.jingdong.app.mall", "JD"))
+        assertTrue(ScopeAppCatalog.matchesTerm("com.google.android.youtube", "油管"))
     }
 
     @Test
