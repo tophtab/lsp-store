@@ -14,6 +14,8 @@ import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -50,6 +52,26 @@ internal fun resolveFavouriteInstalledCopies(
                 copies.forRepo(repo)?.let { put(repo, it) }
             }
         }
+    }
+}
+
+internal suspend fun loadFavouritesCatalog(
+    computeDispatcher: CoroutineDispatcher,
+    fetchIndex: suspend () -> List<Module>,
+    fetchInstalled: suspend () -> List<InstalledModule>,
+): Triple<List<Module>, Map<String, Module>, List<InstalledModule>> {
+    val (modules, rawInstalled) =
+        coroutineScope {
+            val modulesDeferred = async { fetchIndex() }
+            val installedDeferred = async { fetchInstalled() }
+            modulesDeferred.await() to installedDeferred.await()
+        }
+    return withContext(computeDispatcher) {
+        Triple(
+            modules,
+            modules.associateBy { it.packageName },
+            rawInstalled.filter { it.isXposedModule },
+        )
     }
 }
 
@@ -122,15 +144,11 @@ class FavouritesViewModel(
         loader.launch(
             onStart = { _state.update { it.copy(isLoading = index.isEmpty(), error = null) } },
             load = {
-                val modules = moduleRepository.getIndex(force = false)
-                val rawInstalled = installedRepository.getInstalledModules()
-                withContext(computeDispatcher) {
-                    Triple(
-                        modules,
-                        modules.associateBy { it.packageName },
-                        rawInstalled.filter { it.isXposedModule },
-                    )
-                }
+                loadFavouritesCatalog(
+                    computeDispatcher = computeDispatcher,
+                    fetchIndex = { moduleRepository.getIndex(force = false) },
+                    fetchInstalled = { installedRepository.getInstalledModules() },
+                )
             },
             onSuccess = { (modules, mapped, installed) ->
                 index = modules
