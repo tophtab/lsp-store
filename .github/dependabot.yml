@@ -15,3 +15,32 @@ updates:
       - dependency-name: "gradle/actions*"
         update-types:
           - version-update:semver-major
+
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      androidx-compose:
+        patterns:
+          - "androidx.*"
+        update-types:
+          - minor
+          - patch
+      gradle-libraries:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "androidx.*"
+          - "io.github.libxposed*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # io.github.libxposed:api and io.github.libxposed:service must stay in
+      # sync with module.prop min/target API version (currently 102, per
+      # docs/release-process.md); coordinate major upgrades manually.
+      - dependency-name: "io.github.libxposed*"
+        update-types:
+          - version-update:semver-major

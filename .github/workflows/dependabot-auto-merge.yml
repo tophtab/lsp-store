@@ -1,0 +1,101 @@
+name: Dependabot auto-merge
+
+# Automatically enable GitHub's native squash auto-merge for non-draft pull
+# requests opened by Dependabot (`dependabot[bot]`) from branches in this
+# repository targeting `master` (all update types: major, minor, and patch;
+# disallowed major updates for `io.github.libxposed*` and `gradle/actions*`
+# are ignored in `.github/dependabot.yml`). GitHub itself enforces branch
+# protection, the required `checks` status check, and mergeability before
+# merging.
+#
+# Why `auto-merge` uses a GitHub App token instead of `GITHUB_TOKEN`:
+# Pull request merges initiated by `GITHUB_TOKEN` (`github-actions[bot]`)
+# suppress downstream `push` workflows on `master` (anti-recursion rule),
+# skipping `android.yml` release builds/`lintVitalRelease`/APK caching and
+# `module-repo.yml` metadata syncs. Minting a short-lived installation token
+# from a dedicated GitHub App (`AUTO_MERGE_APP_ID` +
+# `AUTO_MERGE_APP_PRIVATE_KEY`) lets GitHub fire native `push` events on
+# `master` for every auto-merged pull request. Note that workflows triggered
+# by Dependabot PRs read these secrets from Dependabot secrets.
+#
+# Security isolation:
+# - Top-level `permissions: {}` grants no default permissions; `auto-merge`
+#   keeps `permissions: {}` (no `GITHUB_TOKEN` write permissions) and mints a
+#   short-lived repository-scoped GitHub App token limited to `contents: write`
+#   and `pull-requests: write`, failing explicitly if the App secrets are
+#   missing instead of falling back to `GITHUB_TOKEN`.
+# - Uses `pull_request` (not `pull_request_target`) so fork PRs never receive a
+#   write token or repository secrets at the platform level.
+# - `auto-merge` enforces a strict job-level allowlist rejecting forks, null
+#   head repos, and any author other than `dependabot[bot]`.
+# - Does not check out or execute any code or scripts from the repository or
+#   pull requests.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    if: >-
+      github.event.pull_request.head.repo != null &&
+      !github.event.pull_request.head.repo.fork &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.base.ref == 'master' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.auto_merge == null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify GitHub App secrets
+        env:
+          AUTO_MERGE_APP_ID: ${{ secrets.AUTO_MERGE_APP_ID }}
+          AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          missing=()
+          if [ -z "${AUTO_MERGE_APP_ID//[$' \t\r\n']/}" ]; then
+            missing+=("AUTO_MERGE_APP_ID")
+          fi
+          if [ -z "${AUTO_MERGE_APP_PRIVATE_KEY//[$' \t\r\n']/}" ]; then
+            missing+=("AUTO_MERGE_APP_PRIVATE_KEY")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required secret(s) for Dependabot auto-merge: ${missing[*]}. Configure the dedicated GitHub App secrets (including under Dependabot secrets) instead of falling back to GITHUB_TOKEN."
+            exit 1
+          fi
+
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.AUTO_MERGE_APP_ID }}
+          private-key: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Enable squash auto-merge
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::GitHub App installation token is empty; refusing to enable auto-merge."
+            exit 1
+          fi
+          gh pr merge "$PR_NUMBER" \
+            --repo "$GH_REPO" \
+            --auto \
+            --squash \
+            --match-head-commit "$PR_HEAD_SHA"
