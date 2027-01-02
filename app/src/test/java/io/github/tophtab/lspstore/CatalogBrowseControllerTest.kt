@@ -1,6 +1,5 @@
 package io.github.tophtab.lspstore
 
-import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
 import io.github.tophtab.lspstore.domain.model.HiddenModules
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
@@ -229,7 +228,7 @@ class CatalogBrowseControllerTest {
         private val scope: TestScope,
     ) {
         val dispatcher = QueuedDispatcher()
-        val installedRepository = FakeInstalledRepository()
+        val installedRepository = FakeInstalledModulesRepository()
         val installedPackageEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
         val packageChangeEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
@@ -286,19 +285,5 @@ class CatalogBrowseControllerTest {
                 scope.runCurrent()
             }
         }
-    }
-
-    private class FakeInstalledRepository : InstalledModulesRepository {
-        var scan: suspend (Boolean) -> List<InstalledModule> = { emptyList() }
-        val scanForces = mutableListOf<Boolean>()
-
-        override suspend fun getCachedInstalledModules(): List<InstalledModule>? = null
-
-        override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> {
-            scanForces += force
-            return scan(force)
-        }
-
-        override suspend fun getInstalledModule(packageName: String): InstalledModule? = null
     }
 }

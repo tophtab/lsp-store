@@ -1,10 +1,7 @@
 package io.github.tophtab.lspstore
 
-import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
-import io.github.tophtab.lspstore.data.repository.ModuleRepository
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
-import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.ui.CatalogLoader
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -248,8 +245,8 @@ class CatalogLoaderTest {
         }
 
     private class Fixture {
-        val modules = FakeModules()
-        val installed = FakeInstalled()
+        val modules = FakeModuleRepository(refresh = { listOf(uiModule("fresh")) })
+        val installed = FakeInstalledModulesRepository(allowCacheReads = true)
         val loading = mutableListOf<Pair<Boolean, Boolean>>()
         val partials = mutableListOf<List<Module>>()
         val refreshed = mutableListOf<List<Module>>()
@@ -293,58 +290,5 @@ class CatalogLoaderTest {
                 onFailure = { failures += it },
             )
         }
-    }
-
-    private class FakeModules : ModuleRepository {
-        var cache: List<Module>? = null
-        var cacheReads = 0
-        var fetched = false
-        var onCacheRead: () -> Unit = {}
-        var refresh: suspend (Boolean) -> List<Module> = { listOf(uiModule("fresh")) }
-        var refreshWithPartial: (suspend (Boolean, (suspend (List<Module>) -> Unit)?) -> List<Module>)? = null
-        val refreshForces = mutableListOf<Boolean>()
-
-        override suspend fun getCachedIndex(): List<Module>? {
-            cacheReads++
-            onCacheRead()
-            return cache
-        }
-
-        override suspend fun refreshIndexIfNeeded(
-            force: Boolean,
-            onPartial: (suspend (List<Module>) -> Unit)?,
-        ): List<Module> {
-            refreshForces += force
-            return refreshWithPartial?.invoke(force, onPartial) ?: refresh(force)
-        }
-
-        override fun hasFetchedIndexThisSession() = fetched
-
-        override suspend fun getIndex(force: Boolean): List<Module> = error("Unexpected getIndex")
-
-        override suspend fun getDetail(packageName: String): ModuleDetail = error("Unexpected detail")
-
-        override suspend fun clearCache() = Unit
-
-        override fun cacheSizeBytes() = 0L
-    }
-
-    private class FakeInstalled : InstalledModulesRepository {
-        var cache: List<InstalledModule>? = null
-        var cacheReads = 0
-        var scan: suspend (Boolean) -> List<InstalledModule> = { emptyList() }
-        val scanForces = mutableListOf<Boolean>()
-
-        override suspend fun getCachedInstalledModules(): List<InstalledModule>? {
-            cacheReads++
-            return cache
-        }
-
-        override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> {
-            scanForces += force
-            return scan(force)
-        }
-
-        override suspend fun getInstalledModule(packageName: String): InstalledModule? = error("Unexpected lookup")
     }
 }
