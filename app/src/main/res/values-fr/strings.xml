@@ -333,6 +333,7 @@
     <string name="updates_auto_title">Mise à jour automatique terminée</string>
     <string name="updates_auto_failed_title">Échec de la mise à jour automatique</string>
     <string name="updates_auto_root_unavailable">Root est indisponible. Nouvelle tentative lors de la prochaine vérification planifiée.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku est indisponible. Nouvelle tentative lors de la prochaine vérification planifiée.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d module mis à jour</item>
@@ -340,7 +341,7 @@
         <item quantity="other">%1$d modules mis à jour</item>
     </plurals>
     <string name="updates_auto_channel_name">Résultats des mises à jour automatiques</string>
-    <string name="updates_auto_channel_desc">Résumés silencieux des mises à jour automatiques via root</string>
+    <string name="updates_auto_channel_desc">Résumés silencieux des mises à jour automatiques via Root ou Shizuku</string>
     <string name="settings_update_mode">Mises à jour en arrière-plan</string>
     <string name="settings_update_mode_off">Désactivé</string>
     <string name="settings_update_mode_notify">Notification seule</string>

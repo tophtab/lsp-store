@@ -41,6 +41,11 @@ class UpdateCheckWorker(
                     // success so WorkManager keeps the schedule for the next period.
                     Result.success()
                 }
+
+                WorkAction.NOTIFY_SHIZUKU_UNAVAILABLE -> {
+                    container.updateNotifier.notifyAutoUpdateShizukuUnavailable()
+                    Result.success()
+                }
             }
         } catch (cancellation: CancellationException) {
             throw cancellation

@@ -144,7 +144,7 @@
     <string name="settings_hide_icon_confirm_message">LSPosed Manager > मॉड्यूल > LSP Store से फिर से खोलें।</string>
     <string name="settings_hide_icon_confirm_action">छिपाएं</string>
     <string name="settings_hide_icon_hidden">लॉन्चर आइकन छिपा दिया गया</string>
-    <string name="settings_root_detected">सु का पता चला, APK चुपचाप इंस्टॉल हो जाते हैं</string>
+    <string name="settings_root_detected">su का पता चला, APK चुपचाप इंस्टॉल हो जाते हैं</string>
     <string name="settings_root_unavailable">su इस डिवाइस पर उपलब्ध नहीं है</string>
     <string name="settings_root_desc">root से APK इंस्टॉल और अपडेट करें।</string>
     <string name="import_link">किसी मॉड्यूल से लिंक करें</string>
@@ -289,7 +289,7 @@
     <string name="error_timeout">अनुरोध का समय समाप्त हो गया</string>
     <string name="error_http">सर्वर त्रुटि (%1$d)</string>
     <string name="error_install_failed">इंस्टॉल विफल</string>
-    <string name="installer_silent_failed">मौन स्थापना विफल (सु)</string>
+    <string name="installer_silent_failed">मौन स्थापना विफल (su)</string>
     <string name="installer_launch_failed">इंस्टॉलर लॉन्च करने में असमर्थ</string>
     <string name="installer_uninstall_launch_failed">अनइंस्टॉलर खोलने में असमर्थ</string>
     <string name="installer_no_handler">कोई APK इंस्टॉलर नहीं मिला</string>
@@ -326,13 +326,14 @@
     <string name="updates_auto_title">स्वचालित अपडेट पूरा हुआ</string>
     <string name="updates_auto_failed_title">स्वचालित अपडेट विफल</string>
     <string name="updates_auto_root_unavailable">रूट उपलब्ध नहीं है। अगली निर्धारित जाँच पर फिर प्रयास होगा।</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku उपलब्ध नहीं है। अगली निर्धारित जाँच पर फिर प्रयास होगा।</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d मॉड्यूल अपडेट हुआ</item>
         <item quantity="other">%1$d मॉड्यूल अपडेट हुए</item>
     </plurals>
     <string name="updates_auto_channel_name">स्वचालित अपडेट परिणाम</string>
-    <string name="updates_auto_channel_desc">Root स्वचालित अपडेट के मौन सारांश</string>
+    <string name="updates_auto_channel_desc">Root/Shizuku स्वचालित अपडेट के मौन सारांश</string>
     <string name="settings_update_mode">बैकग्राउंड अपडेट</string>
     <string name="settings_update_mode_off">बंद</string>
     <string name="settings_update_mode_notify">केवल सूचना</string>

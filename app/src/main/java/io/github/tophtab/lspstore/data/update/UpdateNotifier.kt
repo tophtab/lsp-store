@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -86,14 +87,24 @@ class UpdateNotifier(
      * Reports that automatic installation could not run because root is
      * unreachable. Silent like the summary: nothing was installed.
      */
-    fun notifyAutoUpdateRootUnavailable(): Boolean {
+    fun notifyAutoUpdateRootUnavailable(): Boolean = notifyAutoUpdateUnavailable(R.string.updates_auto_root_unavailable)
+
+    /**
+     * Reports that automatic installation could not run because Shizuku is
+     * not running or not authorized. Silent like the summary.
+     */
+    fun notifyAutoUpdateShizukuUnavailable(): Boolean = notifyAutoUpdateUnavailable(R.string.updates_auto_shizuku_unavailable)
+
+    private fun notifyAutoUpdateUnavailable(
+        @StringRes messageRes: Int,
+    ): Boolean {
         if (!canPost()) return false
         ensureChannels()
         return post(
             NOTIFICATION_ID_AUTO_UPDATE,
             build(
                 title = context.getString(R.string.updates_auto_failed_title),
-                text = context.getString(R.string.updates_auto_root_unavailable),
+                text = context.getString(messageRes),
                 channelId = AUTO_UPDATE_CHANNEL_ID,
                 silent = true,
             ),
@@ -162,18 +173,18 @@ class UpdateNotifier(
                 },
             )
         }
-        if (manager.getNotificationChannel(AUTO_UPDATE_CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    AUTO_UPDATE_CHANNEL_ID,
-                    context.getString(R.string.updates_auto_channel_name),
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = context.getString(R.string.updates_auto_channel_desc)
-                    setShowBadge(false)
-                },
-            )
-        }
+        // Re-apply the auto-update channel unconditionally so upgrades refresh
+        // its description (Android preserves user importance/sound settings).
+        manager.createNotificationChannel(
+            NotificationChannel(
+                AUTO_UPDATE_CHANNEL_ID,
+                context.getString(R.string.updates_auto_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.updates_auto_channel_desc)
+                setShowBadge(false)
+            },
+        )
     }
 
     companion object {

@@ -231,7 +231,7 @@
     <string name="settings_translation_provider">অনুবাদ প্রদানকারী</string>
     <string name="settings_translation_auto">স্বয়ংক্রিয় অনুবাদ</string>
     <string name="settings_translation_auto_desc">মডিউলের পৃষ্ঠা স্বয়ংক্রিয়ভাবে অনুবাদ করুন।</string>
-    <string name="settings_translation_deepl_key">DeepL auth key</string>
+    <string name="settings_translation_deepl_key">DeepL প্রমাণীকরণ কী</string>
     <string name="settings_translation_libre_url">LibreTranslate URL</string>
     <string name="settings_translation_https_note">LibreTranslate-এর জন্য HTTPS URL প্রয়োজন।</string>
     <string name="settings_translation_libre_key">LibreTranslate API কী (ঐচ্ছিক)</string>
@@ -289,7 +289,7 @@
     <string name="error_timeout">অনুরোধের সময় শেষ হয়েছে৷</string>
     <string name="error_http">সার্ভার ত্রুটি (%1$d)</string>
     <string name="error_install_failed">ইনস্টল ব্যর্থ হয়েছে</string>
-    <string name="installer_silent_failed">নীরব ইনস্টল ব্যর্থ হয়েছে (সু)</string>
+    <string name="installer_silent_failed">নীরব ইনস্টল ব্যর্থ হয়েছে (su)</string>
     <string name="installer_launch_failed">ইনস্টলার চালু করতে অক্ষম৷</string>
     <string name="installer_uninstall_launch_failed">আনইনস্টলার খোলা যায়নি</string>
     <string name="installer_no_handler">APK ইনস্টলার পাওয়া যায়নি</string>
@@ -326,13 +326,14 @@
     <string name="updates_auto_title">স্বয়ংক্রিয় আপডেট সম্পন্ন</string>
     <string name="updates_auto_failed_title">স্বয়ংক্রিয় আপডেট ব্যর্থ</string>
     <string name="updates_auto_root_unavailable">রুট পাওয়া যাচ্ছে না। পরবর্তী নির্ধারিত চেকে আবার চেষ্টা করা হবে।</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku পাওয়া যাচ্ছে না। পরবর্তী নির্ধারিত চেকে আবার চেষ্টা করা হবে।</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$dটি মডিউল আপডেট হয়েছে</item>
         <item quantity="other">%1$dটি মডিউল আপডেট হয়েছে</item>
     </plurals>
     <string name="updates_auto_channel_name">স্বয়ংক্রিয় আপডেটের ফলাফল</string>
-    <string name="updates_auto_channel_desc">রুট স্বয়ংক্রিয় আপডেটের নীরব সারাংশ</string>
+    <string name="updates_auto_channel_desc">Root/Shizuku স্বয়ংক্রিয় আপডেটের নীরব সারাংশ</string>
     <string name="settings_update_mode">ব্যাকগ্রাউন্ড আপডেট</string>
     <string name="settings_update_mode_off">বন্ধ</string>
     <string name="settings_update_mode_notify">শুধু বিজ্ঞপ্তি</string>
