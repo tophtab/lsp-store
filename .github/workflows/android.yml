@@ -118,13 +118,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Detect preinstalled Android SDK
+        id: android_sdk
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true'
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ -d "${SDK_ROOT}/platforms/android-37.1" ] \
+             && [ -d "${SDK_ROOT}/build-tools/36.0.0" ] \
+             && [ -f "${SDK_ROOT}/licenses/android-sdk-license" ]; then
+            echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+            if [ -d "${SDK_ROOT}/cmdline-tools/latest/bin" ]; then
+              echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+            fi
+            echo "::notice::reusing preinstalled Android SDK at ${SDK_ROOT}"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::preinstalled Android SDK incomplete at ${SDK_ROOT}; falling back to setup-android"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        if: (github.event_name == 'workflow_dispatch' || steps.filter.outputs.code_changed == 'true') && steps.android_sdk.outputs.ready != 'true'
         with:
-          # The ubuntu-latest image stopped exporting ANDROID_HOME and putting
-          # cmdline-tools on PATH, so this is not optional (a plain
-          # `sdkmanager` call fails with "command not found"). It also provides
-          # the SDK location the apksigner/aapt2 calls below rely on.
+          # Fallback when the runner image does not preinstall the required SDK
+          # packages or accepted licenses.
           packages: 'platforms;android-37.1 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
@@ -197,14 +215,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          # The ubuntu-latest image stopped exporting ANDROID_HOME and putting
-          # cmdline-tools on PATH, so this is not optional (a plain
-          # `sdkmanager` call fails with "command not found"). It also provides
-          # the SDK location the apksigner/aapt2 calls below rely on.
-          packages: 'platforms;android-37.1 build-tools;36.0.0'
-          log-accepted-android-sdk-licenses: false
 
       # Tagging a commit that master already built - or manually building one -
       # means the APK exists: grab it and skip the build. For a tag the version
@@ -232,6 +242,47 @@ jobs:
             fi
           done
           echo "::notice::no APK artifact for ${GITHUB_SHA:0:8}; building from source"
+
+      - name: Detect preinstalled Android SDK
+        id: android_sdk
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          READY=false
+          if [ -n "${PREBUILT_APK:-}" ]; then
+            if [ -x "${SDK_ROOT}/build-tools/36.0.0/apksigner" ] \
+               && [ -x "${SDK_ROOT}/build-tools/36.0.0/aapt2" ]; then
+              READY=true
+            fi
+          else
+            if [ -d "${SDK_ROOT}/platforms/android-37.1" ] \
+               && [ -d "${SDK_ROOT}/build-tools/36.0.0" ] \
+               && [ -x "${SDK_ROOT}/build-tools/36.0.0/apksigner" ] \
+               && [ -x "${SDK_ROOT}/build-tools/36.0.0/aapt2" ] \
+               && [ -f "${SDK_ROOT}/licenses/android-sdk-license" ]; then
+              READY=true
+            fi
+          fi
+          if [ "$READY" = "true" ]; then
+            echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+            if [ -d "${SDK_ROOT}/cmdline-tools/latest/bin" ]; then
+              echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+            fi
+            echo "::notice::reusing preinstalled Android SDK at ${SDK_ROOT}"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::preinstalled Android SDK incomplete at ${SDK_ROOT}; falling back to setup-android"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        if: steps.android_sdk.outputs.ready != 'true'
+        with:
+          # Fallback when the runner image does not preinstall the required SDK
+          # tools/packages. Prebuilt-APK reuse only needs build-tools for
+          # apksigner/aapt2 verification.
+          packages: ${{ env.PREBUILT_APK != '' && 'build-tools;36.0.0' || 'platforms;android-37.1 build-tools;36.0.0' }}
+          log-accepted-android-sdk-licenses: false
 
       # One diff decides three things below: whether unit tests run, whether
       # lintVitalRelease runs, and whether the Gradle cache is saved. Keeping it
