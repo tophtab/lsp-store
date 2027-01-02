@@ -245,7 +245,7 @@ class DetailTranslationControllerTest {
         }
 
     @Test
-    fun manualPageChoiceSurvivesReloadAndDoesNotAutomaticallyTranslateNewNotes() =
+    fun manualModeTranslatesNewReleaseNotesAcrossReloadWhileAutoRespectsLanguage() =
         runTest {
             val english = "This is the module you can install and use with the application."
             val fixture = Fixture(this, uiDetail(uiModule(summary = english)))
@@ -256,15 +256,51 @@ class DetailTranslationControllerTest {
             fixture.controller.onDetailLoaded()
             runCurrent()
             assertEquals(2, fixture.textCalls.size)
-            fixture.controller.translateNotes("new tag", english)
+            fixture.controller.translateNotes("v1.0", english)
             runCurrent()
-            assertTrue(
-                fixture.state.value.translatedNotes
-                    .isEmpty(),
+            assertEquals("translated:$english", fixture.state.value.translatedNotes["v1.0"])
+
+            // Turning manual translation off clears manual mode; auto mode retains language heuristic.
+            fixture.controller.toggleTranslation()
+            assertFalse(fixture.state.value.showTranslation)
+            fixture.state.update { it.copy(showTranslation = true) }
+            fixture.controller.translateNotes("v0.9", english)
+            runCurrent()
+            assertNull(fixture.state.value.translatedNotes["v0.9"])
+        }
+
+    @Test
+    fun releaseNotesWithHtmlUseTranslateHtmlWhilePlainTextUsesTranslate() =
+        runTest {
+            val htmlNotes = "<ul><li>Fix <code>bug</code> and <a href=\"https://example.com\">link</a></li></ul>"
+            val plainNotes = "Plain release notes"
+            val fixture = Fixture(this, uiDetail(uiModule(summary = "summary")))
+            fixture.controller.toggleTranslation()
+            fixture.controller.translateNotes("v2.0", htmlNotes)
+            fixture.controller.translateNotes("v1.0", plainNotes)
+            runCurrent()
+            assertEquals(listOf(htmlNotes), fixture.htmlCalls)
+            assertEquals(listOf("summary", plainNotes), fixture.textCalls)
+            assertEquals("translated:$htmlNotes", fixture.state.value.translatedNotes["v2.0"])
+            assertEquals("translated:$plainNotes", fixture.state.value.translatedNotes["v1.0"])
+
+            val autoFixture =
+                Fixture(
+                    this,
+                    uiDetail(uiModule(summary = "这是简介")),
+                    TranslationSettings(autoTranslate = true),
+                )
+            autoFixture.controller.onDetailLoaded()
+            runCurrent()
+            autoFixture.controller.translateNotes(
+                "en-html",
+                "<p>This is the module you can install and use with the application.</p>",
             )
-            fixture.controller.translateNotes("new tag", english, manual = true)
+            autoFixture.controller.translateNotes("zh-html", "<p>这是本次更新的内容</p>")
             runCurrent()
-            assertEquals("translated:$english", fixture.state.value.translatedNotes["new tag"])
+            assertNull(autoFixture.state.value.translatedNotes["en-html"])
+            assertEquals("translated:<p>这是本次更新的内容</p>", autoFixture.state.value.translatedNotes["zh-html"])
+            assertEquals(listOf("<p>这是本次更新的内容</p>"), autoFixture.htmlCalls)
         }
 
     @Test

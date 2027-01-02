@@ -45,7 +45,7 @@ data class ModuleDetailUiState(
     val translatedSummary: String? = null,
     /** README translated as HTML, with its markup preserved. */
     val translatedReadmeHtml: String? = null,
-    /** Release notes translated as plain text, keyed by release tag. */
+    /** Release notes translated as HTML (or plain text when unformatted), keyed by release tag. */
     val translatedNotes: Map<String, String> = emptyMap(),
     /** Whether the page currently shows translations instead of the originals. */
     val showTranslation: Boolean = false,

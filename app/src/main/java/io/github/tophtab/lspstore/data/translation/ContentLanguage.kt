@@ -53,10 +53,10 @@ internal object ContentLanguage {
         }
 
         return when {
-            // Chinese first, like komi: a Han-heavy Japanese sample counts as zh.
-            han > threshold -> "zh"
+            // Check Kana before Han so kanji-heavy Japanese READMEs are not misclassified as zh.
+            kana > threshold || (kana >= 2 && han + kana > threshold && kana * 20 >= han + kana) -> "ja"
 
-            kana > threshold -> "ja"
+            han > threshold -> "zh"
 
             hangul > threshold -> "ko"
 

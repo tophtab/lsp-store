@@ -426,9 +426,8 @@ class ModuleDetailViewModel(
 
     fun translateNotes(
         tagName: String,
-        text: String,
-        manual: Boolean = false,
-    ) = translationController.translateNotes(tagName, text, manual)
+        content: String,
+    ) = translationController.translateNotes(tagName, content)
 
     fun runAiExplain() =
         runAiAction(

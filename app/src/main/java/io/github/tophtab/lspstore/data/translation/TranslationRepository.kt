@@ -58,17 +58,17 @@ class TranslationRepository(
             val protected = HtmlTranslation.protect(html)
             val chunks = HtmlTranslation.chunks(protected.text, HTML_CHUNK_CHARS)
             val nonBlank = chunks.withIndex().filter { (_, chunk) -> chunk.isNotBlank() }
-            val translated =
+            val translatedChunks =
                 when {
                     nonBlank.isEmpty() -> {
-                        chunks.joinToString("")
+                        chunks
                     }
 
                     nonBlank.size == 1 -> {
                         val results = chunks.toMutableList()
                         val single = nonBlank.single()
                         results[single.index] = translateWith(settings, single.value, target)
-                        results.joinToString("")
+                        results
                     }
 
                     settings.provider == TranslationProvider.DEEPL ||
@@ -87,19 +87,48 @@ class TranslationRepository(
                                         async { semaphore.withPermit { translateWith(settings, chunk, target) } }
                                     }
                                 }.awaitAll()
-                                .joinToString("")
                         }
                     }
                 }
-            HtmlTranslation.restore(translated, protected.tokens) ?: error("Translation lost markup")
+            restoreChunks(chunks, translatedChunks, protected.tokens)
         }
+
+    private fun restoreChunks(
+        originalChunks: List<String>,
+        translatedChunks: List<String>,
+        tokens: List<String>,
+    ): String {
+        var nonBlankCount = 0
+        var restoredTranslatedCount = 0
+        val restored =
+            originalChunks.indices.map { index ->
+                val original = originalChunks[index]
+                if (original.isBlank()) {
+                    original
+                } else {
+                    nonBlankCount++
+                    val candidate = HtmlTranslation.restoreChunk(translatedChunks[index], original, tokens)
+                    if (candidate != null) {
+                        restoredTranslatedCount++
+                        candidate
+                    } else {
+                        HtmlTranslation.restoreChunk(original, original, tokens)
+                            ?: error("Translation lost markup")
+                    }
+                }
+            }
+        if (nonBlankCount > 0 && restoredTranslatedCount == 0) {
+            error("Translation lost markup")
+        }
+        return restored.joinToString("")
+    }
 
     private suspend fun translateHtmlBatched(
         chunks: List<String>,
         nonBlank: List<IndexedValue<String>>,
         settings: TranslationSettings,
         target: String,
-    ): String {
+    ): List<String> {
         val batches =
             when (settings.provider) {
                 TranslationProvider.DEEPL -> {
@@ -150,7 +179,7 @@ class TranslationRepository(
                 results[batch[itemIndex].index] = translatedTexts[itemIndex]
             }
         }
-        return results.joinToString("")
+        return results
     }
 
     private suspend fun translateCached(
