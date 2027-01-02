@@ -53,6 +53,7 @@ internal fun readmeLazyItems(
             parent: String = "",
             depth: Int = 0,
         ) {
+            if (depth > MAX_HTML_NESTING_DEPTH) return
             blocks.forEachIndexed { index, block ->
                 val path = block.path.ifEmpty { "$parent/$index" }
                 val key = "readme:$documentId:$path"
@@ -60,7 +61,7 @@ internal fun readmeLazyItems(
                     is ReadmeBlock.Details -> {
                         val expanded = path in expandedPaths
                         add(ReadmeLazyItem.Details(block, path, expanded, key, depth))
-                        if (expanded) append(block.blocks, path, depth + 1)
+                        if (expanded && depth < MAX_HTML_NESTING_DEPTH) append(block.blocks, path, depth + 1)
                     }
 
                     is ReadmeBlock.Table -> {

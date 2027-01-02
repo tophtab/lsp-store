@@ -21,9 +21,14 @@ internal data class ReadmeHtmlNode(
 
     fun descendants(stopAt: Set<String> = emptySet()): Sequence<ReadmeHtmlNode> =
         sequence {
-            for (child in children) {
-                yield(child)
-                if (child.tag !in stopAt) yieldAll(child.descendants(stopAt))
+            val pending = ArrayDeque<ReadmeHtmlNode>()
+            for (i in children.lastIndex downTo 0) pending.addLast(children[i])
+            while (pending.isNotEmpty()) {
+                val node = pending.removeLast()
+                yield(node)
+                if (node.tag !in stopAt) {
+                    for (i in node.children.lastIndex downTo 0) pending.addLast(node.children[i])
+                }
             }
         }
 }
@@ -32,6 +37,8 @@ internal data class ReadmeStructure(
     val nodes: List<ReadmeHtmlNode>,
     val scannedTags: Int,
 )
+
+internal const val MAX_HTML_NESTING_DEPTH = 64
 
 private val BLOCK_TAGS = setOf("img", "picture", "pre", "blockquote", "table", "details", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4", "h5", "h6")
 private val VOID_TAGS = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
@@ -118,19 +125,47 @@ private class OpenNode(
         html: String,
         path: String,
     ): ReadmeHtmlNode {
-        val children = children.mapIndexed { index, child -> child.freeze(html, "$path/$index") }
-        return ReadmeHtmlNode(
-            tag,
-            attributes,
-            children,
-            path,
-            html,
-            start,
-            contentStart,
-            contentEnd,
-            end,
-            tag in BLOCK_TAGS || children.any { it.hasBlocks },
+        class Frame(
+            val node: OpenNode,
+            val path: String,
+            var nextChild: Int = 0,
+            val frozenChildren: MutableList<ReadmeHtmlNode> =
+                if (node.children.isEmpty()) mutableListOf() else ArrayList(node.children.size),
         )
+
+        val frames = ArrayDeque<Frame>()
+        frames.addLast(Frame(this, path))
+        var result: ReadmeHtmlNode? = null
+        while (frames.isNotEmpty()) {
+            val frame = frames.last()
+            if (frame.nextChild < frame.node.children.size) {
+                val childIndex = frame.nextChild++
+                val child = frame.node.children[childIndex]
+                frames.addLast(Frame(child, "${frame.path}/$childIndex"))
+            } else {
+                frames.removeLast()
+                val frozenChildren = if (frame.frozenChildren.isEmpty()) emptyList() else frame.frozenChildren
+                val frozen =
+                    ReadmeHtmlNode(
+                        frame.node.tag,
+                        frame.node.attributes,
+                        frozenChildren,
+                        frame.path,
+                        html,
+                        frame.node.start,
+                        frame.node.contentStart,
+                        frame.node.contentEnd,
+                        frame.node.end,
+                        frame.node.tag in BLOCK_TAGS || frozenChildren.any { it.hasBlocks },
+                    )
+                if (frames.isEmpty()) {
+                    result = frozen
+                } else {
+                    frames.last().frozenChildren += frozen
+                }
+            }
+        }
+        return result!!
     }
 }
 
@@ -138,6 +173,8 @@ private class OpenNode(
 internal fun scanReadmeStructure(html: String): ReadmeStructure {
     val root = OpenNode("", emptyMap(), 0, 0)
     val stack = mutableListOf(root)
+    val overflowTags = mutableListOf<String>()
+    val overflowTagCounts = mutableMapOf<String, Int>()
     var cursor = 0
     var textStart = 0
     var scannedTags = 0
@@ -166,6 +203,18 @@ internal fun scanReadmeStructure(html: String): ReadmeStructure {
             }
         }
     }
+
+    fun closeOverflowTag(name: String): Boolean {
+        if ((overflowTagCounts[name] ?: 0) <= 0) return false
+        while (overflowTags.isNotEmpty()) {
+            val popped = overflowTags.removeAt(overflowTags.lastIndex)
+            val remaining = (overflowTagCounts[popped] ?: 1) - 1
+            if (remaining <= 0) overflowTagCounts.remove(popped) else overflowTagCounts[popped] = remaining
+            if (popped == name) return true
+        }
+        return false
+    }
+
     while (cursor < html.length) {
         val start = html.indexOf('<', cursor)
         if (start < 0) break
@@ -183,13 +232,17 @@ internal fun scanReadmeStructure(html: String): ReadmeStructure {
         scannedTags++
         text(textStart, start)
         if (tag.closing) {
-            val index = stack.indexOfLast { it.tag == tag.name }
-            if (index > 0) {
-                // Unclosed descendants end before their ancestor's closing tag.
-                if (stack.lastIndex > index) closeFrom(index + 1, start, start)
-                closeFrom(index, start, tag.end)
-            } else {
-                text(start, tag.end)
+            if (!closeOverflowTag(tag.name)) {
+                val index = stack.indexOfLast { it.tag == tag.name }
+                if (index > 0) {
+                    overflowTags.clear()
+                    overflowTagCounts.clear()
+                    // Unclosed descendants end before their ancestor's closing tag.
+                    if (stack.lastIndex > index) closeFrom(index + 1, start, start)
+                    closeFrom(index, start, tag.end)
+                } else {
+                    text(start, tag.end)
+                }
             }
         } else {
             val boundaries =
@@ -199,7 +252,7 @@ internal fun scanReadmeStructure(html: String): ReadmeStructure {
                     "td", "th" -> TABLE_CELL_BOUNDARY_TAGS
                     else -> emptySet()
                 }
-            if (boundaries.isNotEmpty()) {
+            if (overflowTags.isEmpty() && boundaries.isNotEmpty()) {
                 for (index in stack.lastIndex downTo 1) {
                     if (stack[index].tag in boundaries) break
                     if (stack[index].tag == tag.name || (tag.name in TABLE_CELL_TAGS && stack[index].tag in TABLE_CELL_TAGS)) {
@@ -208,12 +261,14 @@ internal fun scanReadmeStructure(html: String): ReadmeStructure {
                     }
                 }
             }
-            val node = OpenNode(tag.name, tag.attributes, start, tag.end)
-            stack.last().children += node
             when {
-                tag.selfClosing || tag.name in VOID_TAGS -> {}
+                tag.selfClosing || tag.name in VOID_TAGS -> {
+                    stack.last().children += OpenNode(tag.name, tag.attributes, start, tag.end)
+                }
 
                 tag.name in OPAQUE_TAGS -> {
+                    val node = OpenNode(tag.name, tag.attributes, start, tag.end)
+                    stack.last().children += node
                     var search = tag.end
                     var closing: HtmlTag? = null
                     var closeStart = html.length
@@ -236,7 +291,14 @@ internal fun scanReadmeStructure(html: String): ReadmeStructure {
                     continue
                 }
 
+                overflowTags.isNotEmpty() || stack.size >= MAX_HTML_NESTING_DEPTH -> {
+                    overflowTags += tag.name
+                    overflowTagCounts[tag.name] = (overflowTagCounts[tag.name] ?: 0) + 1
+                }
+
                 else -> {
+                    val node = OpenNode(tag.name, tag.attributes, start, tag.end)
+                    stack.last().children += node
                     stack += node
                 }
             }

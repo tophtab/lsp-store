@@ -18,7 +18,9 @@ import io.github.tophtab.lspstore.ui.screens.detail.ReadmeAlertKind
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeBlock
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeDocument
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeDocumentKey
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeHtmlNode
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeLazyItem
+import io.github.tophtab.lspstore.ui.screens.detail.ReadmeStructure
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeTableCell
 import io.github.tophtab.lspstore.ui.screens.detail.ReleaseNotesDocument
 import io.github.tophtab.lspstore.ui.screens.detail.captionAnnotated
@@ -883,5 +885,116 @@ class ReadmeStructureTest {
         val linkRange = cleaned.getLinkAnnotations(0, cleaned.length).single()
         assertEquals("Docs", cleaned.text.substring(linkRange.start, linkRange.end))
         assertEquals("https://example.com/docs", (linkRange.item as LinkAnnotation.Url).url)
+    }
+
+    private fun runOnOneMegabyteStack(block: () -> Unit) {
+        var failure: Throwable? = null
+        val thread =
+            Thread(
+                null,
+                {
+                    try {
+                        block()
+                    } catch (t: Throwable) {
+                        failure = t
+                    }
+                },
+                "readme-depth-test",
+                1024L * 1024L,
+            )
+        thread.start()
+        thread.join()
+        failure?.let { throw it }
+    }
+
+    @Test
+    fun deeplyNestedBlockInlineAndDetailsHtmlDoNotOverflowAndPreserveText() {
+        runOnOneMegabyteStack {
+            val deepDivs = "<div>".repeat(5_000) + "hello" + "</div>".repeat(5_000) + "<p>after</p>"
+            val divBlocks = blocks(deepDivs)
+            val divTexts = divBlocks.filterIsInstance<ReadmeBlock.Text>().map { it.annotated.text }
+            assertEquals(listOf("hello", "after"), divTexts)
+            val divItems = readmeLazyItems(divBlocks, "doc", emptySet())
+            assertEquals(2, divItems.size)
+
+            val deepSpans = "<span>".repeat(5_000) + "hello" + "</span>".repeat(5_000)
+            val spanBlocks = blocks(deepSpans)
+            val spanText = (spanBlocks.single() as ReadmeBlock.Text).annotated.text
+            assertEquals("hello", spanText)
+            val spanItems = readmeLazyItems(spanBlocks, "doc", emptySet())
+            assertEquals(1, spanItems.size)
+
+            val deepDetails = "<details><summary>s</summary>".repeat(5_000) + "hello" + "</details>".repeat(5_000)
+            val detailsBlocks = blocks(deepDetails)
+            val allPaths = mutableSetOf<String>()
+            val queue = ArrayDeque<ReadmeBlock>(detailsBlocks)
+            while (queue.isNotEmpty()) {
+                val b = queue.removeFirst()
+                if (b is ReadmeBlock.Details) {
+                    allPaths += b.path
+                    queue.addAll(b.blocks)
+                }
+            }
+            assertTrue(allPaths.isNotEmpty())
+            val detailsItems = readmeLazyItems(detailsBlocks, "doc", allPaths)
+            val leafTexts =
+                detailsItems
+                    .filterIsInstance<ReadmeLazyItem.Block>()
+                    .mapNotNull { (it.block as? ReadmeBlock.Text)?.annotated?.text }
+            assertTrue("Expected inner text 'hello' to be preserved, got $leafTexts", leafTexts.any { "hello" in it })
+        }
+    }
+
+    @Test
+    fun syntheticDeepTreesDoNotOverflowParserDescendantsOrLazyItems() {
+        runOnOneMegabyteStack {
+            val source = "hello"
+
+            fun buildDeepNode(
+                tag: String,
+                depth: Int,
+            ): ReadmeHtmlNode {
+                var current = ReadmeHtmlNode("", emptyMap(), emptyList(), "leaf", source, 0, 0, source.length, source.length, false)
+                for (i in depth downTo 1) {
+                    current = ReadmeHtmlNode(tag, emptyMap(), listOf(current), "p$i", source, 0, 0, source.length, source.length, false)
+                }
+                return current
+            }
+
+            val deepDivNode = buildDeepNode("div", 5_000)
+            assertEquals(5_000, deepDivNode.descendants().count())
+            val parsedDiv =
+                parseReadme(
+                    ReadmeStructure(listOf(deepDivNode), 5_000),
+                    base,
+                    null,
+                    false,
+                    annotate = { AnnotatedString(it.trim()) },
+                    plain = { it },
+                )
+            assertEquals("hello", (parsedDiv.single() as ReadmeBlock.Text).annotated.text)
+
+            val deepSpanNode = buildDeepNode("span", 5_000)
+            val parsedSpan =
+                parseReadme(
+                    ReadmeStructure(listOf(deepSpanNode), 5_000),
+                    base,
+                    null,
+                    false,
+                    annotate = { AnnotatedString(it.trim()) },
+                    plain = { it },
+                )
+            assertEquals("hello", (parsedSpan.single() as ReadmeBlock.Text).annotated.text)
+
+            var deepDetails: ReadmeBlock = ReadmeBlock.Text(AnnotatedString("hello"), "leaf")
+            val expandedPaths = mutableSetOf<String>()
+            for (i in 5_000 downTo 1) {
+                val path = "d$i"
+                expandedPaths += path
+                deepDetails = ReadmeBlock.Details("s$i", listOf(deepDetails), path)
+            }
+            val items = readmeLazyItems(listOf(deepDetails), "doc", expandedPaths)
+            assertTrue(items.isNotEmpty())
+        }
     }
 }
