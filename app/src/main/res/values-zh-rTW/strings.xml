@@ -521,6 +521,15 @@
     <string name="installer_shizuku_failed">靜默安裝失敗（Shizuku）</string>
     <string name="detail_incompatible">與此裝置不相容</string>
     <string name="variant_probing">正在偵測 APK 資訊…</string>
+    <string name="ai_action_failed">AI 分析失敗</string>
+    <string name="ai_error_disabled">AI 功能已關閉，請前往設定 → AI 設定開啟</string>
+    <string name="ai_error_not_configured">尚未設定 AI，請前往設定 → AI 設定填寫 API Key</string>
+    <string name="ai_error_invalid_base_url">介面位址格式不正確</string>
+    <string name="ai_error_empty_response">AI 未回傳內容</string>
+    <string name="ai_error_unauthorized">API Key 無效或已過期</string>
+    <string name="ai_error_payment_required">帳戶餘額不足</string>
+    <string name="ai_error_rate_limited">請求過於頻繁，請稍後再試</string>
+    <string name="ai_error_http_status">AI 服務發生錯誤（HTTP %1$d）</string>
     <string name="error_download_unexpected_html">鏡像回傳了無效網頁</string>
     <string name="error_download_invalid_apk">下載的檔案不是有效的 APK</string>
     <string name="error_download_incomplete">下載不完整或檔案大小不符</string>

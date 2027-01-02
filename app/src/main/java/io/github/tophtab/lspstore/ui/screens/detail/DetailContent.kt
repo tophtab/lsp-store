@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,7 +80,7 @@ internal fun DetailContent(
     listState: LazyListState,
     onInstallAsset: (ResolvedInstallTarget) -> Unit,
     onProbeAssets: (Release, Boolean) -> Unit,
-    onTranslateNotes: (String, String, Boolean) -> Unit,
+    onTranslateNotes: (String, String) -> Unit,
     onOpenAuthor: (String) -> Unit,
     onCancel: () -> Unit,
     onSelectChannel: (ReleaseChannel) -> Unit,
@@ -183,7 +182,13 @@ internal fun DetailContent(
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
     val currentRelease = selectedRelease
     var whatsNewExpanded by rememberSaveable(currentRelease?.tagName) { mutableStateOf(false) }
-    val parsedNotes = rememberReleaseNotes(currentRelease?.descriptionHtml, detail.module.url, releaseNotesDocument)
+    val releaseNotesHtml =
+        if (state.showTranslation && currentRelease != null) {
+            state.translatedNotes[currentRelease.tagName] ?: currentRelease.descriptionHtml
+        } else {
+            currentRelease?.descriptionHtml
+        }
+    val parsedNotes = rememberReleaseNotes(releaseNotesHtml, detail.module.url, releaseNotesDocument)
     val notesText = parsedNotes?.plainText
     val notesRichBlocks = parsedNotes?.richBlocks
     val readme = if (state.showTranslation) state.translatedReadmeHtml ?: detail.readmeHtml else detail.readmeHtml
@@ -198,27 +203,22 @@ internal fun DetailContent(
     val tableScrollStates = remember(documentId) { mutableMapOf<String, ScrollState>() }
     val readmeStyle = LocalKomiType.current.styleFor(KomiTextRole.Body).copy(fontSize = 14.sp, lineHeight = 22.5.sp)
     val afterReadme = if (state.installLogs.isEmpty()) 0.dp else 20.dp
-    // The page knows which release is selected, so it asks for that release's
-    // notes translation. A manual translate request is handled once for the
-    // release on screen; only the auto-translate setting keeps translating new
-    // releases as the user switches between them.
-    var handledTranslateRequest by rememberSaveable { mutableIntStateOf(0) }
+    // The page knows which release is selected, so whenever translation is on
+    // it asks for that release's notes if they are not translated yet. The
+    // controller decides whether manual or automatic rules apply.
+    val notesTag = currentRelease?.tagName
+    val notesSource = currentRelease?.descriptionHtml
+    val hasTranslatedNotes = notesTag != null && notesTag in state.translatedNotes
     LaunchedEffect(
         state.showTranslation,
-        state.autoTranslate,
-        state.translateRequest,
-        currentRelease?.tagName,
-        notesText,
+        notesTag,
+        notesSource,
+        hasTranslatedNotes,
     ) {
-        val tag = currentRelease?.tagName
-        if (!state.showTranslation || tag == null || notesText.isNullOrBlank()) {
+        if (!state.showTranslation || notesTag == null || notesSource.isNullOrBlank() || hasTranslatedNotes) {
             return@LaunchedEffect
         }
-        val manualRequest = state.translateRequest != handledTranslateRequest
-        if (manualRequest) handledTranslateRequest = state.translateRequest
-        if (manualRequest || state.autoTranslate) {
-            onTranslateNotes(tag, notesText, manualRequest)
-        }
+        onTranslateNotes(notesTag, notesSource)
     }
 
     val installScrolledAway by remember(listState) {
@@ -344,11 +344,10 @@ internal fun DetailContent(
                     SectionHeading(stringResource(R.string.detail_whats_new))
                 }
                 detailItem(key = "whats_new", bottomSpace = 20.dp) {
-                    val translated = if (state.showTranslation) state.translatedNotes[currentRelease.tagName] else null
                     WhatsNewCard(
                         release = currentRelease,
-                        notes = translated ?: notesText,
-                        richBlocks = if (translated == null) notesRichBlocks else null,
+                        notes = notesText,
+                        richBlocks = notesRichBlocks,
                         expanded = whatsNewExpanded,
                         onToggleExpanded = { whatsNewExpanded = !whatsNewExpanded },
                         onImageClick = { previewImageUrl = it },

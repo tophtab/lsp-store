@@ -504,6 +504,15 @@
     <string name="installer_shizuku_failed">Sessiz yükleme başarısız (Shizuku)</string>
     <string name="detail_incompatible">Bu cihazla uyumlu değil</string>
     <string name="variant_probing">APK ayrıntıları denetleniyor…</string>
+    <string name="ai_action_failed">Yapay zeka analizi başarısız oldu</string>
+    <string name="ai_error_disabled">Yapay zeka kapalı. Ayarlar → Yapay zeka ayarları bölümünden etkinleştirin.</string>
+    <string name="ai_error_not_configured">Yapay zeka yapılandırılmamış. Ayarlar → Yapay zeka ayarları bölümüne API anahtarı ekleyin.</string>
+    <string name="ai_error_invalid_base_url">Geçersiz yapay zeka temel URL\'si</string>
+    <string name="ai_error_empty_response">Yapay zeka boş bir yanıt döndürdü</string>
+    <string name="ai_error_unauthorized">Geçersiz veya süresi dolmuş API anahtarı</string>
+    <string name="ai_error_payment_required">Yapay zeka hesap bakiyesi yetersiz</string>
+    <string name="ai_error_rate_limited">Çok fazla istek, daha sonra tekrar deneyin</string>
+    <string name="ai_error_http_status">Yapay zeka servis hatası (HTTP %1$d)</string>
     <string name="error_download_unexpected_html">Yansı geçersiz bir web sayfası döndürdü</string>
     <string name="error_download_invalid_apk">İndirilen dosya geçerli bir APK değil</string>
     <string name="error_download_incomplete">İndirme eksik kaldı veya dosya boyutu uyuşmuyor</string>

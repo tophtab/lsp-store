@@ -270,18 +270,8 @@ class ModuleDetailViewModel(
                             // The persisted opt-in may point at a stream this module
                             // no longer publishes; fall back to stable in that case.
                             channel = if (channelChosen) it.channel else defaultChannel(detail, tracked),
-                            aiExplain =
-                                if (it.aiExplain.text == null && !it.aiExplain.loading && cachedExplain != null) {
-                                    it.aiExplain.copy(text = cachedExplain)
-                                } else {
-                                    it.aiExplain
-                                },
-                            aiAnalyze =
-                                if (it.aiAnalyze.text == null && !it.aiAnalyze.loading && cachedAnalyze != null) {
-                                    it.aiAnalyze.copy(text = cachedAnalyze)
-                                } else {
-                                    it.aiAnalyze
-                                },
+                            aiExplain = it.aiExplain.syncCached(cachedExplain),
+                            aiAnalyze = it.aiAnalyze.syncCached(cachedAnalyze),
                         )
                     }
                     updatePendingState()
@@ -436,9 +426,8 @@ class ModuleDetailViewModel(
 
     fun translateNotes(
         tagName: String,
-        text: String,
-        manual: Boolean = false,
-    ) = translationController.translateNotes(tagName, text, manual)
+        content: String,
+    ) = translationController.translateNotes(tagName, content)
 
     fun runAiExplain() =
         runAiAction(
@@ -471,7 +460,7 @@ class ModuleDetailViewModel(
                 .onSuccess { result ->
                     _state.update { it.updateSlot(AiSlotState(text = result, loading = false)) }
                 }.onFailure { error ->
-                    val friendly = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
+                    val friendly = error.toAiErrorMessage(container.appContext, R.string.ai_action_failed)
                     _state.update { it.updateSlot(readSlot(it).copy(loading = false, error = friendly)) }
                 }
         }

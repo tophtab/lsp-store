@@ -523,6 +523,15 @@
     <string name="installer_shizuku_failed">Échec de l\'installation silencieuse (Shizuku)</string>
     <string name="detail_incompatible">Incompatible avec cet appareil</string>
     <string name="variant_probing">Analyse des détails de l\'APK…</string>
+    <string name="ai_action_failed">Échec de l\'analyse IA</string>
+    <string name="ai_error_disabled">L\'IA est désactivée. Activez-la dans Paramètres → Paramètres IA.</string>
+    <string name="ai_error_not_configured">L\'IA n\'est pas configurée. Ajoutez une clé API dans Paramètres → Paramètres IA.</string>
+    <string name="ai_error_invalid_base_url">URL de base IA invalide</string>
+    <string name="ai_error_empty_response">L\'IA a renvoyé une réponse vide</string>
+    <string name="ai_error_unauthorized">Clé API invalide ou expirée</string>
+    <string name="ai_error_payment_required">Solde du compte IA insuffisant</string>
+    <string name="ai_error_rate_limited">Trop de requêtes, réessayez plus tard</string>
+    <string name="ai_error_http_status">Erreur du service IA (HTTP %1$d)</string>
     <string name="error_download_unexpected_html">Le miroir a renvoyé une page web non valide</string>
     <string name="error_download_invalid_apk">Le fichier téléchargé n\'est pas un APK valide</string>
     <string name="error_download_incomplete">Le téléchargement est incomplet ou la taille ne correspond pas</string>

@@ -118,10 +118,41 @@ class HtmlTranslationTest {
 
     @Test
     fun `literal token markers in source html do not collide with markup tokens`() {
-        val html = "<p>Literal ⟦0⟧ and ⟦1⟧ markers stay intact</p>"
+        val html = "<p>Literal ⟦0⟧ and ⟦ 1 ⟧ markers stay intact</p>"
 
         val protected = HtmlTranslation.protect(html)
 
         assertEquals(html, HtmlTranslation.restore(protected.text, protected.tokens))
+    }
+
+    @Test
+    fun `placeholders with interior whitespace restore cleanly`() {
+        val html = "<p>Hello <code>world</code></p>"
+        val protected = HtmlTranslation.protect(html)
+
+        val spaced = "⟦ 0 ⟧你好 ⟦  1\t⟧⟦ 2 ⟧"
+
+        assertEquals("<p>你好 <code>world</code></p>", HtmlTranslation.restore(spaced, protected.tokens))
+    }
+
+    @Test
+    fun `restoreChunk validates each chunk against its own expected token set`() {
+        val html = "<p>First chunk</p>\n<p>Second chunk</p>"
+        val protected = HtmlTranslation.protect(html)
+        val chunks = HtmlTranslation.chunks(protected.text, maxChars = 20)
+        assertTrue(chunks.size >= 2)
+        val first = chunks[0]
+        val second = chunks[1]
+
+        // Interior whitespace is tolerated in chunk restoration.
+        val spacedFirst = first.replace("⟦", "⟦ ").replace("⟧", " ⟧")
+        assertEquals(
+            HtmlTranslation.restoreChunk(first, first, protected.tokens),
+            HtmlTranslation.restoreChunk(spacedFirst, first, protected.tokens),
+        )
+        // Missing, duplicated, or cross-chunk tokens are rejected.
+        assertNull(HtmlTranslation.restoreChunk("First chunk", first, protected.tokens))
+        assertNull(HtmlTranslation.restoreChunk("$first$first", first, protected.tokens))
+        assertNull(HtmlTranslation.restoreChunk(second, first, protected.tokens))
     }
 }

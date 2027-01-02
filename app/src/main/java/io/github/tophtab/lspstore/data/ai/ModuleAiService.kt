@@ -7,6 +7,7 @@ import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.device.getPackageInfoCompat
 import io.github.tophtab.lspstore.data.device.readSystemProperty
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
+import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.runProcess
@@ -15,9 +16,10 @@ import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 /**
- * The two AI features on the module page, all answered in plain Chinese:
+ * The two AI features on the module page, answered in the active system locale:
  *  - [explain]: what the module actually does, for when the summary is vague
  *  - [analyze]: whether it is worth installing on *this* phone
  *
@@ -41,98 +43,83 @@ class ModuleAiService(
     suspend fun cached(
         kind: Kind,
         detail: ModuleDetail,
-    ): String? = readCachedAnswerOnIo({ cacheDir }, kind, detail.module.packageName, expectedHash = null)
+    ): String? =
+        withContext(Dispatchers.IO) {
+            if (!cacheFileFor(cacheDir, kind, detail.module.packageName).isFile) return@withContext null
+            val expectedHash = preparePromptOnIo(kind, detail).hash
+            readCachedAnswerOnIo({ cacheDir }, kind, detail.module.packageName, expectedHash = expectedHash)
+        }
 
     suspend fun explain(
         detail: ModuleDetail,
         force: Boolean = false,
-    ): String {
-        val prompt =
-            withContext(Dispatchers.IO) {
-                buildString {
-                    appendModuleBasics(detail)
-                    appendLine("【README（节选）】")
-                    appendLine(readmeText(detail, 6000))
-                }
-            }
-        return ask(Kind.EXPLAIN, detail, EXPLAIN_SYSTEM, prompt, force, maxTokens = 1100)
-    }
+    ): String = ask(Kind.EXPLAIN, detail, force, maxTokens = 1100)
 
     suspend fun analyze(
         detail: ModuleDetail,
         force: Boolean = false,
-    ): String {
-        val device = deviceContext()
-        val prompt =
-            withContext(Dispatchers.IO) {
-                val modules =
-                    (installed.getCachedInstalledModules() ?: runCatchingCancellable { installed.getInstalledModules() }.getOrNull())
-                        .orEmpty()
-                        .filter { it.isXposedModule && it.packageName != appContext.packageName }
-                val self = modules.firstOrNull { it.packageName == detail.module.packageName }
-                val scopeStatus = detail.scope.take(30).map { pkg -> pkg to (pkg == "android" || pkg == "system" || isInstalled(pkg)) }
-                buildString {
-                    appendLine("【我的设备】")
-                    appendLine(device)
-                    appendLine()
-                    appendModuleBasics(detail)
-                    appendLine("【这个模块我装了吗】" + (self?.let { "已安装 ${it.versionName ?: it.versionCode}" } ?: "没装"))
-                    if (scopeStatus.isNotEmpty()) {
-                        appendLine("【它推荐的作用域在我手机上】")
-                        scopeStatus.forEach { (pkg, ok) -> appendLine("- $pkg：" + if (ok) "有" else "没装这个应用") }
-                    }
-                    appendLine("【我已经装的其他 Xposed 模块】")
-                    if (modules.isEmpty()) appendLine("（读取不到）")
-                    modules.filter { it.packageName != detail.module.packageName }.take(60).forEach {
-                        appendLine("- ${it.label}（${it.packageName}）" + (it.description?.take(60)?.let { d -> "：$d" } ?: ""))
-                    }
-                    appendLine("【README（节选）】")
-                    appendLine(readmeText(detail, 3500))
-                }
-            }
-        return ask(Kind.ANALYZE, detail, ANALYZE_SYSTEM, prompt, force, maxTokens = 1100)
-    }
+    ): String = ask(Kind.ANALYZE, detail, force, maxTokens = 1100)
 
     enum class Kind { EXPLAIN, ANALYZE }
+
+    private data class PreparedPrompt(
+        val system: String,
+        val prompt: String,
+        val hash: String,
+    )
+
+    private suspend fun preparePromptOnIo(
+        kind: Kind,
+        detail: ModuleDetail,
+    ): PreparedPrompt {
+        val model = ai.currentModel()
+        val locale = Locale.getDefault()
+        val localeTag = locale.toLanguageTag()
+        val (system, prompt) =
+            when (kind) {
+                Kind.EXPLAIN -> {
+                    explainSystemPrompt(locale) to buildExplainPrompt(detail, readmeText(detail, 6000))
+                }
+
+                Kind.ANALYZE -> {
+                    val device = deviceContext()
+                    val modules =
+                        (installed.getCachedInstalledModules() ?: runCatchingCancellable { installed.getInstalledModules() }.getOrNull())
+                            .orEmpty()
+                            .filter { it.isXposedModule && it.packageName != appContext.packageName }
+                    val scopeStatus =
+                        detail.scope.take(30).map { pkg ->
+                            pkg to (pkg == "android" || pkg == "system" || isInstalled(pkg))
+                        }
+                    analyzeSystemPrompt(locale) to buildAnalyzePrompt(detail, device, modules, scopeStatus, readmeText(detail, 3500))
+                }
+            }
+        return PreparedPrompt(
+            system = system,
+            prompt = prompt,
+            hash = promptFingerprint(model, localeTag, system, prompt),
+        )
+    }
 
     private suspend fun ask(
         kind: Kind,
         detail: ModuleDetail,
-        system: String,
-        prompt: String,
         force: Boolean,
         maxTokens: Int,
     ): String {
-        val (file, hash, cached) =
+        val (prepared, file, cached) =
             withContext(Dispatchers.IO) {
+                val prompt = preparePromptOnIo(kind, detail)
                 val cacheFile = cacheFileFor(cacheDir, kind, detail.module.packageName)
-                val promptHash = sha256Hex(system + "\n" + prompt)
-                val hit = if (!force) readCacheFile(cacheFile, expectedHash = promptHash) else null
-                Triple(cacheFile, promptHash, hit)
+                val hit = if (!force) readCacheFile(cacheFile, expectedHash = prompt.hash) else null
+                Triple(prompt, cacheFile, hit)
             }
         if (cached != null) return cached
-        val answer = ai.chat(system, prompt, maxTokens)
+        val answer = ai.chat(prepared.system, prepared.prompt, maxTokens)
         withContext(Dispatchers.IO) {
-            runCatchingCancellable { writeCacheAtomically(file, hash + "\n" + answer) }
+            runCatchingCancellable { writeCacheAtomically(file, prepared.hash + "\n" + answer) }
         }
         return answer
-    }
-
-    private fun StringBuilder.appendModuleBasics(detail: ModuleDetail) {
-        val m = detail.module
-        appendLine("【模块】${m.title}（包名 ${m.packageName}）")
-        m.summary?.let { appendLine("【简介】$it") }
-        appendLine("【星标】${m.stars}")
-        detail.releases.firstOrNull()?.let {
-            appendLine(
-                "【最新版本】${it.name?.takeIf { n ->
-                    n.isNotBlank()
-                } ?: it.tagName}，发布于 ${it.publishedAt.toString().take(10)}",
-            )
-        }
-        if (detail.scope.isNotEmpty()) appendLine("【推荐作用域】" + detail.scope.joinToString())
-        detail.sourceUrl?.let { appendLine("【源码】$it") }
-        appendLine()
     }
 
     private fun readmeText(
@@ -201,6 +188,68 @@ class ModuleAiService(
                 "ro.build.version.oneui",
             )
 
+        internal fun promptFingerprint(
+            model: String,
+            localeTag: String,
+            system: String,
+            prompt: String,
+        ): String = sha256Hex("$model\n$localeTag\n$system\n$prompt")
+
+        internal fun buildExplainPrompt(
+            detail: ModuleDetail,
+            readmeText: String,
+        ): String =
+            buildString {
+                appendModuleBasics(detail)
+                appendLine("【README（节选）】")
+                appendLine(readmeText)
+            }
+
+        internal fun buildAnalyzePrompt(
+            detail: ModuleDetail,
+            device: String,
+            modules: List<InstalledModule>,
+            scopeStatus: List<Pair<String, Boolean>>,
+            readmeText: String,
+        ): String {
+            val self = modules.firstOrNull { it.packageName == detail.module.packageName }
+            return buildString {
+                appendLine("【我的设备】")
+                appendLine(device)
+                appendLine()
+                appendModuleBasics(detail)
+                appendLine("【这个模块我装了吗】" + (self?.let { "已安装 ${it.versionName ?: it.versionCode}" } ?: "没装"))
+                if (scopeStatus.isNotEmpty()) {
+                    appendLine("【它推荐的作用域在我手机上】")
+                    scopeStatus.forEach { (pkg, ok) -> appendLine("- $pkg：" + if (ok) "有" else "没装这个应用") }
+                }
+                appendLine("【我已经装的其他 Xposed 模块】")
+                if (modules.isEmpty()) appendLine("（读取不到）")
+                modules.filter { it.packageName != detail.module.packageName }.take(60).forEach {
+                    appendLine("- ${it.label}（${it.packageName}）" + (it.description?.take(60)?.let { d -> "：$d" } ?: ""))
+                }
+                appendLine("【README（节选）】")
+                appendLine(readmeText)
+            }
+        }
+
+        private fun StringBuilder.appendModuleBasics(detail: ModuleDetail) {
+            val m = detail.module
+            appendLine("【模块】${m.title}（包名 ${m.packageName}）")
+            m.summary?.let { appendLine("【简介】$it") }
+            appendLine("【星标】${m.stars}")
+            detail.releases.firstOrNull()?.let {
+                appendLine(
+                    "【最新版本】${it.name?.takeIf { n ->
+                        n.isNotBlank()
+                    } ?: it.tagName}，发布于 ${it.publishedAt.toString().take(10)}",
+                )
+            }
+            if (detail.scope.isNotEmpty()) appendLine("【推荐作用域】" + detail.scope.joinToString())
+            detail.sourceUrl?.let { appendLine("【源码】$it") }
+            appendLine()
+        }
+
         /** Hash-derived filename so an untrusted package name can never escape [dir]. */
         internal fun cacheFileFor(
             dir: File,
@@ -212,7 +261,7 @@ class ModuleAiService(
             resolveDir: () -> File,
             kind: Kind,
             packageName: String,
-            expectedHash: String?,
+            expectedHash: String,
         ): String? =
             withContext(Dispatchers.IO) {
                 readCacheFile(cacheFileFor(resolveDir(), kind, packageName), expectedHash)
@@ -220,16 +269,60 @@ class ModuleAiService(
 
         private fun readCacheFile(
             file: File,
-            expectedHash: String?,
+            expectedHash: String,
         ): String? =
             runCatchingCancellable {
                 if (!file.isFile) return@runCatchingCancellable null
                 val text = file.readText()
-                if (expectedHash != null && text.substringBefore('\n') != expectedHash) return@runCatchingCancellable null
+                if (text.substringBefore('\n') != expectedHash) {
+                    file.delete()
+                    return@runCatchingCancellable null
+                }
                 text.substringAfter('\n', "").takeIf { it.isNotBlank() }
             }.getOrNull()
 
-        const val EXPLAIN_SYSTEM = """你是 Android Xposed/LSPosed 模块专家，负责把模块讲给普通用户听。只用简体中文，说人话，不要营销腔，不确定的就说不确定，不要编造 README 里没有的功能。
+        internal fun explainSystemPrompt(locale: Locale = Locale.getDefault()): String {
+            if (locale.language.equals("zh", ignoreCase = true)) {
+                return EXPLAIN_SYSTEM_ZH
+            }
+            val targetLanguage = describeTargetLanguage(locale)
+            return """You are an Android Xposed/LSPosed module expert explaining modules to everyday users. Reply strictly in $targetLanguage using plain, direct language with no marketing hype. If something is uncertain, say so, and never invent features not supported by the README.
+Output plain text with localized section headings wrapped in [...] (no Markdown tables, no # headings):
+[Summary] One-sentence summary of what it does
+[What it can do] 3-6 items, each starting with "· "
+[Target apps] Which app scopes to enable and which app it modifies
+[How to use] Activation, scope selection, and which app to restart or soft reboot
+[Notes] Risks, side effects, and requirements (e.g. specific ROM, root, or other modules)"""
+        }
+
+        internal fun analyzeSystemPrompt(locale: Locale = Locale.getDefault()): String {
+            if (locale.language.equals("zh", ignoreCase = true)) {
+                return ANALYZE_SYSTEM_ZH
+            }
+            val targetLanguage = describeTargetLanguage(locale)
+            return """You are an Android Xposed/LSPosed module expert deciding whether a module is worth installing on this specific phone. Reply strictly in $targetLanguage with a direct verdict grounded only in the provided device info, installed modules, and module details; do not fabricate.
+The first line must be strictly one of:
+Verdict: Recommended
+Verdict: Optional
+Verdict: Unnecessary
+Verdict: Not recommended
+Then output plain text with localized section headings wrapped in [...] (no Markdown tables, no # headings):
+[Why] 2-5 items, each starting with "· " (e.g. whether the target app/ROM is present, compatibility, overlap or conflict with installed modules)
+[Conflicts / Overlap] Name installed modules that overlap or may conflict; write "None" in $targetLanguage if none
+[If installing] What to watch out for (scope, soft reboot, potential risks)"""
+        }
+
+        private fun describeTargetLanguage(locale: Locale): String {
+            val languageName = locale.getDisplayLanguage(Locale.ENGLISH).trim()
+            val languageTag = locale.toLanguageTag().ifBlank { "en" }
+            return if (languageName.isNotEmpty() && !languageName.equals(languageTag, ignoreCase = true)) {
+                "$languageName ($languageTag)"
+            } else {
+                languageTag
+            }
+        }
+
+        private const val EXPLAIN_SYSTEM_ZH = """你是 Android Xposed/LSPosed 模块专家，负责把模块讲给普通用户听。只用简体中文，说人话，不要营销腔，不确定的就说不确定，不要编造 README 里没有的功能。
 按下面的格式输出纯文本（不要用 Markdown 表格、不要用 # 标题）：
 【一句话】它是干什么的
 【具体能做什么】3~6 条，每条以“· ”开头
@@ -237,7 +330,7 @@ class ModuleAiService(
 【怎么用】激活、勾选作用域、需要重启哪个应用或软重启
 【注意】风险、副作用、依赖（例如需要特定系统/root/其他模块）"""
 
-        const val ANALYZE_SYSTEM = """你是 Android Xposed/LSPosed 模块专家，判断某个模块对这台具体的手机有没有必要装。只用简体中文，直说结论，理由要基于我给的设备信息、已装模块和模块说明，不要编造。
+        private const val ANALYZE_SYSTEM_ZH = """你是 Android Xposed/LSPosed 模块专家，判断某个模块对这台具体的手机有没有必要装。只用简体中文，直说结论，理由要基于我给的设备信息、已装模块和模块说明，不要编造。
 第一行必须严格是以下之一：
 结论：推荐
 结论：可选

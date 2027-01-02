@@ -3,6 +3,7 @@ package io.github.tophtab.lspstore
 import android.content.SharedPreferences
 import io.github.tophtab.lspstore.data.ai.AiClient
 import io.github.tophtab.lspstore.data.ai.AiConfigStore
+import io.github.tophtab.lspstore.data.ai.AiErrorReason
 import io.github.tophtab.lspstore.data.ai.AiException
 import io.github.tophtab.lspstore.data.ai.ModuleAiService
 import io.github.tophtab.lspstore.data.remote.createAiHttpClient
@@ -12,19 +13,31 @@ import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 import io.github.tophtab.lspstore.data.remote.createTranslationHttpClient
 import io.github.tophtab.lspstore.data.webdav.CredentialStore
 import io.github.tophtab.lspstore.data.webdav.ENCRYPTED_SECRET_PREFIX
+import io.github.tophtab.lspstore.ui.resolveAiErrorMessage
+import io.github.tophtab.lspstore.ui.screens.detail.AiBodyLine
+import io.github.tophtab.lspstore.ui.screens.detail.AiBodySection
+import io.github.tophtab.lspstore.ui.screens.detail.AiSlotState
+import io.github.tophtab.lspstore.ui.screens.detail.parseAiBody
+import io.github.tophtab.lspstore.ui.screens.detail.syncCached
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+import javax.xml.parsers.DocumentBuilderFactory
 
 class AiClientTest {
     @get:Rule val tempFolder = TemporaryFolder()
@@ -71,8 +84,101 @@ class AiClientTest {
                     packageName = "com.example.module",
                     expectedHash = "wrong-hash",
                 )
-            assertEquals(null, mismatch)
+            assertNull(mismatch)
+            assertFalse(file.exists())
         }
+
+    @Test
+    fun promptFingerprintInvalidatesCacheOnInputChangeAndHitsWhenUnchanged() =
+        runBlocking {
+            val dir = tempFolder.newFolder("starry_ai_fp")
+            val pkg = "com.example.module"
+            val detail =
+                uiDetail(module = uiModule(packageName = pkg, title = "Sample"))
+                    .copy(scope = listOf("com.target.app"))
+            val device = "Pixel 9 / Android 15"
+            val baseModules = listOf(uiInstalled("com.other.mod", label = "Other"))
+            val baseScope = listOf("com.target.app" to false)
+
+            fun explainHash(
+                readme: String = "Initial README",
+                model: String = "deepseek-chat",
+                locale: String = "zh-CN",
+            ): String =
+                ModuleAiService.promptFingerprint(
+                    model = model,
+                    localeTag = locale,
+                    system = ModuleAiService.explainSystemPrompt(Locale.forLanguageTag(locale)),
+                    prompt = ModuleAiService.buildExplainPrompt(detail, readme),
+                )
+
+            fun analyzeHash(
+                readme: String = "Initial README",
+                modules: List<io.github.tophtab.lspstore.domain.model.InstalledModule> = baseModules,
+                scopeStatus: List<Pair<String, Boolean>> = baseScope,
+                model: String = "deepseek-chat",
+                locale: String = "zh-CN",
+            ): String =
+                ModuleAiService.promptFingerprint(
+                    model = model,
+                    localeTag = locale,
+                    system = ModuleAiService.analyzeSystemPrompt(Locale.forLanguageTag(locale)),
+                    prompt = ModuleAiService.buildAnalyzePrompt(detail, device, modules, scopeStatus, readme),
+                )
+
+            val initialExplainHash = explainHash()
+            val explainFile = ModuleAiService.cacheFileFor(dir, ModuleAiService.Kind.EXPLAIN, pkg)
+            explainFile.writeText("$initialExplainHash\nCached explain")
+            assertEquals(
+                "Cached explain",
+                ModuleAiService.readCachedAnswerOnIo({ dir }, ModuleAiService.Kind.EXPLAIN, pkg, initialExplainHash),
+            )
+            assertNotEquals(initialExplainHash, explainHash(readme = "Updated README"))
+            assertNotEquals(initialExplainHash, explainHash(model = "deepseek-reasoner"))
+            assertNotEquals(initialExplainHash, explainHash(locale = "en-US"))
+            assertNull(
+                ModuleAiService.readCachedAnswerOnIo(
+                    { dir },
+                    ModuleAiService.Kind.EXPLAIN,
+                    pkg,
+                    explainHash(model = "deepseek-reasoner"),
+                ),
+            )
+            assertFalse(explainFile.exists())
+
+            val initialAnalyzeHash = analyzeHash()
+            val analyzeFile = ModuleAiService.cacheFileFor(dir, ModuleAiService.Kind.ANALYZE, pkg)
+            analyzeFile.writeText("$initialAnalyzeHash\n结论：不建议")
+            assertEquals(
+                "结论：不建议",
+                ModuleAiService.readCachedAnswerOnIo({ dir }, ModuleAiService.Kind.ANALYZE, pkg, initialAnalyzeHash),
+            )
+            assertNotEquals(initialAnalyzeHash, analyzeHash(readme = "Updated README"))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(modules = baseModules + uiInstalled("com.conflict.mod")))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(scopeStatus = listOf("com.target.app" to true)))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(model = "deepseek-reasoner"))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(locale = "en-US"))
+            assertNull(
+                ModuleAiService.readCachedAnswerOnIo(
+                    { dir },
+                    ModuleAiService.Kind.ANALYZE,
+                    pkg,
+                    analyzeHash(scopeStatus = listOf("com.target.app" to true)),
+                ),
+            )
+            assertFalse(analyzeFile.exists())
+        }
+
+    @Test
+    fun aiSlotSyncCachedUpdatesClearsStaleAndPreservesInFlightLoading() {
+        val stale = AiSlotState(text = "Old verdict", loading = false, error = "Old error")
+        assertEquals(AiSlotState(text = "Fresh verdict"), stale.syncCached("Fresh verdict"))
+        assertEquals(AiSlotState(text = null), stale.syncCached(null))
+
+        val inFlight = AiSlotState(text = "Old verdict", loading = true, error = null)
+        assertEquals(inFlight, inFlight.syncCached(null))
+        assertEquals(inFlight, inFlight.syncCached("Fresh verdict"))
+    }
 
     @Test
     fun listModelsReadsOpenAiShapeAndUsesDraftEndpoint() =
@@ -104,7 +210,8 @@ class AiClientTest {
                         assertThrows(AiException::class.java) {
                             runBlocking { client.listModels("not a url", "sk-draft") }
                         }
-                    assertTrue(ex.message.orEmpty().isNotBlank())
+                    assertEquals(AiErrorReason.INVALID_BASE_URL, ex.reason)
+                    assertNull(ex.statusCode)
                 } finally {
                     http.dispatcher.executorService.shutdown()
                     http.connectionPool.evictAll()
@@ -135,7 +242,8 @@ class AiClientTest {
                 assertThrows(AiException::class.java) {
                     runBlocking { client.chat("sys", "user") }
                 }
-            assertEquals(AiClient.DISABLED, ex.message)
+            assertEquals(AiErrorReason.DISABLED, ex.reason)
+            assertNull(ex.statusCode)
         } finally {
             http.dispatcher.executorService.shutdown()
             http.connectionPool.evictAll()
@@ -161,7 +269,9 @@ class AiClientTest {
                             client = http,
                         )
                     val ex = assertThrows(AiException::class.java) { runBlocking { client.chat("sys", "user") } }
-                    assertTrue(ex.message.orEmpty().isNotBlank())
+                    assertEquals(AiErrorReason.NETWORK, ex.reason)
+                    assertTrue(ex.cause is IOException)
+                    assertFalse(ex.message.orEmpty().contains("choices"))
                 } finally {
                     http.dispatcher.executorService.shutdown()
                     http.connectionPool.evictAll()
@@ -291,6 +401,167 @@ class AiClientTest {
         assertEquals("", afterInvalidation.key)
         assertFalse(afterInvalidation.configured)
         assertFalse(afterInvalidation.ready)
+    }
+
+    @Test
+    fun aiClientClassifiesHttpEmptyAndConfigErrorsWithoutLeakingBody() =
+        runBlocking {
+            val http = createAiHttpClient(createSharedOkHttpClient())
+            try {
+                val unconfigured = AiClient(loadConfig = { AiConfigStore.Config("https://api.example.com", "m", "", enabled = true) }, client = http)
+                val unconfiguredEx = assertThrows(AiException::class.java) { runBlocking { unconfigured.chat("sys", "user") } }
+                assertEquals(AiErrorReason.NOT_CONFIGURED, unconfiguredEx.reason)
+
+                var nextStatus = 200
+                var nextBody = """{"choices":[{"message":{"role":"assistant","content":"   "}}]}"""
+                LoopbackHttpServer { exchange ->
+                    exchange.respondText(nextStatus, nextBody)
+                }.use { server ->
+                    val client =
+                        AiClient(
+                            loadConfig = { AiConfigStore.Config(server.url("/v1"), "test", "sk-test") },
+                            client = http,
+                        )
+                    val emptyEx = assertThrows(AiException::class.java) { runBlocking { client.chat("sys", "user") } }
+                    assertEquals(AiErrorReason.EMPTY_RESPONSE, emptyEx.reason)
+
+                    val cases =
+                        listOf(
+                            401 to AiErrorReason.UNAUTHORIZED,
+                            402 to AiErrorReason.PAYMENT_REQUIRED,
+                            429 to AiErrorReason.RATE_LIMITED,
+                            503 to AiErrorReason.HTTP_STATUS,
+                        )
+                    for ((code, expectedReason) in cases) {
+                        nextStatus = code
+                        nextBody = """{"error":"secret-server-body-leak-$code"}"""
+                        val ex = assertThrows(AiException::class.java) { runBlocking { client.chat("sys", "user") } }
+                        assertEquals(expectedReason, ex.reason)
+                        assertEquals(code, ex.statusCode)
+                        assertFalse(ex.message.orEmpty().contains("secret-server-body-leak"))
+                    }
+                }
+            } finally {
+                http.dispatcher.executorService.shutdown()
+                http.connectionPool.evictAll()
+            }
+        }
+
+    @Test
+    fun localizedAiErrorMappingCoversLocalesAndNeverLeaksRawDetails() {
+        val localeDirs = listOf("values", "values-ja", "values-zh-rCN")
+        for (dir in localeDirs) {
+            val strings = loadStringsXml(dir)
+            val getString: (Int) -> String = { id -> strings.getValue(stringResName(id)) }
+            val getIntString: (Int, Int) -> String = { id, arg ->
+                String.format(Locale.US, strings.getValue(stringResName(id)), arg)
+            }
+
+            assertEquals(strings["ai_error_disabled"], AiException(AiErrorReason.DISABLED).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString))
+            assertEquals(strings["ai_error_not_configured"], AiException(AiErrorReason.NOT_CONFIGURED).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString))
+            assertEquals(strings["ai_error_invalid_base_url"], AiException(AiErrorReason.INVALID_BASE_URL).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString))
+            assertEquals(strings["ai_error_empty_response"], AiException(AiErrorReason.EMPTY_RESPONSE).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString))
+            assertEquals(strings["ai_error_unauthorized"], AiException(AiErrorReason.UNAUTHORIZED, 401).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString))
+            assertEquals(strings["ai_error_payment_required"], AiException(AiErrorReason.PAYMENT_REQUIRED, 402).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString))
+            assertEquals(strings["ai_error_rate_limited"], AiException(AiErrorReason.RATE_LIMITED, 429).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString))
+            val httpMsg = AiException(AiErrorReason.HTTP_STATUS, 502).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString)
+            assertEquals(String.format(Locale.US, strings.getValue("ai_error_http_status"), 502), httpMsg)
+
+            val networkMsg = AiException(AiErrorReason.NETWORK, cause = UnknownHostException("secret.internal.host")).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString)
+            assertEquals(strings["error_network"], networkMsg)
+            assertFalse(networkMsg.contains("secret.internal.host"))
+
+            val timeoutMsg = AiException(AiErrorReason.NETWORK, cause = SocketTimeoutException("read timed out secret")).resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString)
+            assertEquals(strings["error_timeout"], timeoutMsg)
+            assertFalse(timeoutMsg.contains("secret"))
+
+            val actionFallback = IllegalStateException("raw-boom-stack").resolveAiErrorMessage(R.string.ai_action_failed, getString, getIntString)
+            assertEquals(strings["ai_action_failed"], actionFallback)
+            assertFalse(actionFallback.contains("raw-boom-stack"))
+            assertFalse(actionFallback.contains("IllegalStateException"))
+        }
+    }
+
+    @Test
+    fun promptsAdaptToLocaleAndParseAiBodySupportsSquareAndCjkBrackets() {
+        val zhExplain = ModuleAiService.explainSystemPrompt(Locale.SIMPLIFIED_CHINESE)
+        val zhAnalyze = ModuleAiService.analyzeSystemPrompt(Locale.SIMPLIFIED_CHINESE)
+        assertTrue(zhExplain.contains("只用简体中文"))
+        assertTrue(zhAnalyze.contains("结论：推荐"))
+
+        val enExplain = ModuleAiService.explainSystemPrompt(Locale.US)
+        val enAnalyze = ModuleAiService.analyzeSystemPrompt(Locale.US)
+        assertFalse(enExplain.contains("只用简体中文"))
+        assertFalse(enAnalyze.contains("只用简体中文"))
+        assertTrue(enExplain.contains("English"))
+        assertTrue(enAnalyze.contains("Verdict: Recommended"))
+        assertTrue(enAnalyze.contains("Verdict: Not recommended"))
+
+        val jaExplain = ModuleAiService.explainSystemPrompt(Locale.JAPAN)
+        val jaAnalyze = ModuleAiService.analyzeSystemPrompt(Locale.JAPAN)
+        assertFalse(jaExplain.contains("只用简体中文"))
+        assertTrue(jaExplain.contains("Japanese"))
+        assertTrue(jaAnalyze.contains("Japanese"))
+        assertTrue(jaAnalyze.contains("Verdict: Unnecessary"))
+
+        val englishBody =
+            """
+            [Summary] Removes splash ads cleanly
+            [Why]
+            · Target app is installed on this phone
+            - No overlap with installed modules
+            【Notes】
+            Requires soft reboot
+            """.trimIndent()
+        assertEquals(
+            listOf(
+                AiBodySection("Summary", listOf(AiBodyLine("Removes splash ads cleanly", isBullet = false))),
+                AiBodySection(
+                    "Why",
+                    listOf(
+                        AiBodyLine("Target app is installed on this phone", isBullet = true),
+                        AiBodyLine("No overlap with installed modules", isBullet = true),
+                    ),
+                ),
+                AiBodySection("Notes", listOf(AiBodyLine("Requires soft reboot", isBullet = false))),
+            ),
+            parseAiBody(englishBody),
+        )
+    }
+
+    private fun stringResName(id: Int): String =
+        when (id) {
+            R.string.ai_action_failed -> "ai_action_failed"
+            R.string.ai_error_disabled -> "ai_error_disabled"
+            R.string.ai_error_not_configured -> "ai_error_not_configured"
+            R.string.ai_error_invalid_base_url -> "ai_error_invalid_base_url"
+            R.string.ai_error_empty_response -> "ai_error_empty_response"
+            R.string.ai_error_unauthorized -> "ai_error_unauthorized"
+            R.string.ai_error_payment_required -> "ai_error_payment_required"
+            R.string.ai_error_rate_limited -> "ai_error_rate_limited"
+            R.string.ai_error_http_status -> "ai_error_http_status"
+            R.string.error_network -> "error_network"
+            R.string.error_timeout -> "error_timeout"
+            R.string.error_http -> "error_http"
+            else -> error("Unmapped string res id: $id")
+        }
+
+    private fun loadStringsXml(valuesDir: String): Map<String, String> {
+        val candidates =
+            listOf(
+                File("src/main/res/$valuesDir/strings.xml"),
+                File("app/src/main/res/$valuesDir/strings.xml"),
+            )
+        val file = candidates.firstOrNull { it.isFile } ?: error("Could not find $valuesDir/strings.xml")
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val nodes = doc.getElementsByTagName("string")
+        val map = LinkedHashMap<String, String>(nodes.length)
+        for (i in 0 until nodes.length) {
+            val node = nodes.item(i)
+            val name = node.attributes?.getNamedItem("name")?.nodeValue ?: continue
+            map[name] = node.textContent.replace("\\'", "'")
+        }
+        return map
     }
 
     private fun inMemorySharedPreferences(values: MutableMap<String, Any?>): SharedPreferences =

@@ -580,6 +580,15 @@
     <string name="installer_shizuku_failed">فشل التثبيت الصامت (Shizuku)</string>
     <string name="detail_incompatible">غير متوافق مع هذا الجهاز</string>
     <string name="variant_probing">جارٍ فحص تفاصيل APK…</string>
+    <string name="ai_action_failed">فشل تحليل الذكاء الاصطناعي</string>
+    <string name="ai_error_disabled">الذكاء الاصطناعي متوقف. فعّله من الإعدادات ← إعدادات الذكاء الاصطناعي.</string>
+    <string name="ai_error_not_configured">لم يتم إعداد الذكاء الاصطناعي. أضف مفتاح API في الإعدادات ← إعدادات الذكاء الاصطناعي.</string>
+    <string name="ai_error_invalid_base_url">عنوان واجهة الذكاء الاصطناعي غير صالح</string>
+    <string name="ai_error_empty_response">أرجع الذكاء الاصطناعي استجابة فارغة</string>
+    <string name="ai_error_unauthorized">مفتاح API غير صالح أو منتهي الصلاحية</string>
+    <string name="ai_error_payment_required">رصيد حساب الذكاء الاصطناعي غير كافٍ</string>
+    <string name="ai_error_rate_limited">طلبات كثيرة جدًا، حاول مرة أخرى لاحقًا</string>
+    <string name="ai_error_http_status">خطأ في خدمة الذكاء الاصطناعي (HTTP %1$d)</string>
     <string name="error_download_unexpected_html">أعاد الخادم البديل صفحة ويب غير صالحة</string>
     <string name="error_download_invalid_apk">الملف الذي تم تنزيله ليس ملف APK صالحًا</string>
     <string name="error_download_incomplete">التنزيل غير مكتمل أو حجم الملف غير متطابق</string>

@@ -485,6 +485,15 @@
     <string name="installer_shizuku_failed">サイレントインストールに失敗しました（Shizuku）</string>
     <string name="detail_incompatible">このデバイスとは互換性がありません</string>
     <string name="variant_probing">APK の詳細を確認中…</string>
+    <string name="ai_action_failed">AI 分析に失敗しました</string>
+    <string name="ai_error_disabled">AI 機能はオフです。設定 → AI 設定から有効にしてください。</string>
+    <string name="ai_error_not_configured">AI が未設定です。設定 → AI 設定で API キーを入力してください。</string>
+    <string name="ai_error_invalid_base_url">AI ベース URL の形式が正しくありません</string>
+    <string name="ai_error_empty_response">AI から空の応答が返されました</string>
+    <string name="ai_error_unauthorized">API キーが無効または期限切れです</string>
+    <string name="ai_error_payment_required">AI アカウントの残高が不足しています</string>
+    <string name="ai_error_rate_limited">リクエストが多すぎます。しばらくしてから再試行してください</string>
+    <string name="ai_error_http_status">AI サービスエラー（HTTP %1$d）</string>
     <string name="error_download_unexpected_html">ミラーから無効な Web ページが返されました</string>
     <string name="error_download_invalid_apk">ダウンロードしたファイルは有効な APK ではありません</string>
     <string name="error_download_incomplete">ダウンロードが不完全か、ファイルサイズが一致しません</string>

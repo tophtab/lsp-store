@@ -2,6 +2,7 @@ package io.github.tophtab.lspstore.data.ai
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.core.content.edit
 import io.github.tophtab.lspstore.data.remote.JSON_MEDIA_TYPE
 import io.github.tophtab.lspstore.data.remote.createAiHttpClient
@@ -147,9 +148,23 @@ class AiConfigStore internal constructor(
     }
 }
 
+enum class AiErrorReason {
+    DISABLED,
+    NOT_CONFIGURED,
+    INVALID_BASE_URL,
+    EMPTY_RESPONSE,
+    UNAUTHORIZED,
+    PAYMENT_REQUIRED,
+    RATE_LIMITED,
+    HTTP_STATUS,
+    NETWORK,
+}
+
 class AiException(
-    message: String,
-) : Exception(message)
+    val reason: AiErrorReason,
+    val statusCode: Int? = null,
+    cause: Throwable? = null,
+) : Exception(statusCode?.let { "${reason.name} ($it)" } ?: reason.name, cause)
 
 @Serializable
 private data class ChatMessage(
@@ -202,14 +217,16 @@ class AiClient internal constructor(
         json = json,
     )
 
+    suspend fun currentModel(): String = loadConfig().model
+
     suspend fun chat(
         system: String,
         user: String,
         maxTokens: Int = 1200,
     ): String {
         val config = loadConfig()
-        if (!config.enabled) throw AiException(DISABLED)
-        if (!config.configured) throw AiException(NOT_CONFIGURED)
+        if (!config.enabled) throw AiException(AiErrorReason.DISABLED)
+        if (!config.configured) throw AiException(AiErrorReason.NOT_CONFIGURED)
         val body =
             json.encodeToString(
                 ChatRequest.serializer(),
@@ -235,7 +252,7 @@ class AiClient internal constructor(
                 ?.message
                 ?.content
                 ?.trim()
-        if (content.isNullOrBlank()) throw AiException("AI 没有返回内容")
+        if (content.isNullOrBlank()) throw AiException(AiErrorReason.EMPTY_RESPONSE)
         return content
     }
 
@@ -272,7 +289,7 @@ class AiClient internal constructor(
                 .removeSuffix("/models")
                 .trimEnd('/')
         val url = "$root/$path"
-        if (url.toHttpUrlOrNull() == null) throw AiException("接口地址格式不对")
+        if (url.toHttpUrlOrNull() == null) throw AiException(AiErrorReason.INVALID_BASE_URL)
         return url
     }
 
@@ -285,23 +302,24 @@ class AiClient internal constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (e: Exception) {
-                throw AiException("连不上 AI 服务：${e.message ?: e.javaClass.simpleName}")
+                runCatching { Log.w(TAG, "AI request failed", e) }
+                throw AiException(AiErrorReason.NETWORK, cause = e)
             }
         if (statusCode !in 200..299) {
-            val hint =
+            runCatching { Log.w(TAG, "AI HTTP $statusCode: ${text.take(160)}") }
+            val reason =
                 when (statusCode) {
-                    401 -> "Key 无效或已过期"
-                    402 -> "账户余额不足"
-                    429 -> "请求太频繁，稍后再试"
-                    else -> "HTTP $statusCode"
+                    401 -> AiErrorReason.UNAUTHORIZED
+                    402 -> AiErrorReason.PAYMENT_REQUIRED
+                    429 -> AiErrorReason.RATE_LIMITED
+                    else -> AiErrorReason.HTTP_STATUS
                 }
-            throw AiException("AI 服务出错（$hint）：${text.take(160)}")
+            throw AiException(reason, statusCode = statusCode)
         }
         return text
     }
 
-    companion object {
-        const val DISABLED = "AI 功能已关闭：请到 设置 → AI 设置 开启"
-        const val NOT_CONFIGURED = "还没配置 AI：请到 设置 → AI 设置 填写 API Key"
+    private companion object {
+        const val TAG = "AiClient"
     }
 }
