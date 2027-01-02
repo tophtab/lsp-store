@@ -57,6 +57,7 @@ jobs:
     # broken setup here before - see the setup-android note) should be a
     # deliberate change rather than something a workflow run discovers.
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check for code changes
@@ -178,6 +179,7 @@ jobs:
   build:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read # look up the artifact a master push left behind
@@ -472,6 +474,7 @@ jobs:
     needs: build
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write # publish the GitHub release
       id-token: write # sign GitHub build provenance attestations
@@ -544,7 +547,7 @@ jobs:
           # exactly that, so match against the release list instead. If the list
           # itself cannot be read, stop: a guard that fails open would happily
           # create the duplicate release it exists to prevent.
-          RELEASES="$(curl -sf -H "$AUTH" "${API}/releases?per_page=100")" || {
+          RELEASES="$(curl -sf --connect-timeout 15 --max-time 60 -H "$AUTH" "${API}/releases?per_page=100")" || {
             echo "::error::could not list releases in ${REPO}; refusing to create one blindly"
             exit 1
           }
@@ -556,7 +559,7 @@ jobs:
           # 1. Draft: no index event fires while the APK is still missing.
           jq -n --arg tag "$TAG" --arg name "$VERSION" \
             '{tag_name: $tag, name: $name, draft: true, prerelease: false}' \
-            | curl -sf -X POST -H "$AUTH" -H "$JSON" "${API}/releases" -d @- \
+            | curl -sf --connect-timeout 15 --max-time 60 -X POST -H "$AUTH" -H "$JSON" "${API}/releases" -d @- \
                 -o "$RELEASE_JSON"
 
           RELEASE_ID="$(jq -r .id "$RELEASE_JSON")"
@@ -570,7 +573,7 @@ jobs:
           #    bot could not validate, which in turn is why it re-drafted them. Their
           #    assets arrived, so the release looked fine unless you checked sizes.
           upload_asset() { # name, content-type, path
-            curl -sf -X POST -H "$AUTH" -H "Content-Type: $2" \
+            curl -sf --connect-timeout 15 --max-time 120 -X POST -H "$AUTH" -H "Content-Type: $2" \
               "${UPLOAD_URL}?name=$1" --data-binary "@$3" \
               -o "$RUNNER_TEMP/asset.json"
             local want got
@@ -588,7 +591,7 @@ jobs:
           # change that makes the bot index the release.
           jq -n --rawfile body "release-notes/${VERSION}.md" \
             '{draft: false, body: $body}' \
-            | curl -sf -X PATCH -H "$AUTH" -H "$JSON" "${API}/releases/${RELEASE_ID}" -d @- \
+            | curl -sf --connect-timeout 15 --max-time 60 -X PATCH -H "$AUTH" -H "$JSON" "${API}/releases/${RELEASE_ID}" -d @- \
                 -o "$RELEASE_JSON"
 
           test "$(jq -r .draft "$RELEASE_JSON")" = "false"
@@ -597,7 +600,7 @@ jobs:
           # into a draft within ~20s, leaving nothing but a draft for the next run
           # to trip over. Wait for that verdict so a rejection fails this job.
           sleep 30
-          curl -sf -H "$AUTH" "${API}/releases/${RELEASE_ID}" -o "$RELEASE_JSON"
+          curl -sf --connect-timeout 15 --max-time 60 -H "$AUTH" "${API}/releases/${RELEASE_ID}" -o "$RELEASE_JSON"
           test "$(jq -r .draft "$RELEASE_JSON")" = "false" || {
             echo "::error::${TAG} was turned back into a draft after publishing; the index bot rejected it"
             exit 1
