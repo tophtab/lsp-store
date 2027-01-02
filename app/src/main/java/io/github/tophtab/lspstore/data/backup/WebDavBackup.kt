@@ -20,6 +20,7 @@ import kotlinx.serialization.Serializable
  * Unlike [LibraryBackup] this snapshot also carries preferences, because the
  * translation provider and its API keys are the point of syncing. It still
  * excludes everything that is device-specific or that describes the sync itself:
+ * onboarding completion, the install method and privileged auto-update switch,
  * the download-location tree URI and its grant, the notification dedup
  * signature, all `webdav_*` preferences and the sync metadata. The document
  * travels over HTTPS only; at rest on the server the translation keys are
@@ -83,6 +84,11 @@ data class WebDavBackup(
  * Deliberately absent: [io.github.tophtab.lspstore.data.repository.SettingsRepository.downloadLocation],
  * [io.github.tophtab.lspstore.data.repository.SettingsRepository.notifiedUpdateSignature]
  * and every WebDAV preference.
+ *
+ * Legacy device-local fields ([onboardingComplete], [rootInstall], [installMode],
+ * [autoUpdateRoot]) stay on this schema with their defaults so older cloud
+ * backups still decode cleanly, but [normalized] resets them to fixed defaults
+ * and they are never written back to another device.
  */
 @Serializable
 data class SettingsBackup(
@@ -120,11 +126,11 @@ data class SettingsBackup(
 
     /** Matches the normalization performed when persisting to DataStore. */
     fun normalized(): SettingsBackup {
-        val resolvedInstallMode = effectiveInstallMode
         val mode = updateMode
         return copy(
-            rootInstall = resolvedInstallMode == InstallMode.ROOT,
-            installMode = resolvedInstallMode,
+            onboardingComplete = false,
+            rootInstall = false,
+            installMode = null,
             downloadMirror = downloadMirror.trim(),
             customDownloadMirror = customDownloadMirror.trim(),
             translation =
@@ -143,7 +149,7 @@ data class SettingsBackup(
                     UpdateScheduler.MIN_INTERVAL_HOURS,
                     UpdateScheduler.MAX_INTERVAL_HOURS,
                 ),
-            autoUpdateRoot = mode.autoUpdateRoot,
+            autoUpdateRoot = false,
             exploreCooldownDays = ExploreCooldown.normalize(exploreCooldownDays),
         )
     }

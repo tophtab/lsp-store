@@ -1,5 +1,8 @@
 package io.github.tophtab.lspstore
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.work.NetworkType
 import io.github.tophtab.lspstore.data.backup.LibraryBackup
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
@@ -7,6 +10,7 @@ import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.data.remote.createWebDavHttpClient
 import io.github.tophtab.lspstore.data.repository.LibraryRepository
 import io.github.tophtab.lspstore.data.repository.SettingsRepository
+import io.github.tophtab.lspstore.data.repository.SettingsRepositoryImpl
 import io.github.tophtab.lspstore.data.webdav.AndroidWebDavCredentialStore
 import io.github.tophtab.lspstore.data.webdav.OkHttpWebDavClient
 import io.github.tophtab.lspstore.data.webdav.WebDavClient
@@ -21,14 +25,20 @@ import io.github.tophtab.lspstore.data.webdav.WebDavSyncResult
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncScheduler
 import io.github.tophtab.lspstore.data.webdav.WebDavSyncState
 import io.github.tophtab.lspstore.di.applyRestoredSettingsEffects
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -840,6 +850,7 @@ class WebDavSyncTest {
                     applyRestoredSettingsEffects(
                         previous = SettingsBackup(backgroundCheck = false, checkIntervalHours = 24),
                         backup = SettingsBackup(hideLauncherIcon = true, backgroundCheck = true, checkIntervalHours = 12, downloadRetentionWeeks = 2),
+                        readUpdateMode = { UpdateMode.NOTIFY },
                         setLauncherHidden = { hidden ->
                             restoredThreads += Thread.currentThread().name
                             assertTrue(hidden)
@@ -867,5 +878,146 @@ class WebDavSyncTest {
                 mainDispatcher.close()
                 ioDispatcher.close()
             }
+        }
+
+    private fun inMemorySettingsRepository(): SettingsRepositoryImpl {
+        val mutex = Mutex()
+        val state = MutableStateFlow(emptyPreferences())
+        val dataStore =
+            object : DataStore<Preferences> {
+                override val data: Flow<Preferences> = state
+
+                override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = mutex.withLock { transform(state.value.toMutablePreferences()).also { state.value = it } }
+            }
+        return SettingsRepositoryImpl(
+            dataStore = dataStore,
+            readLegacyStarry = { false },
+            writeLegacyStarry = {},
+            credentials = FakeCredentials(),
+        )
+    }
+
+    @Test
+    fun `restore preserves device-local onboarding and install mode while syncing portable background check`() =
+        runBlocking {
+            // Non-privileged device keeps SYSTEM + onboardingComplete = true and resolves to NOTIFY.
+            val systemRepo = inMemorySettingsRepository()
+            systemRepo.setOnboardingComplete(true)
+            systemRepo.setInstallMode(InstallMode.SYSTEM)
+            systemRepo.setUpdateMode(UpdateMode.OFF)
+
+            val remotePrivileged =
+                SettingsBackup(
+                    onboardingComplete = false,
+                    rootInstall = true,
+                    installMode = InstallMode.ROOT,
+                    themeMode = ThemeMode.DARK,
+                    backgroundCheck = true,
+                    checkIntervalHours = 12,
+                    wifiOnly = true,
+                    autoUpdateRoot = true,
+                )
+            val expectedHash = WebDavBackup.settingsHash(systemRepo.backupSnapshot())
+            assertTrue(systemRepo.restoreBackupIfUnchanged(remotePrivileged, expectedHash))
+            assertTrue(systemRepo.onboardingComplete.first())
+            assertEquals(InstallMode.SYSTEM, systemRepo.installMode.first())
+            assertEquals(UpdateMode.NOTIFY, systemRepo.updateMode.first())
+            assertEquals(ThemeMode.DARK, systemRepo.themeMode.first())
+            assertEquals(12, systemRepo.checkIntervalHours.first())
+            assertTrue(systemRepo.wifiOnly.first())
+
+            // Privileged device keeps AUTO_ROOT when remote enables backgroundCheck, and clears it when disabled.
+            val rootRepo = inMemorySettingsRepository()
+            rootRepo.setOnboardingComplete(true)
+            rootRepo.setInstallMode(InstallMode.ROOT)
+            rootRepo.setUpdateMode(UpdateMode.AUTO_ROOT)
+
+            rootRepo.restoreBackup(
+                SettingsBackup(
+                    onboardingComplete = false,
+                    installMode = InstallMode.SYSTEM,
+                    backgroundCheck = true,
+                    autoUpdateRoot = false,
+                ),
+            )
+            assertTrue(rootRepo.onboardingComplete.first())
+            assertEquals(InstallMode.ROOT, rootRepo.installMode.first())
+            assertEquals(UpdateMode.AUTO_ROOT, rootRepo.updateMode.first())
+
+            rootRepo.restoreBackup(SettingsBackup(backgroundCheck = false))
+            assertEquals(InstallMode.ROOT, rootRepo.installMode.first())
+            assertEquals(UpdateMode.OFF, rootRepo.updateMode.first())
+
+            // Re-enabling backgroundCheck remotely does not resurrect cleared AUTO_UPDATE_ROOT.
+            rootRepo.restoreBackup(SettingsBackup(backgroundCheck = true))
+            assertEquals(UpdateMode.NOTIFY, rootRepo.updateMode.first())
+        }
+
+    @Test
+    fun `heterogeneous root and system devices sync without conflict and schedule effective local update mode`() =
+        runBlocking {
+            val remote = FakeRemote()
+            val credentials = FakeCredentials()
+
+            val rootSettings = inMemorySettingsRepository()
+            rootSettings.setOnboardingComplete(true)
+            rootSettings.setInstallMode(InstallMode.ROOT)
+            rootSettings.setUpdateMode(UpdateMode.AUTO_ROOT)
+            rootSettings.setThemeMode(ThemeMode.DARK)
+            rootSettings.setCheckIntervalHours(12)
+            rootSettings.setWifiOnly(true)
+            val rootLibrary = FakeLibrary()
+            val rootCoordinator =
+                WebDavSyncCoordinator(
+                    settings = rootSettings,
+                    library = rootLibrary.repository,
+                    credentials = credentials,
+                    clientFactory = { remote },
+                    clock = { 1_000L },
+                )
+            assertNull(rootCoordinator.configure("https://dav.example.com/dav/", "user", "app-password"))
+            assertEquals(WebDavSyncResult.Uploaded, rootCoordinator.sync())
+
+            val systemSettings = inMemorySettingsRepository()
+            systemSettings.setOnboardingComplete(true)
+            systemSettings.setInstallMode(InstallMode.SYSTEM)
+            systemSettings.setUpdateMode(UpdateMode.NOTIFY)
+            systemSettings.setThemeMode(ThemeMode.DARK)
+            systemSettings.setCheckIntervalHours(12)
+            systemSettings.setWifiOnly(true)
+            val systemLibrary = FakeLibrary()
+            val systemCoordinator =
+                WebDavSyncCoordinator(
+                    settings = systemSettings,
+                    library = systemLibrary.repository,
+                    credentials = credentials,
+                    clientFactory = { remote },
+                    clock = { 2_000L },
+                )
+            assertNull(systemCoordinator.configure("https://dav.example.com/dav/", "user", "app-password"))
+            assertEquals(WebDavSyncResult.Unchanged, systemCoordinator.sync())
+            assertEquals(0, remote.replacements)
+            assertFalse(systemSettings.webDavSyncState.first().conflictPending)
+
+            // applyRestoredSettingsEffects schedules effective local UpdateMode, never remote AUTO_ROOT on a SYSTEM device.
+            val scheduledModes = mutableListOf<UpdateMode>()
+            applyRestoredSettingsEffects(
+                previous = SettingsBackup(backgroundCheck = false, checkIntervalHours = 24),
+                backup =
+                    SettingsBackup(
+                        installMode = InstallMode.ROOT,
+                        rootInstall = true,
+                        backgroundCheck = true,
+                        autoUpdateRoot = true,
+                        checkIntervalHours = 12,
+                        wifiOnly = true,
+                    ),
+                readUpdateMode = { systemSettings.updateMode.first() },
+                setLauncherHidden = {},
+                syncUpdateSchedule = { mode, _, _, _ -> scheduledModes += mode },
+                syncDownloadCleanup = {},
+                cleanupExpiredDownloads = {},
+            )
+            assertEquals(listOf(UpdateMode.NOTIFY), scheduledModes)
         }
 }
