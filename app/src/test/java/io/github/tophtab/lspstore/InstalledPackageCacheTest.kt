@@ -10,14 +10,17 @@ import io.github.tophtab.lspstore.data.device.resolvePackageRead
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepositoryImpl
 import io.github.tophtab.lspstore.data.repository.findInstalledCopy
 import io.github.tophtab.lspstore.domain.model.InstalledModule
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -80,8 +83,15 @@ class InstalledPackageCacheTest {
 
     private fun repository(
         source: Source,
+        trackedPackages: suspend () -> Set<String> = { emptySet() },
         clock: () -> Long = { 1000L },
-    ) = InstalledModulesRepositoryImpl(directory.newFile(), Json { ignoreUnknownKeys = true }, source, clock)
+    ) = InstalledModulesRepositoryImpl(
+        directory.newFile(),
+        Json { ignoreUnknownKeys = true },
+        source,
+        clock,
+        trackedPackages,
+    )
 
     @Test
     fun `single package queries see installs replacements and removals without enumeration`() =
@@ -581,5 +591,203 @@ class InstalledPackageCacheTest {
                     "(${"%.1f".format(zipReduction * 100)}%), " +
                     "time ${"%.1f".format(baselineMs)}ms->${"%.1f".format(postFixMs)}ms",
             )
+        }
+
+    @Test
+    fun `concurrent forced scans coalesce into one enumeration and one cache flush`() =
+        runBlocking {
+            val source = Source()
+            val repository = repository(source)
+            val scanStarted = CountDownLatch(1)
+            val releaseScan = CountDownLatch(1)
+            source.onAllPackages = {
+                scanStarted.countDown()
+                assertTrue(releaseScan.await(5, TimeUnit.SECONDS))
+            }
+
+            val leading = async(Dispatchers.Default) { repository.getInstalledModules(force = true) }
+            assertTrue(scanStarted.await(2, TimeUnit.SECONDS))
+            val queued =
+                List(3) {
+                    async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                        repository.getInstalledModules(force = true)
+                    }
+                }
+
+            releaseScan.countDown()
+            val results = (listOf(leading) + queued).awaitAll()
+            repository.awaitPendingWrite()
+
+            assertEquals(1, source.enumerations)
+            assertEquals(1, repository.cacheWriteCount)
+            val expected = results.first()
+            assertEquals(listOf("direct", "renamed"), expected.map { it.packageName })
+            results.forEach { assertSame(expected, it) }
+        }
+
+    @Test
+    fun `sequential forced scans each trigger an independent enumeration`() =
+        runBlocking {
+            val source = Source()
+            val repository = repository(source)
+
+            val first = repository.getInstalledModules(force = true)
+            repository.awaitPendingWrite()
+            val second = repository.getInstalledModules(force = true)
+            repository.awaitPendingWrite()
+
+            assertEquals(first, second)
+            assertEquals(2, source.enumerations)
+            assertEquals(2, repository.cacheWriteCount)
+        }
+
+    @Test
+    fun `environment or tracked package changes invalidate coalesced scan reuse`() =
+        runBlocking {
+            val source = Source()
+            var tracked = setOf("direct")
+            val repository = repository(source, trackedPackages = { tracked })
+
+            // Environment change while a forced scan is in flight forces queued caller to rescan.
+            val envStarted = CountDownLatch(1)
+            val releaseEnv = CountDownLatch(1)
+            source.onAllPackages = {
+                if (source.enumerations == 1) {
+                    envStarted.countDown()
+                    assertTrue(releaseEnv.await(5, TimeUnit.SECONDS))
+                }
+            }
+            val firstEnv = async(Dispatchers.Default) { repository.getInstalledModules(force = true) }
+            assertTrue(envStarted.await(2, TimeUnit.SECONDS))
+            val secondEnv =
+                async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                    repository.getInstalledModules(force = true)
+                }
+            source.environmentKey = "36:zh-CN"
+            releaseEnv.countDown()
+
+            firstEnv.await()
+            assertEquals("direct:36:zh-CN", secondEnv.await().first { it.packageName == "direct" }.label)
+            assertEquals(2, source.enumerations)
+
+            // Tracked packages change while a forced scan is in flight also prevents reuse.
+            val trackedStarted = CountDownLatch(1)
+            val releaseTracked = CountDownLatch(1)
+            source.onAllPackages = {
+                if (source.enumerations == 3) {
+                    trackedStarted.countDown()
+                    assertTrue(releaseTracked.await(5, TimeUnit.SECONDS))
+                }
+            }
+            val firstTracked = async(Dispatchers.Default) { repository.getInstalledModules(force = true) }
+            assertTrue(trackedStarted.await(2, TimeUnit.SECONDS))
+            val secondTracked =
+                async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                    repository.getInstalledModules(force = true)
+                }
+            tracked = setOf("direct", "renamed")
+            releaseTracked.countDown()
+
+            firstTracked.await()
+            secondTracked.await()
+            assertEquals(4, source.enumerations)
+        }
+
+    @Test
+    fun `concurrent single package mutation invalidates coalesced scan reuse`() =
+        runBlocking {
+            val source = Source()
+            val repository = repository(source)
+            repository.getInstalledModules(force = true)
+            repository.awaitPendingWrite()
+
+            val scanStarted = CountDownLatch(1)
+            val releaseScan = CountDownLatch(1)
+            source.onAllPackages = {
+                if (source.enumerations == 2) {
+                    scanStarted.countDown()
+                    assertTrue(releaseScan.await(5, TimeUnit.SECONDS))
+                }
+            }
+
+            val leading = async(Dispatchers.Default) { repository.getInstalledModules(force = true) }
+            assertTrue(scanStarted.await(2, TimeUnit.SECONDS))
+            val queued =
+                async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                    repository.getInstalledModules(force = true)
+                }
+
+            source.items.getValue("direct").fingerprint =
+                source.items
+                    .getValue("direct")
+                    .fingerprint
+                    .copy(versionCode = 99)
+            assertEquals(99L, repository.getInstalledModule("direct")!!.versionCode)
+            releaseScan.countDown()
+
+            assertEquals(99L, leading.await().first { it.packageName == "direct" }.versionCode)
+            assertEquals(99L, queued.await().first { it.packageName == "direct" }.versionCode)
+            assertEquals(3, source.enumerations)
+        }
+
+    @Test
+    fun `leading scan failure or cancellation lets queued forced callers take over and succeed`() =
+        runBlocking {
+            // Failure case: leading scan throws, queued caller scans and succeeds.
+            val failingSource = Source()
+            val failingRepo = repository(failingSource)
+            val failStarted = CountDownLatch(1)
+            val releaseFail = CountDownLatch(1)
+            failingSource.onAllPackages = {
+                if (failingSource.enumerations == 1) {
+                    failStarted.countDown()
+                    assertTrue(releaseFail.await(5, TimeUnit.SECONDS))
+                    throw IOException("PackageManager binder failure")
+                }
+            }
+
+            val failingLeading =
+                async(Dispatchers.Default) {
+                    runCatching { failingRepo.getInstalledModules(force = true) }
+                }
+            assertTrue(failStarted.await(2, TimeUnit.SECONDS))
+            val failingWaiter =
+                async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                    failingRepo.getInstalledModules(force = true)
+                }
+            releaseFail.countDown()
+
+            assertTrue(failingLeading.await().isFailure)
+            assertEquals(listOf("direct", "renamed"), failingWaiter.await().map { it.packageName })
+            assertEquals(2, failingSource.enumerations)
+
+            // Cancellation case: leading scan is cancelled, queued caller scans and succeeds.
+            val cancelSource = Source()
+            val cancelRepo = repository(cancelSource)
+            val cancelStarted = CountDownLatch(1)
+            val releaseCancel = CountDownLatch(1)
+            cancelSource.onAllPackages = {
+                if (cancelSource.enumerations == 1) {
+                    cancelStarted.countDown()
+                    assertTrue(releaseCancel.await(5, TimeUnit.SECONDS))
+                }
+            }
+
+            val cancelledLeading =
+                async(Dispatchers.Default) {
+                    cancelRepo.getInstalledModules(force = true)
+                }
+            assertTrue(cancelStarted.await(2, TimeUnit.SECONDS))
+            val cancelWaiter =
+                async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                    cancelRepo.getInstalledModules(force = true)
+                }
+            cancelledLeading.cancel()
+            releaseCancel.countDown()
+            cancelledLeading.join()
+
+            assertTrue(cancelledLeading.isCancelled)
+            assertEquals(listOf("direct", "renamed"), cancelWaiter.await().map { it.packageName })
+            assertEquals(2, cancelSource.enumerations)
         }
 }
