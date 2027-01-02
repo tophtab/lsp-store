@@ -202,4 +202,55 @@ class ImmediateSettingsWriterTest {
             assertFalse(wroteStored)
             assertFalse(stored.value)
         }
+
+    @Test
+    fun forceBypassesSameValueGuardWhilePreservingOnDone() =
+        runTest {
+            val stored = MutableStateFlow("shizuku")
+            val calls = mutableListOf<String>()
+            var doneCalls = 0
+            val writer = ImmediateSettingsWriter(this)
+
+            writer.save(stored, "shizuku") { calls += "skipped:$it" }
+            writer.save(stored, "shizuku", force = true, onDone = { doneCalls++ }) {
+                calls += "forced:$it"
+            }
+
+            advanceUntilIdle()
+            assertEquals(listOf("forced:shizuku"), calls)
+            assertEquals(1, doneCalls)
+            assertEquals("shizuku", stored.value)
+        }
+
+    @Test
+    fun forcedSameValueWriteStillSerializesOnSharedLockKey() =
+        runTest {
+            val writer = ImmediateSettingsWriter(this)
+            val installMode = MutableStateFlow("shizuku")
+            val updateMode = MutableStateFlow("auto")
+            val events = mutableListOf<String>()
+            val gate = CompletableDeferred<Unit>()
+            val lockKey = Any()
+
+            writer.save(installMode, "shizuku", lockKey = lockKey, force = true) {
+                events += "recheck-start"
+                gate.await()
+                events += "recheck-end"
+            }
+            writer.save(updateMode, "notify", lockKey = lockKey) {
+                events += "update-start"
+                updateMode.value = it
+                events += "update-end"
+            }
+
+            runCurrent()
+            assertEquals(listOf("recheck-start"), events)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                listOf("recheck-start", "recheck-end", "update-start", "update-end"),
+                events,
+            )
+            assertEquals("notify", updateMode.value)
+        }
 }
