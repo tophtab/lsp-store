@@ -156,15 +156,6 @@ class LsposedRepoApi(
         }
     }
 
-    suspend fun moduleDetail(
-        packageName: String,
-        forceNetwork: Boolean = false,
-    ): OnlineModuleDto =
-        when (val result = moduleDetailConditional(packageName, forceNetwork)) {
-            is ConditionalResponse.Modified -> result.value
-            is ConditionalResponse.NotModified -> throw HttpStatusException(304)
-        }
-
     fun clearHttpCache() {
         runCatching { client.cache?.evictAll() }
     }
