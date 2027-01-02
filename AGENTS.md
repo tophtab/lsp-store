@@ -18,10 +18,13 @@ protected by a ruleset that only accepts squash merges of pull requests.
    commit then shows "closed this as completed in #<pr>".
 3. Run `./gradlew :app:lintDebug :app:testDebugUnitTest spotlessCheck` locally
    (auto-format Kotlin and Gradle scripts with `./gradlew spotlessApply`) and
-   let the `checks` job pass (enforced by the `master` ruleset): full
-   `lintDebug` (warnings included), unit tests, and Spotless style checks.
-   Docs-only PRs skip Gradle setup and report success; a PR builds no APK, and
-   the `master` push that follows builds and signs the release. When upgrading
+   let the `checks` job pass (enforced by the `master` ruleset): the non-Gradle
+   pre-commit hooks (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`,
+   `shellcheck`) on every PR (including docs-only PRs), plus full `lintDebug`
+   (warnings included), unit tests, and Spotless style checks when code or build
+   files change. Docs-only PRs still run the non-Gradle pre-commit hooks, skip
+   Gradle setup, and report success; a PR builds no APK, and the `master` push
+   that follows builds and signs the release. When upgrading
    Gradle in `gradle/wrapper/gradle-wrapper.properties`, also update
    `distributionSha256Sum` from the official `.sha256` endpoint (or run
    `./gradlew wrapper --gradle-version <version> --gradle-distribution-sha256-sum <sha256>`).
@@ -32,13 +35,18 @@ protected by a ruleset that only accepts squash merges of pull requests.
 
 ## Pre-commit hooks
 
-Install the pre-commit hooks once per clone to check trailing whitespace,
-end-of-file newlines, YAML syntax, shell scripts (`tools/sync_module_repo.sh`),
-and Kotlin formatting before committing:
+The `checks` job runs the non-Gradle pre-commit hooks (`trailing-whitespace`,
+`end-of-file-fixer`, `check-yaml`, `shellcheck`) on every PR (including
+docs-only PRs), while `spotless-check` runs via Gradle when code or build files
+change. Install the pre-commit hooks once per clone to check trailing
+whitespace, end-of-file newlines, YAML syntax, shell scripts
+(`tools/sync_module_repo.sh`), and Kotlin formatting before committing, or use
+`SKIP=spotless-check` for fast local parity on docs, YAML, and shell edits:
 
 ```bash
 pre-commit install
 pre-commit run --all-files
+SKIP=spotless-check pre-commit run --all-files
 ```
 
 ## Releases
