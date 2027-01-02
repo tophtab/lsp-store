@@ -29,9 +29,12 @@ import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.WebDavSettings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -40,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -61,11 +65,13 @@ class WebDavSyncTest {
     private class FakeCredentials : WebDavCredentialStore {
         var password: String? = "app-password"
         var encrypted = "encrypted"
+        var encryptError: Exception? = null
         val encryptThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val decryptThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
         override fun encrypt(plaintext: String): String {
             encryptThreads += Thread.currentThread().name
+            encryptError?.let { throw it }
             return "encrypted:$plaintext".also { encrypted = it }
         }
 
@@ -81,6 +87,7 @@ class WebDavSyncTest {
         var state = WebDavSyncState(configFingerprint = WebDavEndpoint.fingerprint(config.serverUrl, config.username))
         var cipher = "cipher"
         var restores = 0
+        var syncStateWrites = 0
         var lastSavedConfig: List<Any?>? = null
 
         val repository: SettingsRepository =
@@ -120,13 +127,29 @@ class WebDavSyncTest {
 
                     "setWebDavSyncState" -> {
                         state = args[0] as WebDavSyncState
+                        syncStateWrites++
                         Unit
                     }
 
                     "saveWebDavConfig" -> {
                         lastSavedConfig = args.toList()
+                        val serverUrl = args[0] as String
+                        val username = args[1] as String
+                        val encryptedPassword = args[2] as String?
                         val fingerprint = args[3] as String
-                        if (state.configFingerprint != fingerprint) {
+                        val previousFingerprint = state.configFingerprint
+                        if (encryptedPassword != null) {
+                            cipher = encryptedPassword
+                        } else if (previousFingerprint != fingerprint || serverUrl.isBlank()) {
+                            cipher = ""
+                        }
+                        config =
+                            config.copy(
+                                serverUrl = serverUrl,
+                                username = username,
+                                hasPassword = cipher.isNotBlank(),
+                            )
+                        if (previousFingerprint != fingerprint) {
                             state = WebDavSyncState(configFingerprint = fingerprint, configLocalHash = args[4] as String)
                         }
                         Unit
@@ -182,6 +205,7 @@ class WebDavSyncTest {
         var notModifiedEtag: String? = null
         var returnEtagOnWrite = true
         var onRead: () -> Unit = {}
+        var onReadSuspend: (suspend () -> Unit)? = null
         var onWrite: () -> Unit = {}
         var reads = 0
         var creates = 0
@@ -193,6 +217,7 @@ class WebDavSyncTest {
             reads++
             lastIfNoneMatch = ifNoneMatch
             onRead()
+            onReadSuspend?.invoke()
             readProblem?.let { throw WebDavException(it) }
             val current = backup ?: return WebDavRead.Missing
             if (honorIfNoneMatch && !ifNoneMatch.isNullOrBlank() && ifNoneMatch == etag) {
@@ -1019,5 +1044,209 @@ class WebDavSyncTest {
                 cleanupExpiredDownloads = {},
             )
             assertEquals(listOf(UpdateMode.NOTIFY), scheduledModes)
+        }
+
+    @Test
+    fun `configure completes immediately during blocked sync preempts it and allows immediate sync with new config`() =
+        runBlocking {
+            val settings = FakeSettings()
+            val library = FakeLibrary()
+            val credentials = FakeCredentials()
+            val oldRemote = FakeRemote()
+            val newRemote = FakeRemote()
+            val requestedUrls = Collections.synchronizedList(mutableListOf<String>())
+            val readEntered = CompletableDeferred<Unit>()
+            val oldReadCancelled = CompletableDeferred<Unit>()
+
+            oldRemote.onReadSuspend = {
+                readEntered.complete(Unit)
+                try {
+                    CompletableDeferred<Unit>().await()
+                } catch (cancellation: CancellationException) {
+                    oldReadCancelled.complete(Unit)
+                    throw cancellation
+                }
+            }
+
+            val coordinator =
+                WebDavSyncCoordinator(
+                    settings = settings.repository,
+                    library = library.repository,
+                    credentials = credentials,
+                    clientFactory = { endpoint ->
+                        requestedUrls += endpoint.baseUrl
+                        if (endpoint.baseUrl.contains("new.example.com")) newRemote else oldRemote
+                    },
+                    clock = { 1_000L },
+                )
+
+            val inFlightSync = async { coordinator.sync() }
+            withTimeout(2_000L) { readEntered.await() }
+
+            // configure() must not block on the hung remote read.
+            val configureResult =
+                withTimeout(2_000L) {
+                    coordinator.configure("https://new.example.com/dav/", "new-user", "new-pass")
+                }
+            assertNull(configureResult)
+
+            // The blocked read is cancelled promptly and the preempted sync returns a non-retryable result.
+            withTimeout(2_000L) { oldReadCancelled.await() }
+            val firstSyncResult = withTimeout(2_000L) { inFlightSync.await() }
+            assertEquals(WebDavSyncResult.Unchanged, firstSyncResult)
+            assertFalse(firstSyncResult.isRetryable)
+
+            // A subsequent sync immediately uses the new configuration and succeeds.
+            val secondSyncResult = withTimeout(2_000L) { coordinator.sync() }
+            assertEquals(WebDavSyncResult.Uploaded, secondSyncResult)
+            assertEquals(1, newRemote.creates)
+            assertEquals(
+                listOf("https://dav.example.com/dav/", "https://new.example.com/dav/"),
+                requestedUrls,
+            )
+            assertEquals("https://new.example.com/dav/", settings.config.serverUrl)
+            assertEquals(
+                WebDavEndpoint.fingerprint("https://new.example.com/dav/", "new-user"),
+                settings.state.configFingerprint,
+            )
+        }
+
+    @Test
+    fun `stale sync and conflict resolution discard restores errors and state updates after concurrent configure`() =
+        runBlocking {
+            // 1. Stale download() after read finishes must not restore old backup or write sync state.
+            val hDownload = Harness().apply { baselineHere() }
+            hDownload.remote.backup =
+                hDownload.localBackup().copy(
+                    library = LibraryBackup(favourites = listOf("com.example.stale-remote")),
+                    settings = SettingsBackup(themeMode = ThemeMode.DARK),
+                )
+            hDownload.remote.onReadSuspend = {
+                withContext(NonCancellable) {
+                    assertNull(hDownload.coordinator.configure("https://other.example.com/dav/", "user", "new-pass"))
+                }
+            }
+            val downloadResult = hDownload.coordinator.sync()
+            assertEquals(WebDavSyncResult.Unchanged, downloadResult)
+            assertFalse(downloadResult.isRetryable)
+            assertEquals(0, hDownload.settings.restores)
+            assertEquals(0, hDownload.library.restores)
+            assertEquals(0, hDownload.settings.syncStateWrites)
+            assertNull(hDownload.effects)
+            assertEquals(ThemeMode.SYSTEM, hDownload.settings.settingsBackup.themeMode)
+            assertEquals(listOf("com.example.a"), hDownload.library.current.favourites)
+            assertEquals("", hDownload.settings.state.baselineHash)
+
+            // 2. Stale read error must not record lastError onto the new configuration.
+            val hError = Harness().apply { commonBaseline() }
+            hError.remote.readProblem = WebDavProblem.AUTHENTICATION
+            hError.remote.onReadSuspend = {
+                withContext(NonCancellable) {
+                    assertNull(hError.coordinator.configure("https://other.example.com/dav/", "user", "new-pass"))
+                }
+            }
+            val errorResult = hError.coordinator.sync()
+            assertEquals(WebDavSyncResult.Unchanged, errorResult)
+            assertFalse(errorResult.isRetryable)
+            assertEquals(0, hError.settings.syncStateWrites)
+            assertEquals("", hError.settings.state.lastError)
+
+            // 3. Stale resolveConflict(USE_CLOUD) must not restore old backup or write conflict/baseline state.
+            val hConflict =
+                Harness().apply {
+                    commonBaseline()
+                    settings.state = settings.state.copy(conflictPending = true)
+                    remote.backup =
+                        localBackup().copy(
+                            library = LibraryBackup(favourites = listOf("com.example.stale-cloud")),
+                            settings = SettingsBackup(themeMode = ThemeMode.DARK),
+                        )
+                }
+            hConflict.remote.onReadSuspend = {
+                withContext(NonCancellable) {
+                    assertNull(hConflict.coordinator.configure("https://other.example.com/dav/", "user", "new-pass"))
+                }
+            }
+            val conflictResult = hConflict.coordinator.resolveConflict(WebDavConflictChoice.USE_CLOUD)
+            assertEquals(WebDavSyncResult.Unchanged, conflictResult)
+            assertFalse(conflictResult.isRetryable)
+            assertEquals(0, hConflict.settings.restores)
+            assertEquals(0, hConflict.library.restores)
+            assertEquals(0, hConflict.settings.syncStateWrites)
+            assertNull(hConflict.effects)
+            assertFalse(hConflict.settings.state.conflictPending)
+            assertEquals(listOf("com.example.a"), hConflict.library.current.favourites)
+        }
+
+    @Test
+    fun `external caller cancellation propagates CancellationException and releases sync lock`() =
+        runBlocking {
+            val h = Harness().apply { baselineHere() }
+            val readEntered = CompletableDeferred<Unit>()
+            h.remote.onReadSuspend = {
+                readEntered.complete(Unit)
+                CompletableDeferred<Unit>().await()
+            }
+
+            val syncJob = async { h.coordinator.sync() }
+            withTimeout(2_000L) { readEntered.await() }
+            syncJob.cancel()
+
+            val thrown =
+                try {
+                    syncJob.await()
+                    null
+                } catch (cancellation: CancellationException) {
+                    cancellation
+                }
+            assertNotNull("Expected CancellationException when caller cancels sync", thrown)
+
+            // Coordinator remains usable after external cancellation.
+            h.remote.onReadSuspend = null
+            assertEquals(WebDavSyncResult.Uploaded, withTimeout(2_000L) { h.coordinator.sync() })
+        }
+
+    @Test
+    fun `failed configure validation or encryption does not cancel active sync or bump generation`() =
+        runBlocking {
+            val h = Harness().apply { baselineHere() }
+            val readEntered = CompletableDeferred<Unit>()
+            val releaseRead = CompletableDeferred<Unit>()
+            var readCancelled = false
+            h.remote.onReadSuspend = {
+                readEntered.complete(Unit)
+                try {
+                    releaseRead.await()
+                } catch (cancellation: CancellationException) {
+                    readCancelled = true
+                    throw cancellation
+                }
+            }
+
+            val syncJob = async { h.coordinator.sync() }
+            withTimeout(2_000L) { readEntered.await() }
+
+            // Invalid URL fails validation without cancelling active sync.
+            assertEquals(
+                WebDavProblem.INVALID_CONFIG,
+                withTimeout(2_000L) { h.coordinator.configure("http://dav.example.com/dav/", "user", "pass") },
+            )
+
+            // Credential encryption failure fails without cancelling active sync.
+            h.credentials.encryptError = IllegalStateException("keystore unavailable")
+            assertEquals(
+                WebDavProblem.CREDENTIALS,
+                withTimeout(2_000L) { h.coordinator.configure("https://other.example.com/dav/", "user", "pass") },
+            )
+            h.credentials.encryptError = null
+
+            assertFalse(readCancelled)
+            assertTrue(syncJob.isActive)
+
+            // Releasing the read lets the active sync finish normally and commit its baseline.
+            releaseRead.complete(Unit)
+            assertEquals(WebDavSyncResult.Uploaded, withTimeout(2_000L) { syncJob.await() })
+            assertEquals(h.localHash(), h.settings.state.baselineHash)
+            assertEquals(1, h.settings.syncStateWrites)
         }
 }
