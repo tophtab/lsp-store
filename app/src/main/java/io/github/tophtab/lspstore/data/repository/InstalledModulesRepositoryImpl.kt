@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 interface InstalledModulesRepository {
     /** Last scan from this or a previous app session, if any. */
@@ -63,95 +64,144 @@ class InstalledModulesRepositoryImpl internal constructor(
     private val cacheWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile private var pendingWriteJob: Job? = null
+    private val persistedWrites = AtomicInteger(0)
 
-    @Volatile
-    private var cached: List<InstalledModule>? = null
+    private data class CompletedScan(
+        val revision: Long,
+        val mutationEpoch: Long,
+        val environment: String,
+        val tracked: Set<String>,
+        val modules: List<InstalledModule>,
+    )
 
-    @Volatile
-    private var diskLoaded = false
+    private data class CacheState(
+        val modules: List<InstalledModule>? = null,
+        val diskLoaded: Boolean = false,
+        /** Monotonic scan time; null for a disk-cache read or single-package mutation. */
+        val scannedAt: Long? = null,
+        val scannedEnvironment: String? = null,
+        val scannedTracked: Set<String>? = null,
+        val revision: Long = 0,
+        val mutationEpoch: Long = 0,
+        val completed: CompletedScan? = null,
+    )
 
-    /** Monotonic scan time; null for a disk-cache read. */
-    @Volatile
-    private var scannedAt: Long? = null
-    private var scannedEnvironment: String? = null
-    private var scannedTracked: Set<String>? = null
-    private var mutationSeq = 0L
+    /** One immutable snapshot for request tickets, single-package mutations and completed scans. */
+    @Volatile private var cacheState = CacheState()
 
     /**
      * Last scan from this or a previous app session. Screens paint this first and
      * then rescan PackageManager in the background.
      */
     override suspend fun getCachedInstalledModules(): List<InstalledModule>? {
-        cached?.let { return it }
+        cacheState.modules?.let { return it }
         return cacheMutex.withLock {
-            cached?.let { return@withLock it }
+            cacheState.modules?.let { return@withLock it }
             readCache()?.let { cache ->
                 scanner.seed(cache.modules, cache.fingerprints)
-                diskLoaded = true
-                cached = cache.modules
+                cacheState = cacheState.copy(modules = cache.modules, diskLoaded = true)
                 return@withLock cache.modules
             }
-            diskLoaded = true
+            cacheState = cacheState.copy(diskLoaded = true)
             null
         }
     }
 
     override suspend fun getInstalledModules(force: Boolean): List<InstalledModule> {
         // Seed persisted fingerprints before the first cold-start scan so unchanged APKs skip ZipFile I/O.
-        if (!diskLoaded) getCachedInstalledModules()
+        if (!cacheState.diskLoaded) getCachedInstalledModules()
+        val ticket = cacheState
         return scanMutex.withLock {
-            val now = clock()
             // Screens, diagnostics and the worker all ask for the same scan; a short
             // window avoids walking PackageManager again for every caller. Anything
-            // triggered by a package broadcast or pull-to-refresh passes force=true.
+            // triggered by a package broadcast or pull-to-refresh passes force=true,
+            // and overlapping forced callers coalesce onto the in-flight scan.
             val environment = source.environmentKey
-            val tracked = trackedPackages()
-            val lastScan = scannedAt
-            cached?.let {
+            val tracked = trackedPackages().toSet()
+            completedSince(ticket, environment, tracked)?.let { return@withLock it }
+            val now = clock()
+            val current = cacheState
+            val lastScan = current.scannedAt
+            current.modules?.let {
                 if (!force && lastScan != null && now - lastScan in 0 until SCAN_TTL_MILLIS &&
-                    scannedEnvironment == environment &&
-                    scannedTracked == tracked
+                    current.scannedEnvironment == environment &&
+                    current.scannedTracked == tracked
                 ) {
                     return@withLock it
                 }
             }
-            val startSeq = cacheMutex.withLock { mutationSeq }
+            val startEpoch = cacheMutex.withLock { cacheState.mutationEpoch }
             val modules = withContext(Dispatchers.IO) { scanner.scan(tracked) }
             val fingerprints = scanner.fingerprints()
             val snapshot = InstalledCache(modules, fingerprints)
             cacheMutex.withLock {
-                if (mutationSeq == startSeq) {
-                    cached = modules
-                    scannedAt = clock()
-                    scannedEnvironment = environment
-                    scannedTracked = tracked
+                val latest = cacheState
+                if (latest.mutationEpoch == startEpoch) {
+                    val revision = latest.revision + 1
+                    cacheState =
+                        latest.copy(
+                            modules = modules,
+                            scannedAt = clock(),
+                            scannedEnvironment = environment,
+                            scannedTracked = tracked,
+                            revision = revision,
+                            completed = CompletedScan(revision, startEpoch, environment, tracked, modules),
+                        )
                     pendingWriteJob =
                         cacheWriteScope.launch {
                             persistMutex.withLock {
-                                val stillCurrent = cacheMutex.withLock { mutationSeq == startSeq }
+                                val stillCurrent =
+                                    cacheMutex.withLock {
+                                        cacheState.mutationEpoch == startEpoch && cacheState.revision == revision
+                                    }
                                 if (stillCurrent) writeCache(snapshot)
                             }
                         }
                     modules
                 } else {
-                    cached ?: modules
+                    latest.modules ?: modules
                 }
             }
         }
+    }
+
+    /** Only callers that arrived before a matching full scan completed can share its result. */
+    private fun completedSince(
+        ticket: CacheState,
+        environment: String,
+        tracked: Set<String>,
+    ): List<InstalledModule>? {
+        val current = cacheState
+        if (current.mutationEpoch != ticket.mutationEpoch) return null
+        return current.completed
+            ?.takeIf {
+                it.mutationEpoch == ticket.mutationEpoch &&
+                    it.revision > ticket.revision &&
+                    it.environment == environment &&
+                    it.tracked == tracked
+            }?.modules
     }
 
     internal suspend fun awaitPendingWrite() {
         pendingWriteJob?.join()
     }
 
+    internal val cacheWriteCount: Int
+        get() = persistedWrites.get()
+
     override suspend fun getInstalledModule(packageName: String): InstalledModule? {
         val module = withContext(Dispatchers.IO) { scanner.find(packageName) }
         cacheMutex.withLock {
-            cached?.let { current ->
-                if (current.firstOrNull { it.packageName == packageName } != module) {
-                    cached = current.filterNot { it.packageName == packageName } + listOfNotNull(module)
-                    scannedAt = null
-                    mutationSeq++
+            val current = cacheState
+            current.modules?.let { list ->
+                if (list.firstOrNull { it.packageName == packageName } != module) {
+                    cacheState =
+                        current.copy(
+                            modules = list.filterNot { it.packageName == packageName } + listOfNotNull(module),
+                            scannedAt = null,
+                            mutationEpoch = current.mutationEpoch + 1,
+                            completed = null,
+                        )
                 }
             }
         }
@@ -160,7 +210,10 @@ class InstalledModulesRepositoryImpl internal constructor(
 
     private suspend fun readCache(): InstalledCache? = readJsonCache(cacheFile, json, InstalledCache.serializer())
 
-    private suspend fun writeCache(cache: InstalledCache) = writeJsonCache(cacheFile, json, InstalledCache.serializer(), cache)
+    private suspend fun writeCache(cache: InstalledCache) {
+        writeJsonCache(cacheFile, json, InstalledCache.serializer(), cache)
+        persistedWrites.incrementAndGet()
+    }
 }
 
 @Serializable
