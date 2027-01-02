@@ -18,20 +18,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 
 interface ModuleRepository {
@@ -723,7 +721,11 @@ class ModuleRepositoryImpl internal constructor(
                     result
                 }
             }
-        val pageCount = first.value.pageCount.coerceAtLeast(1)
+        val rawPageCount = first.value.pageCount
+        if (rawPageCount > MAX_PAGINATED_PAGES) {
+            throw IOException("Paginated module list pageCount $rawPageCount exceeds maximum $MAX_PAGINATED_PAGES")
+        }
+        val pageCount = rawPageCount.coerceAtLeast(1)
 
         if (base != null && first.etag != null && first.etag == base.page1Etag && pageCount == base.pageCount) {
             return FetchOutcome.Unchanged(
@@ -826,18 +828,27 @@ class ModuleRepositoryImpl internal constructor(
         endPage: Int,
         forceNetwork: Boolean,
         onPage: (suspend (Int, List<ModuleListItemDto>) -> Unit)? = null,
-    ): List<List<ModuleListItemDto>> =
+    ): List<List<ModuleListItemDto>> {
+        val count = endPage - startPage + 1
+        if (count <= 0) return emptyList()
+        val results = arrayOfNulls<List<ModuleListItemDto>>(count)
+        val nextPage = AtomicInteger(startPage)
+        val workerCount = minOf(MAX_CONCURRENT_PAGES, count)
         coroutineScope {
-            val semaphore = Semaphore(MAX_CONCURRENT_PAGES)
-            (startPage..endPage)
-                .map { page ->
-                    async(Dispatchers.IO) {
-                        val modules = semaphore.withPermit { api.moduleList(page, forceNetwork).modules }
+            repeat(workerCount) {
+                launch(Dispatchers.IO) {
+                    while (true) {
+                        val page = nextPage.getAndIncrement()
+                        if (page > endPage) break
+                        val modules = api.moduleList(page, forceNetwork).modules
+                        results[page - startPage] = modules
                         onPage?.invoke(page, modules)
-                        modules
                     }
-                }.awaitAll()
+                }
+            }
         }
+        return results.map { it.orEmpty() }
+    }
 
     /**
      * Merges freshly fetched pages onto the cached catalogue and coalesces rapid arrivals
@@ -959,19 +970,20 @@ class ModuleRepositoryImpl internal constructor(
         return ReleaseSortKey(release, dto.latestBetaReleaseTime?.trim().orEmpty())
     }
 
-    private companion object {
+    internal companion object {
         // Measured against modules.lsposed.org (59 pages, ~2-3 releases/hour, ~69/day, ~190/3d, ~322/7d):
         // 5 min skips back-to-back reopen churn without hiding fresh releases; 72 h full calibration keeps
         // daily visits on 1-4 page incremental fetches while catching rare deep-page beta/metadata drift.
-        const val FRESH_COOLDOWN_MILLIS = 5 * 60 * 1000L
-        const val TTL_MILLIS = 6 * 60 * 60 * 1000L
-        const val FULL_SYNC_INTERVAL_MILLIS = 72 * 60 * 60 * 1000L
-        const val DETAIL_TTL_MILLIS = 2 * 60 * 1000L
-        const val DETAIL_CACHE_ENTRIES = 24
-        const val MAX_CONCURRENT_PAGES = 20
-        const val INCREMENTAL_BATCH_SIZE = 3
-        const val MAX_INCREMENTAL_PAGES = 12
-        const val EPOCH_ISO = "1970-01-01T00:00:00Z"
+        private const val FRESH_COOLDOWN_MILLIS = 5 * 60 * 1000L
+        private const val TTL_MILLIS = 6 * 60 * 60 * 1000L
+        private const val FULL_SYNC_INTERVAL_MILLIS = 72 * 60 * 60 * 1000L
+        private const val DETAIL_TTL_MILLIS = 2 * 60 * 1000L
+        private const val DETAIL_CACHE_ENTRIES = 24
+        private const val MAX_CONCURRENT_PAGES = 20
+        internal const val MAX_PAGINATED_PAGES = 200
+        private const val INCREMENTAL_BATCH_SIZE = 3
+        private const val MAX_INCREMENTAL_PAGES = 12
+        private const val EPOCH_ISO = "1970-01-01T00:00:00Z"
     }
 }
 
