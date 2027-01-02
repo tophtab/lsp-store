@@ -434,4 +434,44 @@ class BatchInstallUseCaseTest {
         assertEquals(BatchCompletion.CANCELLED, batchCompletion(delegated, states(BatchInstallPhase.CANCELLED)))
         assertEquals(BatchCompletion.FAILURES, batchCompletion(delegated, states(BatchInstallPhase.FAILED, BatchInstallPhase.CANCELLED)))
     }
+
+    @Test
+    fun thrownPrepareAndInstallExceptionsUseLocalizedFormatterWithoutLeakingRawMessage() =
+        runBlocking {
+            val prepareFailures = mutableListOf<Pair<String, String?>>()
+            val useCase =
+                BatchInstallUseCase(
+                    prepareInstall =
+                        preparerOf { info, _, _ ->
+                            if (info.module.packageName == "io.prepare") {
+                                throw IOException("raw English download error")
+                            }
+                            ready(info)
+                        },
+                    installPrepared =
+                        installerOf {
+                            throw IllegalStateException("raw English install crash")
+                        },
+                    abandonDownload = {},
+                    downloadSlots = DownloadSlots { 2 },
+                    onPrepareFailure = { info, detail -> prepareFailures += info.module.packageName to detail },
+                    formatError = { _, kind ->
+                        if (kind == BatchFailureKind.DOWNLOAD) "localized-download-error" else "localized-install-error"
+                    },
+                )
+            val result =
+                useCase.run(
+                    targets = listOf(updateInfo("io.prepare"), updateInfo("io.install")),
+                    control = useCase.newControl(),
+                    includePreReleases = { false },
+                    variantStates = emptyMap(),
+                    isActive = { true },
+                    onItem = { _, _ -> },
+                )
+
+            val byPkg = result.failures.associateBy { it.packageName }
+            assertEquals("localized-download-error", byPkg["io.prepare"]?.detail)
+            assertEquals("localized-install-error", byPkg["io.install"]?.detail)
+            assertEquals(listOf("io.prepare" to "localized-download-error"), prepareFailures)
+        }
 }

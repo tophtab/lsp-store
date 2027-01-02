@@ -19,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -80,13 +82,15 @@ internal fun VersionAssetPickerRow(
     onOpenVersions: () -> Unit,
     onOpenAssets: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val recommendedLabel = stringResource(R.string.variant_recommended)
     val assetTitle =
-        remember(selectedAsset, selectedCandidate, apkCount, recommendedLabel) {
+        remember(selectedAsset, selectedCandidate, apkCount, recommendedLabel, configuration) {
             if (selectedAsset == null) {
                 null
             } else {
-                val tags = selectedCandidate?.let { variantTags(it.traits, it.meta) }.orEmpty()
+                val tags = selectedCandidate?.let { context.variantTags(it.traits, it.meta) }.orEmpty()
                 if (tags.isNotEmpty()) {
                     val base = tags.take(2).joinToString(" · ")
                     if (apkCount > 1 && selectedCandidate?.recommended == true) {

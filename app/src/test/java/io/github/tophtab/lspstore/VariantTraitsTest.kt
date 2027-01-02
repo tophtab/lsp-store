@@ -120,6 +120,30 @@ class VariantTraitsTest {
             listOf("arm64-v8a", "API 102", "minSdk 33"),
             variantTags(parseTraits("app-arm64-v8a-api102-minsdk33-release.apk")),
         )
+
+        // Localized labels replace universal, modern, and legacy while default path stays compact.
+        assertEquals(
+            listOf("通用", "新版"),
+            variantTags(
+                traits = parseTraits("app-universal-modern.apk"),
+                universalLabel = "通用",
+                modernLabel = "新版",
+                legacyLabel = "旧版",
+            ),
+        )
+        assertEquals(
+            listOf("通用", "旧版"),
+            variantTags(
+                traits = parseTraits("app-universal-legacy.apk"),
+                universalLabel = "通用",
+                modernLabel = "新版",
+                legacyLabel = "旧版",
+            ),
+        )
+        assertEquals(
+            listOf("universal", "legacy"),
+            variantTags(parseTraits("app-universal-legacy.apk")),
+        )
     }
 
     @Test

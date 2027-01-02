@@ -352,6 +352,31 @@ class InstallConfirmationTest {
             assertNull(readInstallIdentity(spoofed))
         }
 
+    @Test
+    fun concurrentInstallConflictUsesLocalizedInProgressMessage() =
+        runTest {
+            val harness = InstallPipelineHarness(inProgressMessage = { pkg -> "安装中:$pkg" })
+            val firstId = requireNotNull(harness.registry.claim("repo.a", "com.shared.pkg"))
+            val secondId = requireNotNull(harness.registry.claim("repo.b"))
+            val apk = apkWithManifest(RangeProbeTest.ManifestFixture("com.shared.pkg", versionCode = 2, versionName = "1.1"))
+
+            val outcome =
+                harness.execution.install(
+                    repo = "repo.b",
+                    title = "Module B",
+                    asset = uiAsset("mod-b.apk"),
+                    file = apk,
+                    installedPackage = null,
+                    target = null,
+                    taskId = secondId,
+                )
+
+            assertEquals(InstallOutcome.Failure("安装中:com.shared.pkg"), outcome)
+            assertFalse(harness.registry.owns(secondId))
+            assertTrue(harness.registry.owns(firstId))
+            harness.registry.release(firstId)
+        }
+
     private fun apkWithRawManifest(manifestBytes: ByteArray): File =
         tempFolder.newFile("raw-${System.nanoTime()}.apk").also { file ->
             ZipOutputStream(file.outputStream()).use { zip ->

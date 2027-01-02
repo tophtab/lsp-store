@@ -482,4 +482,17 @@
     <string name="settings_shizuku_not_running_msg">Shizuku が実行されていません</string>
     <string name="settings_shizuku_denied_msg">Shizuku の権限が拒否されました</string>
     <string name="installer_shizuku_failed">サイレントインストールに失敗しました（Shizuku）</string>
+    <string name="error_download_unexpected_html">ミラーから無効な Web ページが返されました</string>
+    <string name="error_download_invalid_apk">ダウンロードしたファイルは有効な APK ではありません</string>
+    <string name="error_download_incomplete">ダウンロードが不完全か、ファイルサイズが一致しません</string>
+    <string name="error_download_invalid_url">ダウンロードリンクが無効または利用できません</string>
+    <string name="error_download_empty_response">サーバーから空の応答が返されました</string>
+    <string name="error_install_in_progress">%1$s のインストールはすでに進行中です</string>
+    <string name="detail_log_waiting_slot">ダウンロードスロットを待機中</string>
+    <string name="detail_log_downloading">%1$s をダウンロード中</string>
+    <string name="detail_log_download_complete">ダウンロード完了</string>
+    <string name="detail_log_waiting_confirmation">インストールの確認を待機中</string>
+    <string name="variant_tag_universal">ユニバーサル</string>
+    <string name="variant_tag_modern">モダン</string>
+    <string name="variant_tag_legacy">レガシー</string>
 </resources>

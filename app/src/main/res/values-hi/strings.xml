@@ -501,4 +501,17 @@
     <string name="settings_shizuku_not_running_msg">Shizuku चल नहीं रहा है</string>
     <string name="settings_shizuku_denied_msg">Shizuku अनुमति अस्वीकृत</string>
     <string name="installer_shizuku_failed">साइलेंट इंस्टॉल विफल (Shizuku)</string>
+    <string name="error_download_unexpected_html">मिरर ने अमान्य वेब पेज लौटाया</string>
+    <string name="error_download_invalid_apk">डाउनलोड की गई फ़ाइल मान्य APK नहीं है</string>
+    <string name="error_download_incomplete">डाउनलोड अधूरा रहा या फ़ाइल का आकार मेल नहीं खाया</string>
+    <string name="error_download_invalid_url">डाउनलोड लिंक अमान्य या अनुपलब्ध है</string>
+    <string name="error_download_empty_response">सर्वर ने खाली प्रतिक्रिया लौटाई</string>
+    <string name="error_install_in_progress">%1$s का इंस्टॉलेशन पहले से जारी है</string>
+    <string name="detail_log_waiting_slot">डाउनलोड स्लॉट की प्रतीक्षा है</string>
+    <string name="detail_log_downloading">%1$s डाउनलोड हो रहा है</string>
+    <string name="detail_log_download_complete">डाउनलोड पूरा हुआ</string>
+    <string name="detail_log_waiting_confirmation">इंस्टॉलेशन की पुष्टि की प्रतीक्षा है</string>
+    <string name="variant_tag_universal">यूनिवर्सल</string>
+    <string name="variant_tag_modern">आधुनिक</string>
+    <string name="variant_tag_legacy">पुराना</string>
 </resources>

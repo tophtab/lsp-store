@@ -1,11 +1,13 @@
 package io.github.tophtab.lspstore.data.install
 
 import android.content.Context
+import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.remote.CleartextNotPermittedException
 import io.github.tophtab.lspstore.data.remote.DownloadMirrorState
 import io.github.tophtab.lspstore.data.remote.requireHttps
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.sha256Hex
+import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -46,6 +48,7 @@ data class DownloadTask(
     val status: DownloadStatus = DownloadStatus.RUNNING,
     val file: File? = null,
     val error: String? = null,
+    val errorCause: Throwable? = null,
 )
 
 /**
@@ -311,7 +314,7 @@ class DownloadManager(
         return when (task.status) {
             DownloadStatus.COMPLETED -> task.file ?: throw IOException("missing file")
             DownloadStatus.CANCELLED -> throw IOException("Download cancelled")
-            else -> throw IOException(task.error ?: "Download failed")
+            else -> throw task.errorCause ?: IOException(task.error ?: "Download failed")
         }
     }
 
@@ -419,7 +422,7 @@ class DownloadManager(
                         // partial file stays for a later attempt.
                         return@launch
                     }
-                    taskStore.fail(attempt, t.message ?: "Download failed")
+                    taskStore.fail(attempt, t.toUserMessage(context, R.string.detail_download_failed), t)
                     notifyStorageChanged()
                 } finally {
                     val self = coroutineContext[Job]
@@ -667,9 +670,10 @@ internal class DownloadTaskStore(
     fun fail(
         attempt: DownloadAttempt,
         error: String,
+        cause: Throwable? = null,
     ) {
         val entry = running(attempt) ?: return
-        entry.latest = entry.latest.copy(status = DownloadStatus.FAILED, error = error)
+        entry.latest = entry.latest.copy(status = DownloadStatus.FAILED, error = error, errorCause = cause)
         publish(entry)
     }
 

@@ -1,6 +1,7 @@
 package io.github.tophtab.lspstore.di
 
 import android.content.Context
+import io.github.tophtab.lspstore.R
 import io.github.tophtab.lspstore.data.ai.AiClient
 import io.github.tophtab.lspstore.data.ai.AiConfigStore
 import io.github.tophtab.lspstore.data.ai.ModuleAiService
@@ -68,6 +69,7 @@ import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.model.UpdateMode
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.usecase.BackgroundUpdateCheck
+import io.github.tophtab.lspstore.domain.usecase.BatchFailureKind
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.DEFAULT_PENDING_MAX_AGE_MS
 import io.github.tophtab.lspstore.domain.usecase.ModuleInstaller
@@ -81,6 +83,7 @@ import io.github.tophtab.lspstore.domain.usecase.settlePendingInstall
 import io.github.tophtab.lspstore.domain.variant.ApkProbe
 import io.github.tophtab.lspstore.domain.variant.DeviceProfile
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
+import io.github.tophtab.lspstore.ui.toUserMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -253,6 +256,7 @@ class AppContainer(
             installTaskRegistry,
             installConfirmation,
             history = installHistoryRepository,
+            inProgressMessage = { appContext.getString(R.string.error_install_in_progress, it) },
         )
     }
 
@@ -346,6 +350,15 @@ class AppContainer(
             downloadSlots = downloadSlots,
             registry = installTaskRegistry,
             onPrepareFailure = { info, detail -> recordUpdatePrepareFailure(source, info, detail) },
+            formatError = { error, kind ->
+                val fallback =
+                    if (kind == BatchFailureKind.DOWNLOAD) {
+                        R.string.detail_download_failed
+                    } else {
+                        R.string.error_install_failed
+                    }
+                error.toUserMessage(appContext, fallback)
+            },
         )
     }
 

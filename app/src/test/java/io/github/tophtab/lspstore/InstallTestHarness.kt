@@ -97,6 +97,7 @@ internal class InstallPipelineHarness(
     val clock: () -> Long = { 5_000L },
     onSettled: suspend (PendingInstall) -> Unit = {},
     readInstalled: (String) -> InstalledModule? = { null },
+    inProgressMessage: (String) -> String = { "localized-in-progress:$it" },
 ) {
     val events = mutableListOf<String>()
     val states = MutableStateFlow<Map<String, ModuleVariantState>>(emptyMap())
@@ -203,6 +204,7 @@ internal class InstallPipelineHarness(
             confirmation,
             history,
             clock,
+            inProgressMessage,
         )
 }
 

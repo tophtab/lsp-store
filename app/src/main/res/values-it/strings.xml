@@ -520,4 +520,17 @@
     <string name="settings_shizuku_not_running_msg">Shizuku non è in esecuzione</string>
     <string name="settings_shizuku_denied_msg">Permesso Shizuku negato</string>
     <string name="installer_shizuku_failed">Installazione silenziosa non riuscita (Shizuku)</string>
+    <string name="error_download_unexpected_html">Il mirror ha restituito una pagina web non valida</string>
+    <string name="error_download_invalid_apk">Il file scaricato non è un APK valido</string>
+    <string name="error_download_incomplete">Download incompleto o dimensione non corrispondente</string>
+    <string name="error_download_invalid_url">Link di download non valido o non disponibile</string>
+    <string name="error_download_empty_response">Il server ha restituito una risposta vuota</string>
+    <string name="error_install_in_progress">Un\'installazione per %1$s è già in corso</string>
+    <string name="detail_log_waiting_slot">In attesa di uno slot di download</string>
+    <string name="detail_log_downloading">Download di %1$s</string>
+    <string name="detail_log_download_complete">Download completato</string>
+    <string name="detail_log_waiting_confirmation">In attesa di conferma dell\'installazione</string>
+    <string name="variant_tag_universal">Universale</string>
+    <string name="variant_tag_modern">Moderno</string>
+    <string name="variant_tag_legacy">Legacy</string>
 </resources>

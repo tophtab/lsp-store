@@ -23,7 +23,7 @@ internal fun Context.variantCandidateText(
 ): VariantCandidateText {
     val labels = if (candidate.recommended) resolver.matchLabels(candidate.traits, candidate.meta) else emptyList()
     return VariantCandidateText(
-        tags = variantTags(candidate.traits, candidate.meta).takeIf { it.isNotEmpty() }?.joinToString(" · "),
+        tags = this.variantTags(candidate.traits, candidate.meta).takeIf { it.isNotEmpty() }?.joinToString(" · "),
         recommendation =
             labels.takeIf { it.isNotEmpty() }?.let {
                 variantReasonText(Reason(Reason.Kind.MATCHES_DEVICE, listOf(it.joinToString(", "))))
@@ -88,6 +88,19 @@ fun Context.variantReasonText(reason: Reason): String =
         }
     }
 
+/** Localized compact labels for a picker row. */
+fun Context.variantTags(
+    traits: VariantTraits,
+    meta: ApkMeta? = null,
+): List<String> =
+    variantTags(
+        traits = traits,
+        meta = meta,
+        universalLabel = getString(R.string.variant_tag_universal),
+        modernLabel = getString(R.string.variant_tag_modern),
+        legacyLabel = getString(R.string.variant_tag_legacy),
+    )
+
 /**
  * Compact labels for a picker row: real probe values win over file-name tokens.
  * Pure so both Compose and logging can use it.
@@ -95,12 +108,15 @@ fun Context.variantReasonText(reason: Reason): String =
 fun variantTags(
     traits: VariantTraits,
     meta: ApkMeta? = null,
+    universalLabel: String = "universal",
+    modernLabel: String = "modern",
+    legacyLabel: String = "legacy",
 ): List<String> {
     val tags = mutableListOf<String>()
     val abis = meta?.abis?.takeIf { it.isNotEmpty() } ?: traits.abis
     when {
         abis.isNotEmpty() -> tags += abis.sorted().joinToString(", ")
-        meta?.universal == true || traits.universal -> tags += "universal"
+        meta?.universal == true || traits.universal -> tags += universalLabel
     }
     // Row order is fixed: ABI, API generation, minSdk, then OS/edition/flavour.
     val api =
@@ -111,8 +127,8 @@ fun variantTags(
         }
     when {
         api != null -> tags += "API $api"
-        traits.modernWord -> tags += "modern"
-        traits.legacyWord -> tags += "legacy"
+        traits.modernWord -> tags += modernLabel
+        traits.legacyWord -> tags += legacyLabel
     }
     (meta?.minSdk ?: traits.minSdkToken)?.let { tags += "minSdk $it" }
     traits.android?.let { tags += "Android $it" }
