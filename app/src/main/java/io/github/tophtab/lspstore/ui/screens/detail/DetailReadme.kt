@@ -99,36 +99,28 @@ internal fun rememberReadmeDocument(
     html: String?,
     baseUrl: String?,
     document: ReadmeDocument,
-): ParsedReadmeDocument? {
-    val dark = LocalIsDarkTheme.current
-    val accent = MaterialTheme.colorScheme.primary
-    val inlineCode = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
-    val key =
-        remember(html, baseUrl, dark, accent, inlineCode) {
-            ReadmeDocumentKey(html.orEmpty(), baseUrl, dark, accent, inlineCode)
-        }
-    val parsed =
-        remember(document, key) {
-            mutableStateOf(
-                if (key.html.isBlank()) {
-                    ParsedReadmeDocument(documentId = "", blocks = emptyList())
-                } else {
-                    document.cached(key) ?: document.previousContent(key)
-                },
-            )
-        }
-    LaunchedEffect(document, key) {
-        if (key.html.isNotBlank()) parsed.value = document.load(key)
+): ParsedReadmeDocument? =
+    rememberHtmlDocument(html, baseUrl, document) {
+        ParsedReadmeDocument(documentId = "", blocks = emptyList())
     }
-    return parsed.value
-}
 
 @Composable
 internal fun rememberReleaseNotes(
     html: String?,
     baseUrl: String?,
     document: ReleaseNotesDocument,
-): ParsedReleaseNotes? {
+): ParsedReleaseNotes? =
+    rememberHtmlDocument(html, baseUrl, document) {
+        ParsedReleaseNotes(plainText = null, richBlocks = null)
+    }
+
+@Composable
+private fun <T> rememberHtmlDocument(
+    html: String?,
+    baseUrl: String?,
+    document: HtmlDocumentCache<T>,
+    emptyValue: () -> T,
+): T? {
     val dark = LocalIsDarkTheme.current
     val accent = MaterialTheme.colorScheme.primary
     val inlineCode = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
@@ -140,7 +132,7 @@ internal fun rememberReleaseNotes(
         remember(document, key) {
             mutableStateOf(
                 if (key.html.isBlank()) {
-                    ParsedReleaseNotes(plainText = null, richBlocks = null)
+                    emptyValue()
                 } else {
                     document.cached(key) ?: document.previousContent(key)
                 },
