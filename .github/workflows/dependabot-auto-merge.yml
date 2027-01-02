@@ -2,11 +2,13 @@ name: Dependabot auto-merge
 
 # Automatically enable GitHub's native squash auto-merge for non-draft pull
 # requests opened by Dependabot (`dependabot[bot]`) from branches in this
-# repository targeting `master` (all update types: major, minor, and patch;
-# disallowed major updates for `io.github.libxposed*` and `gradle/actions*`
-# are ignored in `.github/dependabot.yml`). GitHub itself enforces branch
-# protection, the required `checks` status check, and mergeability before
-# merging.
+# repository targeting `master` when `dependabot/fetch-metadata` reports a
+# `version-update:semver-minor` or `version-update:semver-patch` update. Major
+# updates (`version-update:semver-major`) still have PRs opened and CI `checks`
+# run, but are skipped by auto-merge for manual review (disallowed major
+# updates for `io.github.libxposed*` and `gradle/actions*` remain ignored in
+# `.github/dependabot.yml`). GitHub itself enforces branch protection, the
+# required `checks` status check, and mergeability before merging.
 #
 # Why `auto-merge` uses a GitHub App token instead of `GITHUB_TOKEN`:
 # Pull request merges initiated by `GITHUB_TOKEN` (`github-actions[bot]`)
@@ -82,7 +84,16 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+
       - name: Enable squash auto-merge
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
