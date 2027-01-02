@@ -97,6 +97,7 @@
     <string name="detail_open_source">오픈 소스</string>
     <string name="detail_install_finished">설치 완료</string>
     <string name="detail_scope">범위</string>
+    <string name="detail_scope_copied">%1$s 복사됨</string>
     <string name="detail_contributors">기여자</string>
     <string name="detail_installed_apk">설치됨 %1$s</string>
     <string name="detail_download_failed">다운로드 실패</string>

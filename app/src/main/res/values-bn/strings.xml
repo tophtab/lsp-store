@@ -100,6 +100,7 @@
     <string name="detail_open_source">ওপেন সোর্স</string>
     <string name="detail_install_finished">ইনস্টলেশন সমাপ্ত</string>
     <string name="detail_scope">ব্যাপ্তি</string>
+    <string name="detail_scope_copied">%1$s কপি করা হয়েছে</string>
     <string name="detail_contributors">অবদানকারী</string>
     <string name="detail_installed_apk">ইনস্টল করা হয়েছে %1$s</string>
     <string name="detail_download_failed">ডাউনলোড ব্যর্থ হয়েছে৷</string>

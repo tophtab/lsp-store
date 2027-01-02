@@ -10,6 +10,7 @@ import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.device.AutostartReminder
 import io.github.tophtab.lspstore.data.device.DeviceProfileProvider
 import io.github.tophtab.lspstore.data.device.LauncherIcon
+import io.github.tophtab.lspstore.data.device.ScopeLabelResolver
 import io.github.tophtab.lspstore.data.device.getPackageInfoCompat
 import io.github.tophtab.lspstore.data.install.ApkExportStore
 import io.github.tophtab.lspstore.data.install.ApkInstaller
@@ -129,6 +130,7 @@ class AppContainer(
     val moduleRepository: ModuleRepository by lazy {
         ModuleRepositoryImpl(appContext, LsposedRepoApi(httpClient, mirrorState, json), json)
     }
+    val scopeLabelResolver: ScopeLabelResolver by lazy { ScopeLabelResolver(appContext) }
     val installedRepository: InstalledModulesRepository by lazy {
         InstalledModulesRepositoryImpl(
             appContext,
@@ -509,6 +511,7 @@ class AppContainer(
         packageName: String,
         removed: Boolean,
     ) {
+        scopeLabelResolver.invalidate(packageName)
         val pending =
             runCatchingCancellable { pendingInstallRepository.pending.first()[packageName] }
                 .getOrNull()

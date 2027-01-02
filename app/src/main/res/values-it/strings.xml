@@ -103,6 +103,7 @@
     <string name="detail_open_source">Open source</string>
     <string name="detail_install_finished">Installazione terminata</string>
     <string name="detail_scope">Ambito</string>
+    <string name="detail_scope_copied">%1$s copiato</string>
     <string name="detail_contributors">Collaboratori</string>
     <string name="detail_installed_apk">Installato %1$s</string>
     <string name="detail_download_failed">Download non riuscito</string>

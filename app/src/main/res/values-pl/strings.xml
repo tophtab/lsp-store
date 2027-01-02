@@ -106,6 +106,7 @@
     <string name="detail_open_source">Otwarte źródła</string>
     <string name="detail_install_finished">Instalacja zakończona</string>
     <string name="detail_scope">Zakres</string>
+    <string name="detail_scope_copied">Skopiowano %1$s</string>
     <string name="detail_contributors">Współautorzy</string>
     <string name="detail_installed_apk">Zainstalowano %1$s</string>
     <string name="detail_download_failed">Pobieranie nie powiodło się</string>

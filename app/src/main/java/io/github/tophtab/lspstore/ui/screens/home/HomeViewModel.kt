@@ -98,6 +98,8 @@ class HomeViewModel(
                     )
                 }
             },
+            scopeIndex = moduleRepository.scopeIndex,
+            resolveScopeLabels = container.scopeLabelResolver::resolveInstalledLabels,
         )
 
     private var loadJob: Job? = null

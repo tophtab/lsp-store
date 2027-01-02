@@ -35,6 +35,7 @@ internal fun uiModule(
     latestBetaTime: String? = null,
     latestSnapshotTime: String? = null,
     contributor: String? = null,
+    scope: List<String> = emptyList(),
 ): Module =
     Module(
         packageName = packageName,
@@ -53,6 +54,7 @@ internal fun uiModule(
         latestReleaseTime = latestTime,
         latestBetaReleaseTime = latestBetaTime,
         latestSnapshotReleaseTime = latestSnapshotTime,
+        scope = scope,
     )
 
 internal fun uiInstalled(

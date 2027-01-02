@@ -27,6 +27,7 @@ data class ModuleListItemDto(
     val latestReleaseTime: String? = null,
     val latestBetaReleaseTime: String? = null,
     val latestSnapshotReleaseTime: String? = null,
+    val scope: List<String> = emptyList(),
 )
 
 /**
@@ -51,6 +52,7 @@ data class FullModuleIndexDto(
     val latestReleaseTime: String? = null,
     val latestBetaReleaseTime: String? = null,
     val latestSnapshotReleaseTime: String? = null,
+    val scope: List<String>? = null,
 )
 
 @Serializable

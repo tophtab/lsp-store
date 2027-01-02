@@ -311,6 +311,7 @@
     <!-- Notifications -->
     <string name="detail_install_finished">安裝完成</string>
     <string name="detail_scope">作用範圍</string>
+    <string name="detail_scope_copied">已複製 %1$s</string>
     <string name="detail_contributors">貢獻者</string>
     <string name="verifier_package_mismatch">套件名稱不符：%1$s ≠ %2$s</string>
     <string name="installer_silent_failed">靜默安裝失敗（su）</string>

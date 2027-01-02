@@ -312,6 +312,7 @@
     <!-- Notifications -->
     <string name="detail_install_finished">安装完成</string>
     <string name="detail_scope">作用域</string>
+    <string name="detail_scope_copied">已复制 %1$s</string>
     <string name="detail_contributors">贡献者</string>
     <string name="verifier_package_mismatch">包名不匹配：%1$s ≠ %2$s</string>
     <string name="installer_silent_failed">静默安装失败（su）</string>

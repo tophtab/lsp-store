@@ -46,6 +46,7 @@ class IndexRefreshTest {
         fullIndexHandler: (() -> Pair<String, Map<String, String>>)? = null,
         detailHandler: ((String) -> Pair<String, Map<String, String>>)? = null,
         support304: Boolean = true,
+        autoBackfillScopes: Boolean = false,
         clock: () -> Long = { 1_000_000L },
         writeDisk: suspend (suspend () -> Unit) -> Unit = { it() },
     ) : AutoCloseable {
@@ -105,7 +106,7 @@ class IndexRefreshTest {
                     chain.proceed(original.newBuilder().url(server.url(path)).build())
                 }.build()
         val api = LsposedRepoApi(client, mirror, json)
-        val repository = ModuleRepositoryImpl(file, api, json, clock, writeDisk)
+        val repository = ModuleRepositoryImpl(file, api, json, clock, writeDisk, autoBackfillScopes = autoBackfillScopes)
 
         override fun close() {
             client.dispatcher.executorService.shutdown()
@@ -1287,6 +1288,149 @@ class IndexRefreshTest {
                 val modules = fixture.repository.getIndex(force = true)
                 assertEquals((1..totalPages).map { "mod-$it" }, modules.map { it.packageName })
                 assertEquals(totalPages, fixture.requests.size)
+            }
+        }
+
+    @Test
+    fun `full index fetch decodes scope persists scope_index cache and old module_index cache remains readable`() =
+        runBlocking {
+            val indexFile = directory.newFile("module_index.json")
+            val scopeFile = File(indexFile.parentFile, "scope_index.json")
+            // Seed legacy module_index.json without any `scope` field to verify backward compatibility.
+            indexFile.writeText(
+                """{"savedAtMs":1000000,"mirror":"","modules":[{"name":"com.legacy.mod","description":"Legacy"}]}""",
+            )
+            Fixture(
+                indexFile,
+                fullIndexHandler = {
+                    """[{"name":"com.wx.mod","description":"WX","scope":["com.tencent.mm"," ","com.tencent.mm"]},{"name":"com.bili.mod","description":"Bili","scope":["tv.danmaku.bili"]}]""" to
+                        mapOf("ETag" to "\"full-v1\"")
+                },
+            ).use { fixture ->
+                val legacy = fixture.repository.getCachedIndex()
+                assertNotNull(legacy)
+                assertEquals(listOf("com.legacy.mod"), legacy!!.map { it.packageName })
+                assertEquals(emptyList<String>(), legacy.single().scope)
+
+                // Switching to backup mirror uses /modules.json directly (zero extra requests for scopes).
+                fixture.mirror.preferred = "https://backup.modules.lsposed.org/"
+                val modules = fixture.repository.getIndex(force = true)
+                fixture.repository.awaitPendingWrite()
+                fixture.repository.awaitPendingScopeWrite()
+
+                assertEquals(listOf("/modules.json"), fixture.requests)
+                assertEquals(listOf("com.tencent.mm"), modules.first { it.packageName == "com.wx.mod" }.scope)
+                assertEquals(listOf("tv.danmaku.bili"), modules.first { it.packageName == "com.bili.mod" }.scope)
+                assertEquals(
+                    mapOf("com.wx.mod" to listOf("com.tencent.mm"), "com.bili.mod" to listOf("tv.danmaku.bili")),
+                    fixture.repository.scopeIndex.value,
+                )
+                assertTrue(scopeFile.exists())
+                assertTrue(fixture.repository.cacheSizeBytes() >= indexFile.length() + scopeFile.length())
+            }
+
+            // Cold start with a fresh repository restores scope_index.json and merges into cached modules.
+            Fixture(indexFile).use { coldFixture ->
+                val cached = coldFixture.repository.getCachedIndex()
+                assertNotNull(cached)
+                assertEquals(listOf("com.tencent.mm"), cached!!.first { it.packageName == "com.wx.mod" }.scope)
+                assertEquals(
+                    mapOf("com.wx.mod" to listOf("com.tencent.mm"), "com.bili.mod" to listOf("tv.danmaku.bili")),
+                    coldFixture.repository.scopeIndex.value,
+                )
+            }
+        }
+
+    @Test
+    fun `paginated fetch triggers non-blocking conditional scope backfill with ETag 304 and tolerates failure`() =
+        runBlocking {
+            val indexFile = directory.newFile("module_index_paginated.json")
+            var fullEtag = "\"scopes-v1\""
+            var failFull = false
+            var now = 1_000_000L
+            Fixture(
+                indexFile,
+                pageHandler = { page ->
+                    """{"page":$page,"pageCount":1,"total":1,"modules":[{"name":"com.wx.mod","description":"WX"}]}""" to emptyMap()
+                },
+                fullIndexHandler = {
+                    """[{"name":"com.wx.mod","scope":["com.tencent.mm"]}]""" to mapOf("ETag" to fullEtag)
+                },
+                clock = { now },
+                autoBackfillScopes = true,
+            ).use { fixture ->
+                fixture.beforeRequest = { path ->
+                    if (path == "/modules.json" && failFull) {
+                        throw IOException("scope backfill network error")
+                    }
+                }
+                // First paginated fetch succeeds immediately and schedules background /modules.json backfill.
+                val first = fixture.repository.getIndex(force = true)
+                assertEquals(listOf("com.wx.mod"), first.map { it.packageName })
+                fixture.repository.awaitScopeBackfill()
+                fixture.repository.awaitPendingScopeWrite()
+
+                assertEquals(mapOf("com.wx.mod" to listOf("com.tencent.mm")), fixture.repository.scopeIndex.value)
+                assertEquals(1, fixture.requests.count { it == "/modules.json" })
+
+                // Second forced refresh after 12h scope backfill interval sends If-None-Match and handles 304 Not Modified.
+                now += 13L * 60L * 60L * 1_000L
+                fixture.repository.getIndex(force = true)
+                fixture.repository.awaitScopeBackfill()
+                fixture.repository.awaitPendingScopeWrite()
+
+                val fullHeaders = fixture.ifNoneMatchHeaders.filter { it.first == "/modules.json" }.map { it.second }
+                assertEquals(listOf(null, fullEtag), fullHeaders)
+                assertTrue(fixture.responseStatuses.contains(304))
+                assertEquals(mapOf("com.wx.mod" to listOf("com.tencent.mm")), fixture.repository.scopeIndex.value)
+
+                // Failure during background backfill never breaks paginated index refresh or wipes cached scopes.
+                now += 13L * 60L * 60L * 1_000L
+                failFull = true
+                val afterFailure = fixture.repository.getIndex(force = true)
+                fixture.repository.awaitScopeBackfill()
+                assertEquals(listOf("com.wx.mod"), afterFailure.map { it.packageName })
+                assertEquals(mapOf("com.wx.mod" to listOf("com.tencent.mm")), fixture.repository.scopeIndex.value)
+            }
+        }
+
+    @Test
+    fun `getDetail merges scope into scope_index and clearCache deletes scope_index`() =
+        runBlocking {
+            val indexFile = directory.newFile("module_index_detail.json")
+            val scopeFile = File(indexFile.parentFile, "scope_index.json")
+            Fixture(
+                indexFile,
+                pageHandler = { page ->
+                    """{"page":$page,"pageCount":1,"total":1,"modules":[{"name":"com.detail.mod","description":"DetailMod"}]}""" to emptyMap()
+                },
+                detailHandler = { pkg ->
+                    """{"name":"$pkg","description":"DetailMod","scope":["com.eg.android.AlipayGphone","com.android.systemui"]}""" to emptyMap()
+                },
+            ).use { fixture ->
+                fixture.repository.getIndex(force = true)
+                assertTrue(
+                    fixture.repository.scopeIndex.value
+                        .isEmpty(),
+                )
+
+                val detail = fixture.repository.getDetail("com.detail.mod")
+                fixture.repository.awaitPendingScopeWrite()
+
+                assertEquals(listOf("com.eg.android.AlipayGphone", "com.android.systemui"), detail.scope)
+                assertEquals(
+                    mapOf("com.detail.mod" to listOf("com.eg.android.AlipayGphone", "com.android.systemui")),
+                    fixture.repository.scopeIndex.value,
+                )
+                assertTrue(scopeFile.exists())
+
+                fixture.repository.clearCache()
+                assertFalse(scopeFile.exists())
+                assertTrue(
+                    fixture.repository.scopeIndex.value
+                        .isEmpty(),
+                )
+                assertEquals(0L, fixture.repository.cacheSizeBytes())
             }
         }
 }
