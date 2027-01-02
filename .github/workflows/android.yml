@@ -425,24 +425,24 @@ jobs:
           # test branch means a build that skips tests never rewrites that
           # metadata, so it cannot save the inconsistent cache it would otherwise
           # create.
-          TASKS=":app:assembleRelease"
-          FLAGS=""
+          TASKS=(:app:assembleRelease)
+          FLAGS=()
           if [ "$BUILD_CHANGED" = "true" ]; then
             echo "::notice::build files changed or base unknown; running unit tests"
-            TASKS=":app:testDebugUnitTest $TASKS"
-            FLAGS="--refresh-dependencies"
+            TASKS=(:app:testDebugUnitTest "${TASKS[@]}")
+            FLAGS=(--refresh-dependencies)
           else
             echo "::notice::pull-request checks covered this tree; skipping unit tests"
           fi
           if [ "$VERSION_ONLY" = "true" ]; then
             echo "::notice::only versionCode/versionName changed; skipping lintVitalRelease"
-            TASKS="$TASKS -x lintVitalRelease"
+            TASKS+=(-x lintVitalRelease)
           fi
           #
           # The version name is left alone (no `.dev` suffix) so this APK can be
           # published as-is when this commit is tagged; the commit is stamped into
           # BuildConfig.BUILD_SHA instead, which the About screen shows.
-          ./gradlew $TASKS $FLAGS -PbuildSha="${GITHUB_SHA:0:8}" --stacktrace
+          ./gradlew "${TASKS[@]}" "${FLAGS[@]}" -PbuildSha="${GITHUB_SHA:0:8}" --stacktrace
 
       - name: Remove keystore
         if: always()
@@ -494,7 +494,7 @@ jobs:
             # The module repository renames our tag from what the APK reports, so
             # a version mismatch here would silently publish the wrong version.
             EXPECTED="${GITHUB_REF_NAME#v}"
-            echo "$BADGING" | grep -q "versionName='${EXPECTED}'" || {
+            grep -q "versionName='${EXPECTED}'" <<< "$BADGING" || {
               echo "::error::tag ${EXPECTED} does not match the APK versionName ${VERSION_NAME}"
               exit 1
             }
