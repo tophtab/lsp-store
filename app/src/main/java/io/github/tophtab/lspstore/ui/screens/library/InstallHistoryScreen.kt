@@ -69,22 +69,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-internal data class VisibleHistorySlot(
-    val id: String,
-    val index: Int,
-    val visualTop: Int,
-    val size: Int,
-)
-
 internal data class PinnedHistoryTarget(
     val id: String,
     val index: Int,
-)
-
-internal data class PinnedHistoryHeader(
-    val id: String,
-    val index: Int,
-    val translationY: Int,
 )
 
 internal fun computePinnedHeaderTranslationY(
@@ -131,30 +118,6 @@ internal fun resolvePinnedHistoryTranslationY(
         size = item.size,
         headerHeightPx = headerHeightPx,
     ).toFloat()
-}
-
-/**
- * Returns the single expanded item whose top header has scrolled above the
- * viewport while its changelog body is still on screen, along with the Y offset
- * that smoothly pushes the pinned bar off as the next item reaches the top.
- */
-internal fun computePinnedHistoryHeader(
-    visibleSlots: List<VisibleHistorySlot>,
-    expandedIds: Set<String>,
-    headerHeightPx: Int,
-): PinnedHistoryHeader? {
-    if (expandedIds.isEmpty()) return null
-    val slot =
-        visibleSlots.firstOrNull { slot ->
-            slot.id in expandedIds &&
-                slot.visualTop < 0 &&
-                slot.visualTop + slot.size > 0
-        } ?: return null
-    return PinnedHistoryHeader(
-        id = slot.id,
-        index = slot.index,
-        translationY = computePinnedHeaderTranslationY(slot.visualTop, slot.size, headerHeightPx),
-    )
 }
 
 @Composable
