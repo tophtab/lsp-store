@@ -123,7 +123,7 @@ class InstalledListSnapshotTest {
     }
 
     @Test
-    fun pendingCopiesLeaveUpdatesAndPendingEntriesKeepTheirCreationOrder() {
+    fun pendingCopiesStayInUpdatesAndPendingEntriesKeepTheirCreationOrder() {
         val preferences =
             InstalledListPreferences(
                 pending =
@@ -133,9 +133,23 @@ class InstalledListSnapshotTest {
                     ),
             )
         val result = snapshot(listOf(uiInstalled()), preferences = preferences)
-        assertTrue(result.updates.isEmpty())
+        assertEquals(listOf("module"), result.updates.map { it.module.packageName })
         assertEquals(listOf("other", "module"), result.pendingInstalls.map { it.packageName })
-        assertEquals(listOf("module"), result.upToDate.map { it.packageName })
+        assertTrue(result.upToDate.isEmpty())
+
+        // Linked/aliased copies with a pending install also remain in updates until the new version lands.
+        val linkedPreferences =
+            InstalledListPreferences(
+                pending = mapOf("installed.alias" to PendingInstall("installed.alias", repoPackageName = "module", createdAt = 30)),
+            )
+        val linked = snapshot(listOf(uiInstalled("installed.alias", code = 1)), links = mapOf("installed.alias" to "module"), preferences = linkedPreferences)
+        assertEquals(listOf("module"), linked.updates.map { it.module.packageName })
+        assertTrue(linked.upToDate.isEmpty())
+
+        // Once PackageManager reports the new version, the module moves to upToDate.
+        val updated = snapshot(listOf(uiInstalled("installed.alias", code = 2)), links = mapOf("installed.alias" to "module"), preferences = linkedPreferences)
+        assertTrue(updated.updates.isEmpty())
+        assertEquals(listOf("installed.alias"), updated.upToDate.map { it.packageName })
     }
 
     @Test

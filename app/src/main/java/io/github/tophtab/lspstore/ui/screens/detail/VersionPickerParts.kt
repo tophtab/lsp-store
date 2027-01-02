@@ -133,15 +133,15 @@ internal fun VersionAssetPickerRow(
         PickerField(
             label = stringResource(R.string.variant_picker_title),
             value =
-                assetTitle ?: if (apkCount > 1) {
-                    stringResource(R.string.variant_field_choose, apkCount)
+                assetTitle ?: if (apkCount > 0) {
+                    stringResource(emptyAssetPickerLabelRes(apkCount), apkCount)
                 } else {
-                    stringResource(R.string.detail_no_apk)
+                    stringResource(emptyAssetPickerLabelRes(apkCount))
                 },
             subtitle = assetSubtitle,
             onClick = onOpenAssets,
             enabled = apkCount > 0,
-            showChevron = apkCount > 1,
+            showChevron = shouldShowAssetPickerChevron(apkCount, selectedAsset != null),
             modifier =
                 Modifier
                     .weight(0.62f)
@@ -225,3 +225,10 @@ internal fun PickerField(
         }
     }
 }
+
+internal fun emptyAssetPickerLabelRes(apkCount: Int): Int = if (apkCount > 0) R.string.variant_field_choose else R.string.detail_no_apk
+
+internal fun shouldShowAssetPickerChevron(
+    apkCount: Int,
+    hasSelectedAsset: Boolean,
+): Boolean = apkCount > 1 || (apkCount > 0 && !hasSelectedAsset)

@@ -482,6 +482,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku が実行されていません</string>
     <string name="settings_shizuku_denied_msg">Shizuku の権限が拒否されました</string>
     <string name="installer_shizuku_failed">サイレントインストールに失敗しました（Shizuku）</string>
+    <string name="detail_incompatible">このデバイスとは互換性がありません</string>
+    <string name="variant_probing">APK の詳細を確認中…</string>
     <string name="ai_action_failed">AI 分析に失敗しました</string>
     <string name="ai_error_disabled">AI 機能はオフです。設定 → AI 設定から有効にしてください。</string>
     <string name="ai_error_not_configured">AI が未設定です。設定 → AI 設定で API キーを入力してください。</string>

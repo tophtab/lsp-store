@@ -520,6 +520,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku no se está ejecutando</string>
     <string name="settings_shizuku_denied_msg">Permiso de Shizuku denegado</string>
     <string name="installer_shizuku_failed">Falló la instalación silenciosa (Shizuku)</string>
+    <string name="detail_incompatible">Incompatible con este dispositivo</string>
+    <string name="variant_probing">Comprobando detalles del APK…</string>
     <string name="ai_action_failed">Error en el análisis de IA</string>
     <string name="ai_error_disabled">La IA está desactivada. Actívala en Ajustes → Ajustes de IA.</string>
     <string name="ai_error_not_configured">La IA no está configurada. Añade una clave API en Ajustes → Ajustes de IA.</string>

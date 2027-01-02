@@ -518,6 +518,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku 未執行</string>
     <string name="settings_shizuku_denied_msg">Shizuku 權限遭拒</string>
     <string name="installer_shizuku_failed">靜默安裝失敗（Shizuku）</string>
+    <string name="detail_incompatible">與此裝置不相容</string>
+    <string name="variant_probing">正在偵測 APK 資訊…</string>
     <string name="ai_action_failed">AI 分析失敗</string>
     <string name="ai_error_disabled">AI 功能已關閉，請前往設定 → AI 設定開啟</string>
     <string name="ai_error_not_configured">尚未設定 AI，請前往設定 → AI 設定填寫 API Key</string>

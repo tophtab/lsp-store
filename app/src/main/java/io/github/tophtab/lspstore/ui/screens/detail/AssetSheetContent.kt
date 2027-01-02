@@ -3,8 +3,10 @@ package io.github.tophtab.lspstore.ui.screens.detail
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import io.github.tophtab.lspstore.ui.variant.variantCandidateText
 internal fun AssetSheetContent(
     candidates: List<ScoredAsset>,
     selectedAsset: ReleaseAsset?,
+    isProbing: Boolean = false,
     onSelect: (ReleaseAsset) -> Unit,
 ) {
     val container = LocalAppContainer.current
@@ -46,6 +49,31 @@ internal fun AssetSheetContent(
         items = candidates,
         key = { it.asset.name },
         emptyText = stringResource(R.string.detail_no_apk),
+        header =
+            if (isProbing) {
+                {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        KomiText(
+                            text = stringResource(R.string.variant_probing),
+                            role = KomiTextRole.Label,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
     ) { candidate ->
         AssetRow(
             candidate = candidate,

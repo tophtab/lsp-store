@@ -519,6 +519,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku 未运行</string>
     <string name="settings_shizuku_denied_msg">Shizuku 权限被拒绝</string>
     <string name="installer_shizuku_failed">静默安装失败（Shizuku）</string>
+    <string name="detail_incompatible">与此设备不兼容</string>
+    <string name="variant_probing">正在探测 APK 信息…</string>
     <string name="ai_action_failed">AI 分析失败</string>
     <string name="ai_error_disabled">AI 功能已关闭，请前往设置 → AI 设置开启</string>
     <string name="ai_error_not_configured">尚未配置 AI，请前往设置 → AI 设置填写 API Key</string>

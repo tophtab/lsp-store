@@ -539,6 +539,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku не запущен</string>
     <string name="settings_shizuku_denied_msg">Доступ Shizuku отклонён</string>
     <string name="installer_shizuku_failed">Тихая установка не удалась (Shizuku)</string>
+    <string name="detail_incompatible">Несовместимо с этим устройством</string>
+    <string name="variant_probing">Проверка сведений об APK…</string>
     <string name="ai_action_failed">Ошибка анализа ИИ</string>
     <string name="ai_error_disabled">ИИ отключён. Включите его в Настройки → Настройки ИИ.</string>
     <string name="ai_error_not_configured">ИИ не настроен. Добавьте ключ API в Настройки → Настройки ИИ.</string>

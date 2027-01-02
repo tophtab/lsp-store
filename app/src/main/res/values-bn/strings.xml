@@ -501,6 +501,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku চলছে না</string>
     <string name="settings_shizuku_denied_msg">Shizuku অনুমতি প্রত্যাখ্যান করা হয়েছে</string>
     <string name="installer_shizuku_failed">নীরব ইনস্টল ব্যর্থ (Shizuku)</string>
+    <string name="detail_incompatible">এই ডিভাইসের সাথে সামঞ্জস্যপূর্ণ নয়</string>
+    <string name="variant_probing">APK বিবরণ পরীক্ষা করা হচ্ছে…</string>
     <string name="ai_action_failed">AI বিশ্লেষণ ব্যর্থ হয়েছে</string>
     <string name="ai_error_disabled">AI বন্ধ আছে। সেটিংস → AI সেটিংস থেকে চালু করুন।</string>
     <string name="ai_error_not_configured">AI কনফিগার করা হয়নি। সেটিংস → AI সেটিংসে API কী যোগ করুন।</string>

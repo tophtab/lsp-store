@@ -501,6 +501,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku çalışmıyor</string>
     <string name="settings_shizuku_denied_msg">Shizuku izni reddedildi</string>
     <string name="installer_shizuku_failed">Sessiz yükleme başarısız (Shizuku)</string>
+    <string name="detail_incompatible">Bu cihazla uyumlu değil</string>
+    <string name="variant_probing">APK ayrıntıları denetleniyor…</string>
     <string name="ai_action_failed">Yapay zeka analizi başarısız oldu</string>
     <string name="ai_error_disabled">Yapay zeka kapalı. Ayarlar → Yapay zeka ayarları bölümünden etkinleştirin.</string>
     <string name="ai_error_not_configured">Yapay zeka yapılandırılmamış. Ayarlar → Yapay zeka ayarları bölümüne API anahtarı ekleyin.</string>
