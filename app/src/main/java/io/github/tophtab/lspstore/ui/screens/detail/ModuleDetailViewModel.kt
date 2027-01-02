@@ -460,7 +460,7 @@ class ModuleDetailViewModel(
                 .onSuccess { result ->
                     _state.update { it.updateSlot(AiSlotState(text = result, loading = false)) }
                 }.onFailure { error ->
-                    val friendly = error.toAiErrorMessage(container.appContext, R.string.ai_test_failed)
+                    val friendly = error.toAiErrorMessage(container.appContext, R.string.ai_action_failed)
                     _state.update { it.updateSlot(readSlot(it).copy(loading = false, error = friendly)) }
                 }
         }

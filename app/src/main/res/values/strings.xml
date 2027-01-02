@@ -548,4 +548,13 @@
     <string name="installer_shizuku_failed">Silent install failed (Shizuku)</string>
     <string name="detail_incompatible">Incompatible with this device</string>
     <string name="variant_probing">Checking APK details…</string>
+    <string name="ai_action_failed">AI analysis failed</string>
+    <string name="ai_error_disabled">AI is off. Enable it in Settings → AI settings.</string>
+    <string name="ai_error_not_configured">AI is not configured. Add an API key in Settings → AI settings.</string>
+    <string name="ai_error_invalid_base_url">Invalid AI base URL</string>
+    <string name="ai_error_empty_response">AI returned an empty response</string>
+    <string name="ai_error_unauthorized">Invalid or expired API key</string>
+    <string name="ai_error_payment_required">Insufficient AI account balance</string>
+    <string name="ai_error_rate_limited">Too many requests, try again later</string>
+    <string name="ai_error_http_status">AI service error (HTTP %1$d)</string>
 </resources>

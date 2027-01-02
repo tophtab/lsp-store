@@ -47,10 +47,10 @@ internal data class AiBodySection(
     val lines: List<AiBodyLine>,
 )
 
-private val AI_SECTION_HEADER = Regex("^【([^】]+)】(.*)$")
+private val AI_SECTION_HEADER = Regex("^(?:【([^】]+)】|\\[([^\\]]+)])(.*)$")
 private val AI_BULLET_PREFIX = Regex("^(?:[·•]|[-*]\\s+)\\s*")
 
-/** Parses the structured `【小节】` + `· ` format emitted by ModuleAiService. */
+/** Parses the structured `【小节】` / `[Section]` + `· ` format emitted by ModuleAiService. */
 internal fun parseAiBody(body: String): List<AiBodySection> {
     val sections = mutableListOf<AiBodySection>()
     var currentHeading: String? = null
@@ -66,10 +66,11 @@ internal fun parseAiBody(body: String): List<AiBodySection> {
 
     body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
         val headerMatch = AI_SECTION_HEADER.matchEntire(line)
-        if (headerMatch != null) {
+        val heading = headerMatch?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).trim() }
+        if (headerMatch != null && !heading.isNullOrEmpty()) {
             flush()
-            currentHeading = headerMatch.groupValues[1].trim()
-            val rest = headerMatch.groupValues[2].trim()
+            currentHeading = heading
+            val rest = headerMatch.groupValues[3].trim()
             if (rest.isNotEmpty()) {
                 currentLines += AiBodyLine(rest, isBullet = false)
             }

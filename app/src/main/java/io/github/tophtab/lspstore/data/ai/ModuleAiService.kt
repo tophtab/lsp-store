@@ -19,7 +19,7 @@ import java.io.File
 import java.util.Locale
 
 /**
- * The two AI features on the module page, all answered in plain Chinese:
+ * The two AI features on the module page, answered in the active system locale:
  *  - [explain]: what the module actually does, for when the summary is vague
  *  - [analyze]: whether it is worth installing on *this* phone
  *
@@ -73,11 +73,12 @@ class ModuleAiService(
         detail: ModuleDetail,
     ): PreparedPrompt {
         val model = ai.currentModel()
-        val localeTag = Locale.getDefault().toLanguageTag()
+        val locale = Locale.getDefault()
+        val localeTag = locale.toLanguageTag()
         val (system, prompt) =
             when (kind) {
                 Kind.EXPLAIN -> {
-                    EXPLAIN_SYSTEM to buildExplainPrompt(detail, readmeText(detail, 6000))
+                    explainSystemPrompt(locale) to buildExplainPrompt(detail, readmeText(detail, 6000))
                 }
 
                 Kind.ANALYZE -> {
@@ -90,7 +91,7 @@ class ModuleAiService(
                         detail.scope.take(30).map { pkg ->
                             pkg to (pkg == "android" || pkg == "system" || isInstalled(pkg))
                         }
-                    ANALYZE_SYSTEM to buildAnalyzePrompt(detail, device, modules, scopeStatus, readmeText(detail, 3500))
+                    analyzeSystemPrompt(locale) to buildAnalyzePrompt(detail, device, modules, scopeStatus, readmeText(detail, 3500))
                 }
             }
         return PreparedPrompt(
@@ -280,7 +281,48 @@ class ModuleAiService(
                 text.substringAfter('\n', "").takeIf { it.isNotBlank() }
             }.getOrNull()
 
-        const val EXPLAIN_SYSTEM = """你是 Android Xposed/LSPosed 模块专家，负责把模块讲给普通用户听。只用简体中文，说人话，不要营销腔，不确定的就说不确定，不要编造 README 里没有的功能。
+        internal fun explainSystemPrompt(locale: Locale = Locale.getDefault()): String {
+            if (locale.language.equals("zh", ignoreCase = true)) {
+                return EXPLAIN_SYSTEM_ZH
+            }
+            val targetLanguage = describeTargetLanguage(locale)
+            return """You are an Android Xposed/LSPosed module expert explaining modules to everyday users. Reply strictly in $targetLanguage using plain, direct language with no marketing hype. If something is uncertain, say so, and never invent features not supported by the README.
+Output plain text with localized section headings wrapped in [...] (no Markdown tables, no # headings):
+[Summary] One-sentence summary of what it does
+[What it can do] 3-6 items, each starting with "· "
+[Target apps] Which app scopes to enable and which app it modifies
+[How to use] Activation, scope selection, and which app to restart or soft reboot
+[Notes] Risks, side effects, and requirements (e.g. specific ROM, root, or other modules)"""
+        }
+
+        internal fun analyzeSystemPrompt(locale: Locale = Locale.getDefault()): String {
+            if (locale.language.equals("zh", ignoreCase = true)) {
+                return ANALYZE_SYSTEM_ZH
+            }
+            val targetLanguage = describeTargetLanguage(locale)
+            return """You are an Android Xposed/LSPosed module expert deciding whether a module is worth installing on this specific phone. Reply strictly in $targetLanguage with a direct verdict grounded only in the provided device info, installed modules, and module details; do not fabricate.
+The first line must be strictly one of:
+Verdict: Recommended
+Verdict: Optional
+Verdict: Unnecessary
+Verdict: Not recommended
+Then output plain text with localized section headings wrapped in [...] (no Markdown tables, no # headings):
+[Why] 2-5 items, each starting with "· " (e.g. whether the target app/ROM is present, compatibility, overlap or conflict with installed modules)
+[Conflicts / Overlap] Name installed modules that overlap or may conflict; write "None" in $targetLanguage if none
+[If installing] What to watch out for (scope, soft reboot, potential risks)"""
+        }
+
+        private fun describeTargetLanguage(locale: Locale): String {
+            val languageName = locale.getDisplayLanguage(Locale.ENGLISH).trim()
+            val languageTag = locale.toLanguageTag().ifBlank { "en" }
+            return if (languageName.isNotEmpty() && !languageName.equals(languageTag, ignoreCase = true)) {
+                "$languageName ($languageTag)"
+            } else {
+                languageTag
+            }
+        }
+
+        private const val EXPLAIN_SYSTEM_ZH = """你是 Android Xposed/LSPosed 模块专家，负责把模块讲给普通用户听。只用简体中文，说人话，不要营销腔，不确定的就说不确定，不要编造 README 里没有的功能。
 按下面的格式输出纯文本（不要用 Markdown 表格、不要用 # 标题）：
 【一句话】它是干什么的
 【具体能做什么】3~6 条，每条以“· ”开头
@@ -288,7 +330,7 @@ class ModuleAiService(
 【怎么用】激活、勾选作用域、需要重启哪个应用或软重启
 【注意】风险、副作用、依赖（例如需要特定系统/root/其他模块）"""
 
-        const val ANALYZE_SYSTEM = """你是 Android Xposed/LSPosed 模块专家，判断某个模块对这台具体的手机有没有必要装。只用简体中文，直说结论，理由要基于我给的设备信息、已装模块和模块说明，不要编造。
+        private const val ANALYZE_SYSTEM_ZH = """你是 Android Xposed/LSPosed 模块专家，判断某个模块对这台具体的手机有没有必要装。只用简体中文，直说结论，理由要基于我给的设备信息、已装模块和模块说明，不要编造。
 第一行必须严格是以下之一：
 结论：推荐
 结论：可选

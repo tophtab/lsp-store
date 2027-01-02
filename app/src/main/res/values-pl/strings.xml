@@ -542,4 +542,13 @@
     <string name="installer_shizuku_failed">Cicha instalacja nie powiodła się (Shizuku)</string>
     <string name="detail_incompatible">Niezgodne z tym urządzeniem</string>
     <string name="variant_probing">Sprawdzanie szczegółów APK…</string>
+    <string name="ai_action_failed">Analiza AI nie powiodła się</string>
+    <string name="ai_error_disabled">AI jest wyłączone. Włącz je w Ustawienia → Ustawienia AI.</string>
+    <string name="ai_error_not_configured">AI nie jest skonfigurowane. Dodaj klucz API w Ustawienia → Ustawienia AI.</string>
+    <string name="ai_error_invalid_base_url">Nieprawidłowy bazowy adres URL AI</string>
+    <string name="ai_error_empty_response">AI zwróciło pustą odpowiedź</string>
+    <string name="ai_error_unauthorized">Nieprawidłowy lub wygasły klucz API</string>
+    <string name="ai_error_payment_required">Niewystarczające saldo konta AI</string>
+    <string name="ai_error_rate_limited">Zbyt wiele żądań, spróbuj ponownie później</string>
+    <string name="ai_error_http_status">Błąd usługi AI (HTTP %1$d)</string>
 </resources>

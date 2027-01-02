@@ -523,4 +523,13 @@
     <string name="installer_shizuku_failed">Installazione silenziosa non riuscita (Shizuku)</string>
     <string name="detail_incompatible">Non compatibile con questo dispositivo</string>
     <string name="variant_probing">Verifica dei dettagli APK…</string>
+    <string name="ai_action_failed">Analisi IA non riuscita</string>
+    <string name="ai_error_disabled">L\'IA è disattivata. Attivala in Impostazioni → Impostazioni IA.</string>
+    <string name="ai_error_not_configured">L\'IA non è configurata. Aggiungi una chiave API in Impostazioni → Impostazioni IA.</string>
+    <string name="ai_error_invalid_base_url">URL di base IA non valido</string>
+    <string name="ai_error_empty_response">L\'IA ha restituito una risposta vuota</string>
+    <string name="ai_error_unauthorized">Chiave API non valida o scaduta</string>
+    <string name="ai_error_payment_required">Credito insufficiente sull\'account IA</string>
+    <string name="ai_error_rate_limited">Troppe richieste, riprova più tardi</string>
+    <string name="ai_error_http_status">Errore del servizio IA (HTTP %1$d)</string>
 </resources>

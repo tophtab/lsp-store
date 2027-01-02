@@ -504,4 +504,13 @@
     <string name="installer_shizuku_failed">নীরব ইনস্টল ব্যর্থ (Shizuku)</string>
     <string name="detail_incompatible">এই ডিভাইসের সাথে সামঞ্জস্যপূর্ণ নয়</string>
     <string name="variant_probing">APK বিবরণ পরীক্ষা করা হচ্ছে…</string>
+    <string name="ai_action_failed">AI বিশ্লেষণ ব্যর্থ হয়েছে</string>
+    <string name="ai_error_disabled">AI বন্ধ আছে। সেটিংস → AI সেটিংস থেকে চালু করুন।</string>
+    <string name="ai_error_not_configured">AI কনফিগার করা হয়নি। সেটিংস → AI সেটিংসে API কী যোগ করুন।</string>
+    <string name="ai_error_invalid_base_url">AI বেস URL সঠিক নয়</string>
+    <string name="ai_error_empty_response">AI খালি উত্তর পাঠিয়েছে</string>
+    <string name="ai_error_unauthorized">API কী অবৈধ বা মেয়াদোত্তীর্ণ</string>
+    <string name="ai_error_payment_required">AI অ্যাকাউন্টে পর্যাপ্ত ব্যালেন্স নেই</string>
+    <string name="ai_error_rate_limited">অতিরিক্ত অনুরোধ করা হয়েছে, পরে আবার চেষ্টা করুন</string>
+    <string name="ai_error_http_status">AI পরিষেবা ত্রুটি (HTTP %1$d)</string>
 </resources>
