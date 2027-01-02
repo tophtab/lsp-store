@@ -9,6 +9,7 @@ import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
+import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallUseCase
 import io.github.tophtab.lspstore.domain.usecase.ModuleInstallPreparer
 import io.github.tophtab.lspstore.domain.usecase.ModuleInstaller
@@ -22,6 +23,7 @@ import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUpdateController
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUpdateText
+import io.github.tophtab.lspstore.ui.screens.installed.eligibleUpdates
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -130,6 +132,61 @@ class InstalledUpdateControllerTest {
             runCurrent()
             fixture.controller.update(uiUpdate("module", "installed.alias"))
             runCurrent()
+            assertEquals(1, fixture.requests.size)
+        }
+
+    @Test
+    fun pendingConfirmationStateBlocksSingleBatchAndEligibleCount() =
+        runTest {
+            val direct = uiUpdate("direct")
+            val aliased = uiUpdate("repo.alias", "installed.alias")
+            val rowPending = uiUpdate("row.pending")
+            val ready = uiUpdate("ready")
+            val fixture = Fixture(this, listOf(direct, aliased, rowPending, ready))
+            fixture.state.update {
+                it.copy(
+                    pendingInstalls =
+                        listOf(
+                            PendingInstall(packageName = "direct"),
+                            PendingInstall(packageName = "installed.alias", repoPackageName = "repo.alias"),
+                        ),
+                    rowStates =
+                        mapOf(
+                            "row.pending" to BatchInstallState(phase = BatchInstallPhase.PENDING_CONFIRMATION),
+                        ),
+                )
+            }
+
+            assertEquals(
+                listOf("ready"),
+                fixture.state.value
+                    .eligibleUpdates(fixture.state.value.updates)
+                    .map { it.module.packageName },
+            )
+
+            fixture.controller.update(direct)
+            fixture.controller.update(aliased)
+            fixture.controller.update(rowPending)
+            runCurrent()
+            assertTrue(fixture.detailCalls.isEmpty())
+            assertTrue(fixture.requests.isEmpty())
+
+            fixture.controller.updateAll()
+            advanceUntilIdle()
+            assertEquals(listOf("ready"), fixture.preparations)
+            assertEquals(listOf("ready"), fixture.installs)
+
+            // Once pending confirmation clears, the module becomes eligible and updatable again.
+            fixture.state.update { it.copy(pendingInstalls = emptyList(), rowStates = emptyMap()) }
+            assertEquals(
+                listOf("direct", "repo.alias", "row.pending", "ready"),
+                fixture.state.value
+                    .eligibleUpdates(fixture.state.value.updates)
+                    .map { it.module.packageName },
+            )
+            fixture.controller.update(aliased)
+            runCurrent()
+            assertEquals(listOf("repo.alias"), fixture.detailCalls)
             assertEquals(1, fixture.requests.size)
         }
 

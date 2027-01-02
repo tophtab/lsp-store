@@ -46,17 +46,13 @@ data class InstalledListSnapshot(
             catalog: InstalledCatalog,
             preferences: InstalledListPreferences,
         ): InstalledListSnapshot {
-            val pendingKeys =
-                preferences.pending.keys +
-                    preferences.pending.values.mapNotNull { it.repoPackageName }
             val updates =
-                UpdateChecker
-                    .findUpdates(
-                        catalog,
-                        preferences.preReleases,
-                        preferences.skipped,
-                        preferences.ignoredUpdates,
-                    ).filterNot { it.installed.packageName in pendingKeys || it.module.packageName in pendingKeys }
+                UpdateChecker.findUpdates(
+                    catalog,
+                    preferences.preReleases,
+                    preferences.skipped,
+                    preferences.ignoredUpdates,
+                )
             val updating = updates.map { it.module.packageName }.toSet()
             val upToDate = mutableListOf<InstalledModule>()
             val unknown = mutableListOf<InstalledModule>()
