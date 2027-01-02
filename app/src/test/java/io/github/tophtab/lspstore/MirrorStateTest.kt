@@ -19,6 +19,7 @@ import io.github.tophtab.lspstore.data.remote.createJson
 import io.github.tophtab.lspstore.data.remote.createSharedOkHttpClient
 import io.github.tophtab.lspstore.data.remote.isThirdPartyDownloadMirror
 import io.github.tophtab.lspstore.data.remote.normalizeCustomMirrorTemplate
+import io.github.tophtab.lspstore.data.remote.resolveEffectiveDownloadMirrorId
 import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import io.github.tophtab.lspstore.ui.screens.mirrors.MirrorProbeState
 import kotlinx.coroutines.Dispatchers
@@ -387,5 +388,68 @@ class MirrorStateTest {
         assertEquals(afterFailure, state.latencies)
         assertEquals(setOf("custom"), state.failures)
         assertEquals("default", state.fastestId)
+
+        val afterRemoveFailure = state.removeResult("custom")
+        assertEquals(mapOf("default" to 120L), afterRemoveFailure)
+        assertTrue(state.failures.isEmpty())
+        assertEquals("default", state.fastestId)
+
+        state.recordResult("custom", Result.success(20L))
+        assertEquals("custom", state.fastestId)
+        val afterRemoveLatency = state.removeResult("custom")
+        assertEquals(mapOf("default" to 120L), afterRemoveLatency)
+        assertEquals("default", state.fastestId)
+    }
+
+    @Test
+    fun resolveEffectiveDownloadMirrorIdAndClearCustomFallback() {
+        val presetId = DOWNLOAD_MIRRORS.first().id
+        assertEquals(DOWNLOAD_MIRROR_DEFAULT, resolveEffectiveDownloadMirrorId(DOWNLOAD_MIRROR_DEFAULT, ""))
+        assertEquals(DOWNLOAD_MIRROR_DIRECT, resolveEffectiveDownloadMirrorId(DOWNLOAD_MIRROR_DIRECT, ""))
+        assertEquals(DOWNLOAD_MIRROR_AUTO, resolveEffectiveDownloadMirrorId(DOWNLOAD_MIRROR_AUTO, ""))
+        assertEquals(presetId, resolveEffectiveDownloadMirrorId(presetId, ""))
+        assertEquals(
+            DOWNLOAD_MIRROR_CUSTOM,
+            resolveEffectiveDownloadMirrorId(DOWNLOAD_MIRROR_CUSTOM, "https://my-proxy.example/"),
+        )
+        assertEquals(DOWNLOAD_MIRROR_DEFAULT, resolveEffectiveDownloadMirrorId(DOWNLOAD_MIRROR_CUSTOM, ""))
+        assertEquals(DOWNLOAD_MIRROR_DEFAULT, resolveEffectiveDownloadMirrorId(DOWNLOAD_MIRROR_CUSTOM, "http://insecure.example/"))
+        assertEquals(DOWNLOAD_MIRROR_DEFAULT, resolveEffectiveDownloadMirrorId("retired_mirror", "https://my-proxy.example/"))
+
+        val cdn = "https://assets.lsposed.org/Xposed-Modules-Repo/pkg/releases/download/1/app.apk?sign=abc"
+        val gh = "https://github.com/Xposed-Modules-Repo/pkg/releases/download/1/app.apk"
+        val asset = ReleaseAsset("app.apk", gh, cdn, 1024L, 1, "application/vnd.android.package-archive")
+        val state = DownloadMirrorState()
+
+        // Unknown ID and empty custom template both resolve identically to default rawUrls order.
+        state.update(DownloadMirrorSettings(selectedId = "retired_mirror"))
+        assertEquals(listOf(gh, cdn), state.resolveAssetUrls(asset))
+
+        state.update(DownloadMirrorSettings(selectedId = DOWNLOAD_MIRROR_CUSTOM, customTemplate = ""))
+        assertEquals(listOf(gh, cdn), state.resolveAssetUrls(asset))
+
+        // Auto mode stops routing through the custom mirror and clears cooldown once custom mirror is cleared.
+        val second = DOWNLOAD_MIRRORS[1]
+        state.update(
+            DownloadMirrorSettings(
+                selectedId = DOWNLOAD_MIRROR_AUTO,
+                customTemplate = "https://my-proxy.example/{url}",
+                rankedIds = listOf(DOWNLOAD_MIRROR_CUSTOM, second.id),
+            ),
+        )
+        assertEquals("https://my-proxy.example/$gh", state.resolveAssetUrls(asset).first())
+        state.markUrlFailed(second.template.replace("{url}", gh))
+        assertFalse(second.template.replace("{url}", gh) in state.resolveAssetUrls(asset))
+
+        state.update(
+            DownloadMirrorSettings(
+                selectedId = DOWNLOAD_MIRROR_AUTO,
+                customTemplate = "",
+                rankedIds = listOf(second.id),
+            ),
+        )
+        val afterClear = state.resolveAssetUrls(asset)
+        assertFalse(afterClear.any { it.startsWith("https://my-proxy.example/") })
+        assertEquals(second.template.replace("{url}", gh), afterClear.first())
     }
 }
