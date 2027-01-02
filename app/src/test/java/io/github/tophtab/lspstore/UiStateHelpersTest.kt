@@ -14,16 +14,26 @@ import io.github.tophtab.lspstore.domain.model.SkippedVersion
 import io.github.tophtab.lspstore.domain.model.repoPackagesOf
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
+import io.github.tophtab.lspstore.domain.usecase.VariantResolution
+import io.github.tophtab.lspstore.domain.variant.ApkMeta
+import io.github.tophtab.lspstore.domain.variant.Reason
+import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.ui.LocalizedError
 import io.github.tophtab.lspstore.ui.RefreshScrollGate
 import io.github.tophtab.lspstore.ui.resolveUserError
 import io.github.tophtab.lspstore.ui.screens.author.buildAuthorShelf
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodyLine
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodySection
+import io.github.tophtab.lspstore.ui.screens.detail.EmptyTargetReason
 import io.github.tophtab.lspstore.ui.screens.detail.ModuleDetailUiState
+import io.github.tophtab.lspstore.ui.screens.detail.emptyAssetPickerLabelRes
+import io.github.tophtab.lspstore.ui.screens.detail.emptyTargetLabelRes
 import io.github.tophtab.lspstore.ui.screens.detail.isInstalledRelease
 import io.github.tophtab.lspstore.ui.screens.detail.parseAiBody
 import io.github.tophtab.lspstore.ui.screens.detail.releaseLine
+import io.github.tophtab.lspstore.ui.screens.detail.resolveEmptyTargetReason
+import io.github.tophtab.lspstore.ui.screens.detail.shouldProbeOnOpenAssets
+import io.github.tophtab.lspstore.ui.screens.detail.shouldShowAssetPickerChevron
 import io.github.tophtab.lspstore.ui.screens.detail.withoutProgress
 import io.github.tophtab.lspstore.ui.screens.installed.InstalledUiState
 import io.github.tophtab.lspstore.ui.screens.installed.resolveLaunchIntent
@@ -246,6 +256,79 @@ class UiStateHelpersTest {
         assertTrue(isInstalledRelease(r, 100L, null))
         assertFalse(isInstalledRelease(r, 101L, "1.2.0"))
         assertFalse(isInstalledRelease(r, 100L, "1.2.1"))
+    }
+
+    @Test
+    fun detailProbeOnOpenAssetsReusesCompletedCacheAndSkipsSingleApk() {
+        val single = uiRelease("1-1.0", names = listOf("only.apk"))
+        val multi = uiRelease("2-2.0", names = listOf("a.apk", "b.apk"))
+        val other = uiRelease("3-3.0", names = listOf("c.apk", "d.apk"))
+        val pick =
+            VariantResolution(
+                decision = VariantDecision.Pick(multi.apkAssets.first(), emptyList(), VariantDecision.Confidence.HIGH),
+            )
+
+        assertFalse(shouldProbeOnOpenAssets(null, ModuleDetailUiState()))
+        assertFalse(shouldProbeOnOpenAssets(single, ModuleDetailUiState()))
+        assertTrue(shouldProbeOnOpenAssets(multi, ModuleDetailUiState()))
+        assertFalse(shouldProbeOnOpenAssets(multi, ModuleDetailUiState(probedRelease = multi, isProbing = true)))
+        assertTrue(shouldProbeOnOpenAssets(multi, ModuleDetailUiState(probedRelease = multi, isProbing = false, variantResolution = null)))
+        assertTrue(
+            shouldProbeOnOpenAssets(
+                multi,
+                ModuleDetailUiState(
+                    probedRelease = multi,
+                    variantResolution = pick,
+                    probes = mapOf("a.apk" to ApkMeta()),
+                ),
+            ),
+        )
+        assertFalse(
+            shouldProbeOnOpenAssets(
+                multi,
+                ModuleDetailUiState(
+                    probedRelease = multi,
+                    variantResolution = pick,
+                    probes = mapOf("a.apk" to ApkMeta(), "b.apk" to ApkMeta()),
+                ),
+            ),
+        )
+        assertTrue(
+            shouldProbeOnOpenAssets(
+                other,
+                ModuleDetailUiState(
+                    probedRelease = multi,
+                    variantResolution = pick,
+                    probes = mapOf("a.apk" to ApkMeta(), "b.apk" to ApkMeta()),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun detailEmptyTargetAndAssetPickerHelpersDistinguishNoReleaseNoApkAndIncompatible() {
+        val incompatible = VariantDecision.NotApplicable(Reason(Reason.Kind.ABI_INCOMPATIBLE))
+        val pick = VariantDecision.Pick(uiAsset("a.apk"), emptyList(), VariantDecision.Confidence.HIGH)
+
+        assertEquals(EmptyTargetReason.NO_RELEASE, resolveEmptyTargetReason(hasRelease = false, apkCount = 0, decision = null))
+        assertEquals(EmptyTargetReason.NO_APK, resolveEmptyTargetReason(hasRelease = true, apkCount = 0, decision = incompatible))
+        assertEquals(EmptyTargetReason.INCOMPATIBLE, resolveEmptyTargetReason(hasRelease = true, apkCount = 1, decision = incompatible))
+        assertEquals(EmptyTargetReason.INCOMPATIBLE, resolveEmptyTargetReason(hasRelease = true, apkCount = 2, decision = incompatible))
+        assertEquals(EmptyTargetReason.NO_RELEASE, resolveEmptyTargetReason(hasRelease = true, apkCount = 1, decision = pick))
+
+        assertEquals(R.string.detail_no_release, emptyTargetLabelRes(EmptyTargetReason.NO_RELEASE))
+        assertEquals(R.string.detail_no_apk, emptyTargetLabelRes(EmptyTargetReason.NO_APK))
+        assertEquals(R.string.detail_incompatible, emptyTargetLabelRes(EmptyTargetReason.INCOMPATIBLE))
+
+        assertEquals(R.string.detail_no_apk, emptyAssetPickerLabelRes(apkCount = 0))
+        assertEquals(R.string.variant_field_choose, emptyAssetPickerLabelRes(apkCount = 1))
+        assertEquals(R.string.variant_field_choose, emptyAssetPickerLabelRes(apkCount = 2))
+
+        assertFalse(shouldShowAssetPickerChevron(apkCount = 0, hasSelectedAsset = false))
+        assertTrue(shouldShowAssetPickerChevron(apkCount = 1, hasSelectedAsset = false))
+        assertFalse(shouldShowAssetPickerChevron(apkCount = 1, hasSelectedAsset = true))
+        assertTrue(shouldShowAssetPickerChevron(apkCount = 2, hasSelectedAsset = false))
+        assertTrue(shouldShowAssetPickerChevron(apkCount = 2, hasSelectedAsset = true))
     }
 
     @Test

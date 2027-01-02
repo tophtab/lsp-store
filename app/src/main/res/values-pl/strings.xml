@@ -150,7 +150,7 @@
     <string name="settings_hide_icon_confirm_message">Otwórz ponownie przez LSPosed Manager > Moduły > LSP Store.</string>
     <string name="settings_hide_icon_confirm_action">Ukryj</string>
     <string name="settings_hide_icon_hidden">Ikona w launcherze ukryta</string>
-    <string name="settings_root_detected">su, pliki APK instalują się w trybie cichym</string>
+    <string name="settings_root_detected">Wykryto su, pliki APK instalują się w trybie cichym</string>
     <string name="settings_root_unavailable">su nie jest dostępne na tym urządzeniu</string>
     <string name="settings_root_desc">Instaluj i aktualizuj APK z root.</string>
     <string name="import_link">Link do modułu</string>
@@ -340,6 +340,7 @@
     <string name="updates_auto_title">Automatyczna aktualizacja zakończona</string>
     <string name="updates_auto_failed_title">Automatyczna aktualizacja nie powiodła się</string>
     <string name="updates_auto_root_unavailable">Root jest niedostępny. Ponowna próba przy następnym zaplanowanym sprawdzaniu.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku jest niedostępny. Ponowna próba przy następnym zaplanowanym sprawdzaniu.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">Zaktualizowano %1$d moduł</item>
@@ -348,7 +349,7 @@
         <item quantity="other">Zaktualizowano %1$d modułów</item>
     </plurals>
     <string name="updates_auto_channel_name">Wyniki automatycznych aktualizacji</string>
-    <string name="updates_auto_channel_desc">Ciche podsumowania automatycznych aktualizacji przez root</string>
+    <string name="updates_auto_channel_desc">Ciche podsumowania automatycznych aktualizacji przez Root lub Shizuku</string>
     <string name="settings_update_mode">Aktualizacje w tle</string>
     <string name="settings_update_mode_off">Wyłączone</string>
     <string name="settings_update_mode_notify">Tylko powiadamiaj</string>
@@ -539,6 +540,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku nie działa</string>
     <string name="settings_shizuku_denied_msg">Odmowa uprawnień Shizuku</string>
     <string name="installer_shizuku_failed">Cicha instalacja nie powiodła się (Shizuku)</string>
+    <string name="detail_incompatible">Niezgodne z tym urządzeniem</string>
+    <string name="variant_probing">Sprawdzanie szczegółów APK…</string>
     <string name="error_download_unexpected_html">Serwer lustrzany zwrócił nieprawidłową stronę</string>
     <string name="error_download_invalid_apk">Pobrany plik nie jest prawidłowym plikiem APK</string>
     <string name="error_download_incomplete">Pobieranie jest niekompletne lub rozmiar się nie zgadza</string>

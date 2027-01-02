@@ -6,8 +6,10 @@ import io.github.tophtab.lspstore.domain.model.PendingInstall
 import io.github.tophtab.lspstore.domain.model.Release
 import io.github.tophtab.lspstore.domain.model.UpdateInfo
 import io.github.tophtab.lspstore.domain.model.searchTerms
+import io.github.tophtab.lspstore.domain.usecase.BatchInstallPhase
 import io.github.tophtab.lspstore.domain.usecase.BatchInstallState
 import io.github.tophtab.lspstore.domain.usecase.InstalledListSnapshot
+import io.github.tophtab.lspstore.domain.usecase.isActive
 import io.github.tophtab.lspstore.domain.variant.ModuleVariantState
 import io.github.tophtab.lspstore.domain.variant.ScoredAsset
 
@@ -60,6 +62,26 @@ data class InstalledUiState(
     val batchTotal: Int = 0,
     val message: String? = null,
 )
+
+internal fun BatchInstallState.isBusy(): Boolean = phase.isActive || phase == BatchInstallPhase.PENDING_CONFIRMATION
+
+internal fun InstalledUiState.pendingPackages(): Set<String> =
+    buildSet(pendingInstalls.size * 2) {
+        pendingInstalls.forEach { pending ->
+            add(pending.packageName)
+            pending.repoPackageName?.let(::add)
+        }
+    }
+
+internal fun InstalledUiState.eligibleUpdates(visibleUpdates: List<UpdateInfo>): List<UpdateInfo> {
+    val pending = pendingPackages()
+    return visibleUpdates.filterNot { info ->
+        info.module.packageName in detailRuns ||
+            rowStates[info.module.packageName]?.isBusy() == true ||
+            info.module.packageName in pending ||
+            info.installed.packageName in pending
+    }
+}
 
 /** Controllers retain byte counters; the page only observes structural changes. */
 internal fun InstalledUiState.withoutProgress(): InstalledUiState =

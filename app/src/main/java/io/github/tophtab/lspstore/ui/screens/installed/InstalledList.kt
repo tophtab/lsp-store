@@ -56,6 +56,8 @@ internal fun InstalledList(
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
 ) {
+    val pendingPackages = remember(state.pendingInstalls) { state.pendingPackages() }
+
     fun isUpdateIgnored(
         installedPackage: String,
         repoPackageName: String?,
@@ -105,6 +107,9 @@ internal fun InstalledList(
                         UpdateRow(
                             info = info,
                             install = install,
+                            isPendingConfirmation =
+                                info.module.packageName in pendingPackages ||
+                                    info.installed.packageName in pendingPackages,
                             isUpdateIgnored =
                                 isUpdateIgnored(
                                     info.installed.packageName,

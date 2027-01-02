@@ -52,6 +52,7 @@ import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.ResolvedInstallTarget
 import io.github.tophtab.lspstore.domain.model.formatByteSize
 import io.github.tophtab.lspstore.domain.model.installAction
+import io.github.tophtab.lspstore.domain.variant.VariantDecision
 import io.github.tophtab.lspstore.ui.design.Download
 import io.github.tophtab.lspstore.ui.design.KomiExtendedFab
 import io.github.tophtab.lspstore.ui.design.KomiText
@@ -61,6 +62,31 @@ import io.github.tophtab.lspstore.ui.design.SystemUpdate
 import io.github.tophtab.lspstore.ui.screens.installed.resolveLaunchIntent
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
 import kotlinx.coroutines.flow.Flow
+
+internal enum class EmptyTargetReason {
+    NO_RELEASE,
+    NO_APK,
+    INCOMPATIBLE,
+}
+
+internal fun resolveEmptyTargetReason(
+    hasRelease: Boolean,
+    apkCount: Int,
+    decision: VariantDecision?,
+): EmptyTargetReason =
+    when {
+        !hasRelease -> EmptyTargetReason.NO_RELEASE
+        apkCount == 0 -> EmptyTargetReason.NO_APK
+        decision is VariantDecision.NotApplicable -> EmptyTargetReason.INCOMPATIBLE
+        else -> EmptyTargetReason.NO_RELEASE
+    }
+
+internal fun emptyTargetLabelRes(reason: EmptyTargetReason): Int =
+    when (reason) {
+        EmptyTargetReason.NO_RELEASE -> R.string.detail_no_release
+        EmptyTargetReason.NO_APK -> R.string.detail_no_apk
+        EmptyTargetReason.INCOMPATIBLE -> R.string.detail_incompatible
+    }
 
 internal data class InstallButtonModel(
     val label: String,
@@ -80,6 +106,7 @@ internal fun rememberInstallButtonModel(
     targetVersion: ModuleVersion?,
     target: ResolvedInstallTarget?,
     installEnabled: Boolean,
+    emptyTargetReason: EmptyTargetReason = EmptyTargetReason.NO_RELEASE,
 ): InstallButtonModel {
     val queued = run?.takeIf { it.stage == InstallStage.QUEUED || it.stage == InstallStage.PREPARING }
     val downloading = run?.takeIf { it.stage == InstallStage.DOWNLOADING }
@@ -116,7 +143,7 @@ internal fun rememberInstallButtonModel(
             }
 
             target == null -> {
-                stringResource(R.string.detail_no_release)
+                stringResource(emptyTargetLabelRes(emptyTargetReason))
             }
 
             else -> {
@@ -168,6 +195,7 @@ internal fun InstallControls(
     targetVersion: ModuleVersion?,
     target: ResolvedInstallTarget?,
     installEnabled: Boolean,
+    emptyTargetReason: EmptyTargetReason = EmptyTargetReason.NO_RELEASE,
     notApplicableReason: String?,
     onInstall: () -> Unit,
     onCancel: () -> Unit,
@@ -180,6 +208,7 @@ internal fun InstallControls(
             targetVersion = targetVersion,
             target = target,
             installEnabled = installEnabled,
+            emptyTargetReason = emptyTargetReason,
         )
     val packageName = state.installed?.packageName
     val launchIntent by produceState<Intent?>(
@@ -248,6 +277,7 @@ internal fun DetailInstallFab(
     targetVersion: ModuleVersion?,
     target: ResolvedInstallTarget?,
     installEnabled: Boolean,
+    emptyTargetReason: EmptyTargetReason = EmptyTargetReason.NO_RELEASE,
     onInstall: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
@@ -267,6 +297,7 @@ internal fun DetailInstallFab(
                 targetVersion = targetVersion,
                 target = target,
                 installEnabled = installEnabled,
+                emptyTargetReason = emptyTargetReason,
             )
         val icon =
             when {

@@ -45,7 +45,7 @@
     <!-- Installed -->
     <string name="installed_empty">未檢測到 LSPosed 模組</string>
     <string name="installed_section_up_to_date">倉庫中 (%1$d)</string>
-    <string name="installed_section_unknown">未找到倉庫 (%1$d)</string>
+    <string name="installed_section_unknown">倉庫中未找到 (%1$d)</string>
     <string name="pending_install">等待安裝</string>
     <string name="installed_update_all_count">全部更新(%1$d)</string>
     <string name="installed_version_arrow">%1$s → %2$s</string>
@@ -64,7 +64,7 @@
     <string name="detail_installing">安裝中…</string>
     <string name="detail_queued">等待中…</string>
     <string name="detail_pre_releases">預發行版</string>
-    <string name="installed_ignore_update">忽略更新</string>
+    <string name="installed_ignore_update">永久忽略更新</string>
     <string name="installed_unignore_update">取消忽略更新</string>
     <string name="installed_variant_auto">自動選擇（依裝置 ABI）</string>
     <string name="installed_variant_auto_subtitle">自動選擇適合目前裝置的 APK</string>
@@ -355,12 +355,13 @@
     <string name="updates_auto_title">自動更新完成</string>
     <string name="updates_auto_failed_title">自動更新失敗</string>
     <string name="updates_auto_root_unavailable">Root 無法使用，將在下次排程檢查時重試。</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku 無法使用，將在下次排程檢查時重試。</string>
     <string name="updates_auto_text">%1$s，%2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="other">已更新 %1$d 個模組</item>
     </plurals>
     <string name="updates_auto_channel_name">自動更新結果</string>
-    <string name="updates_auto_channel_desc">Root 自動更新的靜默摘要</string>
+    <string name="updates_auto_channel_desc">Root / Shizuku 自動更新的靜默摘要</string>
     <string name="settings_update_mode">後台更新</string>
     <string name="settings_update_mode_off">關閉</string>
     <string name="settings_update_mode_notify">僅通知</string>
@@ -518,6 +519,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku 未執行</string>
     <string name="settings_shizuku_denied_msg">Shizuku 權限遭拒</string>
     <string name="installer_shizuku_failed">靜默安裝失敗（Shizuku）</string>
+    <string name="detail_incompatible">與此裝置不相容</string>
+    <string name="variant_probing">正在偵測 APK 資訊…</string>
     <string name="error_download_unexpected_html">鏡像回傳了無效網頁</string>
     <string name="error_download_invalid_apk">下載的檔案不是有效的 APK</string>
     <string name="error_download_incomplete">下載不完整或檔案大小不符</string>

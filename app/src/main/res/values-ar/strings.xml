@@ -354,6 +354,7 @@
     <string name="updates_auto_title">اكتمل التحديث التلقائي</string>
     <string name="updates_auto_failed_title">فشل التحديث التلقائي</string>
     <string name="updates_auto_root_unavailable">الجذر غير متاح. ستتم إعادة المحاولة في الفحص المجدول التالي.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku غير متاح. ستتم إعادة المحاولة في الفحص المجدول التالي.</string>
     <string name="updates_auto_text">%1$s، %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="zero">تم تحديث %1$d وحدات</item>
@@ -364,7 +365,7 @@
         <item quantity="other">تم تحديث %1$d وحدة</item>
     </plurals>
     <string name="updates_auto_channel_name">نتائج التحديث التلقائي</string>
-    <string name="updates_auto_channel_desc">ملخصات صامتة للتحديثات التلقائية عبر root</string>
+    <string name="updates_auto_channel_desc">ملخصات صامتة للتحديثات التلقائية عبر Root أو Shizuku</string>
     <string name="settings_update_mode">تحديثات الخلفية</string>
     <string name="settings_update_mode_off">إيقاف</string>
     <string name="settings_update_mode_notify">إشعار فقط</string>
@@ -577,6 +578,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku غير قيد التشغيل</string>
     <string name="settings_shizuku_denied_msg">تم رفض إذن Shizuku</string>
     <string name="installer_shizuku_failed">فشل التثبيت الصامت (Shizuku)</string>
+    <string name="detail_incompatible">غير متوافق مع هذا الجهاز</string>
+    <string name="variant_probing">جارٍ فحص تفاصيل APK…</string>
     <string name="error_download_unexpected_html">أعاد الخادم البديل صفحة ويب غير صالحة</string>
     <string name="error_download_invalid_apk">الملف الذي تم تنزيله ليس ملف APK صالحًا</string>
     <string name="error_download_incomplete">التنزيل غير مكتمل أو حجم الملف غير متطابق</string>

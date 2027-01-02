@@ -127,6 +127,54 @@ class DetailProbeControllerTest {
         }
 
     @Test
+    fun reprobingSameReleasePreservesMetadataUntilCompletionAndDifferentReleaseClearsIt() =
+        runTest {
+            val state = MutableStateFlow(ModuleDetailUiState())
+            val releaseA = uiRelease("1-1.0", names = listOf("a.apk", "b.apk"))
+            val releaseB = uiRelease("2-2.0", names = listOf("c.apk", "d.apk"))
+            var round = 0
+            val controller =
+                controller(
+                    this,
+                    state,
+                    ApkProbe { asset ->
+                        if (round > 0) delay(100)
+                        ApkMeta(packageName = "${asset.name}-r$round", versionCode = round.toLong() + 1L)
+                    },
+                )
+            controller.probeRelease(releaseA, forceProbe = true)
+            advanceUntilIdle()
+            val firstProbes = state.value.probes
+            val firstResolution = state.value.variantResolution
+            assertEquals("a.apk-r0", firstProbes["a.apk"]?.packageName)
+            assertFalse(state.value.isProbing)
+
+            // Re-probing the same Release keeps existing probes and variantResolution while isProbing is true.
+            round = 1
+            controller.probeRelease(releaseA, forceProbe = true)
+            runCurrent()
+            assertTrue(state.value.isProbing)
+            assertEquals(firstProbes, state.value.probes)
+            assertEquals(firstResolution, state.value.variantResolution)
+
+            advanceUntilIdle()
+            assertFalse(state.value.isProbing)
+            assertEquals("a.apk-r1", state.value.probes["a.apk"]?.packageName)
+
+            // Switching to a different Release clears old metadata immediately while probing.
+            controller.probeRelease(releaseB, forceProbe = true)
+            runCurrent()
+            assertTrue(state.value.isProbing)
+            assertEquals(releaseB, state.value.probedRelease)
+            assertTrue(state.value.probes.isEmpty())
+            assertNull(state.value.variantResolution)
+
+            advanceUntilIdle()
+            assertFalse(state.value.isProbing)
+            assertEquals(setOf("c.apk", "d.apk"), state.value.probes.keys)
+        }
+
+    @Test
     fun releaseProbeRequestsRejectsStaleAndInvalidatedTokens() {
         val gate = ReleaseProbeRequests()
         val old = gate.begin(uiRelease("1-1.0"))

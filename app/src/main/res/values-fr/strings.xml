@@ -333,6 +333,7 @@
     <string name="updates_auto_title">Mise à jour automatique terminée</string>
     <string name="updates_auto_failed_title">Échec de la mise à jour automatique</string>
     <string name="updates_auto_root_unavailable">Root est indisponible. Nouvelle tentative lors de la prochaine vérification planifiée.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku est indisponible. Nouvelle tentative lors de la prochaine vérification planifiée.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d module mis à jour</item>
@@ -340,7 +341,7 @@
         <item quantity="other">%1$d modules mis à jour</item>
     </plurals>
     <string name="updates_auto_channel_name">Résultats des mises à jour automatiques</string>
-    <string name="updates_auto_channel_desc">Résumés silencieux des mises à jour automatiques via root</string>
+    <string name="updates_auto_channel_desc">Résumés silencieux des mises à jour automatiques via Root ou Shizuku</string>
     <string name="settings_update_mode">Mises à jour en arrière-plan</string>
     <string name="settings_update_mode_off">Désactivé</string>
     <string name="settings_update_mode_notify">Notification seule</string>
@@ -520,6 +521,8 @@
     <string name="settings_shizuku_not_running_msg">Shizuku n\'est pas en cours d\'exécution</string>
     <string name="settings_shizuku_denied_msg">Permission Shizuku refusée</string>
     <string name="installer_shizuku_failed">Échec de l\'installation silencieuse (Shizuku)</string>
+    <string name="detail_incompatible">Incompatible avec cet appareil</string>
+    <string name="variant_probing">Analyse des détails de l\'APK…</string>
     <string name="error_download_unexpected_html">Le miroir a renvoyé une page web non valide</string>
     <string name="error_download_invalid_apk">Le fichier téléchargé n\'est pas un APK valide</string>
     <string name="error_download_incomplete">Le téléchargement est incomplet ou la taille ne correspond pas</string>

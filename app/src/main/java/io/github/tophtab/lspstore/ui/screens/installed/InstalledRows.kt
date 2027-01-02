@@ -49,6 +49,7 @@ import kotlinx.coroutines.withContext
 internal fun UpdateRow(
     info: UpdateInfo,
     install: BatchInstallState?,
+    isPendingConfirmation: Boolean = false,
     isUpdateIgnored: Boolean,
     onOpen: () -> Unit,
     onUpdate: () -> Unit,
@@ -65,6 +66,9 @@ internal fun UpdateRow(
 ) {
     var actionsOpen by remember { mutableStateOf(false) }
     val active = install?.takeIf { it.phase.isActive }
+    val pending =
+        install?.takeIf { it.phase == BatchInstallPhase.PENDING_CONFIRMATION }
+            ?: if (isPendingConfirmation) BatchInstallState(phase = BatchInstallPhase.PENDING_CONFIRMATION) else null
     KomiSurface(
         modifier = modifier.fillMaxWidth(),
         onClick = onOpen,
@@ -120,6 +124,10 @@ internal fun UpdateRow(
 
                 install?.phase == BatchInstallPhase.COMPLETED && install.noticeVisible -> {
                     InstallPill(state = install, onCancel = null)
+                }
+
+                pending != null -> {
+                    InstallPill(state = pending, onCancel = null)
                 }
 
                 install?.phase == BatchInstallPhase.FAILED && install.noticeVisible -> {
