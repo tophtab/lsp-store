@@ -90,6 +90,7 @@
     <string name="detail_no_readme">Benioku yok</string>
 
     <string name="detail_skip_version">Bu sürümü yoksay</string>
+    <string name="detail_share_module">Modülü paylaş</string>
     <string name="detail_ignore_module">Modülü yoksay</string>
     <string name="detail_unignore_module">Modülü yoksaymayı bırak</string>
     <string name="detail_module_ignored">Modül yoksayıldı</string>

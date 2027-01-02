@@ -90,6 +90,7 @@
     <string name="detail_no_readme">কোন রিডমি</string>
 
     <string name="detail_skip_version">এই সংস্করণ উপেক্ষা করুন</string>
+    <string name="detail_share_module">মডিউল শেয়ার করুন</string>
     <string name="detail_ignore_module">মডিউল উপেক্ষা করুন</string>
     <string name="detail_unignore_module">মডিউল আর উপেক্ষা করবেন না</string>
     <string name="detail_module_ignored">মডিউল উপেক্ষা করা হয়েছে</string>

@@ -90,6 +90,7 @@
     <string name="detail_no_readme">कोई रीडमी नहीं</string>
 
     <string name="detail_skip_version">इस संस्करण को अनदेखा करें</string>
+    <string name="detail_share_module">मॉड्यूल शेयर करें</string>
     <string name="detail_ignore_module">मॉड्यूल अनदेखा करें</string>
     <string name="detail_unignore_module">मॉड्यूल को अनदेखा करना बंद करें</string>
     <string name="detail_module_ignored">मॉड्यूल अनदेखा किया गया</string>

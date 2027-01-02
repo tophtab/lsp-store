@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -25,6 +26,7 @@ import io.github.tophtab.lspstore.ui.design.Restore
 internal fun DetailActionsSheet(
     state: ModuleDetailUiState,
     onDismiss: () -> Unit,
+    onShare: (() -> Unit)?,
     onSetModuleIgnored: (Boolean) -> Unit,
     onUninstall: () -> Unit,
 ) {
@@ -46,6 +48,16 @@ internal fun DetailActionsSheet(
                         ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
+                )
+            }
+            if (onShare != null) {
+                ActionSheetRow(
+                    icon = Icons.Filled.Share,
+                    label = stringResource(R.string.detail_share_module),
+                    onClick = {
+                        onDismiss()
+                        onShare()
+                    },
                 )
             }
             ActionSheetRow(

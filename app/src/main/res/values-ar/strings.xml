@@ -102,6 +102,7 @@
     <string name="detail_no_readme">لا التمهيدي</string>
 
     <string name="detail_skip_version">تجاهل هذا الإصدار</string>
+    <string name="detail_share_module">مشاركة الوحدة</string>
     <string name="detail_ignore_module">تجاهل الوحدة</string>
     <string name="detail_unignore_module">إلغاء تجاهل الوحدة</string>
     <string name="detail_module_ignored">تم تجاهل الوحدة</string>

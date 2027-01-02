@@ -87,6 +87,7 @@
     <string name="detail_no_readme">Readme なし</string>
 
     <string name="detail_skip_version">このバージョンを無視</string>
+    <string name="detail_share_module">モジュールを共有</string>
     <string name="detail_ignore_module">モジュールを無視</string>
     <string name="detail_unignore_module">モジュールの無視を解除</string>
     <string name="detail_module_ignored">モジュールを無視しました</string>

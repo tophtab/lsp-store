@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore.ui.screens.detail
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -51,7 +54,9 @@ fun ModuleDetailScreen(
 ) {
     val viewModel = appViewModel { ModuleDetailViewModel(it, packageName) }
     val state by viewModel.pageState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val shareTitle = stringResource(R.string.detail_share_module)
     var menuOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     // komi's detail bar keeps the title empty while the hero is on screen, since
@@ -73,6 +78,7 @@ fun ModuleDetailScreen(
         }
     }
     val sourceUrl = remember(state.detail) { resolveSourceUrl(state.detail) }
+    val sharePayload = remember(state.detail) { resolveSharePayload(state.detail) }
     val canTranslate = remember(state.detail) { canTranslateDetail(state.detail) }
     ToastMessageEffect(
         message = state.message,
@@ -228,6 +234,22 @@ fun ModuleDetailScreen(
         DetailActionsSheet(
             state = state,
             onDismiss = { menuOpen = false },
+            onShare =
+                sharePayload?.let { payload ->
+                    {
+                        val intent =
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                payload.subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+                                putExtra(Intent.EXTRA_TEXT, payload.url)
+                            }
+                        try {
+                            context.startActivity(Intent.createChooser(intent, shareTitle))
+                        } catch (_: ActivityNotFoundException) {
+                            // No share target available on this device.
+                        }
+                    }
+                },
             onSetModuleIgnored = viewModel::setModuleIgnored,
             onUninstall = ::requestUninstall,
         )
@@ -245,7 +267,23 @@ fun ModuleDetailScreen(
     }
 }
 
+internal data class ModuleSharePayload(
+    val url: String,
+    val subject: String?,
+)
+
 internal fun resolveSourceUrl(detail: ModuleDetail?): String? = sanitizeHttpUrl(detail?.sourceUrl) ?: sanitizeHttpUrl(detail?.module?.url)
+
+internal fun resolveSharePayload(detail: ModuleDetail?): ModuleSharePayload? {
+    val url = resolveSourceUrl(detail) ?: return null
+    val subject =
+        detail
+            ?.module
+            ?.title
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    return ModuleSharePayload(url = url, subject = subject)
+}
 
 internal fun canTranslateDetail(detail: ModuleDetail?): Boolean {
     if (detail == null) return false
