@@ -7,6 +7,7 @@ import io.github.tophtab.lspstore.domain.model.ReleaseAsset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -300,6 +301,8 @@ class DownloadMirrorTester(
         client
             .newBuilder()
             .cache(null)
+            .followSslRedirects(false)
+            .requireHttps()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS)
@@ -308,9 +311,22 @@ class DownloadMirrorTester(
     suspend fun test(urlTemplate: String?): Result<Long> {
         val targetUrl =
             when {
-                urlTemplate == null -> probeAssetUrl
-                "{url}" in urlTemplate -> urlTemplate.replace("{url}", probeAssetUrl)
-                else -> return Result.failure(IllegalArgumentException("Invalid mirror template"))
+                urlTemplate == null -> {
+                    probeAssetUrl
+                }
+
+                else -> {
+                    val normalized =
+                        normalizeCustomMirrorTemplate(urlTemplate)
+                            ?: return Result.failure(
+                                if (urlTemplate.trim().startsWith("http://", ignoreCase = true)) {
+                                    CleartextNotPermittedException()
+                                } else {
+                                    IllegalArgumentException("Invalid mirror template")
+                                },
+                            )
+                    normalized.replace("{url}", probeAssetUrl)
+                }
             }
         return probeUrl(targetUrl)
     }
@@ -332,6 +348,9 @@ class DownloadMirrorTester(
     }
 
     private suspend fun resolveOfficialCdnUrl(): String {
+        if (!isHttpsUrl(officialDetailUrl)) {
+            throw CleartextNotPermittedException()
+        }
         val request =
             Request
                 .Builder()
@@ -350,11 +369,14 @@ class DownloadMirrorTester(
             .flatMap { it.releaseAssets.asSequence() }
             .filter { it.name.orEmpty().endsWith(".apk", ignoreCase = true) }
             .mapNotNull { it.downloadUrl?.trim()?.takeIf(String::isNotBlank) }
-            .firstOrNull { !isGitHubAssetUrl(it) }
+            .firstOrNull { isHttpsUrl(it) && !isGitHubAssetUrl(it) }
             ?: throw IOException("No official CDN probe URL")
     }
 
     private suspend fun probeUrl(targetUrl: String): Result<Long> {
+        if (!isHttpsUrl(targetUrl)) {
+            return Result.failure(CleartextNotPermittedException())
+        }
         val request =
             Request
                 .Builder()
@@ -389,6 +411,8 @@ class DownloadMirrorTester(
             Result.failure(t)
         }
     }
+
+    private fun isHttpsUrl(url: String): Boolean = url.toHttpUrlOrNull()?.isHttps == true
 
     private fun readUpTo(
         stream: java.io.InputStream,
