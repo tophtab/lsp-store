@@ -1,5 +1,7 @@
 package io.github.tophtab.lspstore
 
+import android.Manifest
+import android.provider.Settings
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import io.github.tophtab.lspstore.data.install.InstallStage
@@ -50,6 +52,8 @@ import io.github.tophtab.lspstore.ui.screens.library.resolveFavouriteInstalledCo
 import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTarget
 import io.github.tophtab.lspstore.ui.screens.library.resolvePinnedHistoryTranslationY
 import io.github.tophtab.lspstore.ui.screens.library.skippedItemsFlow
+import io.github.tophtab.lspstore.ui.screens.onboarding.GET_INSTALLED_APPS_PERMISSION
+import io.github.tophtab.lspstore.ui.screens.onboarding.permissionSettingsFallbackActions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,6 +72,29 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiStateHelpersTest {
+    @Test
+    fun permissionSettingsFallbackActionsMatchPermissionAndRationaleState() {
+        assertEquals(
+            emptyList<String>(),
+            permissionSettingsFallbackActions(Manifest.permission.POST_NOTIFICATIONS, canAskAgain = true),
+        )
+        assertEquals(
+            emptyList<String>(),
+            permissionSettingsFallbackActions(GET_INSTALLED_APPS_PERMISSION, canAskAgain = true),
+        )
+        assertEquals(
+            listOf(
+                Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            ),
+            permissionSettingsFallbackActions(Manifest.permission.POST_NOTIFICATIONS, canAskAgain = false),
+        )
+        assertEquals(
+            listOf(Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
+            permissionSettingsFallbackActions(GET_INSTALLED_APPS_PERMISSION, canAskAgain = false),
+        )
+    }
+
     @Test
     fun refreshScrollGateConsumesMonotonicTicksOnce() {
         val gate = RefreshScrollGate()
