@@ -539,4 +539,6 @@
     <string name="settings_shizuku_not_running_msg">Shizuku nie działa</string>
     <string name="settings_shizuku_denied_msg">Odmowa uprawnień Shizuku</string>
     <string name="installer_shizuku_failed">Cicha instalacja nie powiodła się (Shizuku)</string>
+    <string name="detail_incompatible">Niezgodne z tym urządzeniem</string>
+    <string name="variant_probing">Sprawdzanie szczegółów APK…</string>
 </resources>

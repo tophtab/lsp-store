@@ -49,12 +49,13 @@ internal class DetailProbeController(
         probeJob =
             scope.launch {
                 updateState {
+                    val sameRelease = it.probedRelease == release
                     it.copy(
                         isProbing = true,
-                        probes = emptyMap(),
+                        probes = if (sameRelease) it.probes else emptyMap(),
                         probedTag = release.tagName,
                         probedRelease = release,
-                        variantResolution = null,
+                        variantResolution = if (sameRelease) it.variantResolution else null,
                     )
                 }
                 val resolution =

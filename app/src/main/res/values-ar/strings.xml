@@ -577,4 +577,6 @@
     <string name="settings_shizuku_not_running_msg">Shizuku غير قيد التشغيل</string>
     <string name="settings_shizuku_denied_msg">تم رفض إذن Shizuku</string>
     <string name="installer_shizuku_failed">فشل التثبيت الصامت (Shizuku)</string>
+    <string name="detail_incompatible">غير متوافق مع هذا الجهاز</string>
+    <string name="variant_probing">جارٍ فحص تفاصيل APK…</string>
 </resources>

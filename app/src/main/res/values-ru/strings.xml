@@ -539,4 +539,6 @@
     <string name="settings_shizuku_not_running_msg">Shizuku не запущен</string>
     <string name="settings_shizuku_denied_msg">Доступ Shizuku отклонён</string>
     <string name="installer_shizuku_failed">Тихая установка не удалась (Shizuku)</string>
+    <string name="detail_incompatible">Несовместимо с этим устройством</string>
+    <string name="variant_probing">Проверка сведений об APK…</string>
 </resources>

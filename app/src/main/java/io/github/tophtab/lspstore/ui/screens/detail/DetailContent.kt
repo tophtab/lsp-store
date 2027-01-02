@@ -136,10 +136,16 @@ internal fun DetailContent(
                 container.resolveVariantUseCase.initial(it, variantState, device, expectedPackageName, installedHint, probes)
             }
         }
-    val recommendationReady = state.probedRelease == selectedRelease && state.variantResolution != null && !state.isProbing
+    val recommendationReady = state.probedRelease == selectedRelease && state.variantResolution != null
     val resolution = if (recommendationReady) state.variantResolution else initialResolution
     val decision = resolution?.decision
     val candidates = resolution?.candidates.orEmpty()
+    val emptyTargetReason =
+        resolveEmptyTargetReason(
+            hasRelease = selectedRelease != null,
+            apkCount = apkAssets.size,
+            decision = decision,
+        )
     LaunchedEffect(selectedRelease, device, variantState, installedHint, state.probeGeneration) {
         selectedRelease?.let { onProbeAssets(it, false) }
     }
@@ -280,7 +286,11 @@ internal fun DetailContent(
                         onOpenVersions = { versionSheetVisible = true },
                         onOpenAssets = {
                             assetSheetVisible = true
-                            selectedRelease?.let { onProbeAssets(it, true) }
+                            selectedRelease?.let {
+                                if (shouldProbeOnOpenAssets(it, state)) {
+                                    onProbeAssets(it, true)
+                                }
+                            }
                         },
                     )
                 }
@@ -294,6 +304,7 @@ internal fun DetailContent(
                     targetVersion = selectedRelease?.version,
                     target = selectedTarget,
                     installEnabled = selectedTarget != null,
+                    emptyTargetReason = emptyTargetReason,
                     notApplicableReason =
                         when {
                             selectedRelease == null && selectedReleaseTag.isNotBlank() -> stringResource(R.string.detail_resources_unavailable)
@@ -418,6 +429,7 @@ internal fun DetailContent(
             targetVersion = selectedRelease?.version,
             target = selectedTarget,
             installEnabled = selectedTarget != null,
+            emptyTargetReason = emptyTargetReason,
             onInstall = { selectedTarget?.let(onInstallAsset) },
             onCancel = onCancel,
             modifier =
@@ -448,6 +460,7 @@ internal fun DetailContent(
             AssetSheetContent(
                 candidates = candidates,
                 selectedAsset = selectedAsset,
+                isProbing = state.isProbing && state.probedRelease == selectedRelease,
                 onSelect = { asset ->
                     userPickedAssetName = asset.name
                     assetSheetVisible = false
@@ -462,4 +475,15 @@ internal fun DetailContent(
             onDismiss = { previewImageUrl = null },
         )
     }
+}
+
+internal fun shouldProbeOnOpenAssets(
+    release: Release?,
+    state: ModuleDetailUiState,
+): Boolean {
+    if (release == null || release.apkAssets.size <= 1) return false
+    if (state.probedRelease != release) return true
+    if (state.isProbing) return false
+    if (state.variantResolution == null) return true
+    return release.apkAssets.any { it.name !in state.probes }
 }

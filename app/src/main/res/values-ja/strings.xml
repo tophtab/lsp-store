@@ -482,4 +482,6 @@
     <string name="settings_shizuku_not_running_msg">Shizuku が実行されていません</string>
     <string name="settings_shizuku_denied_msg">Shizuku の権限が拒否されました</string>
     <string name="installer_shizuku_failed">サイレントインストールに失敗しました（Shizuku）</string>
+    <string name="detail_incompatible">このデバイスとは互換性がありません</string>
+    <string name="variant_probing">APK の詳細を確認中…</string>
 </resources>
