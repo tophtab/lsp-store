@@ -108,6 +108,7 @@ class ExploreViewModel(
             onInstalledPackagesChanged = { installedPackages ->
                 _state.update { it.copy(installedPackages = installedPackages) }
             },
+            buildShelvesEagerly = false,
             shouldHandleLiveUpdates = { initialized },
             onLiveInstalledReloaded = { applySnapshotToUi(keepActiveRows = true) },
         )
