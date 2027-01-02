@@ -634,12 +634,8 @@ class SettingsRepositoryImpl internal constructor(
      * on a download describe the same state.
      */
     private fun readSettingsBackup(prefs: Preferences): SettingsBackup {
-        val mode = readInstallMode(prefs)
         val updateMode = readUpdateMode(prefs)
         return SettingsBackup(
-            onboardingComplete = prefs[Keys.ONBOARDING_DONE] ?: false,
-            rootInstall = mode == InstallMode.ROOT,
-            installMode = mode,
             themeMode = readThemeMode(prefs),
             themePalette = readThemePalette(prefs),
             amoled = prefs[Keys.AMOLED] ?: true,
@@ -653,7 +649,6 @@ class SettingsRepositoryImpl internal constructor(
             backgroundCheck = updateMode.backgroundCheck,
             checkIntervalHours = prefs[Keys.CHECK_INTERVAL_HOURS] ?: UpdateScheduler.DEFAULT_INTERVAL_HOURS,
             wifiOnly = prefs[Keys.WIFI_ONLY] ?: false,
-            autoUpdateRoot = updateMode.autoUpdateRoot,
             hideLauncherIcon = prefs[Keys.HIDE_LAUNCHER_ICON] ?: false,
             exploreMode = readExploreMode(prefs),
             exploreCooldownDays = prefs[Keys.EXPLORE_COOLDOWN_DAYS] ?: ExploreCooldown.DEFAULT_DAYS,
@@ -662,17 +657,16 @@ class SettingsRepositoryImpl internal constructor(
 
     /**
      * Writes exactly the synchronized settings and leaves excluded keys alone:
-     * the download location and its grant, the notification signature and every
-     * `webdav_*` preference stay on this device. Caller passes a normalized backup.
+     * onboarding completion, the install method, the download location and its
+     * grant, the notification signature and every `webdav_*` preference stay on
+     * this device. Disabling background checks remotely also clears
+     * [Keys.AUTO_UPDATE_ROOT]; enabling them preserves this device's own
+     * privileged auto-update choice. Caller passes a normalized backup.
      */
     private fun writeSettingsBackup(
         prefs: MutablePreferences,
         backup: SettingsBackup,
     ) {
-        prefs[Keys.ONBOARDING_DONE] = backup.onboardingComplete
-        val mode = backup.effectiveInstallMode
-        prefs[Keys.INSTALL_MODE] = mode.name
-        prefs[Keys.ROOT_INSTALL] = mode == InstallMode.ROOT
         prefs[Keys.THEME_MODE] = backup.themeMode.name
         prefs[Keys.THEME_PALETTE] = backup.themePalette.name
         prefs.remove(Keys.STARRY_THEME)
@@ -693,7 +687,9 @@ class SettingsRepositoryImpl internal constructor(
         prefs[Keys.BACKGROUND_CHECK] = backup.backgroundCheck
         prefs[Keys.CHECK_INTERVAL_HOURS] = backup.checkIntervalHours
         prefs[Keys.WIFI_ONLY] = backup.wifiOnly
-        prefs[Keys.AUTO_UPDATE_ROOT] = backup.autoUpdateRoot
+        if (!backup.backgroundCheck) {
+            prefs[Keys.AUTO_UPDATE_ROOT] = false
+        }
         prefs[Keys.HIDE_LAUNCHER_ICON] = backup.hideLauncherIcon
         prefs[Keys.EXPLORE_MODE] = backup.exploreMode.name
         prefs.remove(Keys.EXPLORE_ENABLED)

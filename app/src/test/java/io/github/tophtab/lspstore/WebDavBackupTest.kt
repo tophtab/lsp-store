@@ -5,6 +5,7 @@ import io.github.tophtab.lspstore.data.backup.LibraryBackupException
 import io.github.tophtab.lspstore.data.backup.SettingsBackup
 import io.github.tophtab.lspstore.data.backup.WebDavBackup
 import io.github.tophtab.lspstore.domain.model.ExploreMode
+import io.github.tophtab.lspstore.domain.model.InstallMode
 import io.github.tophtab.lspstore.domain.model.ThemeMode
 import io.github.tophtab.lspstore.domain.model.TranslationProvider
 import io.github.tophtab.lspstore.domain.model.TranslationSettings
@@ -267,6 +268,63 @@ class WebDavBackupTest {
         assertEquals(
             WebDavBackup.contentHash(WebDavBackup(library = LibraryBackup(), settings = raw)),
             WebDavBackup.contentHash(WebDavBackup(library = LibraryBackup(), settings = normalized)),
+        )
+    }
+
+    @Test
+    fun `device-local onboarding install mode and autoUpdateRoot normalize out of hashes`() {
+        val rootDevice =
+            SettingsBackup(
+                onboardingComplete = true,
+                rootInstall = true,
+                installMode = InstallMode.ROOT,
+                themeMode = ThemeMode.DARK,
+                backgroundCheck = true,
+                checkIntervalHours = 12,
+                wifiOnly = true,
+                autoUpdateRoot = true,
+            )
+        val shizukuLegacyDevice =
+            SettingsBackup(
+                onboardingComplete = false,
+                rootInstall = false,
+                installMode = InstallMode.SHIZUKU,
+                themeMode = ThemeMode.DARK,
+                backgroundCheck = false,
+                checkIntervalHours = 12,
+                wifiOnly = true,
+                autoUpdateRoot = true,
+            )
+        val systemDevice =
+            SettingsBackup(
+                onboardingComplete = true,
+                rootInstall = false,
+                installMode = InstallMode.SYSTEM,
+                themeMode = ThemeMode.DARK,
+                backgroundCheck = true,
+                checkIntervalHours = 12,
+                wifiOnly = true,
+                autoUpdateRoot = false,
+            )
+
+        val normalized = rootDevice.normalized()
+        assertFalse(normalized.onboardingComplete)
+        assertFalse(normalized.rootInstall)
+        assertEquals(null, normalized.installMode)
+        assertFalse(normalized.autoUpdateRoot)
+        assertTrue(normalized.backgroundCheck)
+
+        assertEquals(normalized, shizukuLegacyDevice.normalized())
+        assertEquals(normalized, systemDevice.normalized())
+        assertEquals(WebDavBackup.settingsHash(rootDevice), WebDavBackup.settingsHash(systemDevice))
+        assertEquals(WebDavBackup.settingsHash(rootDevice), WebDavBackup.settingsHash(shizukuLegacyDevice))
+        assertEquals(
+            WebDavBackup.contentHash(WebDavBackup(library = LibraryBackup(), settings = rootDevice)),
+            WebDavBackup.contentHash(WebDavBackup(library = LibraryBackup(), settings = systemDevice)),
+        )
+        assertNotEquals(
+            WebDavBackup.settingsHash(systemDevice),
+            WebDavBackup.settingsHash(systemDevice.copy(backgroundCheck = false)),
         )
     }
 }

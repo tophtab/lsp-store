@@ -199,6 +199,7 @@ class AppContainer(
     ) = applyRestoredSettingsEffects(
         previous = previous,
         backup = backup,
+        readUpdateMode = { settingsRepository.updateMode.first() },
         setLauncherHidden = { LauncherIcon.setHidden(appContext, it) },
         syncUpdateSchedule = { mode, intervalHours, wifiOnly, reset ->
             UpdateScheduler.sync(appContext, mode, intervalHours, wifiOnly, reset)
@@ -729,6 +730,7 @@ class AppContainer(
 internal suspend fun applyRestoredSettingsEffects(
     previous: SettingsBackup,
     backup: SettingsBackup,
+    readUpdateMode: suspend () -> UpdateMode,
     setLauncherHidden: suspend (Boolean) -> Unit,
     syncUpdateSchedule: suspend (UpdateMode, Int, Boolean, Boolean) -> Unit,
     syncDownloadCleanup: suspend (Int) -> Unit,
@@ -736,15 +738,16 @@ internal suspend fun applyRestoredSettingsEffects(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) = withContext(ioDispatcher) {
     runCatchingCancellable { setLauncherHidden(backup.hideLauncherIcon) }
+    val effectiveUpdateMode = readUpdateMode()
     syncUpdateSchedule(
-        backup.updateMode,
+        effectiveUpdateMode,
         backup.checkIntervalHours,
         backup.wifiOnly,
         UpdateScheduler.scheduleChanged(
             previousMode = previous.updateMode,
             previousIntervalHours = previous.checkIntervalHours,
             previousWifiOnly = previous.wifiOnly,
-            nextMode = backup.updateMode,
+            nextMode = effectiveUpdateMode,
             nextIntervalHours = backup.checkIntervalHours,
             nextWifiOnly = backup.wifiOnly,
         ),
