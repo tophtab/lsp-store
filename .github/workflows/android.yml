@@ -52,11 +52,13 @@ jobs:
   # A release-only failure (R8/proguard keep rules) therefore surfaces on master
   # after the merge instead of on the PR.
   checks:
-    # Also runs daily on master via `schedule` (and on demand via
-    # `workflow_dispatch` as an immediate manual fallback) to refresh the
-    # checks-scoped Gradle cache, because PR jobs restore it in read-only
-    # mode and never save it. See the retry note in the lint step.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    # Also runs on master pushes (path-filtered to config/build changes),
+    # daily via `schedule`, and on demand via `workflow_dispatch` to refresh
+    # the master-scoped pre-commit and checks-scoped Gradle caches, because PR
+    # jobs restore Gradle in read-only mode and never write to master's cache
+    # scope. Explicitly excludes `v*` tag pushes. See the retry note in the
+    # lint step.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
     # Pinned instead of ubuntu-latest: the preinstalled SDK, cmdline-tools and JDK
     # are part of what the steps below rely on, so an image rollover (which has
     # broken setup here before - see the setup-android note) should be a
@@ -69,18 +71,145 @@ jobs:
       PRE_COMMIT_VERSION: '4.7.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Classify event and changed paths
+        id: filter
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          emit_outputs() {
+            echo "run_precommit=$1" >> "$GITHUB_OUTPUT"
+            echo "run_gradle=$2" >> "$GITHUB_OUTPUT"
+          }
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            echo "::notice::${GITHUB_EVENT_NAME} run; running pre-commit and Gradle checks"
+            emit_outputs true true
+            exit 0
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            if [ -z "$PR_BASE" ]; then
+              echo "::notice::pull request base commit unknown; running checks"
+              emit_outputs true true
+              exit 0
+            fi
+            if ! git cat-file -e "${PR_BASE}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$PR_BASE" 2>/dev/null || true
+            fi
+            if ! git cat-file -e "${PR_BASE}^{commit}" 2>/dev/null; then
+              echo "::notice::could not resolve pull request base commit ${PR_BASE}; running checks"
+              emit_outputs true true
+              exit 0
+            fi
+            CHANGED_FILE="$(mktemp)"
+            trap 'rm -f "$CHANGED_FILE"' EXIT
+            if ! git diff --name-only --no-renames -z "$PR_BASE" HEAD > "$CHANGED_FILE"; then
+              echo "::notice::git diff failed; running checks"
+              emit_outputs true true
+              exit 0
+            fi
+            COUNT=0
+            RUN_GRADLE=false
+            while IFS= read -r -d '' path; do
+              COUNT=$((COUNT + 1))
+              case "$path" in
+                *.md|assets/*|docs/*|fastlane/*|module-repo/*|release-notes/*)
+                  ;;
+                *)
+                  RUN_GRADLE=true
+                  break
+                  ;;
+              esac
+            done < "$CHANGED_FILE"
+            if [ "$COUNT" -eq 0 ]; then
+              echo "::notice::empty diff against base commit; running checks"
+              RUN_GRADLE=true
+            elif [ "$RUN_GRADLE" = "false" ]; then
+              echo "::notice::only ignored docs/metadata paths changed; skipping Gradle checks"
+            else
+              echo "::notice::code or build files changed; running checks"
+            fi
+            emit_outputs true "$RUN_GRADLE"
+            exit 0
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            if [ -z "$PUSH_BEFORE" ] \
+               || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+              echo "::notice::push base commit unknown; refreshing pre-commit and Gradle caches"
+              emit_outputs true true
+              exit 0
+            fi
+            if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$PUSH_BEFORE" 2>/dev/null || true
+            fi
+            if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              echo "::notice::could not resolve push base commit ${PUSH_BEFORE}; refreshing pre-commit and Gradle caches"
+              emit_outputs true true
+              exit 0
+            fi
+            CHANGED_FILE="$(mktemp)"
+            trap 'rm -f "$CHANGED_FILE"' EXIT
+            if ! git diff --name-only --no-renames -z "$PUSH_BEFORE" HEAD > "$CHANGED_FILE"; then
+              echo "::notice::git diff failed; refreshing pre-commit and Gradle caches"
+              emit_outputs true true
+              exit 0
+            fi
+            RUN_PRECOMMIT=false
+            RUN_GRADLE=false
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                .pre-commit-config.yaml)
+                  RUN_PRECOMMIT=true
+                  ;;
+                .github/workflows/android.yml)
+                  RUN_PRECOMMIT=true
+                  RUN_GRADLE=true
+                  ;;
+              esac
+            done < "$CHANGED_FILE"
+
+            if [ "$RUN_GRADLE" = "false" ]; then
+              if ! BUILD_DIFF="$(git diff -U0 "$PUSH_BEFORE" HEAD -- \
+                gradle 'build.gradle*' 'settings.gradle*' gradle.properties 'app/build.gradle*')"; then
+                echo "::notice::build-file git diff failed; refreshing pre-commit and Gradle caches"
+                emit_outputs true true
+                exit 0
+              fi
+              if [ -n "$BUILD_DIFF" ]; then
+                CHANGED_LINES="$(grep -E '^[+-][^+-]' <<< "$BUILD_DIFF" || true)"
+                NON_VERSION="$(grep -vE '^[+-][[:space:]]*(versionCode|versionName)[[:space:]]*=' \
+                  <<< "$CHANGED_LINES" || true)"
+                if [ -n "$NON_VERSION" ] || [ -z "$CHANGED_LINES" ]; then
+                  RUN_GRADLE=true
+                fi
+              fi
+            fi
+
+            echo "::notice::master push classification: run_precommit=${RUN_PRECOMMIT}, run_gradle=${RUN_GRADLE}"
+            emit_outputs "$RUN_PRECOMMIT" "$RUN_GRADLE"
+            exit 0
+          fi
+
+          echo "::notice::unexpected event ${GITHUB_EVENT_NAME}; running pre-commit and Gradle checks"
+          emit_outputs true true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: setup_python
+        if: steps.filter.outputs.run_precommit == 'true'
         with:
           python-version: '3.12'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: pre_commit_cache
+        if: steps.filter.outputs.run_precommit == 'true'
         with:
           path: |
             ~/.cache/pre-commit
             ~/.cache/pre-commit-venv
           key: pre-commit-${{ runner.os }}-${{ steps.setup_python.outputs.python-version }}-${{ env.PRE_COMMIT_VERSION }}-${{ hashFiles('.pre-commit-config.yaml') }}
       - name: Pre-commit checks
+        if: steps.filter.outputs.run_precommit == 'true'
         env:
           PRE_COMMIT_CACHE_HIT: ${{ steps.pre_commit_cache.outputs.cache-hit }}
         run: |
@@ -92,67 +221,14 @@ jobs:
             "${VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --quiet "pre-commit==${PRE_COMMIT_VERSION}"
           fi
           SKIP=spotless-check "${VENV_DIR}/bin/pre-commit" run --all-files --show-diff-on-failure
-      - name: Check for code changes
-        id: filter
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            echo "::notice::${GITHUB_EVENT_NAME} run; running checks"
-            echo "code_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$PR_BASE" ]; then
-            echo "::notice::pull request base commit unknown; running checks"
-            echo "code_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! git cat-file -e "${PR_BASE}^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$PR_BASE" 2>/dev/null || true
-          fi
-          if ! git cat-file -e "${PR_BASE}^{commit}" 2>/dev/null; then
-            echo "::notice::could not resolve pull request base commit ${PR_BASE}; running checks"
-            echo "code_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          CHANGED_FILE="$(mktemp)"
-          trap 'rm -f "$CHANGED_FILE"' EXIT
-          if ! git diff --name-only --no-renames -z "$PR_BASE" HEAD > "$CHANGED_FILE"; then
-            echo "::notice::git diff failed; running checks"
-            echo "code_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          COUNT=0
-          CODE_CHANGED=false
-          while IFS= read -r -d '' path; do
-            COUNT=$((COUNT + 1))
-            case "$path" in
-              *.md|assets/*|docs/*|fastlane/*|module-repo/*|release-notes/*)
-                ;;
-              *)
-                CODE_CHANGED=true
-                break
-                ;;
-            esac
-          done < "$CHANGED_FILE"
-          if [ "$COUNT" -eq 0 ]; then
-            echo "::notice::empty diff against base commit; running checks"
-            CODE_CHANGED=true
-          elif [ "$CODE_CHANGED" = "false" ]; then
-            echo "::notice::only ignored docs/metadata paths changed; skipping Gradle checks"
-          else
-            echo "::notice::code or build files changed; running checks"
-          fi
-          echo "code_changed=${CODE_CHANGED}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
+        if: steps.filter.outputs.run_gradle == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - name: Detect preinstalled Android SDK
         id: android_sdk
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
+        if: steps.filter.outputs.run_gradle == 'true'
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -171,29 +247,29 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true') && steps.android_sdk.outputs.ready != 'true'
+        if: steps.filter.outputs.run_gradle == 'true' && steps.android_sdk.outputs.ready != 'true'
         with:
           # Fallback when the runner image does not preinstall the required SDK
           # packages or accepted licenses.
           packages: 'platforms;android-37.1 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
+        if: steps.filter.outputs.run_gradle == 'true'
         with:
-          # Scheduled and manual runs on master write fresh checks-scoped
+          # Master push, scheduled, and manual runs write fresh checks-scoped
           # caches; pull_request runs stay strictly read-only.
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       # One invocation on purpose: lint analysis and the unit-test compile share
       # configuration and dependency resolution, so Gradle overlaps them rather
       # than paying for both separately.
       - name: Lint and unit tests
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.code_changed == 'true'
+        if: steps.filter.outputs.run_gradle == 'true'
         run: |
           set -o pipefail
-          # Scheduled and manual runs on master refresh the restored dependency
-          # metadata so an incomplete checks-scoped cache gets rebuilt.
+          # Master push, scheduled, and manual runs refresh the restored
+          # dependency metadata so an incomplete checks-scoped cache gets rebuilt.
           EXTRA=()
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             EXTRA=(--refresh-dependencies)
           fi
           LOG="$RUNNER_TEMP/gradle-checks.log"
@@ -203,7 +279,8 @@ jobs:
           # A Gradle home restored from an older run can claim a test-only jar is
           # cached when it was evicted, failing resolution before any test runs.
           # Re-resolve once instead of failing the PR on a cache artifact. The
-          # scheduled/manual master run above is what puts a complete entry back.
+          # master push/scheduled/manual runs above are what put a complete entry
+          # back.
           if grep -qE "Could not find .*\.jar" "$LOG"; then
             echo "::warning::dependency cache is incomplete; retrying with --refresh-dependencies"
             ./gradlew :app:lintDebug :app:testDebugUnitTest spotlessCheck --refresh-dependencies --stacktrace
