@@ -313,7 +313,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      actions: read # look up the artifact a master push left behind
+      actions: read # look up the artifact or last successful run from a master push
     outputs:
       asset: ${{ steps.apk.outputs.asset }}
       version: ${{ steps.apk.outputs.version }}
@@ -321,8 +321,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The unit-test gate below diffs the push against its previous commit,
-          # so the shallow default is not enough.
+          # The unit-test gate below diffs the push against the last successful
+          # master run (and checks ancestry locally), so the shallow default is
+          # not enough.
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -404,36 +405,67 @@ jobs:
         id: changes
         if: env.PREBUILT_APK == ''
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           CHANGED=build
-          if [ -z "$PUSH_BEFORE" ] \
-             || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] \
-             || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+          BASE_COMMIT=""
+          BASE_SOURCE=""
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/master" ]; then
+            if RUN_SHAS="$(gh run list --workflow android.yml --branch master --event push --status success --limit 5 --json headSha --jq '.[].headSha' 2>/dev/null)"; then
+              while IFS= read -r CANDIDATE; do
+                if [ -n "$CANDIDATE" ] \
+                   && [ "$CANDIDATE" != "$GITHUB_SHA" ] \
+                   && git cat-file -e "${CANDIDATE}^{commit}" 2>/dev/null \
+                   && git merge-base --is-ancestor "$CANDIDATE" HEAD 2>/dev/null; then
+                  BASE_COMMIT="$CANDIDATE"
+                  BASE_SOURCE="last successful master push run"
+                  break
+                fi
+              done <<< "$RUN_SHAS"
+              if [ -z "$BASE_COMMIT" ]; then
+                echo "::notice::no qualifying ancestor commit found in recent successful master runs; falling back to github.event.before"
+              fi
+            else
+              echo "::warning::failed to query recent successful master runs via gh; falling back to github.event.before"
+            fi
+          fi
+          if [ -z "$BASE_COMMIT" ]; then
+            BASE_COMMIT="$PUSH_BEFORE"
+            BASE_SOURCE="github.event.before"
+          fi
+          if [ -z "$BASE_COMMIT" ] \
+             || [ "$BASE_COMMIT" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "${BASE_COMMIT}^{commit}" 2>/dev/null \
+             || ! git merge-base --is-ancestor "$BASE_COMMIT" HEAD 2>/dev/null; then
             echo "::notice::base commit unknown; treating this as a build change"
           else
+            echo "::notice::diffing against ${BASE_COMMIT:0:8} (${BASE_SOURCE})"
             # Only build files matter: every other path is covered by the pull
             # request checks. -U0 keeps this to changed lines, and the two
             # version fields are exactly what a release commit touches. Command
             # substitution rather than piping into grep: with pipefail a grep
             # that exits early (empty diff, everything filtered) would fail the
             # step.
-            BUILD_DIFF="$(git diff -U0 "$PUSH_BEFORE" HEAD -- \
-              gradle 'build.gradle*' 'settings.gradle*' gradle.properties 'app/build.gradle*' || true)"
-            CHANGED_LINES="$(grep -E '^[+-][^+-]' <<< "$BUILD_DIFF" || true)"
-            NON_VERSION="$(grep -vE '^[+-][[:space:]]*(versionCode|versionName)[[:space:]]*=' \
-              <<< "$CHANGED_LINES" || true)"
-            if [ -z "$BUILD_DIFF" ]; then
-              CHANGED=none
-              echo "::notice::no build files changed"
-            elif [ -n "$NON_VERSION" ] || [ -z "$CHANGED_LINES" ]; then
-              # A rename or mode-only diff has no +/- content lines but is still
-              # a build change; treat it like one.
-              echo "::notice::build files changed"
+            if ! BUILD_DIFF="$(git diff -U0 "$BASE_COMMIT" HEAD -- \
+              gradle 'build.gradle*' 'settings.gradle*' gradle.properties 'app/build.gradle*')"; then
+              echo "::warning::git diff failed against ${BASE_COMMIT:0:8}; treating this as a build change"
             else
-              CHANGED=version
-              echo "::notice::only versionCode/versionName changed"
+              CHANGED_LINES="$(grep -E '^[+-][^+-]' <<< "$BUILD_DIFF" || true)"
+              NON_VERSION="$(grep -vE '^[+-][[:space:]]*(versionCode|versionName)[[:space:]]*=' \
+                <<< "$CHANGED_LINES" || true)"
+              if [ -z "$BUILD_DIFF" ]; then
+                CHANGED=none
+                echo "::notice::no build files changed"
+              elif [ -n "$NON_VERSION" ] || [ -z "$CHANGED_LINES" ]; then
+                # A rename or mode-only diff has no +/- content lines but is still
+                # a build change; treat it like one.
+                echo "::notice::build files changed"
+              else
+                CHANGED=version
+                echo "::notice::only versionCode/versionName changed"
+              fi
             fi
           fi
           if [ "$CHANGED" = build ]; then
