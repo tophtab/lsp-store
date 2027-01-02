@@ -2,6 +2,13 @@ package io.github.tophtab.lspstore
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import io.github.tophtab.lspstore.domain.model.InstallAction
 import io.github.tophtab.lspstore.domain.model.InstallHistoryEntry
 import io.github.tophtab.lspstore.domain.model.ReleaseChannel
@@ -14,8 +21,10 @@ import io.github.tophtab.lspstore.ui.screens.detail.ReadmeDocumentKey
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeLazyItem
 import io.github.tophtab.lspstore.ui.screens.detail.ReadmeTableCell
 import io.github.tophtab.lspstore.ui.screens.detail.ReleaseNotesDocument
+import io.github.tophtab.lspstore.ui.screens.detail.captionAnnotated
 import io.github.tophtab.lspstore.ui.screens.detail.captionText
 import io.github.tophtab.lspstore.ui.screens.detail.decodeHtmlEntities
+import io.github.tophtab.lspstore.ui.screens.detail.isBadgeUrl
 import io.github.tophtab.lspstore.ui.screens.detail.isExternalImageLink
 import io.github.tophtab.lspstore.ui.screens.detail.parseReadme
 import io.github.tophtab.lspstore.ui.screens.detail.readmeDocumentId
@@ -752,5 +761,127 @@ class ReadmeStructureTest {
         assertTrue(table.rows.all { it.cells.size == 4 })
 
         println("BENCHMARK readme_large_doc_us small_60=${smallNs / 1_000} large_240=${largeNs / 1_000}")
+    }
+
+    @Test
+    fun svgDiagramsAndLogosStayContentImagesWhileKnownBadgesGroup() {
+        listOf(
+            "https://raw.githubusercontent.com/example/module/main/docs/arch.svg",
+            "https://example.com/assets/logo.svg",
+            "https://example.com/diagram.svg?v=2#gh-dark-mode-only",
+        ).forEach { assertFalse(it, isBadgeUrl(it)) }
+
+        listOf(
+            "https://img.shields.io/github/v/release/example/module",
+            "https://badgen.net/github/stars/example/module",
+            "https://flat.badgen.net/github/license/example/module",
+            "https://badge.fury.io/gh/example%2Fmodule.svg",
+            "https://codecov.io/gh/example/module/branch/main/graph/badge.svg",
+            "https://jitpack.io/v/example/module.svg",
+            "https://github.com/example/module/actions/workflows/android.yml/badge.svg",
+            "https://example.com/badges/release.png",
+            "https://example.com/ci/status-badge.svg",
+        ).forEach { assertTrue(it, isBadgeUrl(it)) }
+
+        val parsed =
+            blocks(
+                """
+                <p><img src="docs/arch.svg" alt="Architecture"></p>
+                <div align="center">
+                  <a href="https://github.com/example/module/releases"><img src="https://img.shields.io/github/v/release/example/module" alt="Release"></a>
+                  <a href="https://github.com/example/module/actions"><img src="https://github.com/example/module/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+                </div>
+                <p><img src="logo.svg" alt="Logo"></p>
+                """.trimIndent(),
+            )
+        assertEquals(3, parsed.size)
+        val arch = parsed[0] as ReadmeBlock.Image
+        assertEquals("https://raw.githubusercontent.com/example/module/main/docs/arch.svg", arch.url)
+        assertEquals("Architecture", arch.alt)
+
+        val badges = parsed[1] as ReadmeBlock.Badges
+        assertTrue(badges.centered)
+        assertEquals(2, badges.badges.size)
+        assertEquals("https://github.com/example/module/releases", badges.badges[0].linkUrl)
+        assertEquals("https://github.com/example/module/actions", badges.badges[1].linkUrl)
+
+        val logo = parsed[2] as ReadmeBlock.Image
+        assertEquals("https://raw.githubusercontent.com/example/module/main/logo.svg", logo.url)
+    }
+
+    @Test
+    fun tableCellsExtractImageLinksAndPreserveRichTextWithoutObjectPlaceholder() {
+        val html =
+            """
+            <table>
+              <tr><th>Badge</th><th>Picture</th><th>Mixed</th><th>Invalid</th></tr>
+              <tr>
+                <td><a href="https://github.com/example/module/releases"><img src="https://img.shields.io/badge/v1-blue" alt="v1"></a> <strong>Stable</strong> <code>1.0</code> <a href="docs/guide.md">Guide</a></td>
+                <td><a href="docs/preview.html"><picture><source media="(prefers-color-scheme: dark)" srcset="dark.png"><img src="light.png" alt="Preview"></picture></a></td>
+                <td><img src="docs/arch.svg" alt="Arch"> <a href="https://example.com/details">Details</a></td>
+                <td><a href="javascript:alert(1)"><img src="images/a.png"></a></td>
+              </tr>
+            </table>
+            """.trimIndent()
+        val capturedHtml = mutableListOf<String>()
+        val table =
+            parseReadme(
+                scanReadmeStructure(html),
+                base,
+                null,
+                dark = true,
+                annotate = { cellHtml ->
+                    capturedHtml += cellHtml
+                    AnnotatedString(decodeHtmlEntities(cellHtml.replace(Regex("<[^>]*>"), "")))
+                },
+                plain = ::decodeHtmlEntities,
+            ).single() as ReadmeBlock.Table
+
+        val cells = table.rows.single().cells
+        assertEquals("https://img.shields.io/badge/v1-blue", cells[0].imageUrl)
+        assertEquals("https://github.com/example/module/releases", cells[0].imageLinkUrl)
+        assertEquals("Stable 1.0 Guide", cells[0].captionText)
+
+        // First 4 captured strings are header cells; index 4 is cells[0].
+        val badgeCellHtml = capturedHtml[4]
+        assertFalse(badgeCellHtml.contains("<img"))
+        assertFalse(badgeCellHtml.contains("https://github.com/example/module/releases"))
+        assertTrue(badgeCellHtml.contains("<strong>Stable</strong>"))
+        assertTrue(badgeCellHtml.contains("<code>1.0</code>"))
+        assertTrue(badgeCellHtml.contains("href=\"$base/docs/guide.md\""))
+
+        assertEquals("https://raw.githubusercontent.com/example/module/main/dark.png", cells[1].imageUrl)
+        assertEquals("$base/docs/preview.html", cells[1].imageLinkUrl)
+        assertEquals("", cells[1].captionText)
+
+        // Sibling link next to an unlinked image must stay in text and not leak onto imageLinkUrl.
+        assertEquals("https://raw.githubusercontent.com/example/module/main/docs/arch.svg", cells[2].imageUrl)
+        assertNull(cells[2].imageLinkUrl)
+        assertEquals("Details", cells[2].captionText)
+
+        // Disallowed link schemes are rejected.
+        assertNull(cells[3].imageLinkUrl)
+
+        // captionAnnotated strips \uFFFC and trims outer whitespace while preserving spans & links.
+        val rich =
+            buildAnnotatedString {
+                append(" \uFFFC ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Bold") }
+                append(" ")
+                withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Color.Gray)) { append("code") }
+                append(" ")
+                withLink(LinkAnnotation.Url("https://example.com/docs")) { append("Docs") }
+                append("\uFFFC ")
+            }
+        val cleaned = ReadmeTableCell(rich, "https://example.com/1.png").captionAnnotated
+        assertEquals("Bold code Docs", cleaned.text)
+        assertFalse('\uFFFC' in cleaned.text)
+        val boldSpan = cleaned.spanStyles.first { it.item.fontWeight == FontWeight.Bold }
+        assertEquals("Bold", cleaned.text.substring(boldSpan.start, boldSpan.end))
+        val codeSpan = cleaned.spanStyles.first { it.item.background == Color.Gray }
+        assertEquals("code", cleaned.text.substring(codeSpan.start, codeSpan.end))
+        val linkRange = cleaned.getLinkAnnotations(0, cleaned.length).single()
+        assertEquals("Docs", cleaned.text.substring(linkRange.start, linkRange.end))
+        assertEquals("https://example.com/docs", (linkRange.item as LinkAnnotation.Url).url)
     }
 }

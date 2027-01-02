@@ -115,11 +115,15 @@ internal data class ReadmeTableCell(
     val imageUrl: String? = null,
     val isHeader: Boolean = false,
     val alt: String = "",
+    val imageLinkUrl: String? = null,
 )
 
-/** Images render separately, so captions cannot retain HTML's OBJ placeholder. */
+/** Images render separately, so captions strip HTML's OBJ placeholder while keeping rich spans and links. */
+internal val ReadmeTableCell.captionAnnotated: AnnotatedString
+    get() = annotated.stripObjectReplacementAndTrim()
+
 internal val ReadmeTableCell.captionText: String
-    get() = annotated.text.filterNot { it == '\uFFFC' }.trim()
+    get() = captionAnnotated.text
 
 internal data class ReadmeTableRow(
     val cells: List<ReadmeTableCell>,
@@ -175,9 +179,12 @@ internal fun parseReadme(
     annotate: (String) -> AnnotatedString = { htmlToAnnotated(it, links) },
     plain: (String) -> String = ::plainCodeText,
 ): List<ReadmeBlock> {
-    fun inline(nodes: List<ReadmeHtmlNode>): String =
+    fun inline(
+        nodes: List<ReadmeHtmlNode>,
+        stripImages: Boolean = false,
+    ): String =
         nodes.joinToString("") { node ->
-            inlineReadmeHtml(node, baseUrl, dark)
+            inlineReadmeHtml(node, baseUrl, dark, stripImages)
         }
 
     fun table(node: ReadmeHtmlNode): ReadmeBlock.Table {
@@ -196,7 +203,19 @@ internal fun parseReadme(
                                 picture?.let { resolvePictureUrl(it, baseUrl, dark) }
                                     ?: imgNode?.attributes?.get("src")?.let { src -> resolveReadmeUrl(src, baseUrl, dark) }
                             val alt = imgNode?.let(::extractImageAlt).orEmpty()
-                            ReadmeTableCell(annotate(inline(cell.children)), image, cell.tag == "th", alt)
+                            val imageLinkUrl =
+                                if (image != null) {
+                                    (picture ?: imgNode)?.let { findEnclosingLinkHref(cell.children, it, baseUrl) }
+                                } else {
+                                    null
+                                }
+                            ReadmeTableCell(
+                                annotated = annotate(inline(cell.children, stripImages = true)),
+                                imageUrl = image,
+                                isHeader = cell.tag == "th",
+                                alt = alt,
+                                imageLinkUrl = imageLinkUrl,
+                            )
                         }
                     val isHeaderRow = cells.isNotEmpty() && cells.all { it.isHeader }
                     ReadmeTableRow(cells, isHeaderRow, row.path)
@@ -483,16 +502,40 @@ private val SRCSET_SPLIT = Regex("[\\s,]+")
 
 private val IGNORED_INLINE_TAGS = setOf("script", "style", "svg", "input")
 
+private fun findEnclosingLinkHref(
+    nodes: List<ReadmeHtmlNode>,
+    target: ReadmeHtmlNode,
+    baseUrl: String?,
+    activeHref: String? = null,
+): String? {
+    for (node in nodes) {
+        if (node === target) return activeHref
+        if (node.tag in TABLE_STOP_TAGS) continue
+        val nextHref =
+            if (node.tag == "a") {
+                node.attributes["href"]?.let { resolveReadmeLink(it, baseUrl) } ?: activeHref
+            } else {
+                activeHref
+            }
+        val found = findEnclosingLinkHref(node.children, target, baseUrl, nextHref)
+        if (found != null) return found
+    }
+    return null
+}
+
 /** Link attributes are rewritten from scanned nodes, without scanning the HTML again. */
 private fun inlineReadmeHtml(
     node: ReadmeHtmlNode,
     baseUrl: String?,
     dark: Boolean,
+    stripImages: Boolean = false,
 ): String {
     if (node.tag in IGNORED_INLINE_TAGS) return ""
+    if (stripImages && (node.tag == "img" || node.tag == "picture")) return ""
     if (node.children.isEmpty()) return node.html
-    val inner = node.children.joinToString("") { inlineReadmeHtml(it, baseUrl, dark) }
+    val inner = node.children.joinToString("") { inlineReadmeHtml(it, baseUrl, dark, stripImages) }
     if (node.tag == "a") {
+        if (stripImages && inner.isBlank()) return ""
         val href = node.attributes["href"]?.let { resolveReadmeLink(it, baseUrl) }
         return if (href == null) inner else "<a href=\"${href.replace("&", "&amp;").replace("\"", "&quot;")}\">$inner</a>"
     }
@@ -553,30 +596,63 @@ internal fun groupBadges(blocks: List<ReadmeBlock>): List<ReadmeBlock> {
         }
     }
     blocks.forEach { block ->
-        if (block is ReadmeBlock.Image && isBadgeUrl(block.url)) {
-            if (pending.isNotEmpty() && block.centered != centered) flush()
-            if (pending.isEmpty()) {
-                path = block.path
-                centered = block.centered
+        when {
+            block is ReadmeBlock.Image && isBadgeUrl(block.url) -> {
+                if (pending.isNotEmpty() && block.centered != centered) flush()
+                if (pending.isEmpty()) {
+                    path = block.path
+                    centered = block.centered
+                }
+                pending += ReadmeBadge(block.url, block.linkUrl, block.alt)
             }
-            pending += ReadmeBadge(block.url, block.linkUrl, block.alt)
-        } else {
-            flush()
-            grouped += block
+
+            block is ReadmeBlock.Badges -> {
+                if (pending.isNotEmpty() && block.centered != centered) flush()
+                if (pending.isEmpty()) {
+                    path = block.path
+                    centered = block.centered
+                }
+                pending += block.badges
+            }
+
+            else -> {
+                flush()
+                grouped += block
+            }
         }
     }
     flush()
     return grouped
 }
 
-internal val BADGE_HOSTS = setOf("img.shields.io", "shields.io", "badgen.net", "badge.fury.io")
+internal val BADGE_HOSTS =
+    setOf(
+        "img.shields.io",
+        "shields.io",
+        "raster.shields.io",
+        "badgen.net",
+        "flat.badgen.net",
+        "badge.fury.io",
+        "forthebadge.com",
+        "codecov.io",
+        "coveralls.io",
+        "travis-ci.org",
+        "travis-ci.com",
+        "circleci.com",
+        "jitpack.io",
+        "badges.gitter.im",
+    )
 
 internal fun isBadgeUrl(url: String): Boolean {
-    val lower = url.lowercase()
-    val path = lower.substringBefore('?').substringBefore('#')
-    if (path.endsWith(".svg")) return true
-    val host = lower.removePrefix("https://").removePrefix("http://").substringBefore('/')
-    return host in BADGE_HOSTS || "/badge" in path || "/badges/" in path
+    val withoutQuery = url.lowercase().substringBefore('?').substringBefore('#')
+    val withoutScheme = withoutQuery.removePrefix("https://").removePrefix("http://")
+    val host = withoutScheme.substringBefore('/')
+    val path = "/" + withoutScheme.substringAfter('/', "")
+    return host in BADGE_HOSTS ||
+        "/badge" in path ||
+        "/badges/" in path ||
+        path.endsWith("badge.svg") ||
+        ("/workflows/" in path && path.endsWith(".svg"))
 }
 
 private val IMAGE_EXTENSIONS = setOf(".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
@@ -622,6 +698,35 @@ internal fun AnnotatedString.withInlineCodeBackground(color: Color): AnnotatedSt
         }
     }
     return builder.toAnnotatedString()
+}
+
+internal fun AnnotatedString.stripObjectReplacementAndTrim(): AnnotatedString {
+    val cleaned =
+        if ('\uFFFC' !in text) {
+            this
+        } else {
+            val builder = AnnotatedString.Builder()
+            var start = 0
+            while (start < length) {
+                val next = text.indexOf('\uFFFC', start)
+                if (next < 0) {
+                    builder.append(subSequence(start, length))
+                    break
+                }
+                if (next > start) builder.append(subSequence(start, next))
+                start = next + 1
+            }
+            builder.toAnnotatedString()
+        }
+    var trimStart = 0
+    var trimEnd = cleaned.length
+    while (trimStart < trimEnd && cleaned.text[trimStart].isWhitespace()) trimStart++
+    while (trimEnd > trimStart && cleaned.text[trimEnd - 1].isWhitespace()) trimEnd--
+    return if (trimStart == 0 && trimEnd == cleaned.length) {
+        cleaned
+    } else {
+        cleaned.subSequence(trimStart, trimEnd)
+    }
 }
 
 internal fun resolveReadmeUrl(
