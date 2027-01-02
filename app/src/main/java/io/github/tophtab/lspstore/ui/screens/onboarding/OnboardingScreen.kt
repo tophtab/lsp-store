@@ -420,8 +420,12 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
     var installedApps by remember { mutableStateOf(readInstalledAppsGranted(context)) }
 
     val launcher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            notifications = it
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val nowGranted = granted || context.hasNotificationPermission()
+            notifications = nowGranted
+            if (!nowGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                openPermissionSettingsIfUnavailable(context, Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     val installedAppsLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -429,7 +433,9 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
             installedApps = nowGranted
             // Some Chinese ROMs suppress the dialog. Once the system will no
             // longer show it, send the user to the app's permission page.
-            if (!nowGranted) openPermissionSettingsIfUnavailable(context)
+            if (!nowGranted) {
+                openPermissionSettingsIfUnavailable(context, GET_INSTALLED_APPS_PERMISSION)
+            }
         }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -473,7 +479,7 @@ private fun rememberOnboardingPermissions(): OnboardingPermissions {
 
 private fun readInstallSourcesGranted(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
 
-private const val GET_INSTALLED_APPS_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
+internal const val GET_INSTALLED_APPS_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
 
 /**
  * Chinese ROMs require this runtime permission before [PackageManager]
@@ -492,7 +498,25 @@ private fun readInstalledAppsGranted(context: Context): Boolean {
     ) == PackageManager.PERMISSION_GRANTED
 }
 
-private fun openPermissionSettingsIfUnavailable(context: Context) {
+internal fun permissionSettingsFallbackActions(
+    permission: String,
+    canAskAgain: Boolean,
+): List<String> {
+    if (canAskAgain) return emptyList()
+    return if (permission == Manifest.permission.POST_NOTIFICATIONS) {
+        listOf(
+            Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        )
+    } else {
+        listOf(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+    }
+}
+
+private fun openPermissionSettingsIfUnavailable(
+    context: Context,
+    permission: String,
+) {
     val activity = context.findActivity() ?: return
     // A rationale means the system will still show the dialog; nothing to
     // send the user away for.
@@ -500,17 +524,27 @@ private fun openPermissionSettingsIfUnavailable(context: Context) {
         runCatching {
             ActivityCompat.shouldShowRequestPermissionRationale(
                 activity,
-                GET_INSTALLED_APPS_PERMISSION,
+                permission,
             )
         }.getOrDefault(false)
-    if (canAskAgain) return
-    runCatching {
-        context.startActivity(
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = "package:${context.packageName}".toUri()
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
+    for (action in permissionSettingsFallbackActions(permission, canAskAgain)) {
+        val intent =
+            when (action) {
+                Settings.ACTION_APP_NOTIFICATION_SETTINGS -> {
+                    Intent(action).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+
+                else -> {
+                    Intent(action).apply {
+                        data = "package:${context.packageName}".toUri()
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+            }
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
     }
 }
 
