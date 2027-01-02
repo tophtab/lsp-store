@@ -12,6 +12,6 @@ updates:
       # gradle/actions v6 extracts caching into a separate gradle-actions-caching
       # component under Gradle Terms of Use; stay on MIT-licensed v5 until
       # maintainers review the licensing change.
-      - dependency-name: gradle/actions
+      - dependency-name: "gradle/actions*"
         update-types:
           - version-update:semver-major
