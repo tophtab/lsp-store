@@ -911,6 +911,7 @@ internal fun ReadmeTableRowView(
     onImageClick: ((String) -> Unit)? = null,
 ) {
     val scrollable = row.cells.size > 3 && tableScrollState != null
+    val uriHandler = LocalUriHandler.current
     Row(
         modifier =
             Modifier
@@ -926,35 +927,41 @@ internal fun ReadmeTableRowView(
             ) {
                 val imageUrl = cell.imageUrl
                 if (imageUrl != null) {
-                    val caption = cell.captionText
+                    val caption = cell.captionAnnotated
                     val badge = isBadgeUrl(imageUrl)
+                    val externalLink = isExternalImageLink(imageUrl, cell.imageLinkUrl)
+                    val imageClick: (() -> Unit)? =
+                        when {
+                            externalLink -> ({ uriHandler.openUri(cell.imageLinkUrl!!) })
+                            !badge && onImageClick != null -> ({ onImageClick(imageUrl) })
+                            else -> null
+                        }
                     val fallback = stringResource(if (badge) R.string.a11y_readme_badge else R.string.a11y_readme_image)
                     AsyncImage(
                         model = imageUrl,
-                        contentDescription = caption.ifBlank { cell.alt }.ifBlank { fallback },
+                        contentDescription = caption.text.ifBlank { cell.alt }.ifBlank { fallback },
                         contentScale = ContentScale.Fit,
                         modifier =
-                            if (badge) {
-                                Modifier.height(18.dp).widthIn(max = 160.dp)
-                            } else {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 320.dp)
-                                    .clip(MaterialTheme.shapes.extraSmall)
-                                    .then(
-                                        if (onImageClick != null) {
-                                            Modifier.clickable(role = Role.Button) { onImageClick(imageUrl) }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                            },
+                            (
+                                if (badge) {
+                                    Modifier.height(18.dp).widthIn(max = 160.dp)
+                                } else {
+                                    Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                                }
+                            ).clip(MaterialTheme.shapes.extraSmall)
+                                .then(if (imageClick != null) Modifier.clickable(role = Role.Button, onClick = imageClick) else Modifier),
                     )
-                    if (caption.isNotEmpty()) {
+                    if (caption.text.isNotEmpty()) {
                         Text(
                             text = caption,
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (row.isHeader) FontWeight.SemiBold else FontWeight.Normal,
+                            color =
+                                if (row.isHeader) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }

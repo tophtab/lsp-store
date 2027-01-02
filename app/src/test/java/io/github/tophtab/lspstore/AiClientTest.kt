@@ -16,7 +16,9 @@ import io.github.tophtab.lspstore.data.webdav.ENCRYPTED_SECRET_PREFIX
 import io.github.tophtab.lspstore.ui.resolveAiErrorMessage
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodyLine
 import io.github.tophtab.lspstore.ui.screens.detail.AiBodySection
+import io.github.tophtab.lspstore.ui.screens.detail.AiSlotState
 import io.github.tophtab.lspstore.ui.screens.detail.parseAiBody
+import io.github.tophtab.lspstore.ui.screens.detail.syncCached
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -82,8 +84,101 @@ class AiClientTest {
                     packageName = "com.example.module",
                     expectedHash = "wrong-hash",
                 )
-            assertEquals(null, mismatch)
+            assertNull(mismatch)
+            assertFalse(file.exists())
         }
+
+    @Test
+    fun promptFingerprintInvalidatesCacheOnInputChangeAndHitsWhenUnchanged() =
+        runBlocking {
+            val dir = tempFolder.newFolder("starry_ai_fp")
+            val pkg = "com.example.module"
+            val detail =
+                uiDetail(module = uiModule(packageName = pkg, title = "Sample"))
+                    .copy(scope = listOf("com.target.app"))
+            val device = "Pixel 9 / Android 15"
+            val baseModules = listOf(uiInstalled("com.other.mod", label = "Other"))
+            val baseScope = listOf("com.target.app" to false)
+
+            fun explainHash(
+                readme: String = "Initial README",
+                model: String = "deepseek-chat",
+                locale: String = "zh-CN",
+            ): String =
+                ModuleAiService.promptFingerprint(
+                    model = model,
+                    localeTag = locale,
+                    system = ModuleAiService.explainSystemPrompt(Locale.forLanguageTag(locale)),
+                    prompt = ModuleAiService.buildExplainPrompt(detail, readme),
+                )
+
+            fun analyzeHash(
+                readme: String = "Initial README",
+                modules: List<io.github.tophtab.lspstore.domain.model.InstalledModule> = baseModules,
+                scopeStatus: List<Pair<String, Boolean>> = baseScope,
+                model: String = "deepseek-chat",
+                locale: String = "zh-CN",
+            ): String =
+                ModuleAiService.promptFingerprint(
+                    model = model,
+                    localeTag = locale,
+                    system = ModuleAiService.analyzeSystemPrompt(Locale.forLanguageTag(locale)),
+                    prompt = ModuleAiService.buildAnalyzePrompt(detail, device, modules, scopeStatus, readme),
+                )
+
+            val initialExplainHash = explainHash()
+            val explainFile = ModuleAiService.cacheFileFor(dir, ModuleAiService.Kind.EXPLAIN, pkg)
+            explainFile.writeText("$initialExplainHash\nCached explain")
+            assertEquals(
+                "Cached explain",
+                ModuleAiService.readCachedAnswerOnIo({ dir }, ModuleAiService.Kind.EXPLAIN, pkg, initialExplainHash),
+            )
+            assertNotEquals(initialExplainHash, explainHash(readme = "Updated README"))
+            assertNotEquals(initialExplainHash, explainHash(model = "deepseek-reasoner"))
+            assertNotEquals(initialExplainHash, explainHash(locale = "en-US"))
+            assertNull(
+                ModuleAiService.readCachedAnswerOnIo(
+                    { dir },
+                    ModuleAiService.Kind.EXPLAIN,
+                    pkg,
+                    explainHash(model = "deepseek-reasoner"),
+                ),
+            )
+            assertFalse(explainFile.exists())
+
+            val initialAnalyzeHash = analyzeHash()
+            val analyzeFile = ModuleAiService.cacheFileFor(dir, ModuleAiService.Kind.ANALYZE, pkg)
+            analyzeFile.writeText("$initialAnalyzeHash\n结论：不建议")
+            assertEquals(
+                "结论：不建议",
+                ModuleAiService.readCachedAnswerOnIo({ dir }, ModuleAiService.Kind.ANALYZE, pkg, initialAnalyzeHash),
+            )
+            assertNotEquals(initialAnalyzeHash, analyzeHash(readme = "Updated README"))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(modules = baseModules + uiInstalled("com.conflict.mod")))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(scopeStatus = listOf("com.target.app" to true)))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(model = "deepseek-reasoner"))
+            assertNotEquals(initialAnalyzeHash, analyzeHash(locale = "en-US"))
+            assertNull(
+                ModuleAiService.readCachedAnswerOnIo(
+                    { dir },
+                    ModuleAiService.Kind.ANALYZE,
+                    pkg,
+                    analyzeHash(scopeStatus = listOf("com.target.app" to true)),
+                ),
+            )
+            assertFalse(analyzeFile.exists())
+        }
+
+    @Test
+    fun aiSlotSyncCachedUpdatesClearsStaleAndPreservesInFlightLoading() {
+        val stale = AiSlotState(text = "Old verdict", loading = false, error = "Old error")
+        assertEquals(AiSlotState(text = "Fresh verdict"), stale.syncCached("Fresh verdict"))
+        assertEquals(AiSlotState(text = null), stale.syncCached(null))
+
+        val inFlight = AiSlotState(text = "Old verdict", loading = true, error = null)
+        assertEquals(inFlight, inFlight.syncCached(null))
+        assertEquals(inFlight, inFlight.syncCached("Fresh verdict"))
+    }
 
     @Test
     fun listModelsReadsOpenAiShapeAndUsesDraftEndpoint() =

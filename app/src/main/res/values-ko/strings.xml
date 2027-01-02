@@ -141,7 +141,7 @@
     <string name="settings_hide_icon_confirm_message">LSPosed Manager > 모듈 > LSP Store에서 다시 엽니다.</string>
     <string name="settings_hide_icon_confirm_action">숨기기</string>
     <string name="settings_hide_icon_hidden">런처 아이콘을 숨겼습니다</string>
-    <string name="settings_root_detected">감지됨, APK가 자동으로 설치됨</string>
+    <string name="settings_root_detected">su 감지됨, APK가 자동으로 설치됨</string>
     <string name="settings_root_unavailable">이 장치에서는 su를 사용할 수 없습니다</string>
     <string name="settings_root_desc">root로 APK를 설치하고 업데이트합니다.</string>
     <string name="import_link">모듈에 연결</string>
@@ -319,12 +319,13 @@
     <string name="updates_auto_title">자동 업데이트 완료</string>
     <string name="updates_auto_failed_title">자동 업데이트 실패</string>
     <string name="updates_auto_root_unavailable">루트를 사용할 수 없습니다. 다음 예약 확인에서 다시 시도합니다.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku를 사용할 수 없습니다. 다음 예약 확인에서 다시 시도합니다.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="other">모듈 %1$d개 업데이트됨</item>
     </plurals>
     <string name="updates_auto_channel_name">자동 업데이트 결과</string>
-    <string name="updates_auto_channel_desc">루트 자동 업데이트의 무음 요약</string>
+    <string name="updates_auto_channel_desc">Root/Shizuku 자동 업데이트의 무음 요약</string>
     <string name="settings_update_mode">백그라운드 업데이트</string>
     <string name="settings_update_mode_off">끔</string>
     <string name="settings_update_mode_notify">알림만</string>

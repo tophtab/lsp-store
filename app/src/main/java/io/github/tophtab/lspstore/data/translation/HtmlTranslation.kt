@@ -27,11 +27,11 @@ internal object HtmlTranslation {
                 "<(pre|code|script|style|svg|textarea)\\b[^>]*>[\\s\\S]*?</\\1\\s*>",
                 "<[^>]+>",
                 "https?://[^\\s<>\"')]+",
-                "\\u27E6\\d+\\u27E7",
+                "\\u27E6\\s*\\d+\\s*\\u27E7",
             ).joinToString("|"),
             RegexOption.IGNORE_CASE,
         )
-    private val TOKEN = Regex("\\u27E6(\\d+)\\u27E7")
+    private val TOKEN = Regex("\\u27E6\\s*(\\d+)\\s*\\u27E7")
 
     data class Protected(
         val text: String,
@@ -62,10 +62,38 @@ internal object HtmlTranslation {
     fun restore(
         text: String,
         tokens: List<String>,
+    ): String? = restoreExpected(text, tokens.indices.toSet(), tokens)
+
+    /**
+     * Validates and restores a single translated [chunk] against the token set
+     * expected by [originalChunk]. Returns null if any token is missing,
+     * duplicated, or outside the chunk's expected set.
+     */
+    fun restoreChunk(
+        translatedChunk: String,
+        originalChunk: String,
+        tokens: List<String>,
     ): String? {
-        val found = TOKEN.findAll(text).map { it.groupValues[1].toIntOrNull() }.toList()
-        if (found.any { it == null } || found.size != tokens.size) return null
-        if (found.toSet() != tokens.indices.toSet()) return null
+        val expected = tokenIds(originalChunk)?.toSet() ?: return null
+        if (expected.any { it !in tokens.indices }) return null
+        return restoreExpected(translatedChunk, expected, tokens)
+    }
+
+    private fun tokenIds(text: String): List<Int>? {
+        val ids = mutableListOf<Int>()
+        for (match in TOKEN.findAll(text)) {
+            ids += match.groupValues[1].toIntOrNull() ?: return null
+        }
+        return ids
+    }
+
+    private fun restoreExpected(
+        text: String,
+        expected: Set<Int>,
+        tokens: List<String>,
+    ): String? {
+        val found = tokenIds(text) ?: return null
+        if (found.size != expected.size || found.toSet() != expected) return null
         return TOKEN.replace(text) { tokens[it.groupValues[1].toInt()] }
     }
 

@@ -319,12 +319,13 @@
     <string name="updates_auto_title">自動更新が完了しました</string>
     <string name="updates_auto_failed_title">自動更新に失敗しました</string>
     <string name="updates_auto_root_unavailable">root を利用できません。次回の定期確認で再試行します。</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku を利用できません。次回の定期確認で再試行します。</string>
     <string name="updates_auto_text">%1$s、%2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="other">%1$d 件のモジュールを更新しました</item>
     </plurals>
     <string name="updates_auto_channel_name">自動更新の結果</string>
-    <string name="updates_auto_channel_desc">root 自動更新のサイレント概要</string>
+    <string name="updates_auto_channel_desc">Root / Shizuku 自動更新のサイレント概要</string>
     <string name="settings_update_mode">バックグラウンド更新</string>
     <string name="settings_update_mode_off">オフ</string>
     <string name="settings_update_mode_notify">通知のみ</string>

@@ -20,6 +20,9 @@ object BackgroundUpdatePlan {
 
         /** Root stayed unavailable through every attempt; report it, then wait for the next cycle. */
         NOTIFY_ROOT_UNAVAILABLE,
+
+        /** Shizuku stayed unavailable through every attempt; report it, then wait for the next cycle. */
+        NOTIFY_SHIZUKU_UNAVAILABLE,
     }
 
     /**
@@ -36,14 +39,16 @@ object BackgroundUpdatePlan {
                 WorkAction.SUCCESS
             }
 
-            else -> {
-                if (runAttemptCount < maxAttempts) {
-                    WorkAction.RETRY
-                } else if (outcome == BackgroundUpdateOutcome.RootUnavailable) {
-                    WorkAction.NOTIFY_ROOT_UNAVAILABLE
-                } else {
-                    WorkAction.SKIP_CYCLE
-                }
+            BackgroundUpdateOutcome.Retry -> {
+                if (runAttemptCount < maxAttempts) WorkAction.RETRY else WorkAction.SKIP_CYCLE
+            }
+
+            BackgroundUpdateOutcome.RootUnavailable -> {
+                if (runAttemptCount < maxAttempts) WorkAction.RETRY else WorkAction.NOTIFY_ROOT_UNAVAILABLE
+            }
+
+            BackgroundUpdateOutcome.ShizukuUnavailable -> {
+                if (runAttemptCount < maxAttempts) WorkAction.RETRY else WorkAction.NOTIFY_SHIZUKU_UNAVAILABLE
             }
         }
 

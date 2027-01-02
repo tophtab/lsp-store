@@ -51,6 +51,7 @@ internal class DetailTranslationController(
     fun toggleTranslation() {
         if (readState().showTranslation) {
             autoTranslateSuppressed = true
+            manualTranslationActive = false
             updateState { it.copy(showTranslation = false) }
             return
         }
@@ -101,20 +102,24 @@ internal class DetailTranslationController(
             }
     }
 
-    /** Manual requests ignore the language heuristic; automatic requests retain it. */
+    /** Manual mode ignores the language heuristic; automatic mode retains it. */
     fun translateNotes(
         tagName: String,
-        text: String,
-        manual: Boolean = false,
+        content: String,
+        manual: Boolean = manualTranslationActive,
     ) {
         if (!readState().showTranslation) return
-        if (text.isBlank() || readState().translatedNotes.containsKey(tagName)) return
-        if (!manual && ContentLanguage.isLanguage(text, targetLanguage())) return
+        if (content.isBlank() || readState().translatedNotes.containsKey(tagName)) return
+        val hasHtml = HTML_TAG.containsMatchIn(content)
+        val sample = if (hasHtml) ContentLanguage.fromHtml(content) else content
+        if (sample.isBlank()) return
+        if (!manual && ContentLanguage.isLanguage(sample, targetLanguage())) return
         if (notesJobs[tagName]?.isActive == true) return
         val request = generation
+        val translator = if (hasHtml) translateHtml else translate
         notesJobs[tagName] =
             scope.launch {
-                translateText(text, translate, request) { translated ->
+                translateText(content, translator, request) { translated ->
                     updateState { it.copy(translatedNotes = it.translatedNotes + (tagName to translated)) }
                 }
             }
@@ -146,17 +151,20 @@ internal class DetailTranslationController(
     }
 
     private fun showTranslationFailure() {
+        var reverted = false
         updateState { current ->
             if (!current.showTranslation) return@updateState current
             val nothingTranslated =
                 activeTranslations.size == 1 &&
                     current.translatedSummary == null &&
                     current.translatedReadmeHtml == null && current.translatedNotes.isEmpty()
+            if (nothingTranslated) reverted = true
             current.copy(
                 message = current.message ?: failureMessage(),
                 showTranslation = if (nothingTranslated) false else current.showTranslation,
             )
         }
+        if (reverted) manualTranslationActive = false
     }
 
     fun cancel() {
@@ -205,5 +213,9 @@ internal class DetailTranslationController(
                 updateState { it.copy(showTranslation = true) }
                 translatePage(force = false)
             }
+    }
+
+    private companion object {
+        val HTML_TAG = Regex("<[a-zA-Z!/][^>]*>")
     }
 }

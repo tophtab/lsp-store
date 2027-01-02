@@ -217,6 +217,8 @@ class AiClient internal constructor(
         json = json,
     )
 
+    suspend fun currentModel(): String = loadConfig().model
+
     suspend fun chat(
         system: String,
         user: String,

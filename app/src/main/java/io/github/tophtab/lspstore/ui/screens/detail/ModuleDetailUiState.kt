@@ -17,6 +17,8 @@ data class AiSlotState(
     val error: String? = null,
 )
 
+internal fun AiSlotState.syncCached(cachedText: String?): AiSlotState = if (loading) this else AiSlotState(text = cachedText)
+
 data class ModuleDetailUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -43,7 +45,7 @@ data class ModuleDetailUiState(
     val translatedSummary: String? = null,
     /** README translated as HTML, with its markup preserved. */
     val translatedReadmeHtml: String? = null,
-    /** Release notes translated as plain text, keyed by release tag. */
+    /** Release notes translated as HTML (or plain text when unformatted), keyed by release tag. */
     val translatedNotes: Map<String, String> = emptyMap(),
     /** Whether the page currently shows translations instead of the originals. */
     val showTranslation: Boolean = false,

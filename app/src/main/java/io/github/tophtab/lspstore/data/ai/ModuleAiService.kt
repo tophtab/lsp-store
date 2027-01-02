@@ -7,6 +7,7 @@ import io.github.tophtab.lspstore.data.cache.writeCacheAtomically
 import io.github.tophtab.lspstore.data.device.getPackageInfoCompat
 import io.github.tophtab.lspstore.data.device.readSystemProperty
 import io.github.tophtab.lspstore.data.repository.InstalledModulesRepository
+import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.ModuleDetail
 import io.github.tophtab.lspstore.domain.model.runCatchingCancellable
 import io.github.tophtab.lspstore.domain.model.runProcess
@@ -42,98 +43,83 @@ class ModuleAiService(
     suspend fun cached(
         kind: Kind,
         detail: ModuleDetail,
-    ): String? = readCachedAnswerOnIo({ cacheDir }, kind, detail.module.packageName, expectedHash = null)
+    ): String? =
+        withContext(Dispatchers.IO) {
+            if (!cacheFileFor(cacheDir, kind, detail.module.packageName).isFile) return@withContext null
+            val expectedHash = preparePromptOnIo(kind, detail).hash
+            readCachedAnswerOnIo({ cacheDir }, kind, detail.module.packageName, expectedHash = expectedHash)
+        }
 
     suspend fun explain(
         detail: ModuleDetail,
         force: Boolean = false,
-    ): String {
-        val prompt =
-            withContext(Dispatchers.IO) {
-                buildString {
-                    appendModuleBasics(detail)
-                    appendLine("【README（节选）】")
-                    appendLine(readmeText(detail, 6000))
-                }
-            }
-        return ask(Kind.EXPLAIN, detail, explainSystemPrompt(), prompt, force, maxTokens = 1100)
-    }
+    ): String = ask(Kind.EXPLAIN, detail, force, maxTokens = 1100)
 
     suspend fun analyze(
         detail: ModuleDetail,
         force: Boolean = false,
-    ): String {
-        val device = deviceContext()
-        val prompt =
-            withContext(Dispatchers.IO) {
-                val modules =
-                    (installed.getCachedInstalledModules() ?: runCatchingCancellable { installed.getInstalledModules() }.getOrNull())
-                        .orEmpty()
-                        .filter { it.isXposedModule && it.packageName != appContext.packageName }
-                val self = modules.firstOrNull { it.packageName == detail.module.packageName }
-                val scopeStatus = detail.scope.take(30).map { pkg -> pkg to (pkg == "android" || pkg == "system" || isInstalled(pkg)) }
-                buildString {
-                    appendLine("【我的设备】")
-                    appendLine(device)
-                    appendLine()
-                    appendModuleBasics(detail)
-                    appendLine("【这个模块我装了吗】" + (self?.let { "已安装 ${it.versionName ?: it.versionCode}" } ?: "没装"))
-                    if (scopeStatus.isNotEmpty()) {
-                        appendLine("【它推荐的作用域在我手机上】")
-                        scopeStatus.forEach { (pkg, ok) -> appendLine("- $pkg：" + if (ok) "有" else "没装这个应用") }
-                    }
-                    appendLine("【我已经装的其他 Xposed 模块】")
-                    if (modules.isEmpty()) appendLine("（读取不到）")
-                    modules.filter { it.packageName != detail.module.packageName }.take(60).forEach {
-                        appendLine("- ${it.label}（${it.packageName}）" + (it.description?.take(60)?.let { d -> "：$d" } ?: ""))
-                    }
-                    appendLine("【README（节选）】")
-                    appendLine(readmeText(detail, 3500))
-                }
-            }
-        return ask(Kind.ANALYZE, detail, analyzeSystemPrompt(), prompt, force, maxTokens = 1100)
-    }
+    ): String = ask(Kind.ANALYZE, detail, force, maxTokens = 1100)
 
     enum class Kind { EXPLAIN, ANALYZE }
+
+    private data class PreparedPrompt(
+        val system: String,
+        val prompt: String,
+        val hash: String,
+    )
+
+    private suspend fun preparePromptOnIo(
+        kind: Kind,
+        detail: ModuleDetail,
+    ): PreparedPrompt {
+        val model = ai.currentModel()
+        val locale = Locale.getDefault()
+        val localeTag = locale.toLanguageTag()
+        val (system, prompt) =
+            when (kind) {
+                Kind.EXPLAIN -> {
+                    explainSystemPrompt(locale) to buildExplainPrompt(detail, readmeText(detail, 6000))
+                }
+
+                Kind.ANALYZE -> {
+                    val device = deviceContext()
+                    val modules =
+                        (installed.getCachedInstalledModules() ?: runCatchingCancellable { installed.getInstalledModules() }.getOrNull())
+                            .orEmpty()
+                            .filter { it.isXposedModule && it.packageName != appContext.packageName }
+                    val scopeStatus =
+                        detail.scope.take(30).map { pkg ->
+                            pkg to (pkg == "android" || pkg == "system" || isInstalled(pkg))
+                        }
+                    analyzeSystemPrompt(locale) to buildAnalyzePrompt(detail, device, modules, scopeStatus, readmeText(detail, 3500))
+                }
+            }
+        return PreparedPrompt(
+            system = system,
+            prompt = prompt,
+            hash = promptFingerprint(model, localeTag, system, prompt),
+        )
+    }
 
     private suspend fun ask(
         kind: Kind,
         detail: ModuleDetail,
-        system: String,
-        prompt: String,
         force: Boolean,
         maxTokens: Int,
     ): String {
-        val (file, hash, cached) =
+        val (prepared, file, cached) =
             withContext(Dispatchers.IO) {
+                val prompt = preparePromptOnIo(kind, detail)
                 val cacheFile = cacheFileFor(cacheDir, kind, detail.module.packageName)
-                val promptHash = sha256Hex(system + "\n" + prompt)
-                val hit = if (!force) readCacheFile(cacheFile, expectedHash = promptHash) else null
-                Triple(cacheFile, promptHash, hit)
+                val hit = if (!force) readCacheFile(cacheFile, expectedHash = prompt.hash) else null
+                Triple(prompt, cacheFile, hit)
             }
         if (cached != null) return cached
-        val answer = ai.chat(system, prompt, maxTokens)
+        val answer = ai.chat(prepared.system, prepared.prompt, maxTokens)
         withContext(Dispatchers.IO) {
-            runCatchingCancellable { writeCacheAtomically(file, hash + "\n" + answer) }
+            runCatchingCancellable { writeCacheAtomically(file, prepared.hash + "\n" + answer) }
         }
         return answer
-    }
-
-    private fun StringBuilder.appendModuleBasics(detail: ModuleDetail) {
-        val m = detail.module
-        appendLine("【模块】${m.title}（包名 ${m.packageName}）")
-        m.summary?.let { appendLine("【简介】$it") }
-        appendLine("【星标】${m.stars}")
-        detail.releases.firstOrNull()?.let {
-            appendLine(
-                "【最新版本】${it.name?.takeIf { n ->
-                    n.isNotBlank()
-                } ?: it.tagName}，发布于 ${it.publishedAt.toString().take(10)}",
-            )
-        }
-        if (detail.scope.isNotEmpty()) appendLine("【推荐作用域】" + detail.scope.joinToString())
-        detail.sourceUrl?.let { appendLine("【源码】$it") }
-        appendLine()
     }
 
     private fun readmeText(
@@ -202,6 +188,68 @@ class ModuleAiService(
                 "ro.build.version.oneui",
             )
 
+        internal fun promptFingerprint(
+            model: String,
+            localeTag: String,
+            system: String,
+            prompt: String,
+        ): String = sha256Hex("$model\n$localeTag\n$system\n$prompt")
+
+        internal fun buildExplainPrompt(
+            detail: ModuleDetail,
+            readmeText: String,
+        ): String =
+            buildString {
+                appendModuleBasics(detail)
+                appendLine("【README（节选）】")
+                appendLine(readmeText)
+            }
+
+        internal fun buildAnalyzePrompt(
+            detail: ModuleDetail,
+            device: String,
+            modules: List<InstalledModule>,
+            scopeStatus: List<Pair<String, Boolean>>,
+            readmeText: String,
+        ): String {
+            val self = modules.firstOrNull { it.packageName == detail.module.packageName }
+            return buildString {
+                appendLine("【我的设备】")
+                appendLine(device)
+                appendLine()
+                appendModuleBasics(detail)
+                appendLine("【这个模块我装了吗】" + (self?.let { "已安装 ${it.versionName ?: it.versionCode}" } ?: "没装"))
+                if (scopeStatus.isNotEmpty()) {
+                    appendLine("【它推荐的作用域在我手机上】")
+                    scopeStatus.forEach { (pkg, ok) -> appendLine("- $pkg：" + if (ok) "有" else "没装这个应用") }
+                }
+                appendLine("【我已经装的其他 Xposed 模块】")
+                if (modules.isEmpty()) appendLine("（读取不到）")
+                modules.filter { it.packageName != detail.module.packageName }.take(60).forEach {
+                    appendLine("- ${it.label}（${it.packageName}）" + (it.description?.take(60)?.let { d -> "：$d" } ?: ""))
+                }
+                appendLine("【README（节选）】")
+                appendLine(readmeText)
+            }
+        }
+
+        private fun StringBuilder.appendModuleBasics(detail: ModuleDetail) {
+            val m = detail.module
+            appendLine("【模块】${m.title}（包名 ${m.packageName}）")
+            m.summary?.let { appendLine("【简介】$it") }
+            appendLine("【星标】${m.stars}")
+            detail.releases.firstOrNull()?.let {
+                appendLine(
+                    "【最新版本】${it.name?.takeIf { n ->
+                        n.isNotBlank()
+                    } ?: it.tagName}，发布于 ${it.publishedAt.toString().take(10)}",
+                )
+            }
+            if (detail.scope.isNotEmpty()) appendLine("【推荐作用域】" + detail.scope.joinToString())
+            detail.sourceUrl?.let { appendLine("【源码】$it") }
+            appendLine()
+        }
+
         /** Hash-derived filename so an untrusted package name can never escape [dir]. */
         internal fun cacheFileFor(
             dir: File,
@@ -213,7 +261,7 @@ class ModuleAiService(
             resolveDir: () -> File,
             kind: Kind,
             packageName: String,
-            expectedHash: String?,
+            expectedHash: String,
         ): String? =
             withContext(Dispatchers.IO) {
                 readCacheFile(cacheFileFor(resolveDir(), kind, packageName), expectedHash)
@@ -221,12 +269,15 @@ class ModuleAiService(
 
         private fun readCacheFile(
             file: File,
-            expectedHash: String?,
+            expectedHash: String,
         ): String? =
             runCatchingCancellable {
                 if (!file.isFile) return@runCatchingCancellable null
                 val text = file.readText()
-                if (expectedHash != null && text.substringBefore('\n') != expectedHash) return@runCatchingCancellable null
+                if (text.substringBefore('\n') != expectedHash) {
+                    file.delete()
+                    return@runCatchingCancellable null
+                }
                 text.substringAfter('\n', "").takeIf { it.isNotBlank() }
             }.getOrNull()
 

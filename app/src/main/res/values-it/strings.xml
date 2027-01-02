@@ -63,7 +63,7 @@
     <string name="detail_downloading">Download in corso…</string>
     <string name="detail_installing">Installazione…</string>
     <string name="detail_queued">In attesa…</string>
-    <string name="detail_pre_releases">Pre-release</string>
+    <string name="detail_pre_releases">Versioni preliminari</string>
     <string name="installed_ignore_update">Ignora gli aggiornamenti</string>
     <string name="installed_unignore_update">Non ignorare gli aggiornamenti</string>
     <string name="installed_variant_auto">Automatico (dispositivo ABI)</string>
@@ -333,6 +333,7 @@
     <string name="updates_auto_title">Aggiornamento automatico completato</string>
     <string name="updates_auto_failed_title">Aggiornamento automatico non riuscito</string>
     <string name="updates_auto_root_unavailable">Root non disponibile. Riproverà al prossimo controllo pianificato.</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku non disponibile. Riproverà al prossimo controllo pianificato.</string>
     <string name="updates_auto_text">%1$s, %2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="one">%1$d modulo aggiornato</item>
@@ -340,7 +341,7 @@
         <item quantity="other">%1$d moduli aggiornati</item>
     </plurals>
     <string name="updates_auto_channel_name">Risultati aggiornamenti automatici</string>
-    <string name="updates_auto_channel_desc">Riepiloghi silenziosi degli aggiornamenti automatici con root</string>
+    <string name="updates_auto_channel_desc">Riepiloghi silenziosi degli aggiornamenti automatici con Root o Shizuku</string>
     <string name="settings_update_mode">Aggiornamenti in background</string>
     <string name="settings_update_mode_off">Disattivato</string>
     <string name="settings_update_mode_notify">Solo notifica</string>

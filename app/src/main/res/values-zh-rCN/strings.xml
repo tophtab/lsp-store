@@ -45,7 +45,7 @@
     <!-- Installed -->
     <string name="installed_empty">未检测到 LSPosed 模块</string>
     <string name="installed_section_up_to_date">仓库中 (%1$d)</string>
-    <string name="installed_section_unknown">未找到仓库 (%1$d)</string>
+    <string name="installed_section_unknown">仓库中未找到 (%1$d)</string>
     <string name="pending_install">等待安装</string>
     <string name="installed_update_all_count">全部更新(%1$d)</string>
     <string name="installed_version_arrow">%1$s → %2$s</string>
@@ -268,7 +268,7 @@
         <item quantity="other">已取消：%1$d</item>
     </plurals>
     <string name="variant_picker_subtitle">该版本包含多个 APK。</string>
-    <string name="settings_root_unavailable_msg">没有 root 权限</string>
+    <string name="settings_root_unavailable_msg">没有 Root 权限</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">欢迎使用 LSP Store</string>
@@ -356,12 +356,13 @@
     <string name="updates_auto_title">自动更新完成</string>
     <string name="updates_auto_failed_title">自动更新失败</string>
     <string name="updates_auto_root_unavailable">Root 不可用，将在下次计划检查时重试。</string>
+    <string name="updates_auto_shizuku_unavailable">Shizuku 不可用，将在下次计划检查时重试。</string>
     <string name="updates_auto_text">%1$s，%2$s</string>
     <plurals name="updates_auto_text_ok">
         <item quantity="other">已更新 %1$d 个模块</item>
     </plurals>
     <string name="updates_auto_channel_name">自动更新结果</string>
-    <string name="updates_auto_channel_desc">Root 自动更新的静默汇总</string>
+    <string name="updates_auto_channel_desc">Root / Shizuku 自动更新的静默汇总</string>
     <string name="settings_update_mode">后台更新</string>
     <string name="settings_update_mode_off">关闭</string>
     <string name="settings_update_mode_notify">仅通知</string>

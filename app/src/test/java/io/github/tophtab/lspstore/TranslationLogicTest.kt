@@ -54,7 +54,12 @@ class TranslationLogicTest {
         assertEquals("ko", ContentLanguage.detect("이 모듈은 상태 표시줄의 아이콘을 변경합니다."))
         assertEquals("ru", ContentLanguage.detect("Этот модуль изменяет значки в строке состояния."))
         assertEquals("ar", ContentLanguage.detect("هذا الوحدة تغير أيقونات شريط الحالة."))
-        assertEquals("zh", ContentLanguage.detect("日本語説明のテスト"))
+        assertEquals("ja", ContentLanguage.detect("日本語説明のテスト"))
+        assertEquals("ja", ContentLanguage.detect("機能追加：通知領域表示設定変更対応のための修正"))
+        assertEquals("ja", ContentLanguage.detect("漢字".repeat(10) + "のて" + "a".repeat(80)))
+        assertEquals("zh", ContentLanguage.detect("这是我的の模块说明文档测试"))
+        assertEquals("zh", ContentLanguage.detect("中文说明".repeat(20) + "のて"))
+        assertTrue(ContentLanguage.needsTranslation("zh", "日本語説明のテスト"))
 
         assertEquals("en", ContentLanguage.detect("This module lets you use the installer and it will work for that app."))
         assertEquals("en", ContentLanguage.detect("THE module FOR you WITH install"))
@@ -638,6 +643,98 @@ class TranslationLogicTest {
                 textRelease.countDown()
                 htmlRelease.countDown()
                 retryRelease.countDown()
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
+            }
+        }
+
+    @Test
+    fun `translateHtml tolerates spaced placeholders and falls back per corrupted chunk`() =
+        runBlocking {
+            var mode = "partial_corrupt"
+            val client =
+                interceptedClient { req ->
+                    val body = readRequestBody(req)
+                    val texts =
+                        (Json.parseToJsonElement(body) as JsonArray)
+                            .map { ((it as JsonObject)["Text"] as JsonPrimitive).content }
+                    val responseTexts =
+                        texts.map { chunk ->
+                            when (mode) {
+                                "spaced" -> {
+                                    chunk
+                                        .replace("⟦", "⟦ ")
+                                        .replace("⟧", " ⟧")
+                                        .replace("Hello", "你好")
+                                }
+
+                                "partial_corrupt" -> {
+                                    if (chunk.contains("CHUNK2")) {
+                                        // Drop markup tokens only in chunk 2.
+                                        chunk.replace(Regex("⟦\\d+⟧"), "")
+                                    } else {
+                                        chunk.replace("CHUNK", "TRANSLATED")
+                                    }
+                                }
+
+                                else -> {
+                                    chunk.replace(Regex("⟦\\d+⟧"), "")
+                                }
+                            }
+                        }
+                    val payload =
+                        buildJsonArray {
+                            responseTexts.forEach { t ->
+                                add(
+                                    buildJsonObject {
+                                        putJsonArray("translations") {
+                                            add(buildJsonObject { put("text", t) })
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    jsonResponse(req, payload.toString())
+                }
+            val settings =
+                MutableStateFlow(
+                    TranslationSettings(provider = TranslationProvider.MICROSOFT, microsoftKey = "ms-key"),
+                )
+            val settingsRepo =
+                strictProxy(SettingsRepository::class.java) { name, _ ->
+                    check(name == "getTranslationSettings") { "Unexpected $name" }
+                    settings
+                }
+            try {
+                val repo = TranslationRepository(client, settingsRepo)
+
+                mode = "spaced"
+                val spaced = repo.translateHtml("<p>Hello <code>world</code></p>").getOrThrow()
+                assertEquals("<p>你好 <code>world</code></p>", spaced)
+
+                mode = "partial_corrupt"
+                val html =
+                    (1..3).joinToString("") { idx ->
+                        "<p>CHUNK$idx " + "x".repeat(3_400) + "</p>\n"
+                    }
+                val partial = repo.translateHtml(html).getOrThrow()
+                assertTrue(partial.contains("<p>TRANSLATED1 "))
+                assertTrue(partial.contains("<p>CHUNK2 "))
+                assertTrue(partial.contains("<p>TRANSLATED3 "))
+                assertFalse(partial.contains('⟦'))
+                assertFalse(partial.contains('⟧'))
+                assertEquals(3, Regex("<p>").findAll(partial).count())
+                assertEquals(3, Regex("</p>").findAll(partial).count())
+
+                mode = "all_corrupt"
+                val allCorruptHtml =
+                    (1..2).joinToString("") { idx ->
+                        "<p>ALL$idx " + "y".repeat(3_400) + "</p>\n"
+                    }
+                val failed = repo.translateHtml(allCorruptHtml)
+                assertTrue(failed.isFailure)
+                assertEquals("Translation lost markup", failed.exceptionOrNull()?.message)
+            } finally {
                 client.dispatcher.executorService.shutdown()
                 client.connectionPool.evictAll()
             }
