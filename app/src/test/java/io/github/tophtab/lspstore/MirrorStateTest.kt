@@ -123,10 +123,10 @@ class MirrorStateTest {
                         }.build()
                 val state = MirrorState()
                 val api = LsposedRepoApi(client, state, createJson())
-                api.moduleDetail("fixture")
-                api.moduleDetail("fixture")
+                api.moduleDetailConditional("fixture")
+                api.moduleDetailConditional("fixture")
                 state.preferred = backup
-                api.moduleDetail("fixture")
+                api.moduleDetailConditional("fixture")
                 assertEquals(
                     listOf("modules.lsposed.org", "backup.modules.lsposed.org", "modules.lsposed.org", "backup.modules.lsposed.org"),
                     hosts,
