@@ -501,4 +501,13 @@
     <string name="settings_shizuku_not_running_msg">Shizuku चल नहीं रहा है</string>
     <string name="settings_shizuku_denied_msg">Shizuku अनुमति अस्वीकृत</string>
     <string name="installer_shizuku_failed">साइलेंट इंस्टॉल विफल (Shizuku)</string>
+    <string name="ai_action_failed">AI विश्लेषण विफल रहा</string>
+    <string name="ai_error_disabled">AI बंद है। इसे सेटिंग्स → AI सेटिंग्स में चालू करें।</string>
+    <string name="ai_error_not_configured">AI कॉन्फ़िगर नहीं है। सेटिंग्स → AI सेटिंग्स में API कुंजी जोड़ें।</string>
+    <string name="ai_error_invalid_base_url">अमान्य AI बेस URL</string>
+    <string name="ai_error_empty_response">AI ने खाली उत्तर लौटाया</string>
+    <string name="ai_error_unauthorized">अमान्य या समाप्त API कुंजी</string>
+    <string name="ai_error_payment_required">AI खाते में पर्याप्त बैलेंस नहीं है</string>
+    <string name="ai_error_rate_limited">बहुत अधिक अनुरोध, बाद में पुनः प्रयास करें</string>
+    <string name="ai_error_http_status">AI सेवा त्रुटि (HTTP %1$d)</string>
 </resources>

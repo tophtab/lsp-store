@@ -539,4 +539,13 @@
     <string name="settings_shizuku_not_running_msg">Shizuku не запущен</string>
     <string name="settings_shizuku_denied_msg">Доступ Shizuku отклонён</string>
     <string name="installer_shizuku_failed">Тихая установка не удалась (Shizuku)</string>
+    <string name="ai_action_failed">Ошибка анализа ИИ</string>
+    <string name="ai_error_disabled">ИИ отключён. Включите его в Настройки → Настройки ИИ.</string>
+    <string name="ai_error_not_configured">ИИ не настроен. Добавьте ключ API в Настройки → Настройки ИИ.</string>
+    <string name="ai_error_invalid_base_url">Некорректный базовый URL ИИ</string>
+    <string name="ai_error_empty_response">ИИ вернул пустой ответ</string>
+    <string name="ai_error_unauthorized">Недействительный или истёкший ключ API</string>
+    <string name="ai_error_payment_required">Недостаточно средств на счёте ИИ</string>
+    <string name="ai_error_rate_limited">Слишком много запросов, повторите позже</string>
+    <string name="ai_error_http_status">Ошибка сервиса ИИ (HTTP %1$d)</string>
 </resources>

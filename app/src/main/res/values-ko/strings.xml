@@ -482,4 +482,13 @@
     <string name="settings_shizuku_not_running_msg">Shizuku가 실행 중이 아닙니다</string>
     <string name="settings_shizuku_denied_msg">Shizuku 권한이 거부되었습니다</string>
     <string name="installer_shizuku_failed">무음 설치 실패 (Shizuku)</string>
+    <string name="ai_action_failed">AI 분석에 실패했습니다</string>
+    <string name="ai_error_disabled">AI 기능이 꺼져 있습니다. 설정 → AI 설정에서 켜 주세요.</string>
+    <string name="ai_error_not_configured">AI가 설정되지 않았습니다. 설정 → AI 설정에서 API 키를 입력해 주세요.</string>
+    <string name="ai_error_invalid_base_url">AI 기본 URL 형식이 올바르지 않습니다</string>
+    <string name="ai_error_empty_response">AI가 빈 응답을 반환했습니다</string>
+    <string name="ai_error_unauthorized">API 키가 유효하지 않거나 만료되었습니다</string>
+    <string name="ai_error_payment_required">AI 계정 잔액이 부족합니다</string>
+    <string name="ai_error_rate_limited">요청이 너무 많습니다. 잠시 후 다시 시도해 주세요</string>
+    <string name="ai_error_http_status">AI 서비스 오류 (HTTP %1$d)</string>
 </resources>

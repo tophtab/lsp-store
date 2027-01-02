@@ -518,4 +518,13 @@
     <string name="settings_shizuku_not_running_msg">Shizuku 未執行</string>
     <string name="settings_shizuku_denied_msg">Shizuku 權限遭拒</string>
     <string name="installer_shizuku_failed">靜默安裝失敗（Shizuku）</string>
+    <string name="ai_action_failed">AI 分析失敗</string>
+    <string name="ai_error_disabled">AI 功能已關閉，請前往設定 → AI 設定開啟</string>
+    <string name="ai_error_not_configured">尚未設定 AI，請前往設定 → AI 設定填寫 API Key</string>
+    <string name="ai_error_invalid_base_url">介面位址格式不正確</string>
+    <string name="ai_error_empty_response">AI 未回傳內容</string>
+    <string name="ai_error_unauthorized">API Key 無效或已過期</string>
+    <string name="ai_error_payment_required">帳戶餘額不足</string>
+    <string name="ai_error_rate_limited">請求過於頻繁，請稍後再試</string>
+    <string name="ai_error_http_status">AI 服務發生錯誤（HTTP %1$d）</string>
 </resources>
