@@ -100,6 +100,7 @@
     <string name="detail_open_source">Açık kaynak</string>
     <string name="detail_install_finished">Kurulum tamamlandı</string>
     <string name="detail_scope">Kapsam</string>
+    <string name="detail_scope_copied">%1$s kopyalandı</string>
     <string name="detail_contributors">Katkıda Bulunanlar</string>
     <string name="detail_installed_apk">Yüklendi %1$s</string>
     <string name="detail_download_failed">İndirme başarısız oldu</string>

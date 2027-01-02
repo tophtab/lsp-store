@@ -44,6 +44,8 @@ internal class CatalogBrowseController(
     private val buildShelvesEagerly: Boolean = onShelvesChanged != null,
     private val shouldHandleLiveUpdates: () -> Boolean = { true },
     private val onLiveInstalledReloaded: () -> Unit = {},
+    private val scopeIndex: StateFlow<Map<String, List<String>>> = MutableStateFlow(emptyMap()),
+    private val resolveScopeLabels: (suspend (Set<String>) -> Map<String, String>)? = null,
 ) {
     constructor(
         scope: CoroutineScope,
@@ -58,6 +60,8 @@ internal class CatalogBrowseController(
         buildShelvesEagerly: Boolean = onShelvesChanged != null,
         shouldHandleLiveUpdates: () -> Boolean = { true },
         onLiveInstalledReloaded: () -> Unit = {},
+        scopeIndex: StateFlow<Map<String, List<String>>> = MutableStateFlow(emptyMap()),
+        resolveScopeLabels: (suspend (Set<String>) -> Map<String, String>)? = null,
     ) : this(
         scope = scope,
         installedRepository = installedRepository,
@@ -72,6 +76,8 @@ internal class CatalogBrowseController(
         buildShelvesEagerly = buildShelvesEagerly,
         shouldHandleLiveUpdates = shouldHandleLiveUpdates,
         onLiveInstalledReloaded = onLiveInstalledReloaded,
+        scopeIndex = scopeIndex,
+        resolveScopeLabels = resolveScopeLabels,
     )
 
     var index: List<Module> = emptyList()
@@ -96,19 +102,32 @@ internal class CatalogBrowseController(
         private set
 
     private val searchQuery = MutableStateFlow("")
+    private val installedScopeLabels = MutableStateFlow<Map<String, String>>(emptyMap())
+    private var scopeLabelJob: Job? = null
     private val searchScrollGate = RefreshScrollGate()
 
     init {
         scope.launch {
             if (buildShelvesEagerly) {
-                catalogSearchResults(_shelves, searchQuery, dispatcher).collect { result ->
+                catalogSearchResults(
+                    shelves = _shelves,
+                    query = searchQuery,
+                    dispatcher = dispatcher,
+                    scopeIndex = scopeIndex,
+                    installedLabels = installedScopeLabels,
+                ).collect { result ->
                     if (readSearchQuery() != result.query) return@collect
                     onSearchResults(result.query, result.shelves)
                 }
             } else {
-                combine(activeShelves, searchQuery) { currentShelves, currentQuery ->
-                    currentShelves to currentQuery
-                }.mapLatest { (currentShelves, currentQuery) ->
+                combine(
+                    activeShelves,
+                    searchQuery,
+                    scopeIndex,
+                    installedScopeLabels,
+                ) { currentShelves, currentQuery, currentScopes, currentLabels ->
+                    LazySearchInputs(currentShelves, currentQuery, currentScopes, currentLabels)
+                }.mapLatest { (currentShelves, currentQuery, currentScopes, currentLabels) ->
                     when {
                         currentQuery.isBlank() -> {
                             CatalogSearchResult(currentQuery)
@@ -119,7 +138,10 @@ internal class CatalogBrowseController(
                         }
 
                         else -> {
-                            val matched = withContext(dispatcher) { currentShelves.search(currentQuery) }
+                            val matched =
+                                withContext(dispatcher) {
+                                    currentShelves.search(currentQuery, currentScopes, currentLabels)
+                                }
                             CatalogSearchResult(currentQuery, matched)
                         }
                     }
@@ -146,6 +168,9 @@ internal class CatalogBrowseController(
         if (query == readSearchQuery()) return
         searchQuery.value = query
         onSearchQueryChanged(query, query.isNotBlank(), query.isBlank())
+        if (query.isNotBlank()) {
+            scheduleScopeLabelResolution()
+        }
         if (!buildShelvesEagerly) {
             if (query.isBlank()) {
                 cancelLazyShelfBuild()
@@ -188,6 +213,7 @@ internal class CatalogBrowseController(
 
     fun updateInstalled(modules: List<InstalledModule>) {
         installed = modules
+        if (hasActiveSearch()) scheduleScopeLabelResolution()
     }
 
     suspend fun rebuildShelves() {
@@ -276,6 +302,51 @@ internal class CatalogBrowseController(
         if (!shouldHandleLiveUpdates()) return
         installed = scanned
         rebuildInstalledBadges()
+        if (hasActiveSearch()) scheduleScopeLabelResolution()
         onLiveInstalledReloaded()
     }
+
+    /**
+     * Lazily resolves PackageManager labels only for installed packages that
+     * appear in catalog `scope` lists, never during cold start or blank search.
+     */
+    private fun scheduleScopeLabelResolution() {
+        val resolver = resolveScopeLabels ?: return
+        val currentIndex = index
+        val currentInstalled = installed
+        val currentScopes = scopeIndex.value
+        if (currentInstalled.isEmpty() || (currentIndex.isEmpty() && currentScopes.isEmpty())) return
+        scopeLabelJob?.cancel()
+        scopeLabelJob =
+            scope.launch {
+                val targets =
+                    withContext(dispatcher) {
+                        val installedNames = currentInstalled.mapTo(HashSet(currentInstalled.size)) { it.packageName }
+                        buildSet {
+                            for (module in currentIndex) {
+                                for (pkg in module.scope) {
+                                    if (pkg in installedNames) add(pkg)
+                                }
+                            }
+                            for (list in currentScopes.values) {
+                                for (pkg in list) {
+                                    if (pkg in installedNames) add(pkg)
+                                }
+                            }
+                        }
+                    }
+                if (targets.isEmpty()) return@launch
+                val resolved = runCatchingCancellable { resolver(targets) }.getOrNull() ?: return@launch
+                if (resolved != installedScopeLabels.value) {
+                    installedScopeLabels.value = resolved
+                }
+            }
+    }
+
+    private data class LazySearchInputs(
+        val shelves: HomeShelves?,
+        val query: String,
+        val scopeIndex: Map<String, List<String>>,
+        val installedLabels: Map<String, String>,
+    )
 }

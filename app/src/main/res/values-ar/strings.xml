@@ -112,6 +112,7 @@
     <string name="detail_open_source">مفتوح المصدر</string>
     <string name="detail_install_finished">انتهى التثبيت</string>
     <string name="detail_scope">نِطَاق</string>
+    <string name="detail_scope_copied">تم نسخ %1$s</string>
     <string name="detail_contributors">المساهمين</string>
     <string name="detail_installed_apk">تم التثبيت %1$s</string>
     <string name="detail_download_failed">فشل التنزيل</string>

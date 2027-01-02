@@ -111,6 +111,8 @@ class ExploreViewModel(
             buildShelvesEagerly = false,
             shouldHandleLiveUpdates = { initialized },
             onLiveInstalledReloaded = { applySnapshotToUi(keepActiveRows = true) },
+            scopeIndex = moduleRepository.scopeIndex,
+            resolveScopeLabels = container.scopeLabelResolver::resolveInstalledLabels,
         )
 
     init {

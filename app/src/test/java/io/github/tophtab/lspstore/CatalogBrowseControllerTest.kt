@@ -7,6 +7,7 @@ import io.github.tophtab.lspstore.ui.CatalogBrowseController
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -459,9 +460,64 @@ class CatalogBrowseControllerTest {
             )
         }
 
+    @Test
+    fun hostAppSearchResolvesInstalledScopeLabelsLazilyAndRecomputesWhenScopeIndexUpdates() =
+        runTest {
+            val scopeIndex = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+            val resolvedRequests = mutableListOf<Set<String>>()
+            val fixture =
+                Fixture(
+                    this,
+                    scopeIndex = scopeIndex,
+                    resolveScopeLabels = { pkgs ->
+                        resolvedRequests += pkgs
+                        pkgs.associateWith { pkg -> if (pkg == "com.custom.host") "本地宿主" else pkg }
+                    },
+                )
+            val customMod =
+                uiModule(
+                    "dev.custom.mod",
+                    title = "OpaqueMod",
+                    stars = 50,
+                    latestTime = "2026-02-01T00:00:00Z",
+                    scope = listOf("com.custom.host", "com.uninstalled.host"),
+                )
+            val lateScopedMod =
+                uiModule(
+                    "dev.late.mod",
+                    title = "LateMod",
+                    stars = 80,
+                    latestTime = "2026-02-02T00:00:00Z",
+                )
+            fixture.loadCatalog(
+                listOf(customMod, lateScopedMod),
+                cachedInstalled = listOf(uiInstalled("com.custom.host", label = "本地宿主", xposed = false)),
+            )
+
+            // Blank search never triggers lazy installed scope label resolution.
+            assertTrue(resolvedRequests.isEmpty())
+
+            // Searching by the installed host app's custom label lazily resolves only installed scope packages.
+            fixture.controller.onSearchQueryChange("本地宿主")
+            fixture.drain()
+            assertEquals(listOf(setOf("com.custom.host")), resolvedRequests)
+            assertEquals(listOf(customMod), fixture.searchResults)
+
+            // Searching by Chinese alias updates automatically when background scopeIndex arrives.
+            fixture.controller.onSearchQueryChange("微信")
+            fixture.drain()
+            assertTrue(fixture.searchResults.isEmpty())
+
+            scopeIndex.value = mapOf("dev.late.mod" to listOf("com.tencent.mm"))
+            fixture.drain()
+            assertEquals(listOf(lateScopedMod), fixture.searchResults)
+        }
+
     private class Fixture(
         private val scope: TestScope,
         eagerShelves: Boolean = true,
+        scopeIndex: MutableStateFlow<Map<String, List<String>>> = MutableStateFlow(emptyMap()),
+        resolveScopeLabels: suspend (Set<String>) -> Map<String, String> = { emptyMap() },
     ) {
         val dispatcher = QueuedDispatcher()
         val installedRepository = FakeInstalledModulesRepository()
@@ -503,6 +559,8 @@ class CatalogBrowseControllerTest {
                 onShelvesChanged = if (eagerShelves) ({ shelvesHistory += it }) else null,
                 shouldHandleLiveUpdates = { allowLiveUpdates },
                 onLiveInstalledReloaded = { liveReloadCount++ },
+                scopeIndex = scopeIndex,
+                resolveScopeLabels = resolveScopeLabels,
             )
 
         suspend fun loadCatalog(

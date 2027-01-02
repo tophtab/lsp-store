@@ -106,6 +106,7 @@
     <string name="detail_open_source">Открытый код</string>
     <string name="detail_install_finished">Установка завершена</string>
     <string name="detail_scope">Объем</string>
+    <string name="detail_scope_copied">Скопировано: %1$s</string>
     <string name="detail_contributors">Авторы</string>
     <string name="detail_installed_apk">Установлено %1$s</string>
     <string name="detail_download_failed">Загрузка не удалась</string>

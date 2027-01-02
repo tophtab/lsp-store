@@ -97,6 +97,7 @@
     <string name="detail_open_source">オープンソース</string>
     <string name="detail_install_finished">インストールが完了しました</string>
     <string name="detail_scope">範囲</string>
+    <string name="detail_scope_copied">%1$s をコピーしました</string>
     <string name="detail_contributors">貢献者</string>
     <string name="detail_installed_apk">インストール済み %1$s</string>
     <string name="detail_download_failed">ダウンロードに失敗しました</string>

@@ -6,8 +6,10 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,23 +46,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.tophtab.lspstore.R
-import io.github.tophtab.lspstore.data.device.getApplicationInfoCompat
+import io.github.tophtab.lspstore.data.device.ResolvedScopeTarget
 import io.github.tophtab.lspstore.domain.model.InstalledModule
 import io.github.tophtab.lspstore.domain.model.Module
 import io.github.tophtab.lspstore.domain.model.ModuleVersion
 import io.github.tophtab.lspstore.domain.model.formatByteSize
+import io.github.tophtab.lspstore.domain.model.isChineseLocale
+import io.github.tophtab.lspstore.domain.model.resolveScopeName
+import io.github.tophtab.lspstore.ui.LocalAppContainer
 import io.github.tophtab.lspstore.ui.components.rememberRelativeTime
 import io.github.tophtab.lspstore.ui.design.ContentCopy
 import io.github.tophtab.lspstore.ui.design.History
 import io.github.tophtab.lspstore.ui.design.KomiDivider
-import io.github.tophtab.lspstore.ui.design.KomiInfoChip
 import io.github.tophtab.lspstore.ui.design.KomiStarValue
 import io.github.tophtab.lspstore.ui.design.KomiSurface
 import io.github.tophtab.lspstore.ui.design.KomiText
 import io.github.tophtab.lspstore.ui.design.compactCount
 import io.github.tophtab.lspstore.ui.theme.KomiTextRole
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private const val SCOPE_COLLAPSED_LIMIT = 6
 
@@ -67,10 +71,11 @@ internal fun copyToClipboard(
     context: Context,
     label: String,
     text: String,
+    toastMessage: String = context.getString(R.string.action_copied),
 ) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, context.getString(R.string.action_copied), Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
 }
 
 /**
@@ -350,47 +355,40 @@ internal fun HeroStatusPill(
     }
 }
 
-internal data class ResolvedScopeItem(
-    val packageName: String,
-    val label: String,
-    val installed: Boolean,
-)
-
 /**
  * Collapsible scope section below the install controls. Installed target apps
- * are resolved to their app labels and lifted first with a subtle accent dot so
- * users immediately see which targets exist on this device.
+ * are resolved to their device labels and lifted first with a subtle accent dot;
+ * uninstalled targets fall back to friendly Chinese/English app names and then
+ * to raw package names. Tap a friendly-named chip to reveal its raw package name
+ * inline; long-press any chip to copy the raw package name.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ScopeSection(scope: List<String>) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val resolver = LocalAppContainer.current.scopeLabelResolver
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(scope) { mutableStateOf(false) }
-    val resolved by produceState(
-        initialValue = scope.map { ResolvedScopeItem(it, it, installed = it == "android" || it == "system") },
-        key1 = scope,
-    ) {
-        value =
-            withContext(Dispatchers.IO) {
-                val pm = context.packageManager
-                scope
-                    .map { pkg ->
-                        if (pkg == "android" || pkg == "system") {
-                            ResolvedScopeItem(pkg, pkg, installed = true)
-                        } else {
-                            val info = runCatching { pm.getApplicationInfoCompat(pkg) }.getOrNull()
-                            if (info != null) {
-                                val label =
-                                    runCatching { pm.getApplicationLabel(info).toString() }
-                                        .getOrNull()
-                                        ?.takeIf { it.isNotBlank() } ?: pkg
-                                ResolvedScopeItem(pkg, label, installed = true)
-                            } else {
-                                ResolvedScopeItem(pkg, pkg, installed = false)
-                            }
-                        }
-                    }.sortedByDescending { it.installed }
+    var revealedPackage by rememberSaveable(scope) { mutableStateOf<String?>(null) }
+    val initialResolved =
+        remember(scope, configuration) {
+            val locales = configuration.locales
+            val isChinese = isChineseLocale(if (!locales.isEmpty) locales[0] else Locale.getDefault())
+            scope.map { pkg ->
+                ResolvedScopeTarget(
+                    packageName = pkg,
+                    label = resolveScopeName(pkg, installedLabel = null, isChineseLocale = isChinese),
+                    installed = pkg == "android" || pkg == "system",
+                )
             }
+        }
+    val resolved by produceState(
+        initialValue = initialResolved,
+        key1 = scope,
+        key2 = configuration,
+    ) {
+        value = resolver.resolveDetailScope(scope)
     }
     val hasOverflow = resolved.size > SCOPE_COLLAPSED_LIMIT
     val visibleItems = if (expanded || !hasOverflow) resolved else resolved.take(SCOPE_COLLAPSED_LIMIT)
@@ -411,18 +409,41 @@ internal fun ScopeSection(scope: List<String>) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             visibleItems.forEach { item ->
-                if (item.installed) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = colors.surfaceContainerLow,
-                        contentColor = colors.onSurface,
-                        border = BorderStroke(0.75.dp, colors.primary.copy(alpha = 0.25f)),
+                val isRevealed = item.hasFriendlyName && revealedPackage == item.packageName
+                val chipText = if (isRevealed) "${item.label} · ${item.packageName}" else item.label
+                val copiedMessage = stringResource(R.string.detail_scope_copied, item.packageName)
+                val chipShape = MaterialTheme.shapes.extraSmall
+                Surface(
+                    shape = chipShape,
+                    color = if (item.installed) colors.surfaceContainerLow else colors.surfaceContainerHigh,
+                    contentColor = if (item.installed) colors.onSurface else colors.onSurfaceVariant,
+                    border = if (item.installed) BorderStroke(0.75.dp, colors.primary.copy(alpha = 0.25f)) else null,
+                    modifier =
+                        Modifier
+                            .clip(chipShape)
+                            .combinedClickable(
+                                role = Role.Button,
+                                onClick = {
+                                    if (item.hasFriendlyName) {
+                                        revealedPackage = if (isRevealed) null else item.packageName
+                                    }
+                                },
+                                onLongClick = {
+                                    copyToClipboard(
+                                        context = context,
+                                        label = item.label,
+                                        text = item.packageName,
+                                        toastMessage = copiedMessage,
+                                    )
+                                },
+                            ),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        ) {
+                        if (item.installed) {
                             Box(
                                 modifier =
                                     Modifier
@@ -430,17 +451,15 @@ internal fun ScopeSection(scope: List<String>) {
                                         .clip(CircleShape)
                                         .background(colors.primary),
                             )
-                            KomiText(
-                                text = item.label,
-                                role = KomiTextRole.LabelSmall,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
+                        KomiText(
+                            text = chipText,
+                            role = KomiTextRole.LabelSmall,
+                            color = if (item.installed) colors.onSurface else colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                } else {
-                    KomiInfoChip(label = item.label)
                 }
             }
             if (hasOverflow) {

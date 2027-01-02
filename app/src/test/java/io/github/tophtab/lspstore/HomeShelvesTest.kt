@@ -1,6 +1,8 @@
 package io.github.tophtab.lspstore
 
+import io.github.tophtab.lspstore.data.device.ScopeLabelResolver
 import io.github.tophtab.lspstore.domain.model.HiddenModules
+import io.github.tophtab.lspstore.domain.model.resolveScopeName
 import io.github.tophtab.lspstore.ui.screens.home.CatalogSearchResult
 import io.github.tophtab.lspstore.ui.screens.home.HomeShelves
 import io.github.tophtab.lspstore.ui.screens.home.catalogSearchResults
@@ -243,5 +245,137 @@ class HomeShelvesTest {
                     "postFixMainThread=${postFixMainNs / 1_000}us, singlePassSearch=${searchNs / 1_000}us, " +
                     "mainReads=0, starredReads=${countingStarred.reads}",
             )
+        }
+
+    @Test
+    fun `host app search matches raw scope installed labels Chinese and English aliases and multi-term queries`() {
+        val wxHook =
+            uiModule(
+                packageName = "dev.hook.recall",
+                title = "AntiRecall",
+                summary = "防撤回增强工具",
+                stars = 500,
+                latestTime = "2026-02-01T00:00:00Z",
+                scope = listOf("com.tencent.mm"),
+            )
+        val biliMod =
+            uiModule(
+                packageName = "dev.hook.stream",
+                title = "StreamClean",
+                summary = "去广告",
+                stars = 300,
+                latestTime = "2026-02-02T00:00:00Z",
+                scope = listOf("tv.danmaku.bili"),
+            )
+        val systemUiMod =
+            uiModule(
+                packageName = "dev.hook.status",
+                title = "StatusBarTweak",
+                summary = "Clock style",
+                stars = 200,
+                latestTime = "2026-02-03T00:00:00Z",
+            )
+        val customAppMod =
+            uiModule(
+                packageName = "dev.hook.custom",
+                title = "CustomHelper",
+                summary = "Utility",
+                stars = 100,
+                latestTime = "2026-02-04T00:00:00Z",
+                scope = listOf("com.vendor.unmapped.reader"),
+            )
+        val shelves = HomeShelves.build(listOf(wxHook, biliMod, systemUiMod, customAppMod), HiddenModules())
+        val extraScope = mapOf(systemUiMod.packageName to listOf("com.android.systemui"))
+        val installedLabels =
+            mapOf(
+                "com.vendor.unmapped.reader" to "极简阅读器",
+                "com.tencent.mm" to "我的微信",
+            )
+
+        // Match uninstalled/mapped host app via Chinese name, English name, abbreviation, and raw package.
+        assertEquals(listOf(wxHook), shelves.search("微信").recentlyUpdated)
+        assertEquals(listOf(wxHook), shelves.search("WeChat").recentlyUpdated)
+        assertEquals(listOf(wxHook), shelves.search("wx").recentlyUpdated)
+        assertEquals(listOf(wxHook), shelves.search("com.tencent.mm").recentlyUpdated)
+        assertEquals(listOf(wxHook), shelves.search("微信 防撤回").recentlyUpdated)
+
+        // Match Bilibili via common Chinese abbreviation and English name.
+        assertEquals(listOf(biliMod), shelves.search("B站").recentlyUpdated)
+        assertEquals(listOf(biliMod), shelves.search("bilibili").recentlyUpdated)
+        assertEquals(listOf(biliMod), shelves.search("哔哩哔哩 去广告").recentlyUpdated)
+
+        // Match scope supplied via extraScope map (e.g. from background scope_index.json).
+        assertEquals(listOf(systemUiMod), shelves.search("系统界面", scopeIndex = extraScope).recentlyUpdated)
+        assertEquals(listOf(systemUiMod), shelves.search("System UI", scopeIndex = extraScope).recentlyUpdated)
+
+        // Match unmapped package via installed device label (Tier 1).
+        assertEquals(listOf(customAppMod), shelves.search("极简阅读器", installedLabels = installedLabels).recentlyUpdated)
+        assertEquals(listOf(wxHook), shelves.search("我的微信", installedLabels = installedLabels).recentlyUpdated)
+    }
+
+    @Test
+    fun `scope name resolution prioritizes installed label over static fallback and sorts installed first`() =
+        runTest {
+            // Tier 1 (installed label) takes precedence over Tier 2 (static catalog).
+            assertEquals("My WeChat", resolveScopeName("com.tencent.mm", installedLabel = "My WeChat", isChineseLocale = true))
+            // If installed label equals raw package name, fall through to Tier 2 friendly name.
+            assertEquals("微信", resolveScopeName("com.tencent.mm", installedLabel = "com.tencent.mm", isChineseLocale = true))
+            assertEquals("WeChat", resolveScopeName("com.tencent.mm", installedLabel = null, isChineseLocale = false))
+
+            // System targets and OEM targets resolve cleanly in both Chinese and English locales.
+            assertEquals("系统框架", resolveScopeName("android", installedLabel = null, isChineseLocale = true))
+            assertEquals("Android System", resolveScopeName("system", installedLabel = null, isChineseLocale = false))
+            assertEquals("系统界面", resolveScopeName("com.android.systemui", installedLabel = null, isChineseLocale = true))
+            assertEquals("System UI", resolveScopeName("com.android.systemui", installedLabel = null, isChineseLocale = false))
+            assertEquals("小米桌面", resolveScopeName("com.miui.home", installedLabel = null, isChineseLocale = true))
+            assertEquals("com.unknown.example", resolveScopeName("com.unknown.example", installedLabel = null, isChineseLocale = true))
+
+            // ScopeLabelResolver caches installed labels, invalidates per-package, and sorts installed targets first.
+            var lookups = 0
+            var localeTag = "zh-CN"
+            val installedMap =
+                mutableMapOf(
+                    "com.tencent.mm" to "微信(本地)",
+                    "com.custom.app" to "Custom Local App",
+                )
+            val resolver =
+                ScopeLabelResolver(
+                    localeTagProvider = { localeTag },
+                    isChineseProvider = { localeTag.startsWith("zh") },
+                    loadInstalledLabel = { pkg ->
+                        lookups++
+                        val label = installedMap[pkg]
+                        if (label != null) {
+                            ScopeLabelResolver.InstalledLabelResult.Installed(label)
+                        } else {
+                            ScopeLabelResolver.InstalledLabelResult.NotInstalled
+                        }
+                    },
+                )
+
+            val resolved =
+                resolver.resolveDetailScope(
+                    listOf("tv.danmaku.bili", "com.tencent.mm", "com.unknown.pkg", "system", "com.custom.app"),
+                )
+            assertEquals(
+                listOf("com.tencent.mm", "system", "com.custom.app", "tv.danmaku.bili", "com.unknown.pkg"),
+                resolved.map { it.packageName },
+            )
+            assertEquals(
+                listOf("微信(本地)", "系统框架", "Custom Local App", "哔哩哔哩", "com.unknown.pkg"),
+                resolved.map { it.label },
+            )
+            assertEquals(listOf(true, true, true, false, false), resolved.map { it.installed })
+            assertEquals(listOf(true, true, true, true, false), resolved.map { it.hasFriendlyName })
+
+            // Second call uses in-memory cache (zero extra lookups).
+            val lookupsAfterFirst = lookups
+            resolver.resolveInstalledLabels(listOf("com.tencent.mm", "com.custom.app", "tv.danmaku.bili"))
+            assertEquals(lookupsAfterFirst, lookups)
+
+            // Locale change invalidates cache and switches static fallback to English.
+            localeTag = "en-US"
+            val enResolved = resolver.resolveDetailScope(listOf("tv.danmaku.bili", "system"))
+            assertEquals(listOf("Android System", "Bilibili"), enResolved.map { it.label })
         }
 }

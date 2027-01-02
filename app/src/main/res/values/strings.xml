@@ -122,6 +122,7 @@
     <string name="detail_open_source">Open source</string>
     <string name="detail_install_finished">Installation finished</string>
     <string name="detail_scope">Scope</string>
+    <string name="detail_scope_copied">Copied %1$s</string>
     <string name="detail_contributors">Contributors</string>
     <string name="detail_installed_apk">Installed %1$s</string>
     <string name="detail_download_failed">Download failed</string>

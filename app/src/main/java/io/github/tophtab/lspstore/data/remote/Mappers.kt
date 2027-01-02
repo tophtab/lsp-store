@@ -36,7 +36,13 @@ fun FullModuleIndexDto.toModuleListItem(): ModuleListItemDto =
         latestReleaseTime = latestReleaseTime,
         latestBetaReleaseTime = latestBetaReleaseTime,
         latestSnapshotReleaseTime = latestSnapshotReleaseTime,
+        scope = normalizeScope(scope),
     )
+
+internal fun normalizeScope(scope: List<String>?): List<String> {
+    if (scope.isNullOrEmpty()) return emptyList()
+    return scope.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.distinct()
+}
 
 /** The first collaborator's GitHub login, which is also what the avatar URL is built from. */
 private fun List<CollaboratorDto>.firstLogin(): String? = firstOrNull()?.login?.takeIf { it.isNotBlank() }
@@ -63,6 +69,7 @@ fun ModuleListItemDto.toModule(): Module =
         latestReleaseTime,
         latestBetaReleaseTime,
         latestSnapshotReleaseTime,
+        normalizeScope(scope),
     )
 
 fun OnlineModuleDto.toModule(): Module =
@@ -83,6 +90,7 @@ fun OnlineModuleDto.toModule(): Module =
         latestReleaseTime,
         latestBetaReleaseTime,
         latestSnapshotReleaseTime,
+        normalizeScope(scope),
     )
 
 private fun buildModule(
@@ -102,6 +110,7 @@ private fun buildModule(
     latestReleaseTime: String?,
     latestBetaReleaseTime: String?,
     latestSnapshotReleaseTime: String?,
+    scope: List<String>,
 ): Module =
     Module(
         packageName = name,
@@ -120,6 +129,7 @@ private fun buildModule(
         latestReleaseTime = latestReleaseTime,
         latestBetaReleaseTime = latestBetaReleaseTime,
         latestSnapshotReleaseTime = latestSnapshotReleaseTime,
+        scope = scope,
     )
 
 fun OnlineModuleDto.toDetail(): ModuleDetail =
@@ -131,7 +141,7 @@ fun OnlineModuleDto.toDetail(): ModuleDetail =
                 collaborators.mapNotNull { it.displayName() } +
                     additionalAuthors.mapNotNull { it.name?.takeIf(String::isNotBlank) }
             ).distinct(),
-        scope = scope.orEmpty(),
+        scope = normalizeScope(scope),
         releases = releases.map { it.toRelease() },
         betaReleases = betaReleases.map { it.toRelease() },
         snapshotReleases = snapshotReleases.map { it.toRelease() },

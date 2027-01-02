@@ -129,6 +129,7 @@ data class Module(
     val latestReleaseTime: String?,
     val latestBetaReleaseTime: String? = null,
     val latestSnapshotReleaseTime: String? = null,
+    val scope: List<String> = emptyList(),
 ) {
     /** Whether the author ever published a pre-release for this module. */
     val hasPreReleases: Boolean
@@ -153,6 +154,31 @@ data class Module(
      * splits the query once per keystroke and reuses it for every module.
      */
     internal fun matchesTerms(terms: List<String>): Boolean = allTermsMatch(terms, title, packageName, summary)
+
+    /**
+     * Catalog search matcher: matches every term against module metadata (title,
+     * package name, summary, author) as well as raw `scope` package names,
+     * installed app labels, and static Chinese/English host-app aliases.
+     */
+    internal fun matchesSearchTerms(
+        terms: List<String>,
+        extraScope: List<String> = emptyList(),
+        installedLabels: Map<String, String> = emptyMap(),
+    ): Boolean {
+        if (terms.isEmpty()) return false
+        val effectiveScope = if (scope.isNotEmpty()) scope else extraScope
+        return terms.all { term ->
+            title.contains(term, ignoreCase = true) ||
+                packageName.contains(term, ignoreCase = true) ||
+                summary?.contains(term, ignoreCase = true) == true ||
+                contributor?.contains(term, ignoreCase = true) == true ||
+                effectiveScope.any { target ->
+                    target.contains(term, ignoreCase = true) ||
+                        installedLabels[target]?.contains(term, ignoreCase = true) == true ||
+                        ScopeAppCatalog.matchesTerm(target, term)
+                }
+        }
+    }
 
     /**
      * When the newest published build came out, or null when the module never

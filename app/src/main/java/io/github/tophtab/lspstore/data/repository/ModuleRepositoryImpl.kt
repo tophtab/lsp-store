@@ -8,6 +8,7 @@ import io.github.tophtab.lspstore.data.remote.ConditionalResponse
 import io.github.tophtab.lspstore.data.remote.HttpStatusException
 import io.github.tophtab.lspstore.data.remote.LsposedRepoApi
 import io.github.tophtab.lspstore.data.remote.dto.ModuleListItemDto
+import io.github.tophtab.lspstore.data.remote.normalizeScope
 import io.github.tophtab.lspstore.data.remote.toDetail
 import io.github.tophtab.lspstore.data.remote.toModule
 import io.github.tophtab.lspstore.data.remote.toModuleListItem
@@ -21,6 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,7 +65,13 @@ interface ModuleRepository {
     suspend fun clearCache()
 
     fun cacheSizeBytes(): Long
+
+    /** Latest known `packageName -> scope` mapping from cache, full index, backfill, or detail fetches. */
+    val scopeIndex: StateFlow<Map<String, List<String>>>
+        get() = EMPTY_SCOPE_INDEX
 }
+
+private val EMPTY_SCOPE_INDEX = MutableStateFlow<Map<String, List<String>>>(emptyMap())
 
 class ModuleRepositoryImpl internal constructor(
     private val cacheFile: File,
@@ -69,12 +79,16 @@ class ModuleRepositoryImpl internal constructor(
     private val json: Json,
     private val clock: () -> Long = System::currentTimeMillis,
     private val writeDisk: suspend (suspend () -> Unit) -> Unit = { it() },
+    private val autoBackfillScopes: Boolean = false,
 ) : ModuleRepository {
     constructor(context: Context, api: LsposedRepoApi, json: Json) : this(
         File(context.cacheDir, "module_index.json"),
         api,
         json,
+        autoBackfillScopes = true,
     )
+
+    private val scopeCacheFile: File = File(cacheFile.parentFile ?: File("."), "scope_index.json")
 
     /** Serializes network refreshes; never held while the cache is read for first paint. */
     private val refreshMutex = Mutex()
@@ -85,10 +99,20 @@ class ModuleRepositoryImpl internal constructor(
     /** Serializes disk writes and deletes of module_index.json off [cacheMutex]. */
     private val persistMutex = Mutex()
 
-    /** Persists index snapshots off the UI return path; writes re-check (epoch, revision) under [cacheMutex]. */
+    /** Serializes disk writes and deletes of scope_index.json off [cacheMutex]. */
+    private val scopePersistMutex = Mutex()
+
+    /** Persists index snapshots and runs background scope backfill off the UI return path. */
     private val cacheWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val _scopeIndex = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    override val scopeIndex: StateFlow<Map<String, List<String>>> = _scopeIndex.asStateFlow()
+
     @Volatile private var pendingWriteJob: Job? = null
+
+    @Volatile private var pendingScopeWriteJob: Job? = null
+
+    @Volatile private var scopeBackfillJob: Job? = null
 
     private data class CompletedRefresh(
         val epoch: Long,
@@ -109,6 +133,11 @@ class ModuleRepositoryImpl internal constructor(
         val revision: Long = 0,
         val refreshedSource: Boolean? = null,
         val completed: Map<Boolean, CompletedRefresh> = emptyMap(),
+        val scopes: Map<String, List<String>> = emptyMap(),
+        val scopeEtag: String? = null,
+        val scopeSavedAt: Long = 0,
+        val scopeDiskLoaded: Boolean = false,
+        val scopeRevision: Long = 0,
     )
 
     private data class IncrementalBase(
@@ -156,8 +185,17 @@ class ModuleRepositoryImpl internal constructor(
         cacheState.modules?.let { return it }
         return cacheMutex.withLock {
             cacheState.modules?.let { return@withLock it }
+            ensureScopeCacheLoadedLocked()
             readCache()?.let { cache ->
-                val modules = mapModules(cache.modules)
+                val rawModules = mapModules(cache.modules)
+                val extracted = extractScopes(cache.modules)
+                val mergedScopes =
+                    if (extracted.isEmpty()) {
+                        cacheState.scopes
+                    } else {
+                        cacheState.scopes + extracted
+                    }
+                val modules = applyScopes(rawModules, mergedScopes)
                 cacheState =
                     cacheState.copy(
                         modules = modules,
@@ -168,7 +206,11 @@ class ModuleRepositoryImpl internal constructor(
                         fullIndexEtag = cache.fullIndexEtag,
                         pageCount = cache.pageCount,
                         diskSource = cache.source,
+                        scopes = mergedScopes,
                     )
+                if (mergedScopes != _scopeIndex.value) {
+                    _scopeIndex.value = mergedScopes
+                }
                 return@withLock modules
             }
             null
@@ -380,6 +422,10 @@ class ModuleRepositoryImpl internal constructor(
                 val revision = ++detailRevision
                 completedDetails[packageName] = CompletedDetail(ticketEpoch, revision, detail)
             }
+            val normalizedDetailScope = normalizeScope(detail.scope)
+            if (normalizedDetailScope.isNotEmpty()) {
+                mergeDetailScope(packageName, normalizedDetailScope, ticketEpoch, fetchedAt)
+            }
             detail
         }
     }
@@ -387,18 +433,32 @@ class ModuleRepositoryImpl internal constructor(
     override suspend fun clearCache() {
         val clearedEpoch: Long
         val writeToCancel: Job?
+        val scopeWriteToCancel: Job?
+        val backfillToCancel: Job?
         cacheMutex.withLock {
             val current = cacheState
             clearedEpoch = current.epoch + 1
-            cacheState = CacheState(epoch = clearedEpoch, revision = current.revision)
+            cacheState =
+                CacheState(
+                    epoch = clearedEpoch,
+                    revision = current.revision,
+                    scopeRevision = current.scopeRevision,
+                )
             writeToCancel = pendingWriteJob
             pendingWriteJob = null
+            scopeWriteToCancel = pendingScopeWriteJob
+            pendingScopeWriteJob = null
+            backfillToCancel = scopeBackfillJob
+            scopeBackfillJob = null
+            _scopeIndex.value = emptyMap()
             synchronized(detailCache) {
                 detailCache.clear()
                 completedDetails.clear()
             }
         }
         writeToCancel?.cancel()
+        scopeWriteToCancel?.cancel()
+        backfillToCancel?.cancel()
         withContext(Dispatchers.IO) {
             api.clearHttpCache()
             persistMutex.withLock {
@@ -410,6 +470,15 @@ class ModuleRepositoryImpl internal constructor(
                     runCatchingCancellable { cacheFile.delete() }
                 }
             }
+            scopePersistMutex.withLock {
+                val shouldDeleteScope =
+                    cacheMutex.withLock {
+                        cacheState.epoch == clearedEpoch && cacheState.scopes.isEmpty()
+                    }
+                if (shouldDeleteScope) {
+                    runCatchingCancellable { scopeCacheFile.delete() }
+                }
+            }
         }
     }
 
@@ -417,9 +486,20 @@ class ModuleRepositoryImpl internal constructor(
         pendingWriteJob?.join()
     }
 
+    internal suspend fun awaitPendingScopeWrite() {
+        pendingScopeWriteJob?.join()
+    }
+
+    internal suspend fun awaitScopeBackfill() {
+        scopeBackfillJob?.join()
+        pendingScopeWriteJob?.join()
+    }
+
     internal fun inFlightDetailLockCount(): Int = detailLocks.size
 
-    override fun cacheSizeBytes(): Long = runCatching { if (cacheFile.exists()) cacheFile.length() else 0L }.getOrDefault(0L)
+    override fun cacheSizeBytes(): Long =
+        runCatching { if (cacheFile.exists()) cacheFile.length() else 0L }.getOrDefault(0L) +
+            runCatching { if (scopeCacheFile.exists()) scopeCacheFile.length() else 0L }.getOrDefault(0L)
 
     private fun isRecentlySynced(
         state: CacheState,
@@ -469,6 +549,9 @@ class ModuleRepositoryImpl internal constructor(
         onPartial: (suspend (List<Module>) -> Unit)? = null,
     ): Pair<List<Module>, Job?> {
         val now = clock()
+        if (!cacheState.scopeDiskLoaded) {
+            cacheMutex.withLock { ensureScopeCacheLoadedLocked() }
+        }
         val currentState = cacheState
         val existingModules = currentState.modules
         val base = if (allowIncremental && !source) incrementalBase(currentState, now) else null
@@ -483,7 +566,7 @@ class ModuleRepositoryImpl internal constructor(
                 forceNetwork = forceNetwork,
             )
         val dtos: List<ModuleListItemDto>
-        val modules: List<Module>
+        val rawModules: List<Module>
         val fullSyncedAt: Long
         val page1Etag: String?
         val cachedFullIndexEtag: String?
@@ -493,7 +576,7 @@ class ModuleRepositoryImpl internal constructor(
             is FetchOutcome.Unchanged -> {
                 if (outcome.fromPaginated) {
                     dtos = base!!.dtos
-                    modules = base.modules
+                    rawModules = base.modules
                     fullSyncedAt = base.fullSyncedAt
                     page1Etag = outcome.page1Etag
                     cachedFullIndexEtag = null
@@ -501,7 +584,7 @@ class ModuleRepositoryImpl internal constructor(
                     actualSource = false
                 } else {
                     dtos = currentState.dtos!!
-                    modules = currentState.modules!!
+                    rawModules = currentState.modules!!
                     fullSyncedAt = currentState.fullSyncedAt
                     page1Etag = null
                     cachedFullIndexEtag = outcome.fullIndexEtag
@@ -514,7 +597,7 @@ class ModuleRepositoryImpl internal constructor(
                 val freshNames = outcome.freshDtos.mapTo(HashSet(outcome.freshDtos.size)) { it.name }
                 dtos = outcome.freshDtos + base!!.dtos.filterNot { it.name in freshNames }
                 val freshModules = outcome.preMappedModules ?: mapModules(outcome.freshDtos)
-                modules = freshModules + base.modules.filterNot { it.packageName in freshNames }
+                rawModules = freshModules + base.modules.filterNot { it.packageName in freshNames }
                 fullSyncedAt = base.fullSyncedAt
                 page1Etag = outcome.page1Etag
                 cachedFullIndexEtag = null
@@ -524,7 +607,7 @@ class ModuleRepositoryImpl internal constructor(
 
             is FetchOutcome.Full -> {
                 dtos = outcome.dtos
-                modules = outcome.preMappedModules ?: mapModules(dtos)
+                rawModules = outcome.preMappedModules ?: mapModules(dtos)
                 actualSource = !outcome.fromPaginated
                 fullSyncedAt = if (actualSource == source) now else 0L
                 page1Etag = outcome.page1Etag
@@ -532,13 +615,39 @@ class ModuleRepositoryImpl internal constructor(
                 pageCount = outcome.pageCount
             }
         }
+        val extractedScopes = if (actualSource && outcome is FetchOutcome.Full) extractScopes(dtos) else emptyMap()
+        var modules = rawModules
         var writeJob: Job? = null
+        var shouldBackfillScopes = false
         cacheMutex.withLock {
             // A clear invalidates every request started before it, even one
             // that was still waiting for the refresh mutex.
             val valid = cacheState.epoch == epoch
             val current = cacheState
             val revision = current.revision + 1
+            val mergedScopes =
+                if (valid && extractedScopes.isNotEmpty()) {
+                    current.scopes + extractedScopes
+                } else {
+                    current.scopes
+                }
+            if (valid) {
+                modules = applyScopes(rawModules, mergedScopes)
+            }
+            val shouldPersistScopes = valid && actualSource && outcome is FetchOutcome.Full && extractedScopes.isNotEmpty()
+            val nextScopeRevision = if (shouldPersistScopes) current.scopeRevision + 1 else current.scopeRevision
+            val nextScopeEtag =
+                if (valid && actualSource) {
+                    cachedFullIndexEtag ?: current.scopeEtag
+                } else {
+                    current.scopeEtag
+                }
+            val nextScopeSavedAt =
+                if (valid && actualSource) {
+                    now
+                } else {
+                    current.scopeSavedAt
+                }
             cacheState =
                 current.copy(
                     modules = if (valid) modules else current.modules,
@@ -557,7 +666,30 @@ class ModuleRepositoryImpl internal constructor(
                         } else {
                             current.completed
                         },
+                    scopes = mergedScopes,
+                    scopeEtag = nextScopeEtag,
+                    scopeSavedAt = nextScopeSavedAt,
+                    scopeRevision = nextScopeRevision,
                 )
+            if (valid && mergedScopes != _scopeIndex.value) {
+                _scopeIndex.value = mergedScopes
+            }
+            if (shouldPersistScopes) {
+                val scopePayload =
+                    ScopeIndexCache(
+                        savedAt = now,
+                        etag = nextScopeEtag,
+                        scopes = mergedScopes,
+                    )
+                launchScopePersistLocked(epoch, nextScopeRevision, scopePayload)
+            }
+            if (valid && !actualSource && autoBackfillScopes) {
+                val scopeFresh =
+                    mergedScopes.isNotEmpty() &&
+                        current.scopeSavedAt > 0L &&
+                        now - current.scopeSavedAt in 0 until SCOPE_SYNC_INTERVAL_MILLIS
+                shouldBackfillScopes = !scopeFresh && scopeBackfillJob?.isActive != true
+            }
             if (valid && outcome !is FetchOutcome.Unchanged) {
                 val payload =
                     IndexCache(
@@ -583,6 +715,9 @@ class ModuleRepositoryImpl internal constructor(
                     }
                 pendingWriteJob = writeJob
             }
+        }
+        if (shouldBackfillScopes) {
+            scheduleScopeBackfill(epoch)
         }
         return modules to writeJob
     }
@@ -948,6 +1083,218 @@ class ModuleRepositoryImpl internal constructor(
             writeJsonCache(cacheFile, json, IndexCache.serializer(), cache)
         }
 
+    private suspend fun readScopeCache(): ScopeIndexCache? = readJsonCache(scopeCacheFile, json, ScopeIndexCache.serializer())
+
+    private suspend fun writeScopeCache(cache: ScopeIndexCache) {
+        writeJsonCache(scopeCacheFile, json, ScopeIndexCache.serializer(), cache)
+    }
+
+    /** Caller must hold [cacheMutex]. */
+    private suspend fun ensureScopeCacheLoadedLocked() {
+        if (cacheState.scopeDiskLoaded) return
+        val disk = readScopeCache()
+        val current = cacheState
+        val merged =
+            if (disk == null || disk.scopes.isEmpty()) {
+                current.scopes
+            } else {
+                disk.scopes + current.scopes
+            }
+        cacheState =
+            current.copy(
+                scopes = merged,
+                scopeEtag = current.scopeEtag ?: disk?.etag,
+                scopeSavedAt = if (current.scopeSavedAt > 0L) current.scopeSavedAt else (disk?.savedAt ?: 0L),
+                scopeDiskLoaded = true,
+            )
+        if (merged != _scopeIndex.value) {
+            _scopeIndex.value = merged
+        }
+    }
+
+    /** Caller must hold [cacheMutex]. */
+    private fun launchScopePersistLocked(
+        epoch: Long,
+        scopeRevision: Long,
+        payload: ScopeIndexCache,
+    ) {
+        pendingScopeWriteJob =
+            cacheWriteScope.launch {
+                scopePersistMutex.withLock {
+                    val stillCurrent =
+                        cacheMutex.withLock {
+                            cacheState.epoch == epoch && cacheState.scopeRevision == scopeRevision
+                        }
+                    if (stillCurrent) {
+                        writeScopeCache(payload)
+                    }
+                }
+            }
+    }
+
+    private suspend fun mergeDetailScope(
+        packageName: String,
+        scope: List<String>,
+        expectedEpoch: Long,
+        now: Long,
+    ) {
+        cacheMutex.withLock {
+            if (cacheState.epoch != expectedEpoch) return
+            ensureScopeCacheLoadedLocked()
+            val current = cacheState
+            if (current.epoch != expectedEpoch) return
+            if (current.scopes[packageName] == scope) return
+            val mergedScopes = current.scopes + (packageName to scope)
+            val updatedModules =
+                current.modules?.let { list ->
+                    var changed = false
+                    val mapped =
+                        list.map { module ->
+                            if (module.packageName == packageName && module.scope != scope) {
+                                changed = true
+                                module.copy(scope = scope)
+                            } else {
+                                module
+                            }
+                        }
+                    if (changed) mapped else list
+                }
+            val nextScopeRevision = current.scopeRevision + 1
+            cacheState =
+                current.copy(
+                    modules = updatedModules,
+                    scopes = mergedScopes,
+                    scopeRevision = nextScopeRevision,
+                )
+            _scopeIndex.value = mergedScopes
+            val payload =
+                ScopeIndexCache(
+                    savedAt = if (current.scopeSavedAt > 0L) current.scopeSavedAt else now,
+                    etag = current.scopeEtag,
+                    scopes = mergedScopes,
+                )
+            launchScopePersistLocked(expectedEpoch, nextScopeRevision, payload)
+        }
+    }
+
+    /**
+     * Non-blocking background conditional/ETag sync against `/modules.json` to
+     * populate `scope_index.json` when the primary paginated list omits `scope`.
+     * Failures are silently ignored so startup, browsing, updates and installs
+     * are never impacted.
+     */
+    private fun scheduleScopeBackfill(expectedEpoch: Long) {
+        scopeBackfillJob =
+            cacheWriteScope.launch {
+                val ifNoneMatch =
+                    cacheMutex.withLock {
+                        if (cacheState.epoch != expectedEpoch) return@launch
+                        ensureScopeCacheLoadedLocked()
+                        if (cacheState.epoch != expectedEpoch) return@launch
+                        cacheState.scopeEtag
+                    }
+                val result =
+                    runCatchingCancellable {
+                        api.fullModuleIndex(forceNetwork = false, ifNoneMatch = ifNoneMatch)
+                    }.getOrNull() ?: return@launch
+                val syncedAt = clock()
+                cacheMutex.withLock {
+                    if (cacheState.epoch != expectedEpoch) return@withLock
+                    val current = cacheState
+                    when (result) {
+                        is ConditionalResponse.NotModified -> {
+                            val nextEtag = result.etag ?: current.scopeEtag
+                            val nextRev = current.scopeRevision + 1
+                            cacheState =
+                                current.copy(
+                                    scopeEtag = nextEtag,
+                                    scopeSavedAt = syncedAt,
+                                    scopeRevision = nextRev,
+                                )
+                            launchScopePersistLocked(
+                                expectedEpoch,
+                                nextRev,
+                                ScopeIndexCache(
+                                    savedAt = syncedAt,
+                                    etag = nextEtag,
+                                    scopes = current.scopes,
+                                ),
+                            )
+                        }
+
+                        is ConditionalResponse.Modified -> {
+                            val extracted =
+                                buildMap(result.value.size) {
+                                    for (dto in result.value) {
+                                        if (dto.name.isBlank()) continue
+                                        val normalized = normalizeScope(dto.scope)
+                                        if (normalized.isNotEmpty()) put(dto.name, normalized)
+                                    }
+                                }
+                            val mergedScopes = current.scopes + extracted
+                            val updatedModules = current.modules?.let { applyScopes(it, mergedScopes) }
+                            val nextEtag = result.etag ?: current.scopeEtag
+                            val nextRev = current.scopeRevision + 1
+                            cacheState =
+                                current.copy(
+                                    modules = updatedModules,
+                                    scopes = mergedScopes,
+                                    scopeEtag = nextEtag,
+                                    scopeSavedAt = syncedAt,
+                                    scopeRevision = nextRev,
+                                )
+                            if (mergedScopes != _scopeIndex.value) {
+                                _scopeIndex.value = mergedScopes
+                            }
+                            launchScopePersistLocked(
+                                expectedEpoch,
+                                nextRev,
+                                ScopeIndexCache(
+                                    savedAt = syncedAt,
+                                    etag = nextEtag,
+                                    scopes = mergedScopes,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+    }
+
+    private fun extractScopes(dtos: List<ModuleListItemDto>): Map<String, List<String>> {
+        if (dtos.isEmpty()) return emptyMap()
+        return buildMap {
+            for (dto in dtos) {
+                if (dto.name.isNotBlank() && dto.scope.isNotEmpty()) {
+                    put(dto.name, normalizeScope(dto.scope))
+                }
+            }
+        }
+    }
+
+    private fun applyScopes(
+        modules: List<Module>,
+        scopes: Map<String, List<String>>,
+    ): List<Module> {
+        if (scopes.isEmpty() || modules.isEmpty()) return modules
+        var changed = false
+        val updated =
+            modules.map { module ->
+                if (module.scope.isNotEmpty()) {
+                    module
+                } else {
+                    val cached = scopes[module.packageName]
+                    if (!cached.isNullOrEmpty()) {
+                        changed = true
+                        module.copy(scope = cached)
+                    } else {
+                        module
+                    }
+                }
+            }
+        return if (changed) updated else modules
+    }
+
     private data class ReleaseSortKey(
         val releaseTime: String,
         val betaReleaseTime: String,
@@ -977,6 +1324,7 @@ class ModuleRepositoryImpl internal constructor(
         private const val FRESH_COOLDOWN_MILLIS = 5 * 60 * 1000L
         private const val TTL_MILLIS = 6 * 60 * 60 * 1000L
         private const val FULL_SYNC_INTERVAL_MILLIS = 72 * 60 * 60 * 1000L
+        private const val SCOPE_SYNC_INTERVAL_MILLIS = 12 * 60 * 60 * 1000L
         private const val DETAIL_TTL_MILLIS = 2 * 60 * 1000L
         private const val DETAIL_CACHE_ENTRIES = 24
         private const val MAX_CONCURRENT_PAGES = 20
@@ -996,4 +1344,11 @@ private data class IndexCache(
     val fullIndexEtag: String? = null,
     val pageCount: Int = 0,
     val source: Boolean? = null,
+)
+
+@Serializable
+private data class ScopeIndexCache(
+    val savedAt: Long = 0,
+    val etag: String? = null,
+    val scopes: Map<String, List<String>> = emptyMap(),
 )
