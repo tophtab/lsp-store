@@ -65,6 +65,40 @@ class HomeShelvesTest {
     }
 
     @Test
+    fun `search matches build tie-breaking on equal stars and title and handles single multi-term and empty hits`() {
+        // Same stars and title, differing packageName and publish time so recentlyUpdated order
+        // disagrees with packageName order.
+        val newestPkgC = module("Twin", 50, "2026-03-01T00:00:00Z", "net tools", pkg = "dev.twin.c")
+        val middlePkgA = module("Twin", 50, "2026-02-01T00:00:00Z", "net tools", pkg = "dev.twin.a")
+        val oldestPkgB = module("Twin", 50, "2026-01-01T00:00:00Z", "net tools", pkg = "dev.twin.b")
+        val higherStars = module("Apex", 100, "2025-12-01T00:00:00Z", "net tools", pkg = "dev.apex")
+        val shelves =
+            HomeShelves.build(
+                listOf(newestPkgC, oldestPkgB, higherStars, middlePkgA),
+                HiddenModules(),
+            )
+        val expectedStarOrder = listOf(higherStars, middlePkgA, oldestPkgB, newestPkgC)
+        assertEquals(expectedStarOrder, shelves.mostStarred)
+
+        // Multi-term hit matching all four modules must match build()'s exact tie-break order.
+        val multiHit = shelves.search("net tools")
+        assertEquals(listOf(newestPkgC, middlePkgA, oldestPkgB, higherStars), multiHit.recentlyUpdated)
+        assertEquals(expectedStarOrder, multiHit.mostStarred)
+
+        // Single-hit search reuses the single match without changing ordering.
+        val singleHit = shelves.search("dev.twin.b")
+        assertEquals(listOf(oldestPkgB), singleHit.recentlyUpdated)
+        assertEquals(listOf(oldestPkgB), singleHit.mostStarred)
+
+        // Multi-term query narrowing to a subset preserves deterministic packageName tie-breaking.
+        val twinOnly = shelves.search("twin tools")
+        assertEquals(listOf(middlePkgA, oldestPkgB, newestPkgC), twinOnly.mostStarred)
+
+        // No-hit query returns empty shelves.
+        assertEquals(HomeShelves(), shelves.search("net missing"))
+    }
+
+    @Test
     fun `hidden modules match packages and multi-term keywords across title package and summary`() {
         val byTitle = module("Douyin Helper")
         val byPkg = module("Helper", pkg = "com.ss.android.ugc.aweme")
@@ -126,6 +160,7 @@ class HomeShelvesTest {
             assertEquals("alpha", emitted.last().query)
             assertEquals(listOf(alpha), emitted.last().shelves.recentlyUpdated)
             assertEquals(listOf(alpha), emitted.last().shelves.mostStarred)
+            assertEquals(0, countingStarred.reads)
 
             // Updating shelves (e.g. hiding alpha) recomputes active search on the background dispatcher.
             shelvesFlow.value = HomeShelves.build(listOf(alpha, beta), HiddenModules(packages = setOf(alpha.packageName)))
@@ -192,19 +227,21 @@ class HomeShelvesTest {
             assertEquals(0, countingStarred.reads)
             assertTrue("Expected queued background search", dispatcher.pendingCount > 0)
 
+            val searchStartNs = System.nanoTime()
             dispatcher.runAll()
             runCurrent()
+            val searchNs = System.nanoTime() - searchStartNs
+            assertEquals(0, countingStarred.reads)
             assertEquals(500, latest.shelves.recentlyUpdated.size)
             assertEquals(500, latest.shelves.mostStarred.size)
             assertEquals(
-                latest.shelves.mostStarred.map { it.stars },
-                latest.shelves.mostStarred
-                    .map { it.stars }
-                    .sortedDescending(),
+                built.mostStarred.filter { it.matchesText(query) },
+                latest.shelves.mostStarred,
             )
             println(
                 "CatalogSearchBenchmark (5000 modules): baselineSync=${baselineNs / 1_000}us, " +
-                    "postFixMainThread=${postFixMainNs / 1_000}us, mainReads=0",
+                    "postFixMainThread=${postFixMainNs / 1_000}us, singlePassSearch=${searchNs / 1_000}us, " +
+                    "mainReads=0, starredReads=${countingStarred.reads}",
             )
         }
 }
