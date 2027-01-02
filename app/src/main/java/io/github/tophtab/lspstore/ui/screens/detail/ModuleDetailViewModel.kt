@@ -270,18 +270,8 @@ class ModuleDetailViewModel(
                             // The persisted opt-in may point at a stream this module
                             // no longer publishes; fall back to stable in that case.
                             channel = if (channelChosen) it.channel else defaultChannel(detail, tracked),
-                            aiExplain =
-                                if (it.aiExplain.text == null && !it.aiExplain.loading && cachedExplain != null) {
-                                    it.aiExplain.copy(text = cachedExplain)
-                                } else {
-                                    it.aiExplain
-                                },
-                            aiAnalyze =
-                                if (it.aiAnalyze.text == null && !it.aiAnalyze.loading && cachedAnalyze != null) {
-                                    it.aiAnalyze.copy(text = cachedAnalyze)
-                                } else {
-                                    it.aiAnalyze
-                                },
+                            aiExplain = it.aiExplain.syncCached(cachedExplain),
+                            aiAnalyze = it.aiAnalyze.syncCached(cachedAnalyze),
                         )
                     }
                     updatePendingState()
