@@ -520,4 +520,6 @@
     <string name="settings_shizuku_not_running_msg">Shizuku n\'est pas en cours d\'exécution</string>
     <string name="settings_shizuku_denied_msg">Permission Shizuku refusée</string>
     <string name="installer_shizuku_failed">Échec de l\'installation silencieuse (Shizuku)</string>
+    <string name="detail_incompatible">Incompatible avec cet appareil</string>
+    <string name="variant_probing">Analyse des détails de l\'APK…</string>
 </resources>

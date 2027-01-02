@@ -545,4 +545,6 @@
     <string name="settings_shizuku_not_running_msg">Shizuku is not running</string>
     <string name="settings_shizuku_denied_msg">Shizuku permission denied</string>
     <string name="installer_shizuku_failed">Silent install failed (Shizuku)</string>
+    <string name="detail_incompatible">Incompatible with this device</string>
+    <string name="variant_probing">Checking APK details…</string>
 </resources>

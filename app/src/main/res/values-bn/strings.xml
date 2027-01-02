@@ -501,4 +501,6 @@
     <string name="settings_shizuku_not_running_msg">Shizuku চলছে না</string>
     <string name="settings_shizuku_denied_msg">Shizuku অনুমতি প্রত্যাখ্যান করা হয়েছে</string>
     <string name="installer_shizuku_failed">নীরব ইনস্টল ব্যর্থ (Shizuku)</string>
+    <string name="detail_incompatible">এই ডিভাইসের সাথে সামঞ্জস্যপূর্ণ নয়</string>
+    <string name="variant_probing">APK বিবরণ পরীক্ষা করা হচ্ছে…</string>
 </resources>
