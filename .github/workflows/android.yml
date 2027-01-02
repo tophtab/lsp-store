@@ -158,9 +158,10 @@ jobs:
 
   # Every push, plus manual builds: produces and verifies *one* signed APK. A
   # branch build (master push or manual run) leaves the APK as an artifact for
-  # that commit's tag; a tag push attests build provenance and hands the verified
-  # bundle to the tag-only `release` job below so Gradle never holds
-  # `contents: write` or `XPOSED_REPO_TOKEN`.
+  # that commit's tag; a tag push hands the verified bundle to the tag-only
+  # `release` job below so Gradle never holds write permissions
+  # (`contents: write`, `id-token: write`, `attestations: write`) or
+  # `XPOSED_REPO_TOKEN`.
   #
   # The APK built for a commit is never rebuilt for its tag. A master push uploads
   # the signed APK as an artifact, and a tag pointing at a commit that already has
@@ -180,8 +181,6 @@ jobs:
     permissions:
       contents: read
       actions: read # look up the artifact a master push left behind
-      id-token: write # sign GitHub build provenance attestations
-      attestations: write # publish GitHub build provenance attestations
     outputs:
       asset: ${{ steps.apk.outputs.asset }}
       version: ${{ steps.apk.outputs.version }}
@@ -454,15 +453,6 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      # Generate a SLSA build provenance attestation for the release APK before
-      # handing off to the release job so a failed attestation blocks GitHub
-      # Release creation and mirroring.
-      - name: Attest build provenance
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: out/${{ steps.apk.outputs.asset }}
-
       - name: Upload release bundle for the release job
         if: github.event_name == 'push' && github.ref_type == 'tag'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -474,14 +464,18 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Tag-only release publishing: isolated from Gradle execution so only this
-  # job holds `contents: write` and `XPOSED_REPO_TOKEN`.
+  # Tag-only provenance attestation and release publishing: isolated from
+  # Gradle execution so only this job holds write permissions
+  # (`contents: write`, `id-token: write`, `attestations: write`) and
+  # `XPOSED_REPO_TOKEN`.
   release:
     needs: build
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write # publish the GitHub release
+      id-token: write # sign GitHub build provenance attestations
+      attestations: write # publish GitHub build provenance attestations
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download release bundle
@@ -489,6 +483,14 @@ jobs:
         with:
           name: release-bundle
           path: out
+
+      # Generate a SLSA build provenance attestation for the release APK before
+      # publishing so a failed attestation blocks GitHub Release creation and
+      # mirroring.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/${{ needs.build.outputs.asset }}
 
       - name: Publish GitHub release
         env:
